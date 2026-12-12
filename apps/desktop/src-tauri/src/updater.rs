@@ -1,10 +1,11 @@
 //! Atualização automática (spec m1/08 §Atualização), pelo `tauri-plugin-updater`.
 //!
-//! O plugin exige `plugins.updater.pubkey` na configuração e recusa subir sem ela. A
-//! chave do dono ainda não existe no repositório (ver `.github/README.md` › Release):
-//! o release a injeta por `--config` quando os secrets existem. Por isso o plugin só é
-//! registrado quando a configuração tem uma chave pública; sem ela, o app abre normal
-//! e a UI mostra "atualização automática indisponível nesta build".
+//! O plugin exige `plugins.updater.pubkey` na configuração e recusa subir sem ela. O
+//! release a injeta por `--config` quando a chave existe (ver `.github/README.md` ›
+//! Release). Por isso o plugin só é registrado quando a configuração tem uma chave
+//! pública; sem ela, o app abre normal e a UI mostra "atualização automática
+//! indisponível nesta build". Com o repositório privado, a checagem e o download vão
+//! pelo token de leitura embutido no build (`updater_private.rs`).
 
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -31,6 +32,7 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) {
         }
     }
     app.manage(UpdaterState { enabled });
+    app.manage(crate::updater_private::PrivateUpdater::default());
 }
 
 /// `{}` → `boolean`. `false` quando esta build não tem chave pública do updater.

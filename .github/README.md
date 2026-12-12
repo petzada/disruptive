@@ -39,8 +39,8 @@ A tag `vX.Y.Z` dispara o `release.yml` no `windows-latest`:
 1. `bun install --frozen-lockfile`, com cache do Bun e do Rust (`Swatinem/rust-cache`).
 2. `bun scripts/release-version.ts <tag>` grava a versão da tag em `apps/desktop/src-tauri/tauri.conf.json` e `apps/desktop/package.json` (só no runner, sem commit). A tag precisa ser `vMAJOR.MINOR.PATCH` (pré-release só numérico, como `v0.1.0-1`), porque o `.msi` não aceita outra coisa. Uma tag fora do formato falha aqui, antes do build.
 3. `tauri build`: o `beforeBuildCommand` compila o ade-server (sidecar) e a web, e saem o `.msi` e o `-setup.exe` (NSIS), com o `disruptive-ade.exe` dentro.
-4. Com a chave do updater (secret `TAURI_SIGNING_PRIVATE_KEY` e variável `TAURI_UPDATER_PUBKEY`): o build liga `createUpdaterArtifacts` e injeta `plugins.updater` (pubkey e endpoint) por `--config` (o bundler do Tauri recusa `createUpdaterArtifacts` sem `plugins.updater`), saem as assinaturas `.sig`, e `bun scripts/updater-manifest.ts` monta o `latest.json`. Sem a chave (ou sem a variável): o run segue, publica só os instaladores e avisa no resumo ("Updater desligado").
-5. Publica tudo num GitHub Release da tag (`gh release create`; num re-run, `gh release upload --clobber`). Uma tag com pré-release vira um release marcado como pré-release.
+4. Com a chave do updater (secret `TAURI_SIGNING_PRIVATE_KEY` e variável `TAURI_UPDATER_PUBKEY`): o build liga `createUpdaterArtifacts` e injeta `plugins.updater` (pubkey e endpoint) por `--config` (o bundler do Tauri recusa `createUpdaterArtifacts` sem `plugins.updater`), e saem as assinaturas `.sig`. Com o secret `UPDATER_GITHUB_TOKEN`, o passo do `tauri build` recebe `DISRUPTIVE_UPDATER_TOKEN` e o Rust o embute no binário (ver [Token de leitura do updater](#token-de-leitura-do-updater-uma-vez-pelo-dono)); sem ele, o run segue e avisa no resumo ("Updater sem token"). Sem a chave (ou sem a variável): o run segue, publica só os instaladores e avisa no resumo ("Updater desligado").
+5. Publica os instaladores (e as `.sig`) num GitHub Release da tag (`gh release create`; num re-run, `gh release upload --clobber`). Com o updater, o release nasce como rascunho; depois do upload, `bun scripts/updater-manifest.ts --assets` monta o `latest.json` com a URL da API de cada asset (`https://api.github.com/repos/<repo>/releases/assets/<id>`, com os ids lidos por `gh api`), sobe o `latest.json` e só então publica o release. Uma tag com pré-release vira um release marcado como pré-release.
 
 O instalador não tem assinatura de código (ADR 0008): o SmartScreen avisa na primeira execução ("Mais informações › Executar assim mesmo").
 
@@ -74,7 +74,24 @@ A chave assina os instaladores para o updater do Tauri. **Guarde a privada e a s
    ```
    Ela não entra agora porque o plugin exige a `pubkey` na configuração e a chave ainda não existe. Até lá, o CI a injeta só no build do release, a partir da variável `TAURI_UPDATER_PUBKEY`. Quando ela estiver no `tauri.conf.json`, a variável continua valendo (o `--config` sobrepõe com o mesmo valor).
 
-**Repositório privado.** Enquanto o repositório for privado, a URL acima responde 404 sem autenticação, e o mesmo vale para as URLs dos instaladores dentro do `latest.json`. O ADR 0008 prevê um token de leitura (fine-grained, só **Contents: read** neste repositório) guardado no app e mandado no cabeçalho `Authorization` do updater. Isso é da 1.8.3, que precisa confirmar se o download pelo `github.com/.../releases/download/...` aceita o token ou se o endpoint e as URLs do manifesto têm de ir pela API (`api.github.com/repos/<repo>/releases/assets/<id>` com `Accept: application/octet-stream`). As URLs do manifesto são montadas só em `scripts/updater-manifest.ts`: se precisarem mudar, é ali.
+### Token de leitura do updater (uma vez, pelo dono)
+
+Enquanto o repositório for privado, o endpoint público do `latest.json` e as URLs dos instaladores respondem 404 sem autenticação. O app leva um token de leitura (ADR 0008, #139): o Rust consulta `GET /repos/<repo>/releases/latest` com ele, lê o `latest.json` pela API do asset e baixa o instalador pelo mesmo caminho. A API redireciona o download para outro host, e o `reqwest` tira o `Authorization` nesse redirect: o token só vai ao `api.github.com`. O token nunca passa pelo JS da web, por log ou por comando.
+
+1. Crie um **fine-grained personal access token** em **Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token**:
+   - **Resource owner:** `petzada`;
+   - **Repository access:** *Only select repositories* › `disruptive` (só ele);
+   - **Permissions › Repository permissions › Contents:** *Read-only* (o *Metadata: Read-only* vem junto, obrigatório). Nada além disso;
+   - **Expiration:** a mais longa que der (ou sem expiração). Quando ele expirar, os apps instalados param de achar atualização até alguém instalar à mão uma versão com o token novo.
+2. Grave o token como secret do repositório:
+   ```sh
+   gh secret set UPDATER_GITHUB_TOKEN -R petzada/disruptive   # cola o token
+   ```
+   A partir da próxima tag, o instalador sai com o token embutido.
+
+> **Atenção:** o token fica **dentro do instalador**. Qualquer pessoa com o instalador consegue extraí-lo do binário. Por isso ele é só de leitura e só deste repositório: no pior caso, dá para ler o código e os releases. Se ele vazar para quem não devia, revogue-o no GitHub, crie outro e publique uma versão nova (os apps com o token revogado não acham mais atualização e precisam da versão nova instalada à mão).
+
+Para testar localmente, compile com uma variável de ambiente (nunca com um token real em log ou em commit): `DISRUPTIVE_UPDATER_TOKEN=ghp_fake bun run tauri build --debug --no-bundle`. Opcional: `DISRUPTIVE_UPDATER_REPO=dono/repo` troca o repositório (padrão `petzada/disruptive`). Se o repositório ficar público, basta apagar o secret: sem token, o app volta ao endpoint público.
 
 ### Como testar o instalador
 

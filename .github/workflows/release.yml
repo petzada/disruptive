@@ -2,6 +2,8 @@ name: Release
 
 # Uma tag `vX.Y.Z` gera o instalador do Windows (.msi e .exe NSIS) e o publica num GitHub Release.
 # Com a chave do updater (secret com a privada e variável com a pública), gera também as assinaturas (.sig) e o `latest.json`.
+# Com o secret `UPDATER_GITHUB_TOKEN` (token de leitura), o app embute o token para achar as atualizações
+# enquanto o repositório for privado (#139).
 # Passo a passo da chave: .github/README.md, seção "Release".
 on:
   push:
@@ -67,6 +69,7 @@ jobs:
         id: updater
         env:
           HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          HAS_TOKEN: ${{ secrets.UPDATER_GITHUB_TOKEN != '' }}
           PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
         run: |
           reason=""
@@ -78,6 +81,16 @@ jobs:
           if [ -z "$reason" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
             echo "Updater: chave encontrada, o release terá as assinaturas (.sig) e o latest.json."
+            if [ "$HAS_TOKEN" != "true" ]; then
+              echo "::warning title=Updater sem token::O secret \`UPDATER_GITHUB_TOKEN\` não existe: o app não vai achar atualização enquanto o repo for privado."
+              {
+                echo "### Updater sem token"
+                echo
+                echo "O secret \`UPDATER_GITHUB_TOKEN\` não existe: updater sem token, o app não vai achar atualização enquanto o repo for privado."
+                echo "Para ligar, siga a seção **Release** de \`.github/README.md\` (token de leitura do updater)."
+                echo
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "::warning title=Updater desligado::$reason O instalador sai sem assinatura do updater e sem latest.json."
@@ -110,26 +123,22 @@ jobs:
           endpoints: [`https://github.com/${process.env.GITHUB_REPOSITORY}/releases/latest/download/latest.json`] } } }))'
           > "$RUNNER_TEMP/tauri.updater.conf.json"
 
+      # O token de leitura entra no binário Rust por `option_env!` (nunca no JS da web). Sem o secret,
+      # a variável fica vazia e o app usa o endpoint público. O valor nunca é impresso.
       - name: Build (com updater)
         if: steps.updater.outputs.enabled == 'true'
         working-directory: apps/desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          DISRUPTIVE_UPDATER_TOKEN: ${{ secrets.UPDATER_GITHUB_TOKEN }}
+          DISRUPTIVE_UPDATER_REPO: ${{ github.repository }}
         run: bun run tauri build --config "$RUNNER_TEMP/tauri.updater.conf.json"
 
-      - name: Manifesto do updater (latest.json)
-        if: steps.updater.outputs.enabled == 'true'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: >-
-          bun scripts/updater-manifest.ts
-          --bundle-dir "$BUNDLE_DIR"
-          --version "$VERSION"
-          --tag "$TAG"
-          --repo "$GITHUB_REPOSITORY"
-          --out "$BUNDLE_DIR/latest.json"
-
+      # Ordem: sobem os instaladores e as assinaturas, depois o `latest.json` é montado com os ids dos
+      # assets (as URLs da API, que aceitam o token de leitura do app) e sobe por último. Um release
+      # novo nasce como rascunho e só é publicado com o `latest.json` dentro, para o app nunca ver um
+      # "último release" sem manifesto.
       - name: Publicar no GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -143,7 +152,7 @@ jobs:
             exit 1
           fi
           if [ "$UPDATER" = "true" ]; then
-            files+=("$BUNDLE_DIR"/msi/*.msi.sig "$BUNDLE_DIR"/nsis/*-setup.exe.sig "$BUNDLE_DIR/latest.json")
+            files+=("$BUNDLE_DIR"/msi/*.msi.sig "$BUNDLE_DIR"/nsis/*-setup.exe.sig)
           fi
 
           notes="$RUNNER_TEMP/release-notes.md"
@@ -159,10 +168,31 @@ jobs:
           prerelease=()
           if [[ "$VERSION" == *-* ]]; then prerelease=(--prerelease); fi
 
+          draft=false
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber
           else
-            gh release create "$TAG" "${files[@]}" --verify-tag --title "disruptive $VERSION" --notes-file "$notes" "${prerelease[@]}"
+            if [ "$UPDATER" = "true" ]; then draft=true; fi
+            gh release create "$TAG" "${files[@]}" --verify-tag --draft="$draft" --title "disruptive $VERSION" --notes-file "$notes" "${prerelease[@]}"
+          fi
+
+          if [ "$UPDATER" = "true" ]; then
+            # O `apiUrl` tem o id do release e funciona também com rascunho.
+            api_url="$(gh release view "$TAG" --json apiUrl --jq .apiUrl)"
+            gh api "${api_url#https://api.github.com/}" --jq '[.assets[] | {id, name}]' > "$RUNNER_TEMP/release-assets.json"
+            bun scripts/updater-manifest.ts \
+              --bundle-dir "$BUNDLE_DIR" \
+              --version "$VERSION" \
+              --tag "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --assets "$RUNNER_TEMP/release-assets.json" \
+              --out "$BUNDLE_DIR/latest.json"
+            gh release upload "$TAG" "$BUNDLE_DIR/latest.json" --clobber
+            files+=("$BUNDLE_DIR/latest.json")
+          fi
+
+          if [ "$draft" = "true" ]; then
+            gh release edit "$TAG" --draft=false
           fi
 
           {

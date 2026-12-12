@@ -54,6 +54,28 @@ export const DesktopCommand = {
    * Sem ela o plugin do updater não é registrado e a UI mostra "indisponível nesta build".
    */
   updaterEnabled: "updater_enabled",
+  /**
+   * `{}` → `boolean`. Se esta build atualiza pelo repositório privado, com o token de leitura
+   * embutido no Rust (#139). O token nunca vem ao webview. Com `true`, a web usa os quatro
+   * comandos abaixo no lugar do `check()` do plugin.
+   */
+  updaterPrivate: "updater_private",
+  /** `{}` → `UpdateMetadata | null`. Procura a versão nova no último release. */
+  updaterCheck: "updater_check",
+  /** `{ onEvent: Channel<UpdateDownloadEvent> }` → `void`. Baixa e confere a assinatura. */
+  updaterDownload: "updater_download",
+  /** `{}` → `void`. Roda o instalador baixado (no Windows, fecha e reabre o app). */
+  updaterInstall: "updater_install",
+  /** `{}` → `void`. Descarta a atualização pendente. */
+  updaterClose: "updater_close",
 } as const;
+
+/** Atualização achada pelo `updater_check` (o mesmo formato do `check()` do plugin). */
+export interface UpdateMetadata {
+  version: string;
+  currentVersion: string;
+  date: string | null;
+  body: string | null;
+}
 
 export type DesktopCommandName = (typeof DesktopCommand)[keyof typeof DesktopCommand];

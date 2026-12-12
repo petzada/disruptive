@@ -91,6 +91,8 @@ Uma tag `vX.Y.Z` roda o `.github/workflows/release.yml`, que grava a versão da 
 
 O bundle não liga `createUpdaterArtifacts` no `tauri.conf.json`: o CI liga por `--config`, junto com `plugins.updater` (o bundler exige a `pubkey` quando gera os artefatos do updater), só quando a chave existe (secret `TAURI_SIGNING_PRIVATE_KEY` e variável `TAURI_UPDATER_PUBKEY`). O `tauri build` local continua funcionando sem chave.
 
+Com o repositório privado, o updater usa um token de leitura embutido em tempo de compilação (`DISRUPTIVE_UPDATER_TOKEN`, secret `UPDATER_GITHUB_TOKEN` no release; `src/updater_private.rs`). Com ele, a web chama `updater_private`, `updater_check`, `updater_download`, `updater_install` e `updater_close` em vez do `check()` do plugin; o token nunca sai do Rust. Sem ele, vale o endpoint público da configuração.
+
 ## Ainda não
 
 - **Updater no app:** o `release.yml` já gera as assinaturas e o `latest.json` quando a chave existe, mas o `tauri-plugin-updater` só é registrado na 1.8.3, com a chave pública e o endpoint (ele exige a `pubkey` na configuração, e a chave ainda não foi criada). Ver [`.github/README.md`](../../.github/README.md#release).
