@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>spike 0.5.4: keyring</title>
+    <style>
+      body { font: 14px system-ui, sans-serif; margin: 24px; }
+      label { display: block; margin: 8px 0 4px; }
+      input { width: 100%; box-sizing: border-box; padding: 6px; }
+      button { margin: 12px 8px 0 0; padding: 6px 12px; }
+      pre { background: #f2f2f2; padding: 8px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>spike 0.5.4: keyring</h1>
+    <p>Serviço fixo <code id="service"></code>. Use só valores de teste.</p>
+    <label for="account">Conta</label>
+    <input id="account" value="spike-manual" />
+    <label for="value">Valor</label>
+    <input id="value" value="valor-de-teste: ação ✓ 🔑" />
+    <button id="set" type="button">Gravar</button>
+    <button id="get" type="button">Ler</button>
+    <button id="delete" type="button">Apagar</button>
+    <pre id="log" aria-live="polite"></pre>
+    <script src="main.js"></script>
+  </body>
+</html>
