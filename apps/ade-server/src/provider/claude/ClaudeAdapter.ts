@@ -2,8 +2,8 @@
  * Claude Code over the Claude Agent SDK (ADR 0003 §Agentes, spec m1/03 §Adaptador, spike 0.5.3).
  *
  * One `query()` per session, in streaming input: the user messages are an async iterable that stays
- * open between turns, so the same CLI process serves every turn of the thread (and can later take a
- * message in the middle of a turn, 1.4.4). Options, as the spike settled:
+ * open between turns, so the same CLI process serves every turn of the thread and can take a message
+ * in the middle of a turn (steer, see `steer` below). Options, as the spike settled:
  * - `pathToClaudeCodeExecutable`: the Claude Code installed on the PC (the compiled sidecar cannot
  *   find one by itself);
  * - `env`: the parent's without the inherited `ANTHROPIC_*`/`CLAUDE*` (except `CLAUDE_CONFIG_DIR`), and
@@ -14,10 +14,23 @@
  *   (`default` = Claude Code's default model); permission mode from `permissions.ts`;
  * - `includePartialMessages`: text streams as deltas.
  *
+ * Steer (1.4.4): the message goes into the same input stream with `priority: "next"`, so Claude Code
+ * takes it at the next pause of the running turn (between tool rounds) without cancelling the tools in
+ * flight (`"now"` would). Each user message carries a `uuid`, and a `result` names the ones it answered
+ * (`user_message_uuids`). Claude Code either folds the steer into the running turn (one `result` names
+ * both) or ends the running segment and answers the steer next (one `result` per message, the first
+ * sometimes cut short with `terminal_reason: aborted_streaming|aborted_tools`). Either way the session
+ * shows one turn: a `result` that leaves a prompt unanswered does not end the turn; its usage is added
+ * to the final one. A result without uuids (older CLI) answers the oldest prompt; one that names no
+ * prompt of the running turn (a repeat, or with no turn) ends nothing. Interrupting a turn
+ * with a steer not yet answered closes the session after the turn ends, so the steer cannot run on its
+ * own as a turn nobody asked for (the session id stays; the next message resumes it).
+ *
  * Port of T3 Code (v0.1.15, apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts), in slices:
  * query options and permission policy, the `canUseTool` bridge (approvals and `AskUserQuestion`),
- * interrupt, and the stream projection (`translate.ts`). Left out: cloud/relay, telemetry, plan mode,
- * subagent trees, hooks, rewind and the rest of the v2 machinery.
+ * interrupt, the stream projection (`translate.ts`) and, much reduced, active steering (`priority`,
+ * prompt uuids, steered segments). Left out: cloud/relay, telemetry, plan mode, subagent trees, hooks,
+ * rewind and the rest of the v2 machinery.
  */
 import { randomUUID } from "node:crypto";
 
@@ -27,6 +40,7 @@ import {
   type PermissionResult,
   type PermissionUpdate,
   type Query,
+  type SDKResultMessage,
   type SDKUserMessage,
   query as sdkQuery,
 } from "@anthropic-ai/claude-agent-sdk";
@@ -41,6 +55,7 @@ import {
   type ProviderRequestResponse,
   type ProviderSession,
   type ProviderSessionConfig,
+  type ProviderTurnUsage,
   type ProviderUserInput,
 } from "../ProviderAdapter.ts";
 import { cachedStatus, claudeStatus, gitStatus, type RunCommand } from "./claudeStatus.ts";
@@ -120,6 +135,35 @@ function withoutShadowedWarning<A>(run: () => A): A {
   }
 }
 
+/** Uuids of the user messages a `result` answered (`user_message_uuids`, else `user_message_uuid`). */
+export function resultPromptUuids(message: SDKResultMessage): ReadonlyArray<string> {
+  const many: unknown = Reflect.get(message, "user_message_uuids");
+  if (Array.isArray(many)) return many.filter((uuid): uuid is string => typeof uuid === "string");
+  const one: unknown = Reflect.get(message, "user_message_uuid");
+  return typeof one === "string" ? [one] : [];
+}
+
+/** A segment cut short so Claude Code could take a steer: the turn goes on. */
+const isSteerAbort = (message: SDKResultMessage): boolean => {
+  const reason: unknown = Reflect.get(message, "terminal_reason");
+  return reason === "aborted_streaming" || reason === "aborted_tools";
+};
+
+/** Usage of two segments of one turn, added up. */
+export function addUsage(a: ProviderTurnUsage, b: ProviderTurnUsage): ProviderTurnUsage {
+  const costUsd = a.costUsd === undefined || b.costUsd === undefined ? undefined : a.costUsd + b.costUsd;
+  const model = b.model ?? a.model;
+  return {
+    inputTokens: a.inputTokens + b.inputTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+    cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
+    cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
+    ...(costUsd === undefined ? {} : { costUsd }),
+    durationMs: a.durationMs + b.durationMs,
+    ...(model === undefined ? {} : { model }),
+  };
+}
+
 interface PendingRequest {
   readonly toolName: string;
   readonly input: Record<string, unknown>;
@@ -137,6 +181,53 @@ export function openClaudeSession(config: ProviderSessionConfig, options: Claude
   const abortController = new AbortController();
   const stderrTail: Array<string> = [];
   let closed = false;
+  // The turn as the session shows it: its prompt and steers not answered yet (by uuid), whether it
+  // was steered, the usage of the segments that did not end it, and a close owed after an interrupt.
+  const unanswered: Array<string> = [];
+  let turnActive = false;
+  let steered = false;
+  let heldUsage: ProviderTurnUsage | undefined;
+  let closeAfterTurn = false;
+
+  /** The events of a `result`: its `turn.completed` ends the turn, or is held while a prompt is unanswered. */
+  const settle = (
+    message: SDKResultMessage,
+    translated: ReadonlyArray<ProviderEvent>,
+    interrupting: boolean,
+  ): ReadonlyArray<ProviderEvent> => {
+    const answered = resultPromptUuids(message);
+    // A result for no prompt of this turn (a repeat, or with no turn): it ends nothing.
+    const stray = !turnActive || (answered.length > 0 && !answered.some((uuid) => unanswered.includes(uuid)));
+    if (answered.length > 0) {
+      for (const uuid of answered) {
+        const index = unanswered.indexOf(uuid);
+        if (index >= 0) unanswered.splice(index, 1);
+      }
+    } else if (!stray) unanswered.shift();
+    const hold = !interrupting && (unanswered.length > 0 || (steered && isSteerAbort(message)));
+    const out: Array<ProviderEvent> = [];
+    for (const event of translated) {
+      if (event.type !== "turn.completed") {
+        out.push(event);
+        continue;
+      }
+      if (stray && !interrupting) continue;
+      const usage =
+        heldUsage === undefined || event.usage === undefined
+          ? (event.usage ?? heldUsage)
+          : addUsage(heldUsage, event.usage);
+      if (hold) {
+        heldUsage = usage;
+        continue;
+      }
+      out.push({ ...event, ...(usage === undefined ? {} : { usage }) });
+      turnActive = false;
+      steered = false;
+      heldUsage = undefined;
+      unanswered.length = 0;
+    }
+    return out;
+  };
 
   const denyAll = (message: string) => {
     for (const [requestId, request] of pending) {
@@ -210,10 +301,30 @@ export function openClaudeSession(config: ProviderSessionConfig, options: Claude
 
   const run = withoutShadowedWarning(() => query({ prompt: input, options: queryOptions }));
 
+  function close(): void {
+    if (closed) return;
+    closed = true;
+    denyAll("The session was closed.");
+    input.close();
+    try {
+      run.close();
+    } catch {
+      abortController.abort();
+    }
+  }
+
   void (async () => {
     try {
       for await (const message of run) {
-        for (const event of translator.translate(message)) events.push(event);
+        const interrupting = translator.interruptRequested;
+        const translated = translator.translate(message);
+        for (const event of message.type === "result" ? settle(message, translated, interrupting) : translated) {
+          events.push(event);
+        }
+        if (closeAfterTurn && !turnActive) {
+          closeAfterTurn = false;
+          close();
+        }
       }
       events.push({ type: "session.exited" });
     } catch (error) {
@@ -273,10 +384,22 @@ export function openClaudeSession(config: ProviderSessionConfig, options: Claude
     events,
     send: (message) => {
       translator.interruptRequested = false;
-      input.push(sdkUserMessage(message));
+      const uuid = randomUUID();
+      unanswered.push(uuid);
+      turnActive = true;
+      input.push({ ...sdkUserMessage(message), uuid });
+    },
+    steer: (message) => {
+      if (closed || !turnActive || translator.interruptRequested) return false;
+      const uuid = randomUUID();
+      unanswered.push(uuid);
+      steered = true;
+      input.push({ ...sdkUserMessage(message), uuid, priority: "next" });
+      return true;
     },
     interrupt: async () => {
       translator.interruptRequested = true;
+      if (steered && unanswered.length > 0) closeAfterTurn = true;
       denyAll("The user interrupted the turn.");
       try {
         await run.interrupt();
@@ -285,17 +408,7 @@ export function openClaudeSession(config: ProviderSessionConfig, options: Claude
       }
     },
     respond,
-    close: () => {
-      if (closed) return;
-      closed = true;
-      denyAll("The session was closed.");
-      input.close();
-      try {
-        run.close();
-      } catch {
-        abortController.abort();
-      }
-    },
+    close,
   };
 }
 
