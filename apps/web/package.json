@@ -11,5 +11,12 @@
     "dev": "echo \"@disruptive/web: dev ainda não configurado\"",
     "build": "echo \"@disruptive/web: build ainda não configurado\"",
     "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@disruptive/contracts": "workspace:*",
+    "@disruptive/i18n": "workspace:*",
+    "@solidjs/web": "^2.0.5",
+    "@tauri-apps/api": "^2.9.0",
+    "solid-js": "^2.0.5"
   }
 }

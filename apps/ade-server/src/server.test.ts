@@ -51,16 +51,10 @@ describe("ade-server", () => {
     expect(await response.json()).toEqual({ ok: true, version: SERVER_VERSION });
   });
 
-  test("WebSocket with the right token connects (and echoes for now)", async () => {
+  test("WebSocket with the right token connects", async () => {
     const result = await connect(wsUrl(TOKEN));
     expect(result.opened).toBe(true);
-    if (!result.opened) return;
-    const echoed = new Promise<string>((resolve) =>
-      result.ws.addEventListener("message", (event) => resolve(String(event.data)), { once: true }),
-    );
-    result.ws.send("ping");
-    expect(await echoed).toBe("ping");
-    result.ws.close();
+    if (result.opened) result.ws.close();
   });
 
   test("WebSocket with a wrong token is refused", async () => {

@@ -1,0 +1,51 @@
+/**
+ * RPC handlers of the ade-server and the per-connection RPC server on the `/ws` socket.
+ *
+ * Port of T3 Code's `apps/server/src/ws.ts` (one `RpcServer` per WebSocket, built from
+ * `makeProtocolWithHttpEffectWebsocket`, with the socket wrapped by the heartbeat), pruned: no
+ * sessions, scopes, analytics, ack windows or frame splitting.
+ */
+import { AdeRpcGroup, type ServerInfo } from "@disruptive/contracts";
+import * as Effect from "effect/Effect";
+import { HttpServerRequest, type HttpServerResponse } from "effect/http";
+import * as RpcSerialization from "effect/rpc/RpcSerialization";
+import * as RpcServer from "effect/rpc/RpcServer";
+
+import { withSocketHeartbeat } from "./socketHeartbeat.ts";
+
+/** Handlers of every RPC in `AdeRpcGroup`. */
+export const rpcHandlers = (info: ServerInfo) =>
+  AdeRpcGroup.toHandlers({
+    "server.info": () => Effect.succeed(info),
+  });
+
+const RPC_SERVER_OPTIONS = {
+  disableTracing: true,
+  disableFatalDefects: true,
+} as const;
+
+/**
+ * Upgrades the current request to a WebSocket and serves `AdeRpcGroup` on it until it closes.
+ * JSON serialization: the heartbeat frame (`{"_tag":"Pong"}`) and T3's client pings are JSON text,
+ * the socket is loopback only, and frames stay readable in the devtools.
+ */
+export const serveRpcConnection = (
+  info: ServerInfo,
+): Effect.Effect<HttpServerResponse.HttpServerResponse, never, HttpServerRequest.HttpServerRequest> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const handlers = yield* rpcHandlers(info);
+      const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
+      yield* RpcServer.make(AdeRpcGroup, RPC_SERVER_OPTIONS).pipe(
+        Effect.provideService(RpcServer.Protocol, protocol),
+        Effect.provideContext(handlers),
+        Effect.forkScoped,
+      );
+      // The RPC protocol upgrades the request itself, so the heartbeat wraps the socket through it.
+      const withHeartbeat: HttpServerRequest.HttpServerRequest = Object.create(request, {
+        upgrade: { value: Effect.map(request.upgrade, withSocketHeartbeat) },
+      });
+      return yield* httpEffect.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, withHeartbeat));
+    }),
+  ).pipe(Effect.provide(RpcSerialization.layerJson));
