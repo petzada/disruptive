@@ -60,6 +60,7 @@ Cada item fecha uma issue do M0. Se a verificação falhar, o plano B já está 
 - **Effect 4 com `@effect/platform-bun`** e `bun:sqlite`: **plano B:** adaptar o `nodeSqliteClient` do T3 para `bun:sqlite`.
 - **Sidecar no Tauri 2 em Windows** (start, stop e restart com o app): obrigatório, sem plano B.
 - **Cofre do Windows pelo Tauri** (plugin `keyring` ou `stronghold`): usar `keyring`, que é o Credential Manager do Windows.
+  - **Verificado (#22, Tauri 2.13, Windows 11):** gravar, ler e apagar funciona, com unicode intacto e a credencial sobrevivendo a fechar e reabrir o app. Fica o caminho principal, mas sem plugin: três comandos Tauri próprios sobre `keyring-core` 1.1 + `windows-native-keyring-store` 1.1 (o `keyring` v4 virou só um "tudo em um" para CLI, e os plugins de keyring para Tauri não são confiáveis). Cuidados: limite de 2560 bytes por credencial (a senha vai em UTF-16, então 1280 caracteres), por isso o cache do Vault guarda no cofre só a chave e o conteúdo cifrado num arquivo; comandos `async`, porque uma chamada pode levar até ~1 s; persistência `Local`; serviço fixo no Rust e o segredo não volta para o webview. Detalhes em `spikes/0.5.4-keyring/RESULTADO.md`.
 
 ## Consequências
 - Nenhuma referência é host. Tudo o que vier de fora é portado e registrado em `THIRD_PARTY_NOTICES.md`.
