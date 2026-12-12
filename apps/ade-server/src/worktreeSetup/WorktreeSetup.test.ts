@@ -105,6 +105,8 @@ describe("detectSetup", () => {
       argv: ["/usr/bin/bash", join(dir, ".disruptive/setup.sh")],
     });
 
+    // The Git Bash lookup uses Windows paths: checked on the Windows runner only.
+    if (!isWindows) return;
     const gitRoot = freshDir("Git");
     writeFiles(gitRoot, { "cmd/git.exe": "", "bin/bash.exe": "" });
     expect(
