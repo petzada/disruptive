@@ -55,6 +55,7 @@ docs/             decisões, ADRs, specs e roadmap
 ## A verificar no M0
 Cada item fecha uma issue do M0. Se a verificação falhar, o plano B já está decidido:
 - **PTY no Bun compilado:** usar a API de terminal do Bun. **Plano B:** `node-pty` num processo Node mínimo, filho do sidecar.
+  - **Verificado (#19, Bun 1.4.5, Windows 11):** funciona pelo ConPTY a partir do binário compilado. Fica o caminho principal. Cuidados no adaptador: `proc.kill()` mata só o shell, então matar a árvore (`taskkill /T /F`) e depois `terminal.close()`; o fim do processo vem de `proc.exited`, não do callback `exit` do terminal; procurar `pwsh` e cair para `powershell.exe`. Detalhes em `spikes/0.5.1-pty/RESULTADO.md`.
 - **`@ff-labs/fff-node` no Bun:** **plano B:** busca com ripgrep (`rg`) embarcado.
 - **Effect 4 com `@effect/platform-bun`** e `bun:sqlite`: **plano B:** adaptar o `nodeSqliteClient` do T3 para `bun:sqlite`.
 - **Sidecar no Tauri 2 em Windows** (start, stop e restart com o app): obrigatório, sem plano B.
