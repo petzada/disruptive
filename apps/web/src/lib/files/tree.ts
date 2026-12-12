@@ -5,7 +5,8 @@
  *
  * - **Reload:** `git.changed` and `turn.finished` of the thread reload the folders already loaded and
  *   the marks, after a short debounce (the server already batches `git.changed`).
- * - **Filter:** narrows the loaded entries to the paths that contain the text (a flat list).
+ * - **Filter (`Ctrl+P`):** searches the whole worktree with `workspace.searchFiles` (debounced, best
+ *   first). Until the answer comes (or if the search fails), the loaded files that contain the text.
  * - **Keyboard:** WAI-ARIA tree with a roving focus, as a pure function (`fileTreeKeyAction`).
  */
 import type { AdeEvent, DiffFileStatus, FileEntry } from "@disruptive/contracts";
@@ -15,8 +16,17 @@ import { type Failure, failureOf } from "../projects/store.ts";
 import type { FilesApi } from "./api.ts";
 
 export const TREE_RELOAD_DEBOUNCE_MS = 300;
-/** Rows of a filtered list, at most (the filter only looks at loaded folders anyway). */
+/** Wait after the last keystroke of the filter before `workspace.searchFiles`. */
+export const SEARCH_DEBOUNCE_MS = 150;
+/** Rows of a filtered list, at most (the server answers up to 50; the local fallback is capped here). */
 export const FILTER_LIMIT = 200;
+
+/** The worktree search of the filter: the query it answers, and the files it found (best first). */
+export interface FileSearch {
+  query: string;
+  status: "idle" | "loading" | "ready" | "error";
+  results: FileEntry[];
+}
 
 export interface DirNode {
   status: "loading" | "ready" | "error";
@@ -30,6 +40,7 @@ export interface FileTreeState {
   expanded: Record<string, true>;
   showIgnored: boolean;
   filter: string;
+  search: FileSearch;
   /** The row with the roving focus (a file or folder path). */
   focused: string | undefined;
   /** What the thread changed, by path. */
@@ -82,7 +93,15 @@ export function visibleRows(state: FileTreeState): FileTreeRow[] {
     parent: parentOf(entry.path),
   });
 
-  const query = state.filter.trim().toLowerCase();
+  const typed = state.filter.trim();
+  const query = typed.toLowerCase();
+  if (query !== "" && state.search.status === "ready" && state.search.query === typed) {
+    const shown = state.search.results.slice(0, FILTER_LIMIT);
+    shown.forEach((entry, index) => {
+      rows.push({ ...row(entry, 0, shown.length, index + 1), name: entry.path });
+    });
+    return rows;
+  }
   if (query !== "") {
     const matches: FileEntry[] = [];
     for (const node of Object.values(state.dirs)) {
@@ -166,7 +185,10 @@ export interface FileTreeController {
   /** Opens the folders above `path` (loading them) and focuses it. */
   readonly reveal: (path: string) => Promise<void>;
   readonly setShowIgnored: (show: boolean) => Promise<void>;
+  /** Sets the text of the filter and, after the debounce, searches the worktree for it. */
   readonly setFilter: (filter: string) => void;
+  /** The filter has text whose worktree search has not answered yet. */
+  readonly searching: () => boolean;
   /** `git.changed` and `turn.finished` of the thread schedule a reload. */
   readonly handleEvent: (event: AdeEvent) => void;
   readonly dispose: () => void;
@@ -175,20 +197,25 @@ export interface FileTreeController {
 export function createFileTree(
   api: FilesApi | undefined,
   threadId: string,
-  options: { readonly debounceMs?: number } = {},
+  options: { readonly debounceMs?: number; readonly searchDebounceMs?: number } = {},
 ): FileTreeController {
   const debounceMs = options.debounceMs ?? TREE_RELOAD_DEBOUNCE_MS;
+  const searchDebounceMs = options.searchDebounceMs ?? SEARCH_DEBOUNCE_MS;
   const [state, setState] = createStore<FileTreeState>({
     threadId,
     dirs: {},
     expanded: {},
     showIgnored: false,
     filter: "",
+    search: { query: "", status: "idle", results: [] },
     focused: undefined,
     marks: {},
   });
   const [failure, setFailure] = createSignal<Failure | undefined>(undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The query asked last: answers to an older one are dropped. */
+  let searchQuery = "";
   let showIgnored = false;
   /** Bumped by `setShowIgnored`: answers of the previous mode are dropped. */
   let generation = 0;
@@ -259,6 +286,46 @@ export function createFileTree(
     });
   };
 
+  const search = async (query: string) => {
+    if (api === undefined) return;
+    try {
+      const found = await api.search({ threadId, query });
+      if (query !== searchQuery) return;
+      const results: FileEntry[] = [];
+      for (const entry of found) {
+        if (entry.kind !== "file") continue;
+        results.push({ name: entry.path.slice(entry.path.lastIndexOf("/") + 1), path: entry.path, kind: "file" });
+      }
+      setState((draft) => {
+        draft.search = { query, status: "ready", results };
+      });
+    } catch {
+      if (query !== searchQuery) return;
+      // The loaded files stay as the list (the fallback of `visibleRows`).
+      setState((draft) => {
+        draft.search = { query, status: "error", results: [] };
+      });
+    }
+  };
+
+  const setFilter = (filter: string) => {
+    const query = filter.trim();
+    if (searchTimer !== undefined) clearTimeout(searchTimer);
+    searchTimer = undefined;
+    const changed = query !== searchQuery;
+    searchQuery = query;
+    setState((draft) => {
+      draft.filter = filter;
+      if (query === "") draft.search = { query: "", status: "idle", results: [] };
+      else if (changed) draft.search = { query, status: "loading", results: [] };
+    });
+    if (query === "" || !changed || api === undefined) return;
+    searchTimer = setTimeout(() => {
+      searchTimer = undefined;
+      void search(query);
+    }, searchDebounceMs);
+  };
+
   return {
     state,
     failure,
@@ -279,10 +346,8 @@ export function createFileTree(
       });
       await load();
     },
-    setFilter: (filter) =>
-      setState((draft) => {
-        draft.filter = filter;
-      }),
+    setFilter,
+    searching: () => state.filter.trim() !== "" && state.search.status === "loading",
     handleEvent: (event) => {
       if (event.type !== "git.changed" && event.type !== "turn.finished") return;
       const payload = event.payload as { readonly threadId?: unknown } | null;
@@ -295,7 +360,9 @@ export function createFileTree(
     },
     dispose: () => {
       if (timer !== undefined) clearTimeout(timer);
+      if (searchTimer !== undefined) clearTimeout(searchTimer);
       timer = undefined;
+      searchTimer = undefined;
     },
   };
 }

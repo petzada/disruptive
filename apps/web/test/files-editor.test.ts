@@ -45,6 +45,7 @@ function fakeDisk(files: Record<string, DiskFile>) {
       return { size: content.length, mtime: clock };
     },
     changed: async () => [],
+    search: async () => [],
   };
   /** Someone else (the agent) writes the file. */
   const external = (path: string, content: string) => {

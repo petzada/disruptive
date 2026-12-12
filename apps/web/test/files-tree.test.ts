@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { AdeEvent, DiffFile, FileEntry } from "@disruptive/contracts";
+import type { AdeEvent, DiffFile, FileEntry, WorkspaceEntry } from "@disruptive/contracts";
 
 import type { FilesApi } from "../src/lib/files/api.ts";
 import { ancestorsOf, createFileTree, fileTreeKeyAction, visibleRows } from "../src/lib/files/tree.ts";
@@ -15,7 +15,11 @@ const dir = (path: string, ignored = false): FileEntry => ({
 const file = (path: string, ignored = false): FileEntry => ({ ...dir(path, ignored), kind: "file" });
 
 /** In-memory folders; `ignored` entries only come with `showIgnored`. */
-function fakeApi(folders: Record<string, FileEntry[]>, changed: DiffFile[] = []) {
+function fakeApi(
+  folders: Record<string, FileEntry[]>,
+  changed: DiffFile[] = [],
+  search: (query: string) => Promise<ReadonlyArray<WorkspaceEntry>> = async () => [],
+) {
   const calls: string[] = [];
   const api: FilesApi = {
     tree: async ({ dir: path, showIgnored }) => {
@@ -33,6 +37,10 @@ function fakeApi(folders: Record<string, FileEntry[]>, changed: DiffFile[] = [])
     changed: async () => {
       calls.push("changed");
       return changed;
+    },
+    search: async ({ threadId, query }) => {
+      calls.push(`search:${threadId}:${query}`);
+      return search(query);
     },
   };
   return { api, calls, folders };
@@ -111,6 +119,69 @@ describe("file tree store", () => {
     expect(visibleRows(tree.state)).toHaveLength(5);
   });
 
+  test("the filter searches the whole worktree (debounced) and lists the files found, best first", async () => {
+    const found: WorkspaceEntry[] = [
+      { path: "deep/inside/app.config.ts", kind: "file" },
+      { path: "deep/inside", kind: "dir" },
+      { path: "src/app.ts", kind: "file" },
+    ];
+    const { api, calls } = fakeApi(
+      FOLDERS(),
+      [{ path: "src/app.ts", status: "M", additions: 1, deletions: 0, binary: false }],
+      async () => found,
+    );
+    const tree = createFileTree(api, THREAD, { searchDebounceMs: 5 });
+    await tree.load();
+    tree.setFilter("a");
+    tree.setFilter("ap");
+    tree.setFilter("app ");
+    // Before the answer: the loaded files that match, and the search is pending.
+    expect(tree.searching()).toBe(true);
+    expect(visibleRows(tree.state)).toEqual([]);
+    await new Promise((done) => setTimeout(done, 20));
+    // Only the last text went to the server (trimmed), for this thread.
+    expect(calls.filter((call) => call.startsWith("search:"))).toEqual(["search:t1:app"]);
+    expect(tree.searching()).toBe(false);
+    const rows = visibleRows(tree.state);
+    expect(rows.map((row) => `${row.depth}:${row.name}:${row.mark ?? ""}`)).toEqual([
+      "0:deep/inside/app.config.ts:",
+      "0:src/app.ts:M",
+    ]);
+    expect(rows[0]).toMatchObject({ kind: "file", size: 2, position: 1, parent: "deep/inside" });
+    // Enter on a row of the list opens it.
+    expect(fileTreeKeyAction(rows, "deep/inside/app.config.ts", { key: "Enter" })).toEqual({
+      type: "open",
+      path: "deep/inside/app.config.ts",
+    });
+
+    tree.setFilter("");
+    expect(tree.state.search.status).toBe("idle");
+    expect(visibleRows(tree.state).map((row) => row.path)).toEqual(["src", "README.md"]);
+  });
+
+  test("a late answer for an older text is dropped; a failed search leaves the loaded files", async () => {
+    let release: ((entries: WorkspaceEntry[]) => void) | undefined;
+    const { api } = fakeApi(FOLDERS(), [], (query) =>
+      query === "slow"
+        ? new Promise((done) => {
+            release = done;
+          })
+        : Promise.reject({ _tag: "NotFound" }),
+    );
+    const tree = createFileTree(api, THREAD, { searchDebounceMs: 0 });
+    await tree.load();
+    await tree.expand("src");
+    tree.setFilter("slow");
+    await tick();
+    tree.setFilter("app");
+    await tick();
+    await tick();
+    release?.([{ path: "slow.ts", kind: "file" }]);
+    await tick();
+    expect(tree.state.search).toMatchObject({ query: "app", status: "error" });
+    expect(visibleRows(tree.state).map((row) => row.path)).toEqual(["src/app.ts"]);
+  });
+
   test("git.changed of the thread reloads the open folders after the debounce; others are ignored", async () => {
     const { api, calls, folders } = fakeApi(FOLDERS());
     const tree = createFileTree(api, THREAD, { debounceMs: 5 });
@@ -156,6 +227,7 @@ describe("file tree keyboard", () => {
       expanded: { src: true as const },
       showIgnored: false,
       filter: "",
+      search: { query: "", status: "idle" as const, results: [] },
       focused: undefined,
       marks: {},
     };

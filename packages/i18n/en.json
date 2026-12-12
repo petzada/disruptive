@@ -812,6 +812,7 @@
       "deleted": "deleted",
       "renamed": "renamed",
       "failed": "Couldn't read the changed files.",
+      "archived": "The worktree went away with the archive. The commits stay on the branch.",
       "more": {
         "one": "{count} more file in Review",
         "other": "{count} more files in Review"
@@ -1377,12 +1378,13 @@
       "title": "Files",
       "label": "Thread files",
       "filter": "Go to file",
-      "filterLabel": "Filter the loaded files",
+      "filterLabel": "Search the worktree files",
       "showIgnored": "Show ignored",
       "ignored": "ignored",
       "loading": "Loading the files",
       "empty": "Empty folder.",
-      "noMatch": "No file in the open folders has \"{query}\".",
+      "noMatch": "No file in the worktree has \"{query}\".",
+      "searching": "Searching the files",
       "error": "Could not read the folder.",
       "retry": "Try again",
       "markA": "new in this thread",

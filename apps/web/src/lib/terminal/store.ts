@@ -34,6 +34,8 @@ import {
   saveCustomTitles,
   selectTerminal,
   type TerminalsState,
+  type TerminalTarget,
+  terminalCreatePayload,
 } from "./state.ts";
 
 export interface Terminals {
@@ -45,8 +47,11 @@ export interface Terminals {
   /** Last action that failed, until dismissed or another action succeeds. */
   readonly failure: Accessor<Failure | undefined>;
   readonly dismissFailure: () => void;
-  /** New terminal in `cwd` (the server's default, the user folder, when absent). Resolves to its id. */
-  readonly create: (cwd?: string) => Promise<string | undefined>;
+  /**
+   * New terminal at `target`: a thread (its worktree, resolved by the server), a folder, or the
+   * server's default (the user folder) when absent. Resolves to its id.
+   */
+  readonly create: (target?: TerminalTarget) => Promise<string | undefined>;
   /** Kills the terminal (and its process tree) and removes the tab. */
   readonly close: (id: string) => Promise<void>;
   /** A new terminal in the same folder takes the place of an exited one. */
@@ -99,13 +104,11 @@ export function createTerminals(
     onCleanup(() => follower.stop());
   }
 
-  const createTerminal = async (cwd: string | undefined): Promise<Terminal | undefined> => {
+  const createTerminal = async (target: TerminalTarget): Promise<Terminal | undefined> => {
     if (client === undefined) return undefined;
     setCreating(true);
     try {
-      const terminal = await client.run((rpc) =>
-        rpc["terminal.create"]({ ...(cwd === undefined ? {} : { cwd }), ...lastSize }),
-      );
+      const terminal = await client.run((rpc) => rpc["terminal.create"](terminalCreatePayload(target, lastSize)));
       setFailure(undefined);
       return terminal;
     } catch (error) {
@@ -136,8 +139,8 @@ export function createTerminals(
     creating,
     failure,
     dismissFailure: () => setFailure(undefined),
-    create: async (cwd) => {
-      const terminal = await createTerminal(cwd);
+    create: async (target) => {
+      const terminal = await createTerminal(target ?? {});
       if (terminal === undefined) return undefined;
       setState((draft) => addTerminal(draft, terminal));
       return terminal.id;
@@ -153,7 +156,8 @@ export function createTerminals(
     reopen: async (id) => {
       const tab = state.tabs.find((candidate) => candidate.id === id);
       if (tab === undefined) return;
-      const terminal = await createTerminal(tab.cwd);
+      // Same folder as the exited one (its thread may be gone by now).
+      const terminal = await createTerminal({ cwd: tab.cwd });
       if (terminal === undefined) return;
       void closeOnServer(id);
       router.forget(id);

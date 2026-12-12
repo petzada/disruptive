@@ -26,6 +26,35 @@ export interface TerminalsState {
   activeId: string | undefined;
 }
 
+/**
+ * Where a new terminal opens (`terminal.create`): the active thread by id (the server resolves its
+ * worktree, or the project folder of a folder thread), else an explicit folder (the project of the
+ * "Nova thread"), else nothing (the server's default, the user folder).
+ */
+export type TerminalTarget = { readonly threadId: string } | { readonly cwd: string } | Record<string, never>;
+
+/** The target for the "+" on `pathname`: `/thread/<id>` sends only the id; `/new/<projectId>` the project folder. */
+export function terminalTargetFor(
+  pathname: string,
+  threadId: string | undefined,
+  projectPath: (projectId: string) => string | undefined,
+): TerminalTarget {
+  if (threadId !== undefined) return { threadId };
+  const projectId = /^\/new\/([^/]+)/.exec(pathname)?.[1];
+  const path = projectId === undefined ? undefined : projectPath(decodeURIComponent(projectId));
+  return path === undefined ? {} : { cwd: path };
+}
+
+/** The payload of `terminal.create` for `target`: `cwd` only when there is no thread. */
+export function terminalCreatePayload(
+  target: TerminalTarget,
+  size: { readonly cols: number; readonly rows: number },
+): { cwd?: string; threadId?: string; cols: number; rows: number } {
+  if ("threadId" in target && typeof target.threadId === "string") return { threadId: target.threadId, ...size };
+  if ("cwd" in target && typeof target.cwd === "string") return { cwd: target.cwd, ...size };
+  return { ...size };
+}
+
 export function emptyTerminalsState(): TerminalsState {
   return { status: "idle", tabs: [], activeId: undefined };
 }

@@ -16,6 +16,8 @@ import {
   TERMINAL_TITLES_KEY,
   type TerminalsState,
   tabTitle,
+  terminalCreatePayload,
+  terminalTargetFor,
 } from "../src/lib/terminal/state.ts";
 
 const terminal = (id: string, extra: Partial<Terminal> = {}): Terminal => ({
@@ -151,5 +153,32 @@ describe("custom names in storage", () => {
     expect(loadCustomTitles(memoryStore({ [TERMINAL_TITLES_KEY]: "[1]" }))).toEqual({});
     expect(loadCustomTitles(memoryStore({ [TERMINAL_TITLES_KEY]: '{"a":1,"b":"x"}' }))).toEqual({ b: "x" });
     expect(loadCustomTitles(undefined)).toEqual({});
+  });
+});
+
+describe("where a new terminal opens", () => {
+  const projects: Record<string, string> = { p1: "C:\\code\\loja", "p 2": "C:\\code\\outro" };
+  const projectPath = (id: string) => projects[id];
+  const size = { cols: 100, rows: 20 };
+
+  test("in a thread, terminal.create gets only the threadId (the server resolves its folder)", () => {
+    const target = terminalTargetFor("/thread/t1", "t1", projectPath);
+    expect(target).toEqual({ threadId: "t1" });
+    const payload = terminalCreatePayload(target, size);
+    expect(payload).toEqual({ threadId: "t1", cols: 100, rows: 20 });
+    expect("cwd" in payload).toBe(false);
+  });
+
+  test("without a thread: the project folder of the Nova thread as cwd, else nothing (home)", () => {
+    expect(terminalCreatePayload(terminalTargetFor("/new/p1", undefined, projectPath), size)).toEqual({
+      cwd: "C:\\code\\loja",
+      cols: 100,
+      rows: 20,
+    });
+    expect(terminalTargetFor(`/new/${encodeURIComponent("p 2")}`, undefined, projectPath)).toEqual({
+      cwd: "C:\\code\\outro",
+    });
+    expect(terminalTargetFor("/new/unknown", undefined, projectPath)).toEqual({});
+    expect(terminalCreatePayload(terminalTargetFor("/settings", undefined, projectPath), size)).toEqual(size);
   });
 });

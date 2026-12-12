@@ -812,6 +812,7 @@
       "deleted": "apagado",
       "renamed": "renomeado",
       "failed": "Não consegui ler os arquivos alterados.",
+      "archived": "A worktree saiu ao arquivar. Os commits continuam na branch.",
       "more": {
         "one": "Mais {count} arquivo em Revisar",
         "other": "Mais {count} arquivos em Revisar"
@@ -1377,12 +1378,13 @@
       "title": "Arquivos",
       "label": "Arquivos da thread",
       "filter": "Ir para arquivo",
-      "filterLabel": "Filtrar os arquivos carregados",
+      "filterLabel": "Buscar nos arquivos da worktree",
       "showIgnored": "Mostrar ignorados",
       "ignored": "ignorado",
       "loading": "Carregando os arquivos",
       "empty": "Pasta vazia.",
-      "noMatch": "Nenhum arquivo das pastas abertas tem \"{query}\".",
+      "noMatch": "Nenhum arquivo da worktree tem \"{query}\".",
+      "searching": "Buscando os arquivos",
       "error": "Não deu para ler a pasta.",
       "retry": "Tentar de novo",
       "markA": "novo nesta thread",

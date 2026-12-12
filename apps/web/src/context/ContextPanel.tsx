@@ -287,6 +287,8 @@ function fileIcon(file: DiffFile): IconName {
 
 function FilesSection(props: {
   readonly files: DiffController;
+  /** The thread is archived: a list that can no longer be read means the worktree went with it. */
+  readonly archived: boolean;
   readonly onOpenFile: ((path: string) => void) | undefined;
   readonly onOpenReview: (() => void) | undefined;
 }): JSX.Element {
@@ -294,14 +296,23 @@ function FilesSection(props: {
   const state = () => props.files.state;
   const shown = createMemo(() => state().files.slice(0, FILES_SHOWN));
   const hidden = () => Math.max(0, state().files.length - FILES_SHOWN);
+  const unreadable = () =>
+    state().status === "error" || state().status === "notFound" || props.files.failure() !== undefined;
   return (
     <Section
       title={i18n.t("context.files.title")}
-      aside={state().files.length > 0 ? i18n.t("context.files.count", { count: state().files.length }) : undefined}
+      aside={
+        state().files.length > 0 && !(props.archived && unreadable())
+          ? i18n.t("context.files.count", { count: state().files.length })
+          : undefined
+      }
     >
       <Switch>
         <Match when={state().status === "loading"}>
           <div class="cx-skel" aria-hidden="true" />
+        </Match>
+        <Match when={props.archived && unreadable()}>
+          <p class="cx-cap">{i18n.t("context.files.archived")}</p>
         </Match>
         <Match when={state().status === "error" || state().status === "notFound"}>
           <p class="cx-cap">{i18n.t("context.files.failed")}</p>
@@ -759,7 +770,12 @@ export function ContextPanel(props: ContextPanelProps): JSX.Element {
               <WorkspaceSection thread={current()} projectName={props.projectName} revealFolder={props.revealFolder} />
               <Show when={props.files}>
                 {(files) => (
-                  <FilesSection files={files()} onOpenFile={props.onOpenFile} onOpenReview={props.onOpenReview} />
+                  <FilesSection
+                    files={files()}
+                    archived={archived()}
+                    onOpenFile={props.onOpenFile}
+                    onOpenReview={props.onOpenReview}
+                  />
                 )}
               </Show>
               <Show when={!setupFirst()}>{setupSection()}</Show>
