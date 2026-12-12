@@ -22,10 +22,20 @@ export interface PermissionMenuProps {
   readonly disabled?: boolean | undefined;
   /** Calls `thread.setPermissionMode`. Resolves true when it changed. */
   readonly onChange: (mode: PermissionMode) => Promise<boolean>;
+  /** Open state, when the owner opens it (`/model`, `/permissions`). Default: the menu's own. */
+  readonly open?: boolean | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 export function PermissionMenu(props: PermissionMenuProps): JSX.Element {
   const i18n = useI18n();
+  // Always controlled: by the owner when it passes `open`, else by itself.
+  const [ownOpen, setOwnOpen] = createSignal(false);
+  const menuOpen = () => props.open ?? ownOpen();
+  const setMenuOpen = (open: boolean) => {
+    setOwnOpen(open);
+    props.onOpenChange?.(open);
+  };
   const [confirming, setConfirming] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const label = (mode: PermissionMode) =>
@@ -58,7 +68,7 @@ export function PermissionMenu(props: PermissionMenuProps): JSX.Element {
 
   return (
     <>
-      <Menu placement="top-end">
+      <Menu placement="top-end" open={menuOpen()} onOpenChange={setMenuOpen}>
         <MenuTrigger
           variant="ghost"
           size="sm"

@@ -7,6 +7,9 @@
  *   and `Ctrl+Enter` sends it now (steer). `Esc` twice or `Ctrl+.` stop the agent.
  * - `@` opens the list of files and folders of the worktree (`FileMentionList`): `↑`/`↓` move,
  *   `Enter`/`Tab` pick (a chip `@caminho`), `Esc` closes. The text box is its combobox.
+ * - `/` at the very start opens the commands (`CommandList`, 1.4.3, with `commands`): the same keys. A
+ *   built-in (`builtinActions`) runs here and leaves the text; a Claude Code command or skill becomes
+ *   `/name ` at the start of the text, and the message carries it to the agent, which runs it.
  * - The draft is kept per thread (`lib/composer/drafts.ts`).
  * - Images and files (1.4.2, with `attachments`): `Ctrl+V` of an image, dropping files on the box, or
  *   the paperclip (the file picker). Each one goes up at once (`attachment.upload`); images become
@@ -14,12 +17,15 @@
  *   over 10 MB, more than 10 images) is said above the box. Sending waits for the uploads.
  *
  * Extension points: `tools` (left of the bar, after the paperclip), `actions` (right of the bar),
- * `sendOptions` (the ▾ of Enviar) and `findTrigger` already knows `/` (commands are the 1.4.3).
+ * `sendOptions` (the ▾ of Enviar).
  */
 import {
   ATTACHMENT_MAX_PER_MESSAGE,
+  BUILTIN_COMMANDS,
+  type BuiltinCommand,
   type MessageDelivery,
   type Part,
+  type SlashCommand,
   type WorkspaceEntry,
 } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
@@ -44,6 +50,7 @@ import {
   type Rejection,
   rememberLocal,
 } from "../lib/composer/attachments.ts";
+import { filterCommands, insertCommand } from "../lib/composer/commands.ts";
 import {
   addImage,
   addMention,
@@ -58,10 +65,12 @@ import {
   removeMention,
   removeTrigger,
   type Trigger,
+  type TriggerChar,
 } from "../lib/composer/draft.ts";
 import { type DraftScope, loadDraft, saveDraft } from "../lib/composer/drafts.ts";
 import { browserStore, type KeyValueStore } from "../lib/prefs/storage.ts";
 import { AttachmentThumb } from "./AttachmentThumb.tsx";
+import { CommandList, type CommandListState } from "./CommandList.tsx";
 import { FileMentionList, type MentionListState } from "./FileMentionList.tsx";
 
 /** Two Esc within this window stop the agent. */
@@ -92,6 +101,10 @@ export interface ComposerProps {
   readonly attachments?: AttachmentApi | undefined;
   /** Searches the worktree for `@`. Without it, `@` is plain text. */
   readonly search?: ((query: string) => Promise<ReadonlyArray<WorkspaceEntry>>) | undefined;
+  /** Lists the commands for `/` (`commands.list`). Without it, `/` is plain text. */
+  readonly commands?: (() => Promise<ReadonlyArray<SlashCommand>>) | undefined;
+  /** What each built-in does here. A built-in without an action is not listed. */
+  readonly builtinActions?: Partial<Record<BuiltinCommand, () => void>> | undefined;
   readonly sendOptions?: ReadonlyArray<SendOption> | undefined;
   /** Left of the bar. */
   readonly tools?: JSX.Element;
@@ -162,6 +175,23 @@ export function Composer(props: ComposerProps): JSX.Element {
     list = next;
     setListSignal(next);
   };
+  const closedCommands: CommandListState = {
+    open: false,
+    query: "",
+    items: [],
+    active: -1,
+    loading: false,
+    failed: false,
+  };
+  let commandList: CommandListState = closedCommands;
+  const [commandState, setCommandSignal] = createSignal<CommandListState>(closedCommands);
+  const setCommands = (next: CommandListState) => {
+    commandList = next;
+    setCommandSignal(next);
+  };
+  /** Every command of the last `commands.list` (filtered locally while typing). */
+  let allCommands: ReadonlyArray<SlashCommand> = [];
+  let commandsFailed = false;
   let trigger: Trigger | undefined;
   /** A trigger closed with Esc stays closed until another one starts. */
   let dismissedAt: number | undefined;
@@ -191,6 +221,8 @@ export function Composer(props: ComposerProps): JSX.Element {
   );
 
   const empty = createMemo(() => isEmptyDraft(draft()));
+  const listOpen = createMemo(() => listState().open || commandState().open);
+  const activeIndex = createMemo(() => (commandState().open ? commandState().active : listState().active));
   const uploading = createMemo(() => uploads().some((upload) => !upload.failed));
   const isUploading = () => uploadList.some((upload) => !upload.failed);
   const canAttach = () => props.attachments !== undefined && props.disabled !== true;
@@ -259,6 +291,44 @@ export function Composer(props: ComposerProps): JSX.Element {
     request++;
     trigger = undefined;
     if (list.open) setList(closedList);
+    if (commandList.open) setCommands(closedCommands);
+  };
+
+  const hasBuiltin = (name: BuiltinCommand) => props.builtinActions?.[name] !== undefined;
+  /** The `/` list for `query`, from what is loaded; the active option is the best match. */
+  const showCommands = (query: string, loading: boolean) => {
+    const filtered = filterCommands(allCommands, query, hasBuiltin);
+    setCommands({
+      open: true,
+      query,
+      items: filtered.items,
+      active: filtered.best,
+      loading,
+      failed: commandsFailed,
+    });
+  };
+  /** Built-ins known here, while (or if) the server's list does not come. */
+  const localBuiltins = (): SlashCommand[] =>
+    BUILTIN_COMMANDS.map((name) => ({ name, description: "", source: "builtin" as const, kind: "command" as const }));
+
+  const loadCommands = () => {
+    const load = props.commands;
+    if (load === undefined) return;
+    const ticket = ++request;
+    void load().then(
+      (items) => {
+        allCommands = items;
+        commandsFailed = false;
+        if (ticket !== request || !commandList.open) return;
+        showCommands(commandList.query, false);
+      },
+      () => {
+        commandsFailed = true;
+        if (allCommands.length === 0) allCommands = localBuiltins();
+        if (ticket !== request || !commandList.open) return;
+        showCommands(commandList.query, false);
+      },
+    );
   };
 
   const runSearch = (query: string) => {
@@ -277,12 +347,15 @@ export function Composer(props: ComposerProps): JSX.Element {
     );
   };
 
-  /** Opens, updates or closes the `@` list from where the caret is. */
+  /** Opens, updates or closes the `@` or `/` list from where the caret is. */
   const syncTrigger = () => {
-    if (input === undefined || props.search === undefined || props.disabled === true) return closeList();
+    const chars: TriggerChar[] = [];
+    if (props.search !== undefined) chars.push("@");
+    if (props.commands !== undefined) chars.push("/");
+    if (input === undefined || chars.length === 0 || props.disabled === true) return closeList();
     const caret = input.selectionStart ?? input.value.length;
     if (input.selectionEnd !== caret) return closeList();
-    const found = findTrigger(input.value, caret, ["@"]);
+    const found = findTrigger(input.value, caret, chars);
     if (found === undefined) {
       dismissedAt = undefined;
       return closeList();
@@ -290,7 +363,18 @@ export function Composer(props: ComposerProps): JSX.Element {
     if (dismissedAt === found.start) return;
     dismissedAt = undefined;
     const same = trigger !== undefined && trigger.start === found.start && trigger.query === found.query;
+    const sameStart = trigger !== undefined && trigger.start === found.start && trigger.char === found.char;
     trigger = found;
+    if (found.char === "/") {
+      if (list.open) setList(closedList);
+      if (same && commandList.open) return;
+      // A new `/` asks the server again (the skills may have changed); typing after it filters locally.
+      const fresh = !(sameStart && commandList.open);
+      showCommands(found.query, fresh || commandList.loading);
+      if (fresh) loadCommands();
+      return;
+    }
+    if (commandList.open) setCommands(closedCommands);
     if (same && list.open) return;
     setList({
       open: true,
@@ -310,6 +394,27 @@ export function Composer(props: ComposerProps): JSX.Element {
     input.value = removed.text;
     input.setSelectionRange(removed.caret, removed.caret);
     setDraft(addMention({ ...current, text: removed.text }, entry));
+    closeList();
+    input.focus();
+  };
+
+  const pickCommand = (command: SlashCommand) => {
+    if (input === undefined || trigger === undefined) return;
+    const removed = removeTrigger(input.value, trigger);
+    const action = command.source === "builtin" ? props.builtinActions?.[command.name as BuiltinCommand] : undefined;
+    if (command.source === "builtin") {
+      // A built-in runs here: its `/word` leaves the text.
+      input.value = removed.text;
+      input.setSelectionRange(removed.caret, removed.caret);
+      setDraft({ ...current, text: removed.text });
+      closeList();
+      action?.();
+      return;
+    }
+    const next = insertCommand(removed.text, command.name);
+    input.value = next.text;
+    input.setSelectionRange(next.caret, next.caret);
+    setDraft({ ...current, text: next.text });
     closeList();
     input.focus();
   };
@@ -334,7 +439,35 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
   };
 
+  const commandKey = (event: KeyboardEvent): boolean => {
+    if (!commandList.open) return false;
+    switch (event.key) {
+      case "ArrowDown":
+      case "ArrowUp":
+        setCommands({
+          ...commandList,
+          active: moveActive(commandList.active, commandList.items.length, event.key === "ArrowDown" ? 1 : -1),
+        });
+        return true;
+      case "Enter":
+      case "Tab": {
+        if (event.shiftKey || event.isComposing) return false;
+        const command = commandList.items[commandList.active];
+        if (command === undefined) return event.key === "Enter" && commandList.loading;
+        pickCommand(command);
+        return true;
+      }
+      case "Escape":
+        dismissedAt = trigger?.start;
+        closeList();
+        return true;
+      default:
+        return false;
+    }
+  };
+
   const listKey = (event: KeyboardEvent): boolean => {
+    if (commandKey(event)) return true;
     if (!list.open) return false;
     switch (event.key) {
       case "ArrowDown":
@@ -437,6 +570,15 @@ export function Composer(props: ComposerProps): JSX.Element {
               {i18n.t("thread.attach.drop")}
             </div>
           </Show>
+          <Show when={commandState().open}>
+            <CommandList
+              id={listId}
+              optionId={optionId}
+              state={commandState()}
+              onPick={pickCommand}
+              onHover={(index) => setCommands({ ...commandList, active: index })}
+            />
+          </Show>
           <Show when={listState().open}>
             <FileMentionList
               id={listId}
@@ -528,11 +670,9 @@ export function Composer(props: ComposerProps): JSX.Element {
             aria-label={i18n.t("thread.composer.label")}
             aria-autocomplete="list"
             aria-haspopup="listbox"
-            aria-expanded={listState().open ? "true" : "false"}
-            aria-controls={listState().open ? listId : undefined}
-            aria-activedescendant={
-              listState().open && listState().active >= 0 ? optionId(listState().active) : undefined
-            }
+            aria-expanded={listOpen() ? "true" : "false"}
+            aria-controls={listOpen() ? listId : undefined}
+            aria-activedescendant={listOpen() && activeIndex() >= 0 ? optionId(activeIndex()) : undefined}
             aria-keyshortcuts="Enter Shift+Enter Control+Enter"
             placeholder={props.placeholder}
             disabled={props.disabled === true}

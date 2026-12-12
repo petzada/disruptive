@@ -470,7 +470,7 @@
     },
     "composer": {
       "label": "Mensagem",
-      "placeholder": "Mensagem para o Claude Code. Use @ para citar arquivos.",
+      "placeholder": "Mensagem para o Claude Code. Use @ para citar arquivos e / para comandos.",
       "placeholderBusy": "Mensagem para o Claude Code. Ela entra na fila enquanto ele trabalha.",
       "placeholderNew": "Descreva a tarefa.",
       "noServer": "Sem servidor: mensagens não podem ser enviadas agora.",
@@ -511,6 +511,27 @@
         "description": "O Claude Code vai rodar comandos, instalar pacotes e editar ou apagar arquivos sem perguntar antes. As perguntas dele continuam chegando. Use só em código em que você confia.",
         "cancel": "Cancelar",
         "confirm": "Pular permissões"
+      }
+    },
+    "commands": {
+      "label": "Comandos e skills",
+      "title": "Comandos e skills",
+      "titleQuery": "Comandos com \"{query}\"",
+      "failed": "Não consegui listar as skills do Claude agora. Os comandos do disruptive continuam aqui.",
+      "none": "Nenhum comando com \"{query}\". Esc fecha e deixa o texto como está.",
+      "group": {
+        "builtin": "disruptive",
+        "project": "Projeto",
+        "user": "Seus comandos e skills",
+        "plugin": "Plugins",
+        "claude": "Claude Code"
+      },
+      "builtin": {
+        "clear": "Nova thread nesta pasta, com o contexto limpo",
+        "compact": "Resume a conversa para liberar contexto",
+        "model": "Troca o modelo e o esforço",
+        "permissions": "Muda a permissão desta thread",
+        "review": "Abre a revisão das mudanças"
       }
     },
     "mention": {

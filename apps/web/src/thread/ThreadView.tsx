@@ -8,8 +8,13 @@
  * header shows "Esperando você" while a request waits (click or Ctrl+Shift+A goes to it). A request
  * that arrives while the thread is open is announced (assertive) and takes the focus, unless you are
  * typing. The "+" of the footer changes the permission mode of the thread.
+ *
+ * Commands (`/`, 1.4.3): the composer lists `commands.list` of the thread. The built-ins run here:
+ * `/review` opens the diff (`onReview`), `/model` and `/permissions` open their menus, `/clear` opens a
+ * new thread in the project (`onNewThread`) and `/compact` asks Claude Code to compact (its own
+ * `/compact`, until `thread.compact`).
  */
-import type { MessageDelivery, Part } from "@disruptive/contracts";
+import type { BuiltinCommand, MessageDelivery, Part } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Button, Icon, IconButton } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
@@ -73,7 +78,15 @@ export function TimelineSkeleton(): JSX.Element {
   );
 }
 
-export function ThreadView(props: { readonly threadId: string }): JSX.Element {
+export interface ThreadViewProps {
+  readonly threadId: string;
+  /** `/review`: opens the diff screen. */
+  readonly onReview?: (() => void) | undefined;
+  /** `/clear`: a new thread in the project (the "Nova thread" page). */
+  readonly onNewThread?: ((projectId: string) => void) | undefined;
+}
+
+export function ThreadView(props: ThreadViewProps): JSX.Element {
   const i18n = useI18n();
   const ade = useAde();
   const controller = createThreadController(ade.client, props.threadId);
@@ -131,6 +144,27 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
   };
   window.addEventListener("keydown", onWindowKeyDown);
   onCleanup(() => window.removeEventListener("keydown", onWindowKeyDown));
+
+  const [modelOpen, setModelOpen] = createSignal(false);
+  const [permissionOpen, setPermissionOpen] = createSignal(false);
+  const listCommands = () => {
+    const client = ade.client;
+    if (client === undefined) return Promise.reject(new Error("no server"));
+    return client.run((api) => api["commands.list"]({ threadId: props.threadId }));
+  };
+  const builtinActions = createMemo(() => {
+    const actions: Partial<Record<BuiltinCommand, () => void>> = {
+      model: () => setModelOpen(true),
+      permissions: () => setPermissionOpen(true),
+      compact: () => void send([{ type: "text", text: "/compact" }], "auto"),
+    };
+    const review = props.onReview;
+    if (review !== undefined) actions.review = review;
+    const newThread = props.onNewThread;
+    const projectId = state.thread?.projectId;
+    if (newThread !== undefined && projectId !== undefined) actions.clear = () => newThread(projectId);
+    return actions;
+  });
 
   const send = async (parts: Part[], delivery: MessageDelivery): Promise<boolean> => {
     const accepted = await controller.send(parts, delivery);
@@ -271,6 +305,8 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
         onSend={send}
         onStop={() => void controller.interrupt()}
         search={controller.searchFiles}
+        commands={ade.client === undefined ? undefined : listCommands}
+        builtinActions={builtinActions()}
         attachments={ade.client === undefined ? undefined : attachments}
         actions={
           <Show when={state.thread}>
@@ -281,6 +317,8 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
                 lastModel={state.lastUsage?.model}
                 disabled={offlineOrNoServer()}
                 onChange={controller.setModel}
+                open={modelOpen()}
+                onOpenChange={setModelOpen}
               />
             )}
           </Show>
@@ -316,6 +354,8 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
                     projectDefault={projectDefault()}
                     disabled={offlineOrNoServer()}
                     onChange={controller.setPermissionMode}
+                    open={permissionOpen()}
+                    onOpenChange={setPermissionOpen}
                   />
                 )}
               </Show>
