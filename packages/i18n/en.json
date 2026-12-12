@@ -513,6 +513,14 @@
         "confirm": "Skip permissions"
       }
     },
+    "ci": {
+      "pending": "CI running",
+      "passing": "CI passed",
+      "failing": "CI failed",
+      "merged": "Merged",
+      "closed": "PR closed",
+      "hint": "PR #{number}: {state}. See the Context tab."
+    },
     "mention": {
       "label": "Files and folders",
       "title": "Files and folders",
@@ -723,6 +731,166 @@
       "oldSide": "(previous version)"
     },
     "openInEditor": "Open in editor"
+  },
+  "context": {
+    "noThread": "Open a thread to see its context: context usage, branch, setup, issue and PR.",
+    "loading": "Loading the context",
+    "loadFailed": "Couldn't load the context of this thread.",
+    "notFound": "This thread no longer exists.",
+    "retry": "Try again",
+    "usage": {
+      "title": "Conversation context",
+      "amount": "{used} of {window}",
+      "none": "Shows up after the agent's first answer.",
+      "label": "Context used: {percent}%",
+      "warn": "Over 70% of the window in use.",
+      "danger": "Over 85% of the window in use. The agent may compact the conversation."
+    },
+    "agent": {
+      "title": "Agent",
+      "model": "Model",
+      "effort": "Effort",
+      "permission": "Permission"
+    },
+    "workspace": {
+      "title": "Environment",
+      "project": "Project",
+      "branch": "Branch",
+      "base": "from {ref}",
+      "folder": "In the project folder, no worktree",
+      "path": "Folder",
+      "copy": "Copy path",
+      "copied": "Path copied",
+      "reveal": "Open in Explorer",
+      "revealSoon": "Open in Explorer (coming soon)"
+    },
+    "files": {
+      "title": "Changed files",
+      "count": {
+        "one": "{count} file",
+        "other": "{count} files"
+      },
+      "none": "No file created or changed in this thread.",
+      "open": "Open {path}",
+      "added": "new",
+      "deleted": "deleted",
+      "renamed": "renamed",
+      "failed": "Couldn't read the changed files.",
+      "more": {
+        "one": "{count} more file in Review",
+        "other": "{count} more files in Review"
+      }
+    },
+    "setup": {
+      "title": "Worktree setup",
+      "running": "Running {command}…",
+      "succeeded": "{command} finished.",
+      "failed": "{command} failed.",
+      "skipped": "{command} failed and you went on without it.",
+      "waiting": "The agent starts when the setup finishes.",
+      "failure": {
+        "exit": "Exited with code {code}.",
+        "timeout": "Went past the time limit.",
+        "spawn": "Couldn't start the command.",
+        "cancelled": "It was cancelled.",
+        "interrupted": "The app closed in the middle of the setup."
+      },
+      "showOutput": "Show output",
+      "hideOutput": "Hide output",
+      "noOutput": "No output.",
+      "retry": "Try again",
+      "skip": "Continue anyway"
+    },
+    "issue": {
+      "title": "Source issue",
+      "link": "#{number} {title}"
+    },
+    "pr": {
+      "title": "Pull request",
+      "link": "PR #{number}",
+      "openOnGitHub": "Open PR #{number} on GitHub",
+      "state": {
+        "open": "Open",
+        "merged": "Merged",
+        "closed": "Closed",
+        "draft": "Draft"
+      },
+      "ci": {
+        "pending": "CI running",
+        "passing": "CI passed",
+        "failing": "CI failed",
+        "none": "No checks"
+      },
+      "checks": "Checks",
+      "check": {
+        "pending": "pending",
+        "passed": "passed",
+        "failed": "failed"
+      },
+      "reviews": "Reviews",
+      "review": {
+        "approved": "approved",
+        "changesRequested": "requested changes",
+        "commented": "commented",
+        "dismissed": "dismissed",
+        "pending": "pending"
+      },
+      "pending": {
+        "one": "{count} review or comment hasn't gone to the agent yet.",
+        "other": "{count} reviews or comments haven't gone to the agent yet."
+      },
+      "fix": "Fix",
+      "fixHint": "Sends the failed checks and the reviews to the agent.",
+      "fixSent": "Sent the failures and the reviews to the agent.",
+      "fixNothing": "Nothing to fix right now.",
+      "loading": "Reading the PR on GitHub…",
+      "failed": "Couldn't read the PR on GitHub.",
+      "checkedAt": "Read from GitHub {time}",
+      "mergedNote": "Without local changes, the worktree is removed on its own."
+    },
+    "actions": {
+      "title": "Actions",
+      "archive": "Archive thread",
+      "archived": "Thread archived. Sending a message reopens it."
+    },
+    "archive": {
+      "title": "Archive this thread?",
+      "description": "The agent stops and the thread leaves the list. It stays readable in Archived.",
+      "removeWorktree": "Remove the worktree (the branch {branch} stays)",
+      "cancel": "Cancel",
+      "confirm": "Archive"
+    },
+    "dirty": {
+      "title": "The worktree has unsaved changes",
+      "description": "Removing it now deletes the uncommitted changes from the worktree. The commits and the branch {branch} stay.",
+      "force": "Remove anyway"
+    },
+    "merged": {
+      "title": "PR merged; there are local changes",
+      "text": "PR #{number} was merged, but the worktree has changes or commits that aren't on the remote. The automatic cleanup left it alone.",
+      "keep": "Keep",
+      "archive": "Archive"
+    }
+  },
+  "notifications": {
+    "prFallback": "PR #{number}",
+    "ciFailed": {
+      "title": "CI failed on PR #{number}",
+      "body": "{title}",
+      "bodyChecks": {
+        "one": "{title}: {checks} failed.",
+        "other": "{title}: {checks} failed."
+      }
+    },
+    "review": {
+      "title": "New review on PR #{number}",
+      "body": "{title}",
+      "bodyFrom": "{title}: review from {reviewers}."
+    },
+    "prMergedWithChanges": {
+      "title": "PR merged; there are local changes",
+      "body": "{title}: the worktree was kept. Open the thread to keep or archive it."
+    }
   },
   "terminal": {
     "tabs": "Terminals",

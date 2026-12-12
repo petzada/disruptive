@@ -513,6 +513,14 @@
         "confirm": "Pular permissões"
       }
     },
+    "ci": {
+      "pending": "CI rodando",
+      "passing": "CI passou",
+      "failing": "CI falhou",
+      "merged": "Mergeada",
+      "closed": "PR fechada",
+      "hint": "PR #{number}: {state}. Ver na aba Contexto."
+    },
     "mention": {
       "label": "Arquivos e pastas",
       "title": "Arquivos e pastas",
@@ -723,6 +731,166 @@
       "oldSide": "(versão anterior)"
     },
     "openInEditor": "Abrir no editor"
+  },
+  "context": {
+    "noThread": "Abra uma thread para ver o contexto dela: uso do contexto, branch, setup, issue e PR.",
+    "loading": "Carregando o contexto",
+    "loadFailed": "Não consegui carregar o contexto desta thread.",
+    "notFound": "Esta thread não existe mais.",
+    "retry": "Tentar de novo",
+    "usage": {
+      "title": "Contexto da conversa",
+      "amount": "{used} de {window}",
+      "none": "Aparece depois da primeira resposta do agente.",
+      "label": "Contexto usado: {percent}%",
+      "warn": "Mais de 70% da janela em uso.",
+      "danger": "Mais de 85% da janela em uso. O agente pode compactar a conversa."
+    },
+    "agent": {
+      "title": "Agente",
+      "model": "Modelo",
+      "effort": "Esforço",
+      "permission": "Permissão"
+    },
+    "workspace": {
+      "title": "Ambiente",
+      "project": "Projeto",
+      "branch": "Branch",
+      "base": "a partir de {ref}",
+      "folder": "Na pasta do projeto, sem worktree",
+      "path": "Pasta",
+      "copy": "Copiar caminho",
+      "copied": "Caminho copiado",
+      "reveal": "Abrir no Explorer",
+      "revealSoon": "Abrir no Explorer (em breve)"
+    },
+    "files": {
+      "title": "Arquivos alterados",
+      "count": {
+        "one": "{count} arquivo",
+        "other": "{count} arquivos"
+      },
+      "none": "Nenhum arquivo criado ou alterado nesta thread.",
+      "open": "Abrir {path}",
+      "added": "novo",
+      "deleted": "apagado",
+      "renamed": "renomeado",
+      "failed": "Não consegui ler os arquivos alterados.",
+      "more": {
+        "one": "Mais {count} arquivo em Revisar",
+        "other": "Mais {count} arquivos em Revisar"
+      }
+    },
+    "setup": {
+      "title": "Setup da worktree",
+      "running": "Rodando {command}…",
+      "succeeded": "{command} terminou.",
+      "failed": "{command} falhou.",
+      "skipped": "{command} falhou e você continuou sem ele.",
+      "waiting": "O agente começa quando o setup terminar.",
+      "failure": {
+        "exit": "Saiu com o código {code}.",
+        "timeout": "Passou do tempo limite.",
+        "spawn": "Não consegui iniciar o comando.",
+        "cancelled": "Foi cancelado.",
+        "interrupted": "O app fechou no meio do setup."
+      },
+      "showOutput": "Ver saída",
+      "hideOutput": "Esconder saída",
+      "noOutput": "Sem saída.",
+      "retry": "Tentar de novo",
+      "skip": "Continuar mesmo assim"
+    },
+    "issue": {
+      "title": "Issue de origem",
+      "link": "#{number} {title}"
+    },
+    "pr": {
+      "title": "Pull request",
+      "link": "PR #{number}",
+      "openOnGitHub": "Abrir a PR #{number} no GitHub",
+      "state": {
+        "open": "Aberta",
+        "merged": "Mergeada",
+        "closed": "Fechada",
+        "draft": "Rascunho"
+      },
+      "ci": {
+        "pending": "CI rodando",
+        "passing": "CI passou",
+        "failing": "CI falhou",
+        "none": "Sem checks"
+      },
+      "checks": "Checks",
+      "check": {
+        "pending": "pendente",
+        "passed": "passou",
+        "failed": "falhou"
+      },
+      "reviews": "Reviews",
+      "review": {
+        "approved": "aprovou",
+        "changesRequested": "pediu mudanças",
+        "commented": "comentou",
+        "dismissed": "dispensado",
+        "pending": "pendente"
+      },
+      "pending": {
+        "one": "{count} review ou comentário ainda não foi para o agente.",
+        "other": "{count} reviews ou comentários ainda não foram para o agente."
+      },
+      "fix": "Corrigir",
+      "fixHint": "Manda os checks que falharam e os reviews para o agente.",
+      "fixSent": "Mandei as falhas e os reviews para o agente.",
+      "fixNothing": "Nada para corrigir agora.",
+      "loading": "Lendo a PR no GitHub…",
+      "failed": "Não consegui ler a PR no GitHub.",
+      "checkedAt": "Lida no GitHub {time}",
+      "mergedNote": "Sem mudanças locais, a worktree é removida sozinha."
+    },
+    "actions": {
+      "title": "Ações",
+      "archive": "Arquivar thread",
+      "archived": "Thread arquivada. Mandar uma mensagem reabre ela."
+    },
+    "archive": {
+      "title": "Arquivar esta thread?",
+      "description": "O agente para e a thread sai da lista. Ela continua legível em Arquivadas.",
+      "removeWorktree": "Remover a worktree (a branch {branch} fica)",
+      "cancel": "Cancelar",
+      "confirm": "Arquivar"
+    },
+    "dirty": {
+      "title": "A worktree tem mudanças não salvas",
+      "description": "Remover agora apaga da worktree as mudanças sem commit. Os commits e a branch {branch} ficam.",
+      "force": "Remover mesmo assim"
+    },
+    "merged": {
+      "title": "PR mergeada; há mudanças locais",
+      "text": "A PR #{number} foi mergeada, mas a worktree tem mudanças ou commits que não estão no remoto. A limpeza automática não mexeu nela.",
+      "keep": "Manter",
+      "archive": "Arquivar"
+    }
+  },
+  "notifications": {
+    "prFallback": "PR #{number}",
+    "ciFailed": {
+      "title": "CI falhou na PR #{number}",
+      "body": "{title}",
+      "bodyChecks": {
+        "one": "{title}: {checks} falhou.",
+        "other": "{title}: {checks} falharam."
+      }
+    },
+    "review": {
+      "title": "Novo review na PR #{number}",
+      "body": "{title}",
+      "bodyFrom": "{title}: review de {reviewers}."
+    },
+    "prMergedWithChanges": {
+      "title": "PR mergeada; há mudanças locais",
+      "body": "{title}: a worktree foi mantida. Abra a thread para manter ou arquivar."
+    }
   },
   "terminal": {
     "tabs": "Terminais",

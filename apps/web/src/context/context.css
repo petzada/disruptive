@@ -1,0 +1,500 @@
+/*
+ * Aba Contexto do painel direito (tela 01 `.panel`: .p-section, .p-title, .meter, .file de
+ * design/components.css), reescrita com o prefixo .cx-. Só tokens de @disruptive/tokens.
+ */
+
+/* O corpo da aba (.panel-scroll do shell): as seções já têm o respiro de cima e de baixo. */
+.panel-scroll.cx-scroll {
+  padding-block: 0;
+}
+
+.cx-panel {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+.cx-section {
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.cx-section:last-of-type {
+  border-bottom: 0;
+}
+
+.cx-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-muted);
+}
+
+.cx-title h3 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: var(--weight-medium);
+}
+
+.cx-aside {
+  white-space: nowrap;
+}
+
+.cx-subtitle {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+.cx-cap {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-muted);
+}
+
+.cx-cap:empty {
+  display: none;
+}
+
+.cx-cap.warn {
+  color: var(--color-warn-text);
+}
+
+.cx-cap.danger {
+  color: var(--color-danger-text);
+}
+
+.cx-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cx-muted {
+  color: var(--color-text-muted);
+}
+
+.cx-ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Barra de uso do contexto: âmbar a partir de 70% e vermelha a partir de 85% (spec m1/03). */
+.cx-meter {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-fill-2);
+  overflow: hidden;
+}
+
+.cx-meter > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+}
+
+.cx-meter.warn > i {
+  background: var(--color-warn);
+}
+
+.cx-meter.danger > i {
+  background: var(--color-danger);
+}
+
+/* Pares rótulo · valor (modelo, permissão, projeto, branch). */
+.cx-facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.cx-facts > div {
+  display: grid;
+  grid-template-columns: minmax(72px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.cx-facts dt {
+  color: var(--color-text-muted);
+}
+
+.cx-facts dd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+}
+
+/* Ícones: a cor vem de --cx-icon, que cada linha define (texto, sucesso, perigo, atenção). */
+.cx-panel .ti {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--cx-icon, var(--color-text-muted));
+}
+
+.cx-path {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+}
+
+.cx-path > .cx-ellipsis {
+  flex: 1;
+  font-size: var(--text-caption);
+}
+
+.cx-path > .ti {
+  margin-right: var(--space-1);
+}
+
+/* Arquivos alterados (o .file do design). */
+.cx-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cx-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: calc(100% + 12px);
+  height: 28px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cx-file:hover {
+  background: var(--color-tint-hover-soft);
+}
+
+.cx-file:active {
+  background: var(--color-tint-pressed);
+}
+
+.cx-file:disabled {
+  cursor: default;
+  background: transparent;
+}
+
+.cx-file > .cx-ellipsis {
+  flex: 1;
+}
+
+.cx-delta {
+  display: inline-flex;
+  gap: var(--space-1);
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  white-space: nowrap;
+}
+
+.cx-delta .add {
+  color: var(--color-success-text);
+}
+
+.cx-delta .del {
+  color: var(--color-danger-text);
+}
+
+.cx-link {
+  --cx-icon: currentColor;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+
+.cx-link:hover {
+  color: var(--color-text);
+}
+
+/* Linha de estado: setup, CI. A cor nunca é o único sinal: o texto diz. */
+.cx-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.cx-status.success {
+  --cx-icon: var(--color-success-text);
+}
+
+.cx-status.danger {
+  --cx-icon: currentColor;
+  color: var(--color-danger-text);
+}
+
+.cx-status.warn {
+  --cx-icon: currentColor;
+  color: var(--color-warn-text);
+}
+
+.cx-output {
+  max-height: 240px;
+  overflow: auto;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-code-bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  line-height: var(--leading-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cx-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* PR: número, estado, CI, checks e reviews. */
+.cx-pr-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.cx-pr-link,
+.cx-issue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+.cx-issue {
+  display: flex;
+  gap: var(--space-2);
+  font-weight: var(--weight-regular);
+}
+
+.cx-pr-link:hover,
+.cx-issue:hover {
+  color: var(--color-accent-text);
+}
+
+.cx-pr-head .badge {
+  margin-left: auto;
+}
+
+.cx-checks,
+.cx-reviews {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cx-check,
+.cx-review {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 26px;
+}
+
+.cx-check a {
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+}
+
+.cx-check a:hover {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
+.cx-check.passed,
+.cx-review.approved {
+  --cx-icon: var(--color-success-text);
+}
+
+.cx-check.failed,
+.cx-review.changesRequested {
+  --cx-icon: var(--color-danger-text);
+}
+
+.cx-check.pending {
+  --cx-icon: var(--color-warn-text);
+}
+
+.cx-check-state {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
+.cx-check.failed .cx-check-state,
+.cx-review.changesRequested .cx-check-state {
+  color: var(--color-danger-text);
+}
+
+/* Avisos e o cartão "PR mergeada; há mudanças locais". */
+.cx-notice {
+  --cx-icon: currentColor;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 6px var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+  color: var(--color-text-muted);
+}
+
+.cx-notice > span {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.cx-notice.danger {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.cx-card {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+}
+
+.cx-card.warn {
+  border-color: color-mix(in srgb, var(--color-warn) 55%, transparent);
+  background: var(--color-warn-bg);
+}
+
+.cx-card-head {
+  --cx-icon: currentColor;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-warn-text);
+}
+
+.cx-card-head h3 {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.cx-card p {
+  margin: var(--space-2) 0 0;
+}
+
+.cx-card .cx-actions {
+  margin-top: var(--space-3);
+}
+
+/* Primeira carga: esqueleto no layout final. */
+.cx-loading {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+}
+
+.cx-skel {
+  height: 12px;
+  border-radius: var(--radius-full);
+  background: var(--color-fill-1);
+}
+
+.cx-skel.short {
+  width: 60%;
+}
+
+/* Chip de CI no cabeçalho da thread (spec m1/07). */
+.chip.ci-chip {
+  border: 0;
+  font: inherit;
+  font-size: var(--text-caption);
+  cursor: pointer;
+}
+
+.chip.ci-chip:hover {
+  background: var(--color-fill-2);
+  color: var(--color-text);
+}
+
+.chip.ci-chip:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.chip.ci-chip.passing .ti,
+.chip.ci-chip.merged .ti {
+  color: var(--color-success-text);
+}
+
+.chip.ci-chip.failing {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.chip.ci-chip.pending .ti {
+  color: var(--color-warn-text);
+}
+
+.panel-scroll.cx-scroll > .panel-empty {
+  margin-top: var(--space-4);
+}
+
+/* Por último: regras que cruzam as peças acima. */
+.cx-panel > .cx-cap:only-child,
+.cx-panel > .cx-notice:only-child {
+  margin-top: var(--space-4);
+}
+
+.cx-file:focus-visible,
+.cx-link:focus-visible,
+.cx-issue:focus-visible,
+.cx-pr-link:focus-visible,
+.cx-check a:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}

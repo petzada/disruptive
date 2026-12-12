@@ -2,10 +2,13 @@ import { useI18n } from "@disruptive/i18n";
 import { SplitPane, TabPanel, Tabs } from "@disruptive/ui";
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createSignal, onCleanup } from "solid-js";
+import { createMemo, createSignal, onCleanup, Show } from "solid-js";
 
+import { ContextEmpty, ContextTab } from "../context/ContextTab.tsx";
+import { ThreadNotifications } from "../context/ThreadNotifications.tsx";
 import { FilesPanel } from "../files/FilesPanel.tsx";
 import { useAde } from "../lib/ade/context.ts";
+import { threadIdOfPath } from "../lib/context/state.ts";
 import { createFilesHub, FilesHubProvider, fileUrl } from "../lib/files/hub.ts";
 import { usePrefs } from "../lib/prefs/context.ts";
 import { PANEL_SIZE_KEYS, PANEL_SIZES, panelForShortcut } from "../lib/prefs/layout.ts";
@@ -18,10 +21,13 @@ import { PANEL_IDS, TitleBar } from "./TitleBar.tsx";
 
 /**
  * The right panel (ADR 0003 §Layout): the tabs Contexto e uso and Arquivos. It always opens on
- * Contexto (the tab is not saved).
+ * Contexto (the tab is not saved). The system notifications of the threads (spec m1/07) live here
+ * too: the panel is always mounted.
  */
 function RightPanel(): JSX.Element {
   const i18n = useI18n();
+  const location = useLocation();
+  const threadId = createMemo(() => threadIdOfPath(location.pathname));
   const [tab, setTab] = createSignal("context");
   return (
     <aside id={PANEL_IDS.right} class="panel" aria-labelledby="shell-right-title">
@@ -39,14 +45,17 @@ function RightPanel(): JSX.Element {
         ]}
       >
         <TabPanel value="context" class="panel-tab-body">
-          <div class="panel-scroll">
-            <p class="panel-empty">{i18n.t("shell.rightPanel.empty")}</p>
+          <div class="panel-scroll cx-scroll">
+            <Show when={threadId()} keyed fallback={<ContextEmpty />}>
+              {(id) => <ContextTab threadId={id} />}
+            </Show>
           </div>
         </TabPanel>
         <TabPanel value="files" class="panel-tab-body">
           <FilesPanel />
         </TabPanel>
       </Tabs>
+      <ThreadNotifications />
     </aside>
   );
 }
