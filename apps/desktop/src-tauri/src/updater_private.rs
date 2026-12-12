@@ -23,7 +23,7 @@ use std::time::Duration;
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION};
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Runtime, State, Url};
+use tauri::{AppHandle, Manager, Runtime, State, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::updater::UpdaterState;
@@ -143,7 +143,12 @@ pub async fn manifest_url(
         .headers(headers)
         .send()
         .await
-        .map_err(|error| format!("não deu para consultar os releases: {}", error.without_url()))?;
+        .map_err(|error| {
+            format!(
+                "não deu para consultar os releases: {}",
+                error.without_url()
+            )
+        })?;
     let status = response.status();
     if status == reqwest::StatusCode::NOT_FOUND {
         return Err(
@@ -207,9 +212,13 @@ pub struct UpdateMetadata {
 #[serde(tag = "event", content = "data")]
 pub enum DownloadEvent {
     #[serde(rename_all = "camelCase")]
-    Started { content_length: Option<u64> },
+    Started {
+        content_length: Option<u64>,
+    },
     #[serde(rename_all = "camelCase")]
-    Progress { chunk_length: usize },
+    Progress {
+        chunk_length: usize,
+    },
     Finished,
 }
 
@@ -245,6 +254,17 @@ pub async fn updater_check<R: Runtime>(
         .map_err(|error| error.to_string())?
         .headers(auth_headers(token, OCTET_STREAM)?)
         .timeout(TIMEOUT)
+        // No Windows o instalador fecha o app com `std::process::exit`, sem `RunEvent::Exit`
+        // nem a bandeja segurando a janela: o sidecar para aqui antes, de forma limpa.
+        .on_before_exit({
+            let app = app.clone();
+            move || {
+                if let Some(sidecar) = app.try_state::<crate::sidecar::Sidecar>() {
+                    sidecar.shutdown();
+                }
+                app.cleanup_before_exit();
+            }
+        })
         .build()
         .map_err(|error| error.to_string())?;
     let update = updater.check().await.map_err(|error| error.to_string())?;

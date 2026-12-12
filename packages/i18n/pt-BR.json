@@ -52,7 +52,8 @@
     },
     "tray": {
       "open": "Abrir",
-      "quit": "Sair"
+      "quit": "Sair",
+      "hidden": "O disruptive continua rodando na bandeja"
     }
   },
   "sidebar": {

@@ -1,21 +1,41 @@
-//! Ícone na bandeja com "Abrir" e "Sair".
+//! Ícone na bandeja com "Abrir" e "Sair". "Abrir" e o clique esquerdo no ícone
+//! trazem a janela de volta; "Sair" encerra o app (e o sidecar, no `RunEvent::Exit`).
 //!
-//! O Rust não tem i18n: os rótulos nascem em pt-BR (o idioma padrão) e a web
-//! troca pelos do idioma da interface com o comando [`tray_set_labels`].
+//! O Rust não tem i18n: os rótulos e o texto do aviso "continua na bandeja" nascem
+//! em pt-BR (o idioma padrão) e a web troca pelos do idioma da interface com o
+//! comando [`tray_set_labels`].
+
+use std::sync::Mutex;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{App, Manager, State, Wry};
+use tauri::{App, AppHandle, Manager, Runtime, State, Wry};
 
 use crate::main_window;
 
 const ID_OPEN: &str = "open";
 const ID_QUIT: &str = "quit";
 const MAX_LABEL: usize = 64;
+const MAX_HIDDEN_TEXT: usize = 200;
+const DEFAULT_HIDDEN_TEXT: &str = "O disruptive continua rodando na bandeja";
 
 pub struct TrayMenu {
     open: MenuItem<Wry>,
     quit: MenuItem<Wry>,
+    /// Corpo da notificação da primeira vez que a janela se esconde.
+    hidden: Mutex<String>,
+}
+
+/// O texto do aviso "continua na bandeja", no idioma da interface.
+pub fn hidden_text<R: Runtime>(app: &AppHandle<R>) -> String {
+    app.try_state::<TrayMenu>()
+        .map(|menu| {
+            menu.hidden
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+        })
+        .unwrap_or_else(|| DEFAULT_HIDDEN_TEXT.to_string())
 }
 
 pub fn setup(app: &App) -> tauri::Result<()> {
@@ -47,26 +67,39 @@ pub fn setup(app: &App) -> tauri::Result<()> {
     }
     tray.build(app)?;
 
-    app.manage(TrayMenu { open, quit });
+    app.manage(TrayMenu {
+        open,
+        quit,
+        hidden: Mutex::new(DEFAULT_HIDDEN_TEXT.to_string()),
+    });
     Ok(())
 }
 
-fn valid_label(label: &str) -> bool {
-    let trimmed = label.trim();
-    !trimmed.is_empty()
-        && trimmed.chars().count() <= MAX_LABEL
-        && !trimmed.chars().any(char::is_control)
+fn valid_text(text: &str, max: usize) -> bool {
+    let trimmed = text.trim();
+    !trimmed.is_empty() && trimmed.chars().count() <= max && !trimmed.chars().any(char::is_control)
 }
 
-/// A web manda os rótulos traduzidos ("Abrir" e "Sair") ao trocar o idioma.
+fn valid_label(label: &str) -> bool {
+    valid_text(label, MAX_LABEL)
+}
+
+/// A web manda os rótulos traduzidos ("Abrir" e "Sair") e o texto do aviso
+/// "continua na bandeja" (`hidden`, opcional) ao abrir e ao trocar o idioma.
 #[tauri::command]
 pub fn tray_set_labels(
     state: State<'_, TrayMenu>,
     open: String,
     quit: String,
+    hidden: Option<String>,
 ) -> Result<(), String> {
     if !valid_label(&open) || !valid_label(&quit) {
         return Err("rótulo inválido".to_string());
+    }
+    if let Some(hidden) = &hidden {
+        if !valid_text(hidden, MAX_HIDDEN_TEXT) {
+            return Err("texto do aviso inválido".to_string());
+        }
     }
     state
         .open
@@ -76,6 +109,9 @@ pub fn tray_set_labels(
         .quit
         .set_text(quit.trim())
         .map_err(|err| err.to_string())?;
+    if let Some(hidden) = hidden {
+        *state.hidden.lock().unwrap_or_else(|e| e.into_inner()) = hidden.trim().to_string();
+    }
     Ok(())
 }
 
@@ -91,5 +127,20 @@ mod tests {
         assert!(!valid_label("   "));
         assert!(!valid_label("a\nb"));
         assert!(!valid_label(&"x".repeat(MAX_LABEL + 1)));
+    }
+
+    #[test]
+    fn validates_the_hidden_text() {
+        assert!(valid_text(DEFAULT_HIDDEN_TEXT, MAX_HIDDEN_TEXT));
+        assert!(valid_text(
+            "disruptive is still running in the tray",
+            MAX_HIDDEN_TEXT
+        ));
+        assert!(!valid_text("", MAX_HIDDEN_TEXT));
+        assert!(!valid_text("a\u{7}b", MAX_HIDDEN_TEXT));
+        assert!(!valid_text(
+            &"x".repeat(MAX_HIDDEN_TEXT + 1),
+            MAX_HIDDEN_TEXT
+        ));
     }
 }

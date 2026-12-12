@@ -1,7 +1,9 @@
 //! Sidecar do ade-server (`disruptive-ade`).
 //!
 //! Ao abrir, o app escolhe uma porta livre, gera um token de 32 bytes, inicia o
-//! sidecar com `--port` e `--token`, espera `GET /health` e entrega `{port, token}`
+//! sidecar com `--port` e o token na variável de ambiente `DISRUPTIVE_ADE_TOKEN`
+//! (nunca na linha de comando, que outros processos do usuário enxergam; o
+//! servidor apaga a variável logo depois de ler), espera `GET /health` e entrega `{port, token}`
 //! à UI. Se o sidecar cair, reinicia (com porta e token novos) até 3 vezes seguidas;
 //! depois desiste e avisa a UI. Ao fechar o app, encerra o sidecar e a árvore dele.
 //!
@@ -20,6 +22,8 @@ use serde::Serialize;
 
 /// Nome do executável ao lado do app (o Tauri tira o triple ao copiar o `externalBin`).
 pub const BINARY_NAME: &str = "disruptive-ade";
+/// Variável de ambiente que leva o token ao sidecar (lida em `apps/ade-server/src/config.ts`).
+pub const TOKEN_ENV: &str = "DISRUPTIVE_ADE_TOKEN";
 /// Quanto esperar o `/health` responder a cada partida.
 pub const HEALTH_TIMEOUT: Duration = Duration::from_secs(15);
 const HEALTH_POLL: Duration = Duration::from_millis(100);
@@ -263,27 +267,7 @@ fn run_once(inner: &Inner, options: &Options, notify: &Notify) -> Ended {
         Err(e) => return failed(format!("sem token ({e})")),
     };
 
-    let mut command = Command::new(&options.binary);
-    command
-        .arg("--port")
-        .arg(port.to_string())
-        .arg("--token")
-        .arg(&token);
-    if let Some(dir) = &options.data_dir {
-        command.arg("--data-dir").arg(dir);
-    }
-    // Produção: o servidor exige o token e não imprime a URL de conexão (com o token) no stdout.
-    command
-        .env("NODE_ENV", "production")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
+    let mut command = sidecar_command(options, port, &token);
 
     let mut child = match command.spawn() {
         Ok(c) => c,
@@ -372,6 +356,29 @@ fn run_once(inner: &Inner, options: &Options, notify: &Notify) -> Ended {
             };
         }
     }
+}
+
+/// O comando do sidecar: `--port` e `--data-dir` nos argumentos, o token só no ambiente do filho.
+fn sidecar_command(options: &Options, port: u16, token: &str) -> Command {
+    let mut command = Command::new(&options.binary);
+    command.arg("--port").arg(port.to_string());
+    if let Some(dir) = &options.data_dir {
+        command.arg("--data-dir").arg(dir);
+    }
+    // Produção: o servidor exige o token e não imprime a URL de conexão (com o token) no stdout.
+    command
+        .env(TOKEN_ENV, token)
+        .env("NODE_ENV", "production")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
 }
 
 /// Se o sidecar saiu, tira ele do slot (o `Drop` do job limpa a árvore) e diz como saiu.
@@ -476,6 +483,36 @@ mod tests {
         let text = format!("{c:?} {:?}", Status::Ready(c.clone()));
         assert!(!text.contains(&token));
         assert!(text.contains("1234"));
+    }
+
+    #[test]
+    fn token_goes_in_the_env_and_never_in_the_args() {
+        let token = new_token().unwrap();
+        let options = Options {
+            binary: PathBuf::from("disruptive-ade"),
+            data_dir: Some(PathBuf::from("dados")),
+            stable_after: STABLE_AFTER,
+        };
+        let command = sidecar_command(&options, 4321, &token);
+        let args: Vec<String> = command
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(args, ["--port", "4321", "--data-dir", "dados"]);
+        assert!(!args.iter().any(|a| a.contains(&token)));
+        let env: Vec<(String, Option<String>)> = command
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        assert!(env.contains(&(TOKEN_ENV.to_string(), Some(token.clone()))));
+        assert!(env.contains(&("NODE_ENV".to_string(), Some("production".to_string()))));
+        // O token vai só para o filho, não para o ambiente do próprio app.
+        assert!(std::env::var(TOKEN_ENV).is_err());
     }
 
     #[test]
