@@ -9,6 +9,7 @@ import { Button, Icon, Menu, MenuContent, MenuItem, MenuTrigger, Spinner } from 
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Match, onSettled, Show, Switch } from "solid-js";
 
+import { parsePatch } from "../lib/diff/patch.ts";
 import { useDiffScreen } from "./context.ts";
 import { FileBody } from "./FileBody.tsx";
 import { FileDelta } from "./FileTree.tsx";
@@ -54,6 +55,20 @@ export function FileSection(props: { readonly file: DiffFile }): JSX.Element {
         // No clipboard permission: the path is still in the header, selectable.
       },
     );
+  };
+
+  /** The line "Abrir no editor" goes to: the selected line of this file, else the first change. */
+  const editorLine = (): number | undefined => {
+    const patch = entry()?.patch;
+    if (patch === undefined) return undefined;
+    const parsed = parsePatch(patch);
+    const selection = screen.ui.selection;
+    if (selection !== undefined && selection.path === path()) {
+      const picked = parsed.lines[selection.focus];
+      const line = picked?.newNo ?? picked?.oldNo;
+      if (line !== undefined) return line;
+    }
+    return parsed.lines.find((line) => line.kind !== "context")?.newNo ?? parsed.hunks[0]?.newStart;
   };
 
   return (
@@ -112,6 +127,11 @@ export function FileSection(props: { readonly file: DiffFile }): JSX.Element {
             aria-label={i18n.t("diff.actions", { path: path() })}
           />
           <MenuContent>
+            <Show when={screen.openFile !== undefined && props.file.status !== "D"}>
+              <MenuItem icon="file-code" onSelect={() => screen.openFile?.(path(), editorLine())}>
+                {i18n.t("diff.openInEditor")}
+              </MenuItem>
+            </Show>
             <MenuItem icon="copy" onSelect={copyPath}>
               {i18n.t("diff.copyPath")}
             </MenuItem>

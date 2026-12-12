@@ -31,7 +31,8 @@
     },
     "rightPanel": {
       "title": "Context",
-      "empty": "Plan usage, conversation context and the session's files show up here."
+      "empty": "Plan usage, conversation context and the session's files show up here.",
+      "label": "Side panel"
     },
     "bottomPanel": {
       "title": "Terminal",
@@ -615,7 +616,8 @@
         "other": "lines {start}–{end}"
       },
       "oldSide": "(previous version)"
-    }
+    },
+    "openInEditor": "Open in editor"
   },
   "terminal": {
     "tabs": "Terminals",
@@ -637,6 +639,119 @@
     "scrollback": "Scrollback of terminal {title}",
     "loadFailed": "The terminal couldn't be loaded.",
     "hint": "Ctrl Shift C copies and Ctrl Shift V pastes. Right click copies the selection or pastes."
+  },
+  "files": {
+    "panel": {
+      "tab": "Files",
+      "noThread": "Open a thread to see the files of its folder."
+    },
+    "tree": {
+      "title": "Files",
+      "label": "Thread files",
+      "filter": "Go to file",
+      "filterLabel": "Filter the loaded files",
+      "showIgnored": "Show ignored",
+      "ignored": "ignored",
+      "loading": "Loading the files",
+      "empty": "Empty folder.",
+      "noMatch": "No file in the open folders has \"{query}\".",
+      "error": "Could not read the folder.",
+      "retry": "Try again",
+      "markA": "new in this thread",
+      "markM": "changed in this thread",
+      "markR": "renamed in this thread"
+    },
+    "editor": {
+      "region": "File editor",
+      "back": "Back to the conversation",
+      "tabs": "Open files",
+      "close": "Close {path}",
+      "label": "Contents of {path}",
+      "state": {
+        "saved": "saved",
+        "dirty": "not saved · Ctrl S saves",
+        "saving": "saving…",
+        "unsaved": "not saved"
+      },
+      "save": "Save",
+      "viewDiff": "View in diff",
+      "dismiss": "Dismiss",
+      "saved": "{path} saved.",
+      "loading": "Opening the file",
+      "retry": "Try again",
+      "empty": {
+        "title": "No file open",
+        "text": "Pick a file in the tree or use Ctrl P."
+      },
+      "binary": {
+        "title": "Binary file",
+        "text": "{name} is not text ({size}). The editor only opens text."
+      },
+      "tooLarge": {
+        "title": "File too large for the editor",
+        "text": "{name} is {size}. Opening it here would slow the app down."
+      },
+      "missing": {
+        "title": "The file no longer exists",
+        "text": "{path} was deleted or renamed."
+      },
+      "error": {
+        "title": "Could not open the file"
+      },
+      "changed": {
+        "text": "The file changed on disk while you were editing.",
+        "reload": "Reload",
+        "keep": "Keep mine"
+      },
+      "conflict": {
+        "text": "The file changed on disk since you opened it. Saving now erases the other change.",
+        "overwrite": "Overwrite"
+      },
+      "deleted": {
+        "text": "The file was deleted on disk. Saving creates it again."
+      },
+      "discard": {
+        "title": "Close {path} without saving?",
+        "text": "Unsaved changes are lost.",
+        "confirm": "Close without saving",
+        "cancel": "Cancel"
+      }
+    },
+    "encoding": {
+      "utf-8": "UTF-8",
+      "utf-8-bom": "UTF-8 with BOM",
+      "utf-16le": "UTF-16 LE",
+      "utf-16be": "UTF-16 BE",
+      "latin1": "Latin-1"
+    },
+    "size": {
+      "bytes": "{n} B",
+      "kb": "{n} KB",
+      "mb": "{n} MB"
+    },
+    "cm": {
+      "find": "Find",
+      "replace": "Replace",
+      "next": "next",
+      "previous": "previous",
+      "all": "all",
+      "matchCase": "match case",
+      "regexp": "regexp",
+      "byWord": "by word",
+      "replaceOne": "replace",
+      "replaceAll": "replace all",
+      "close": "close",
+      "goToLine": "Go to line",
+      "go": "go",
+      "currentMatch": "current match",
+      "onLine": "on line",
+      "replacedOne": "replaced match on line $",
+      "replacedMany": "replaced $ matches",
+      "foldedLines": "Folded lines",
+      "unfoldedLines": "Unfolded lines",
+      "foldLine": "Fold line",
+      "unfoldLine": "Unfold line"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -694,6 +809,8 @@
     "PushRejected": "The remote refused the push: {stderr}",
     "HookFailed": "The {hook} hook failed:\n{output}",
     "MergeConflict": "There are conflicts to resolve in: {files}",
-    "GitHubRateLimited": "GitHub rate-limited the API calls. Try again later. {resetAt}"
+    "GitHubRateLimited": "GitHub rate-limited the API calls. Try again later. {resetAt}",
+    "InvalidPath": "This path is outside the thread's folder: {path}",
+    "FileConflict": "The file changed on disk since it was opened."
   }
 }
