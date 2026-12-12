@@ -5,6 +5,7 @@
 import nodes from "@tabler/icons/tabler-nodes-outline.json" with { type: "json" };
 
 const NAMES = [
+  "adjustments",
   "alert-circle",
   "alert-triangle",
   "archive",
@@ -15,6 +16,7 @@ const NAMES = [
   "ban",
   "bolt",
   "brain",
+  "brand-github",
   "check",
   "chevron-down",
   "chevron-right",
@@ -25,6 +27,7 @@ const NAMES = [
   "clock-hour-4",
   "clock-x",
   "copy",
+  "device-desktop",
   "dots",
   "external-link",
   "file-code",
@@ -40,6 +43,7 @@ const NAMES = [
   "hierarchy",
   "info-circle",
   "key",
+  "keyboard",
   "layout-bottombar-collapse",
   "layout-bottombar-expand",
   "layout-sidebar-left-collapse",
@@ -58,6 +62,7 @@ const NAMES = [
   "pin",
   "pinned-off",
   "player-stop",
+  "plug-connected",
   "plug-x",
   "plus",
   "refresh",

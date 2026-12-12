@@ -16,6 +16,7 @@ import { createIssueDraft, threadCreateInput } from "../issues/issueDraft.tsx";
 import { issueParam, newThreadPath } from "../issues/route.ts";
 import { useAde } from "../lib/ade/context.ts";
 import { type Failure, failureOf, useProjects } from "../lib/projects/store.ts";
+import { settingsPath } from "../settings/sections.ts";
 import { MiniComposer } from "../thread/MiniComposer.tsx";
 import { ThreadView } from "../thread/ThreadView.tsx";
 
@@ -127,7 +128,7 @@ export function NewThreadPage(): JSX.Element {
                     {i18n.t(current().key as TranslationKey, current().vars)}
                   </span>
                   <Show when={current().kind === "auth"}>
-                    <Button size="sm" onClick={() => navigate("/settings")}>
+                    <Button size="sm" onClick={() => navigate(settingsPath("github"))}>
                       {i18n.t("issues.authAction")}
                     </Button>
                   </Show>

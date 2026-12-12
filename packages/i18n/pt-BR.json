@@ -673,17 +673,219 @@
   },
   "settings": {
     "title": "Ajustes",
+    "back": "Voltar ao app (Esc)",
+    "savesNow": "Tudo aqui salva na hora.",
+    "unavailable": "Sem conexão com o servidor do app. Estes ajustes aparecem quando ele voltar.",
+    "loadFailed": "Não consegui ler os ajustes.",
+    "retry": "Tentar de novo",
+    "useDefault": "Usar o padrão",
+    "cancel": "Cancelar",
+    "nav": {
+      "label": "Seções dos ajustes",
+      "app": "App",
+      "agents": "Agentes",
+      "connections": "Conexões e segurança",
+      "more": "Mais",
+      "general": "Geral",
+      "shortcuts": "Atalhos",
+      "agentsAccounts": "Agentes e contas",
+      "keys": "Chaves",
+      "github": "GitHub",
+      "about": "Sobre",
+      "attention": "precisa de atenção"
+    },
+    "invalid": {
+      "path": "Use um caminho completo, como C:\\dev\\worktrees.",
+      "roots": "Use de 1 a 20 caminhos completos, um por linha.",
+      "shell": "Não encontrei esse shell. Use o caminho completo ou um comando do PATH."
+    },
     "theme": {
       "label": "Tema",
+      "help": "Sistema segue o Windows e troca sozinho.",
       "system": "Sistema",
       "light": "Claro",
       "dark": "Escuro"
     },
     "language": {
       "label": "Idioma",
+      "help": "Da interface. Os agentes respondem na língua em que você escreve.",
       "system": "Idioma do sistema",
       "ptBR": "Português (Brasil)",
       "en": "English"
+    },
+    "general": {
+      "title": "Geral",
+      "start": "Começo",
+      "notifications": "Avisos do Windows",
+      "notify": {
+        "label": "Quando um agente termina ou espera você",
+        "help": "Aprovação, pergunta, turno que termina ou que falha.",
+        "always": "Sempre",
+        "unfocused": "Só fora do app",
+        "never": "Nunca"
+      },
+      "folders": "Pastas",
+      "worktrees": {
+        "label": "Pasta das worktrees",
+        "help": "Cada thread nova ganha uma cópia do repositório aqui. As que já existem ficam onde estão."
+      },
+      "clone": {
+        "label": "Pasta padrão de clone",
+        "help": "Onde \"Clonar do GitHub\" põe os repositórios."
+      },
+      "detect": {
+        "label": "Pastas para detectar repositórios",
+        "help": "Uma por linha. \"Detectar\" procura repositórios git dentro delas."
+      },
+      "terminal": "Terminal",
+      "shell": {
+        "label": "Shell padrão",
+        "help": "Caminho completo ou comando do PATH. Vale para os terminais que você abrir daqui em diante."
+      }
+    },
+    "agents": {
+      "title": "Agentes e contas",
+      "intro": "Os agentes de linha de comando que o app usa, cada um com a sua conta. O app não cobra nada à parte: o uso sai da conta de cada agente.",
+      "claude": {
+        "name": "Claude Code",
+        "cli": "Agente de linha de comando da Anthropic",
+        "version": "v{version}",
+        "ok": "conectado",
+        "checking": "verificando",
+        "missing": "não instalado",
+        "outdated": "desatualizado",
+        "signedOut": "não entrou",
+        "failed": "não verificado",
+        "missingHelp": "Não encontrei o Claude Code neste PC. Instale pela página oficial e verifique de novo.",
+        "outdatedHelp": "A versão {version} é antiga demais. Atualize para a {minVersion} ou mais nova e verifique de novo.",
+        "signedOutHelp": "Rode claude num terminal e entre na sua conta. Depois, verifique de novo.",
+        "failedHelp": "Não consegui verificar o Claude Code agora.",
+        "install": "Instalar",
+        "recheck": "Verificar de novo"
+      },
+      "defaults": "Threads novas",
+      "model": {
+        "label": "Modelo padrão",
+        "help": "As threads já abertas mantêm o modelo delas.",
+        "default": "Padrão do Claude Code",
+        "opus": "Opus",
+        "sonnet": "Sonnet",
+        "haiku": "Haiku"
+      },
+      "effort": {
+        "label": "Esforço padrão",
+        "help": "Quanto o modelo pensa antes de responder.",
+        "default": "Padrão do modelo",
+        "low": "Baixo",
+        "medium": "Médio",
+        "high": "Alto",
+        "xhigh": "Muito alto",
+        "max": "Máximo"
+      },
+      "permission": {
+        "label": "Permissão padrão",
+        "help": "Vale para os projetos que você adicionar daqui em diante. Cada projeto pode ter a sua."
+      },
+      "sessions": "Sessões do agente",
+      "compact": {
+        "label": "Compactação automática",
+        "help": "O Claude Code resume a conversa sozinho quando o contexto enche.",
+        "percentLabel": "Compactar a partir de",
+        "percent": "a {percent}% do contexto"
+      },
+      "connectors": {
+        "label": "Conectores do claude.ai",
+        "help": "Carrega nas sessões os conectores da sua conta claude.ai (Gmail, Drive e outros).",
+        "cost": "Ligados, os conectores somam centenas de milhares de tokens a cada turno. Ligue só se o agente precisar deles."
+      },
+      "nextSession": "Esses ajustes valem para as sessões que abrirem daqui em diante."
+    },
+    "keys": {
+      "title": "Chaves",
+      "intro": "Ficam no cofre do Windows (Credential Manager). Depois de salva, a chave não aparece de novo.",
+      "vaultSoon": "No M2, as chaves passam para o Vault da VPS.",
+      "desktopOnly": "O cofre só existe no app desktop. Abra o disruptive para guardar chaves.",
+      "anthropic": {
+        "section": "Anthropic",
+        "label": "Chave da API Anthropic (opcional)",
+        "help": "Usada no resumo da compactação e nos textos gerados, quando presente.",
+        "placeholder": "sk-ant-...",
+        "save": "Salvar chave",
+        "saved": "Chave salva",
+        "replace": "Trocar",
+        "remove": "Apagar",
+        "saveFailed": "Não consegui salvar a chave no cofre do sistema.",
+        "removeFailed": "Não consegui apagar a chave do cofre.",
+        "readFailed": "Não consegui ler o cofre do sistema."
+      }
+    },
+    "github": {
+      "title": "GitHub",
+      "intro": "O app usa o GitHub para clonar repositórios, listar issues e abrir PRs.",
+      "ok": "conectado",
+      "connectedAs": "Conectado como {login}",
+      "notConnected": "Não conectado",
+      "tokenRefused": "O GitHub recusou o token em uso",
+      "source": {
+        "env": "Token da variável de ambiente (GH_TOKEN ou GITHUB_TOKEN)",
+        "gh": "Token do GitHub CLI (gh auth token)",
+        "keyring": "Token colado aqui, no cofre do Windows"
+      },
+      "external": {
+        "env": "Esse token vem da variável de ambiente, que tem prioridade sobre um token colado aqui. Para trocar, mude GH_TOKEN ou GITHUB_TOKEN.",
+        "gh": "Esse token vem do GitHub CLI, que tem prioridade sobre um token colado aqui. Para trocar, rode gh auth login."
+      },
+      "scopes": "Escopos: {scopes}",
+      "replace": "Trocar",
+      "disconnect": "Desconectar",
+      "connect": "Conectar",
+      "connected": "Conectado como {login}.",
+      "disconnected": "Desconectado. O token saiu do cofre.",
+      "refusedToken": "O GitHub recusou esse token. Nada foi salvo.",
+      "statusFailed": "Não consegui falar com o GitHub.",
+      "token": {
+        "section": "Token",
+        "label": "Token do GitHub",
+        "help": "Um token clássico com o escopo repo, ou fine-grained com acesso aos repositórios. Ele é conferido no GitHub antes de ser salvo.",
+        "placeholder": "ghp_... ou github_pat_..."
+      }
+    },
+    "shortcuts": {
+      "title": "Atalhos",
+      "intro": "Só para consulta por enquanto: trocar atalhos chega numa próxima versão.",
+      "search": "Buscar ação ou tecla",
+      "empty": "Nenhum atalho para “{query}”.",
+      "to": "a",
+      "groups": {
+        "general": "Geral",
+        "tabs": "Sessões e abas",
+        "conversation": "Conversa",
+        "approvals": "Aprovações",
+        "review": "Revisão"
+      },
+      "actions": {
+        "search": "Buscar e ações",
+        "newSession": "Nova sessão",
+        "approvals": "Abrir Aprovações",
+        "settings": "Ajustes",
+        "sidebar": "Mostrar ou esconder a barra lateral",
+        "panel": "Mostrar ou esconder o painel",
+        "nextTab": "Próxima aba",
+        "previousTab": "Aba anterior",
+        "closeTab": "Fechar aba",
+        "goToTab": "Ir para a aba 1 a 9",
+        "send": "Mandar mensagem",
+        "newLine": "Nova linha",
+        "stop": "Parar o agente",
+        "switchModel": "Trocar modelo",
+        "mention": "Mencionar bot ou arquivo",
+        "approve": "Aprovar",
+        "deny": "Negar",
+        "nextPrevious": "Próximo e anterior",
+        "markSeen": "Marcar arquivo como visto",
+        "comment": "Comentar na linha",
+        "openPr": "Abrir PR"
+      }
     },
     "about": {
       "title": "Sobre",
@@ -727,6 +929,7 @@
     "PushRejected": "O remoto recusou o push: {stderr}",
     "HookFailed": "O hook {hook} falhou:\n{output}",
     "MergeConflict": "Há conflitos para resolver em: {files}",
-    "GitHubRateLimited": "O GitHub limitou as chamadas à API. Tente de novo mais tarde. {resetAt}"
+    "GitHubRateLimited": "O GitHub limitou as chamadas à API. Tente de novo mais tarde. {resetAt}",
+    "InvalidSetting": "Valor inválido para este ajuste. Nada foi salvo."
   }
 }
