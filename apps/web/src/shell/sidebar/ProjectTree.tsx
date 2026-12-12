@@ -54,6 +54,8 @@ export interface ProjectTreeHandlers {
   readonly revealFolder?: ((project: Project) => void) | undefined;
   /** Asks for confirmation (the dialog lives with the caller). */
   readonly remove: (project: Project) => void;
+  /** "A partir de uma issue". Undefined: the item is not shown. */
+  readonly newFromIssue?: ((project: Project) => void) | undefined;
   /** A row got the focus (the "active project" of `Ctrl+N`). */
   readonly focusProject?: (projectId: string) => void;
 }
@@ -295,6 +297,16 @@ export function ProjectTree(props: ProjectTreeProps): JSX.Element {
                     aria-label={props.t("sidebar.projectMenu", { name: node().project.name })}
                   />
                   <MenuContent>
+                    <Show when={props.handlers.newFromIssue}>
+                      {(newFromIssue) => (
+                        <>
+                          <MenuItem icon="circle-dot" onSelect={() => newFromIssue()(node().project)}>
+                            {props.t("sidebar.fromIssue")}
+                          </MenuItem>
+                          <MenuSeparator />
+                        </>
+                      )}
+                    </Show>
                     <MenuItem
                       icon={node().project.pinned ? "pinned-off" : "pin"}
                       onSelect={() => props.handlers.setPinned(projectId(), !node().project.pinned)}

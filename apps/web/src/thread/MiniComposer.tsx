@@ -6,7 +6,7 @@
 import { useI18n } from "@disruptive/i18n";
 import { Button, IconButton } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
 /** Two Esc within this window stop the agent. */
 const DOUBLE_ESC_MS = 600;
@@ -24,6 +24,11 @@ export interface MiniComposerProps {
   /** Rendered above the box (the queue). */
   readonly header?: JSX.Element;
   readonly autofocus?: boolean | undefined;
+  /**
+   * Text put in the box, editable, each time it changes (the message of an issue, 1.7.4). Minimal
+   * hook until the real composer (1.4.1) takes over this prop.
+   */
+  readonly initialText?: string | undefined;
 }
 
 export function MiniComposer(props: MiniComposerProps): JSX.Element {
@@ -32,6 +37,19 @@ export function MiniComposer(props: MiniComposerProps): JSX.Element {
   const [hasText, setHasText] = createSignal(false);
   const [sending, setSending] = createSignal(false);
   let lastEsc = 0;
+
+  // The DOM box is the outside world here: the prop only seeds it, the user edits from there.
+  createEffect(
+    () => props.initialText,
+    (text) => {
+      if (text === undefined || input === undefined) return;
+      input.value = text;
+      setHasText(text.trim() !== "");
+      input.focus();
+      input.setSelectionRange(0, 0);
+      input.scrollTop = 0;
+    },
+  );
 
   const send = async () => {
     const text = input?.value.trim() ?? "";
