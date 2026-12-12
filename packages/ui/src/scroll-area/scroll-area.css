@@ -1,0 +1,31 @@
+/* Área de rolagem: rolagem nativa (teclado, roda, toque) com a barra fina e quieta. */
+.scroll-area {
+  min-height: 0;
+  min-width: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-fill-2) transparent;
+  overscroll-behavior: contain;
+}
+
+.scroll-vertical {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.scroll-horizontal {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.scroll-both {
+  overflow: auto;
+}
+
+.scroll-area:hover {
+  scrollbar-color: var(--color-text-disabled) transparent;
+}
+
+.scroll-area:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}

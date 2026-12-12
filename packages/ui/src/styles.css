@@ -1,0 +1,21 @@
+/*
+ * Folha das peças. Carregue depois de @disruptive/tokens/tokens.css e fonts.css.
+ * Cada peça traz o CSS que ela usa de design/components.css (a base, ADR 0001), só com tokens.
+ */
+@import "./base/base.css";
+@import "./kbd/kbd.css";
+@import "./button/button.css";
+@import "./field/field.css";
+@import "./select/select.css";
+@import "./checkbox/checkbox.css";
+@import "./switch/switch.css";
+@import "./tooltip/tooltip.css";
+@import "./menu/menu.css";
+@import "./dialog/dialog.css";
+@import "./tabs/tabs.css";
+@import "./badge/badge.css";
+@import "./avatar/avatar.css";
+@import "./spinner/spinner.css";
+@import "./toast/toast.css";
+@import "./scroll-area/scroll-area.css";
+@import "./split-pane/split-pane.css";

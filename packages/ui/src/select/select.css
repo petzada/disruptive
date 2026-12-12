@@ -1,0 +1,53 @@
+/* Seletor (o botão .select do editor de perfil, design/components.css) e a lista em .menu. */
+.btn.select {
+  width: 100%;
+  justify-content: flex-start;
+  font-weight: var(--weight-regular);
+}
+
+.btn.select > .ellipsis {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.btn.select .chev {
+  margin-left: auto;
+  display: inline-flex;
+  color: var(--color-text-muted);
+}
+
+.btn.select[data-placeholder-shown] > .ellipsis {
+  color: var(--color-text-placeholder);
+}
+
+.btn.select[data-expanded] {
+  border-color: var(--color-border-hover);
+  background: var(--color-fill-1);
+}
+
+.btn.select[data-expanded] .chev {
+  transform: rotate(180deg);
+}
+
+.btn.select.warn {
+  border-color: color-mix(in srgb, var(--color-warn) 60%, transparent);
+}
+
+.btn.select.err {
+  border-color: color-mix(in srgb, var(--color-danger) 60%, transparent);
+}
+
+.select-menu {
+  min-width: 0;
+}
+
+.select-listbox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  outline: none;
+}

@@ -1,0 +1,22 @@
+/* Spinner (.spin de design/components.css). */
+.spin {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid var(--color-primary);
+  border-right-color: transparent;
+  animation: rot 800ms linear infinite;
+  flex: none;
+}
+
+.spin-status {
+  display: inline-flex;
+  position: relative;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}

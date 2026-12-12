@@ -1,0 +1,61 @@
+/* Diálogo de confirmação (design/guide-dialogo.html; .scrim e .dialog de design/components.css). */
+.scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--color-overlay);
+  z-index: 20;
+}
+
+.dialog-position {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 21;
+  pointer-events: none;
+}
+
+.dialog {
+  width: 440px;
+  max-width: calc(100vw - 48px);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-strong);
+  padding: var(--space-6);
+  pointer-events: auto;
+  outline: none;
+  --ground: var(--color-surface-raised);
+}
+
+.dialog h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-subtitle);
+  line-height: var(--leading-subtitle);
+  font-weight: var(--weight-medium);
+}
+
+.dialog p {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.dialog .field {
+  margin-top: calc(-1 * var(--space-2));
+}
+
+.dialog .notice {
+  margin: 0 0 var(--space-4);
+}
+
+.form-foot {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.dialog .form-foot {
+  margin-top: var(--space-5);
+}

@@ -1,0 +1,13 @@
+/* Atalho de teclado (design/components.css, kbd). */
+.kbd {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  padding: 0 4px;
+  line-height: 16px;
+  background: var(--color-surface-raised);
+}

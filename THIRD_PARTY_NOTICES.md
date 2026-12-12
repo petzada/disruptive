@@ -28,6 +28,14 @@ Empacotadas no app (ADR 0001), sem nenhuma chamada à rede. Entram como dependê
 
 O texto da OFL 1.1 vai junto em cada pacote (`LICENSE`) e está em https://openfontlicense.org.
 
+## Ícones empacotados
+
+Os desenhos dos ícones vêm do Tabler Icons. `packages/ui/scripts/gen-icons.ts` lê `@tabler/icons` e grava só os ícones usados (outline) em `packages/ui/src/icon/icons.ts`; o componente `Icon` é nosso.
+
+| Ícones | Pacote | Licença | Aviso |
+|---|---|---|---|
+| Tabler Icons (outline) | `@tabler/icons` (3.57.0), de github.com/tabler/tabler-icons | MIT | Copyright (c) 2020-2026 Paweł Kuna |
+
 ## Módulos portados
 
 | Módulo no disruptive | Origem (projeto, tag, caminho) | Licença | Modificado |
