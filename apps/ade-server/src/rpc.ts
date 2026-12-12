@@ -11,18 +11,22 @@ import { HttpServerRequest, type HttpServerResponse } from "effect/http";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 
+import { GitHubAuth } from "./github/GitHubAuth.ts";
 import { GitHubRepos } from "./github/GitHubRepos.ts";
+import { Orchestrator } from "./orchestration/Orchestrator.ts";
 import { ProjectService } from "./project/ProjectService.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
-import { ThreadService } from "./thread/ThreadService.ts";
+import { messageParts, ThreadService } from "./thread/ThreadService.ts";
 
 /** Handlers of every RPC in `AdeRpcGroup`. Built once per server; they close over the services. */
 export const rpcHandlers = (info: ServerInfo) =>
   Effect.gen(function* () {
     const projects = yield* ProjectService;
     const github = yield* GitHubRepos;
+    const githubAuth = yield* GitHubAuth;
     const threads = yield* ThreadService;
+    const orchestrator = yield* Orchestrator;
     const terminal = yield* makeTerminalHandlers;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
@@ -33,12 +37,21 @@ export const rpcHandlers = (info: ServerInfo) =>
       "project.update": (input) => projects.update(input),
       "project.remove": ({ id }) => projects.remove(id).pipe(Effect.as({})),
       "github.listRepos": ({ owner }) => github.listRepos(owner),
+      "github.authStatus": () => githubAuth.status,
+      "github.setToken": ({ token }) => githubAuth.setToken(token),
+      "github.clearToken": () => githubAuth.clearToken,
       "thread.list": (input) => threads.list(input),
-      "thread.create": (input) => threads.create(input),
+      // The first message goes to the agent once the thread exists (in the background).
+      "thread.create": (input) =>
+        threads.create(input).pipe(Effect.tap((thread) => orchestrator.sendInitial(thread.id, messageParts(input)))),
       "thread.get": ({ id }) => threads.get(id),
       "thread.rename": (input) => threads.rename(input),
       "thread.setPermissionMode": (input) => threads.setPermissionMode(input),
       "thread.setModel": (input) => threads.setModel(input),
+      "message.send": (input) => orchestrator.send(input),
+      "turn.interrupt": ({ threadId }) => orchestrator.interrupt(threadId).pipe(Effect.as({})),
+      "approval.decide": (input) => orchestrator.decide(input).pipe(Effect.as({})),
+      "providers.status": ({ refresh }) => orchestrator.status(refresh ?? false),
       ...terminal,
     });
   });
