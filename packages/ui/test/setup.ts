@@ -28,10 +28,37 @@ function rewrite(code: string, targets: Record<string, string>): string {
   });
 }
 
+/**
+ * Network globals that stay Bun's own. `bun test` runs every file in one process, so a server test that
+ * runs after a DOM test would otherwise get happy-dom's `Response` (and `Bun.serve` rejects it).
+ */
+const NATIVE_GLOBALS = [
+  "fetch",
+  "Request",
+  "Response",
+  "Headers",
+  "FormData",
+  "Blob",
+  "File",
+  "URL",
+  "URLSearchParams",
+  "WebSocket",
+  "AbortController",
+  "AbortSignal",
+  "ReadableStream",
+  "WritableStream",
+  "TransformStream",
+  "TextEncoder",
+  "TextDecoder",
+] as const;
+
 export function setupDom(): void {
   if (ready) return;
   ready = true;
+  const g = globalThis as Record<string, unknown>;
+  const natives = NATIVE_GLOBALS.map((name) => [name, g[name]] as const);
   GlobalRegistrator.register({ url: "http://localhost/" });
+  for (const [name, value] of natives) g[name] = value;
 
   const solidDir = dirname(Bun.resolveSync("solid-js/package.json", import.meta.dir));
   const webDir = dirname(Bun.resolveSync("@solidjs/web/package.json", import.meta.dir));
