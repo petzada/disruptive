@@ -32,7 +32,12 @@ O texto da OFL 1.1 vai junto em cada pacote (`LICENSE`) e está em https://openf
 
 | Módulo no disruptive | Origem (projeto, tag, caminho) | Licença | Modificado |
 |---|---|---|---|
-| _(vazio: preenchido a cada porte)_ | | | |
+| `spikes/0.5.5-ghostty/web/src/ghostty/{core,renderer,runtime,keyCodes}.ts` (spike, descartável) | T3 Code, v0.1.15, `apps/web/src/terminal/ghostty/` | MIT | Sim: `keyCodes.ts` usa um shim local no lugar de `@t3tools/shared/keybindings`; `core.ts` ganhou `setGhosttyScrollbackBytes` |
+| `spikes/0.5.5-ghostty/web/src/ghostty/vendor/ghostty-vt.wasm` e `ghostty-write-pty.wasm` (spike) | T3 Code, v0.1.15, `apps/web/src/terminal/ghostty/vendor/` (build de `libghostty-vt` do Ghostty, revisão `573c4a21e02311ae87844af26b6a7a179f82858e`) | MIT (T3 Code e Ghostty) | Não |
+
+## Ghostty (`libghostty-vt`)
+
+O `ghostty-vt.wasm` é um build do `libghostty-vt`, do Ghostty (github.com/ghostty-org/ghostty), sob a licença MIT: "Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors". O texto completo vai junto do WASM, em `spikes/0.5.5-ghostty/web/src/ghostty/vendor/LICENSE-ghostty`.
 
 ## Texto da licença MIT (T3 Code)
 

@@ -62,6 +62,8 @@ Cada item fecha uma issue do M0. Se a verificação falhar, o plano B já está 
 - **Sidecar no Tauri 2 em Windows** (start, stop e restart com o app): obrigatório, sem plano B.
 - **Claude Agent SDK no Bun compilado:** o SDK lança o CLI do Claude Code como processo filho. **Plano B:** embarcar o `claude.exe` do SDK ao lado do sidecar.
   - **Verificado (#21, Bun 1.4.5, SDK 0.3.346, Windows 11):** funciona no Bun e no binário compilado (login de `~/.claude`, streaming, interrupt e resume) e fica o caminho principal. No compilado o SDK não acha o CLI sozinho, então o sidecar sempre passa `pathToClaudeCodeExecutable` com o Claude Code instalado (mínimo 2.1.326; ver ADR 0003). Detalhes em `spikes/0.5.3-claude-sdk/RESULTADO.md`.
+- **ghostty-web (WASM) no WebView2:** 10 mil linhas sem travar, mais de 30 fps no scroll. **Plano B:** xterm.js com o addon WebGL.
+  - **Verificado (#23, WebView2 156.0.4314.58, Tauri 2, Windows 11):** passa e fica o caminho principal. Com o `ghostty-vt.wasm` pronto do T3 (756 KB, MIT), as 10 mil linhas são processadas e pintadas em 26 a 42 ms e o scroll fica em ~60 fps (p5 59,5 fps), sem long tasks. O xterm.js 6 + WebGL também passa (60 fps), mas leva 120 a 270 ms na escrita e usa 2 a 3 vezes mais memória. No porte, subir o scrollback do adaptador (10 MB guardam só ~7.800 linhas de tela; 64 MB guardam todas). Detalhes em `spikes/0.5.5-ghostty/RESULTADO.md`.
 - **Cofre do Windows pelo Tauri** (plugin `keyring` ou `stronghold`): usar `keyring`, que é o Credential Manager do Windows.
 
 ## Consequências
