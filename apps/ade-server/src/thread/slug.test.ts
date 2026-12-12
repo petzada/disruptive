@@ -103,4 +103,25 @@ describe("titles", () => {
     expect(sanitizeGeneratedTitle("  \n ")).toBeNull();
     expect(sanitizeGeneratedTitle('""')).toBeNull();
   });
+
+  test("a label before the title never stays in it (issue #145)", () => {
+    expect(sanitizeGeneratedTitle('Título em pt-BR: Corrigir contagem "Revisar"')).toBe('Corrigir contagem "Revisar"');
+    expect(sanitizeGeneratedTitle("Título: Corrigir contagem")).toBe("Corrigir contagem");
+    expect(sanitizeGeneratedTitle("Titulo: Corrigir contagem")).toBe("Corrigir contagem");
+    expect(sanitizeGeneratedTitle('Title: "Fix the count"')).toBe("Fix the count");
+    expect(sanitizeGeneratedTitle("Suggested title: Fix login")).toBe("Fix login");
+    expect(sanitizeGeneratedTitle("**Título:** “Arrumar o setup”")).toBe("Arrumar o setup");
+    expect(sanitizeGeneratedTitle("Título sugerido: 'Ajustar título'")).toBe("Ajustar título");
+    expect(sanitizeGeneratedTitle("Título em português do Brasil: Teste")).toBe("Teste");
+  });
+
+  test("quotes around the whole title go; quotes inside it stay", () => {
+    expect(sanitizeGeneratedTitle('"Corrigir contagem"')).toBe("Corrigir contagem");
+    expect(sanitizeGeneratedTitle("«Corrigir contagem»")).toBe("Corrigir contagem");
+    expect(sanitizeGeneratedTitle('Corrigir contagem "Revisar"')).toBe('Corrigir contagem "Revisar"');
+    expect(sanitizeGeneratedTitle('"Revisar" quebrado na lista')).toBe('"Revisar" quebrado na lista');
+    expect(sanitizeGeneratedTitle('"Corrigir" o "Revisar"')).toBe('"Corrigir" o "Revisar"');
+    // A title that only starts with the word is not a label.
+    expect(sanitizeGeneratedTitle("Título da página quebrado")).toBe("Título da página quebrado");
+  });
 });
