@@ -11,6 +11,7 @@ import { HttpServerRequest, type HttpServerResponse } from "effect/http";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 
+import { DiffService } from "./diff/DiffService.ts";
 import { subscribeFrom } from "./events/EventFeed.ts";
 import { GitService } from "./git/GitService.ts";
 import { GitHubAuth } from "./github/GitHubAuth.ts";
@@ -34,6 +35,7 @@ export const rpcHandlers = (info: ServerInfo) =>
     const store = yield* EventStore;
     const live = yield* ProjectEvents;
     const git = yield* GitService;
+    const diff = yield* DiffService;
     const orchestrator = yield* Orchestrator;
     const setup = yield* WorktreeSetup;
     const terminal = yield* makeTerminalHandlers;
@@ -87,6 +89,8 @@ export const rpcHandlers = (info: ServerInfo) =>
       "git.push": ({ threadId }) => git.push(threadId).pipe(Effect.as({})),
       "git.createPr": (input) => git.createPr(input),
       "git.shipIt": (input) => git.shipIt(input),
+      "diff.get": (input) => diff.get(input),
+      "diff.discardFile": (input) => diff.discardFile(input).pipe(Effect.as({})),
     });
   });
 
