@@ -10,9 +10,23 @@ import type { NetAddress } from "effect/net";
 import * as Scope from "effect/Scope";
 
 import type { ServerConfig } from "./config.ts";
+import * as GitHubRepos from "./github/GitHubRepos.ts";
 import { layerRoutes } from "./http.ts";
 import { layerLogging } from "./logging.ts";
 import { layerPersistence } from "./persistence/index.ts";
+import * as ProjectService from "./project/ProjectService.ts";
+
+export interface AppOptions {
+  readonly now?: () => Date;
+  /** Clone folder, detect roots, git environment... Defaults in `ProjectService`. */
+  readonly projects?: ProjectService.ProjectServiceOptions;
+  /** Default owners, API URL, `fetch`... Defaults in `GitHubRepos`. */
+  readonly github?: GitHubRepos.GitHubReposOptions;
+}
+
+/** Domain services over the database: projects (and their live events) and GitHub. */
+export const layerServices = (options: AppOptions = {}) =>
+  Layer.mergeAll(ProjectService.layer(options.projects), GitHubRepos.layer(options.github));
 
 /** TCP port of a listening address, if it has one. */
 export const portOf = (address: NetAddress.SocketAddress): number | undefined =>
@@ -60,7 +74,7 @@ const layerLifecycleLog = (config: ServerConfig) =>
  * The whole app: database (opened and migrated first), server, lifecycle log and the daily JSON logger.
  * If the database cannot be opened, the server does not start.
  */
-export const layerApp = (config: ServerConfig, options: { readonly now?: () => Date } = {}) => {
+export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
   const logging = layerLogging({
     logDir: config.logDir,
     secrets: [config.token],
@@ -69,6 +83,7 @@ export const layerApp = (config: ServerConfig, options: { readonly now?: () => D
   });
   return layerLifecycleLog(config).pipe(
     Layer.provideMerge(layerServer(config)),
+    Layer.provideMerge(layerServices(options)),
     Layer.provideMerge(layerPersistence(config.dataDir)),
     Layer.provideMerge(logging),
   );
@@ -81,10 +96,7 @@ export interface RunningServer {
 }
 
 /** Starts the app outside `runMain` (tests, embedding). `close` releases everything. */
-export async function startServer(
-  config: ServerConfig,
-  options: { readonly now?: () => Date } = {},
-): Promise<RunningServer> {
+export async function startServer(config: ServerConfig, options: AppOptions = {}): Promise<RunningServer> {
   const scope = Effect.runSync(Scope.make());
   try {
     const context = await Effect.runPromise(Layer.buildWithScope(layerApp(config, options), scope));

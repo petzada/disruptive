@@ -7,6 +7,7 @@
 import * as Migrator from "effect/sql/Migrator";
 
 import Migration0001 from "./migrations/0001_init.ts";
+import Migration0002 from "./migrations/0002_projects_state.ts";
 
 /** Control table of the applied migrations. */
 export const MIGRATIONS_TABLE = "schema_migrations";
@@ -14,6 +15,7 @@ export const MIGRATIONS_TABLE = "schema_migrations";
 /** Every migration, keyed `<id>_<name>`. Add new ones at the end, never renumber. */
 export const migrations = {
   "1_init": Migration0001,
+  "2_projects_state": Migration0002,
 };
 
 const migrator = Migrator.make({});
