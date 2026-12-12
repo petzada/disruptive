@@ -13,6 +13,7 @@ import { HttpServerRequest, type HttpServerResponse } from "effect/http";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 
+import { AttachmentStore } from "./attachments/AttachmentStore.ts";
 import { DiffService } from "./diff/DiffService.ts";
 import { subscribeFrom } from "./events/EventFeed.ts";
 import { GitService } from "./git/GitService.ts";
@@ -49,6 +50,7 @@ export const rpcHandlers = (info: ServerInfo) =>
     const workspace = yield* WorkspaceSearch;
     const terminal = yield* makeTerminalHandlers;
     const lifecycle = yield* ThreadLifecycle;
+    const attachments = yield* AttachmentStore;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
       "project.list": () => projects.list,
@@ -65,8 +67,12 @@ export const rpcHandlers = (info: ServerInfo) =>
       "github.getIssue": (input) => issues.getIssue(input),
       "thread.list": (input) => threads.list(input),
       // The worktree setup runs first (in the background); then the first message goes to the agent.
+      // The images of the draft ("Nova thread") move to the thread before that.
       "thread.create": (input) =>
-        threads.create(input).pipe(Effect.tap((thread) => setup.start(thread, messageParts(input)))),
+        threads.create(input).pipe(
+          Effect.tap((thread) => attachments.claim(thread.id, messageParts(input))),
+          Effect.tap((thread) => setup.start(thread, messageParts(input))),
+        ),
       // While the setup runs, its output so far comes from memory.
       "thread.get": ({ id }) =>
         threads.get(id).pipe(
@@ -120,6 +126,8 @@ export const rpcHandlers = (info: ServerInfo) =>
       "diff.get": (input) => diff.get(input),
       "diff.discardFile": (input) => diff.discardFile(input).pipe(Effect.as({})),
       "workspace.searchFiles": (input) => workspace.search(input),
+      "attachment.upload": (input) => attachments.upload(input),
+      "attachment.get": (input) => attachments.get(input),
     });
   });
 
