@@ -13,6 +13,7 @@ export * from "./icon/index.ts";
 export * from "./icon-button/index.ts";
 export * from "./input/index.ts";
 export * from "./kbd/index.ts";
+export * from "./lightbox/index.ts";
 export * from "./menu/index.ts";
 export * from "./scroll-area/index.ts";
 export * from "./select/index.ts";

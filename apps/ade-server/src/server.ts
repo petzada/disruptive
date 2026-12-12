@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import type { NetAddress } from "effect/net";
 import * as Scope from "effect/Scope";
 
+import * as AttachmentStore from "./attachments/AttachmentStore.ts";
 import type { ServerConfig } from "./config.ts";
 import * as DiffService from "./diff/DiffService.ts";
 import * as FilesService from "./files/FilesService.ts";
@@ -71,6 +72,8 @@ export interface AppOptions {
   readonly settings?: Pick<SettingsService.SettingsOptions, "which">;
   /** Engine and limits of `workspace.searchFiles`. Defaults in `WorkspaceSearch`. */
   readonly workspaceSearch?: WorkspaceSearch.WorkspaceSearchOptions;
+  /** Attachments folder of `attachment.*`. Defaults in `AttachmentStore` (`layerApp`: `<dataDir>/attachments`). */
+  readonly attachments?: AttachmentStore.AttachmentStoreOptions;
 }
 
 /**
@@ -123,6 +126,12 @@ export const layerServices = (options: AppOptions = {}) => {
         WorkspaceSearch.layer({
           ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
           ...options.workspaceSearch,
+        }),
+        AttachmentStore.layer({
+          ...(options.orchestrator?.attachmentsDir === undefined
+            ? {}
+            : { attachmentsDir: options.orchestrator.attachmentsDir }),
+          ...options.attachments,
         }),
       ),
     ),

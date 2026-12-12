@@ -13,6 +13,7 @@ import { HttpServerRequest, type HttpServerResponse } from "effect/http";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 
+import { AttachmentStore } from "./attachments/AttachmentStore.ts";
 import { DiffService } from "./diff/DiffService.ts";
 import { subscribeFrom } from "./events/EventFeed.ts";
 import { FilesService } from "./files/FilesService.ts";
@@ -54,6 +55,7 @@ export const rpcHandlers = (info: ServerInfo) =>
     const terminal = yield* makeTerminalHandlers;
     const lifecycle = yield* ThreadLifecycle;
     const settings = yield* SettingsService;
+    const attachments = yield* AttachmentStore;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
       "project.list": () => projects.list,
@@ -70,8 +72,12 @@ export const rpcHandlers = (info: ServerInfo) =>
       "github.getIssue": (input) => issues.getIssue(input),
       "thread.list": (input) => threads.list(input),
       // The worktree setup runs first (in the background); then the first message goes to the agent.
+      // The images of the draft ("Nova thread") move to the thread before that.
       "thread.create": (input) =>
-        threads.create(input).pipe(Effect.tap((thread) => setup.start(thread, messageParts(input)))),
+        threads.create(input).pipe(
+          Effect.tap((thread) => attachments.claim(thread.id, messageParts(input))),
+          Effect.tap((thread) => setup.start(thread, messageParts(input))),
+        ),
       // While the setup runs, its output so far comes from memory.
       "thread.get": ({ id }) =>
         threads.get(id).pipe(
@@ -138,6 +144,8 @@ export const rpcHandlers = (info: ServerInfo) =>
       "files.read": (input) => files.read(input),
       "files.write": (input) => files.write(input),
       "workspace.searchFiles": (input) => workspace.search(input),
+      "attachment.upload": (input) => attachments.upload(input),
+      "attachment.get": (input) => attachments.get(input),
     });
   });
 

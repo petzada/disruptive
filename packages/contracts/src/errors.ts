@@ -64,6 +64,14 @@ export class InvalidSetting extends Schema.TaggedError<InvalidSetting>()("Invali
   key: Schema.String,
 }) {}
 
+/**
+ * `attachment.upload`: the bytes are not an accepted image (`type`: png, jpg, gif, webp, checked by
+ * their content) or go over the limit (`size`: 10 MB).
+ */
+export class AttachmentRejected extends Schema.TaggedError<AttachmentRejected>()("AttachmentRejected", {
+  reason: Schema.Literals(["type", "size"]),
+}) {}
+
 /** `files.*`: the path is absolute, has `..`, points into `.git/`, or a link takes it out of the worktree. */
 export class InvalidPath extends Schema.TaggedError<InvalidPath>()("InvalidPath", {
   path: Schema.String,
@@ -96,6 +104,7 @@ export const AdeError = Schema.Union([
   MergeConflict,
   GitHubRateLimited,
   InvalidSetting,
+  AttachmentRejected,
   InvalidPath,
   FileConflict,
 ]);
@@ -120,6 +129,7 @@ export const adeErrorTags: ReadonlyArray<AdeErrorTag> = [
   "MergeConflict",
   "GitHubRateLimited",
   "InvalidSetting",
+  "AttachmentRejected",
   "InvalidPath",
   "FileConflict",
 ];

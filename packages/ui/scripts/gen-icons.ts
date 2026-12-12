@@ -65,6 +65,7 @@ const NAMES = [
   "moon",
   "paperclip",
   "pencil",
+  "photo",
   "pin",
   "pinned-off",
   "player-pause",

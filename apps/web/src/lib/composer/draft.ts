@@ -5,20 +5,42 @@
  * `@query` typed in the text and adds a chip `@caminho` above it (design/guide-composer.html, "Anexos").
  * On send, the text is a `text` part and every chip a `fileRef` part (folders end in `/`), which the
  * server passes to Claude as `@path` mentions. The same pieces read a queued message back for editing.
+ *
+ * Images (1.4.2) are uploaded as soon as they are pasted, dropped or picked (`attachment.upload`), so
+ * the draft keeps only their ids; on send each one is an `image` part, after the text and the chips.
  */
 import type { Part, WorkspaceEntry } from "@disruptive/contracts";
+
+/** An image already uploaded (`attachment.upload`). `name`: the file name, for the chip and its alt text. */
+export interface DraftImage {
+  readonly attachmentId: string;
+  readonly mime: string;
+  readonly name: string;
+}
 
 export interface Draft {
   readonly text: string;
   /** Files and folders cited with `@`, in the order they were picked, without repeats. */
   readonly mentions: ReadonlyArray<WorkspaceEntry>;
+  /** Attached images, in the order they came, without repeats. */
+  readonly images: ReadonlyArray<DraftImage>;
 }
 
-export const EMPTY_DRAFT: Draft = { text: "", mentions: [] };
+export const EMPTY_DRAFT: Draft = { text: "", mentions: [], images: [] };
 
-/** Nothing to send: no text (spaces do not count) and no chip. */
+/** Nothing to send: no text (spaces do not count), no chip and no image. */
 export function isEmptyDraft(draft: Draft): boolean {
-  return draft.text.trim() === "" && draft.mentions.length === 0;
+  return draft.text.trim() === "" && draft.mentions.length === 0 && draft.images.length === 0;
+}
+
+/** Adds an image (the same image twice stays once). */
+export function addImage(draft: Draft, image: DraftImage): Draft {
+  if (draft.images.some((item) => item.attachmentId === image.attachmentId)) return draft;
+  return { ...draft, images: [...draft.images, image] };
+}
+
+export function removeImage(draft: Draft, attachmentId: string): Draft {
+  return { ...draft, images: draft.images.filter((item) => item.attachmentId !== attachmentId) };
 }
 
 /** Characters that open a list in the composer. `/` (commands) is the 1.4.3. */
@@ -81,7 +103,7 @@ export function mentionLabel(entry: WorkspaceEntry): string {
   return `@${entry.path}${entry.kind === "dir" ? "/" : ""}`;
 }
 
-/** The message parts of a draft: the text (trimmed, if any), then one `fileRef` per chip. */
+/** The message parts of a draft: the text (trimmed, if any), one `fileRef` per chip, one `image` per image. */
 export function draftToParts(draft: Draft): Part[] {
   const parts: Part[] = [];
   const text = draft.text.trim();
@@ -89,10 +111,11 @@ export function draftToParts(draft: Draft): Part[] {
   for (const entry of draft.mentions) {
     parts.push({ type: "fileRef", path: entry.kind === "dir" ? `${entry.path}/` : entry.path });
   }
+  for (const image of draft.images) parts.push({ type: "image", attachmentId: image.attachmentId, mime: image.mime });
   return parts;
 }
 
-/** A draft from message parts (editing a queued item): texts joined, `fileRef`s back as chips. */
+/** A draft from message parts (editing a queued item): texts joined, `fileRef`s back as chips, images kept. */
 export function partsToDraft(parts: ReadonlyArray<Part>): Draft {
   const texts: string[] = [];
   let draft: Draft = EMPTY_DRAFT;
@@ -101,25 +124,33 @@ export function partsToDraft(parts: ReadonlyArray<Part>): Draft {
     else if (part.type === "fileRef") {
       const dir = part.path.endsWith("/");
       draft = addMention(draft, { path: dir ? part.path.slice(0, -1) : part.path, kind: dir ? "dir" : "file" });
+    } else if (part.type === "image") {
+      draft = addImage(draft, { attachmentId: part.attachmentId, mime: part.mime, name: "" });
     }
   }
   return { ...draft, text: texts.join("\n\n") };
 }
 
 /**
- * The parts of an edited queue item: the draft, plus what the composer does not edit yet (images of
- * the 1.4.2), kept from the original.
+ * The parts of an edited queue item: the draft, plus any image of the original the draft does not
+ * carry (the queue editor edits the text only), so editing never drops an image.
  */
 export function editedParts(original: ReadonlyArray<Part>, draft: Draft): Part[] {
-  return [...draftToParts(draft), ...original.filter((part) => part.type === "image")];
+  const kept = new Set(draft.images.map((image) => image.attachmentId));
+  return [...draftToParts(draft), ...original.filter((part) => part.type === "image" && !kept.has(part.attachmentId))];
 }
 
-/** A short line for a queued message: its text, else its chips. */
-export function partsPreview(parts: ReadonlyArray<Part>): string {
+/**
+ * A short line for a queued message: its text, else its chips, else `images(count)` (the caller's
+ * "1 imagem" text) for a message of images only.
+ */
+export function partsPreview(parts: ReadonlyArray<Part>, images?: (count: number) => string): string {
   const draft = partsToDraft(parts);
   const text = draft.text.replace(/\s+/g, " ").trim();
   if (text !== "") return text;
-  return draft.mentions.map(mentionLabel).join(" ");
+  if (draft.mentions.length > 0 || images === undefined || draft.images.length === 0)
+    return draft.mentions.map(mentionLabel).join(" ");
+  return images(draft.images.length);
 }
 
 // ---- keyboard ----

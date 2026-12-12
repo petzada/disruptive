@@ -6,12 +6,13 @@
  */
 import type { Approval } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
-import { Avatar, Button, Icon, type IconName } from "@disruptive/ui";
+import { Avatar, Button, Icon, type IconName, Lightbox, Spinner } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import { modelLabel, totalTokens } from "../lib/thread/format.ts";
 import type { Block, ErrorPart, MarkerKind, TimelineItem } from "../lib/thread/timeline.ts";
+import { AttachmentThumb } from "./AttachmentThumb.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { type ApprovalSlotProps, useTimelineSlots } from "./slots.ts";
 import { ToolRun, useDuration } from "./ToolRun.tsx";
@@ -57,11 +58,8 @@ export function UserMessage(props: { readonly item: UserItem }): JSX.Element {
                     </span>
                   )}
                 </Match>
-                <Match when={block().kind === "image"}>
-                  <span class="chip">
-                    <Icon name="paperclip" />
-                    <span>{i18n.t("thread.user.image")}</span>
-                  </span>
+                <Match when={block().kind === "image" ? (block() as Extract<Block, { kind: "image" }>) : undefined}>
+                  {(image) => <AttachedImage attachmentId={image().attachmentId} />}
                 </Match>
               </Switch>
             )}
@@ -69,6 +67,48 @@ export function UserMessage(props: { readonly item: UserItem }): JSX.Element {
         </div>
       </Show>
     </div>
+  );
+}
+
+/** An image of your message: a thumbnail that opens the enlarged view (Esc, outside or X close it). */
+function AttachedImage(props: { readonly attachmentId: string }): JSX.Element {
+  const i18n = useI18n();
+  const slots = useTimelineSlots();
+  const [open, setOpen] = createSignal(false);
+  const [url, setUrl] = createSignal<string | undefined>(undefined);
+  const [failed, setFailed] = createSignal(false);
+  return (
+    <>
+      <button
+        type="button"
+        class="att-img"
+        aria-haspopup="dialog"
+        aria-label={i18n.t("thread.user.openImage")}
+        data-attachment={props.attachmentId}
+        onClick={() => setOpen(true)}
+      >
+        <AttachmentThumb
+          class="thumb"
+          attachmentId={props.attachmentId}
+          load={slots.attachment}
+          alt={i18n.t("thread.user.image")}
+          onUrl={setUrl}
+          onFailed={() => setFailed(true)}
+        />
+      </button>
+      <Lightbox
+        open={open()}
+        onOpenChange={setOpen}
+        src={url()}
+        alt={i18n.t("thread.user.image")}
+        closeLabel={i18n.t("ui.close")}
+        fallback={
+          <Show when={failed()} fallback={<Spinner />}>
+            <span>{i18n.t("thread.user.imageMissing")}</span>
+          </Show>
+        }
+      />
+    </>
   );
 }
 

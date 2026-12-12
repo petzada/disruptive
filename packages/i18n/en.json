@@ -157,7 +157,9 @@
       "showAll": "Show all",
       "showLess": "Collapse",
       "file": "Referenced file: {path}",
-      "image": "Attached image"
+      "image": "Attached image",
+      "openImage": "Enlarge image",
+      "imageMissing": "This image is no longer available."
     },
     "thinking": {
       "done": "Thought",
@@ -543,7 +545,11 @@
       "remove": "Remove from queue",
       "editLabel": "Edit the queued message",
       "cancel": "Cancel",
-      "save": "Save"
+      "save": "Save",
+      "images": {
+        "one": "1 image",
+        "other": "{count} images"
+      }
     },
     "model": {
       "default": "Claude Code default",
@@ -565,6 +571,19 @@
         "xhigh": "Very high",
         "max": "Max"
       }
+    },
+    "attach": {
+      "button": "Attach image or file",
+      "chips": "Attachments",
+      "remove": "Remove {name}",
+      "image": "Image",
+      "uploading": "{name} · uploading",
+      "failed": "{name} · not sent",
+      "waiting": "Waiting for the attachments to finish uploading",
+      "drop": "Drop to attach",
+      "rejectedType": "Can't attach {name}: images must be png, jpg, gif or webp.",
+      "rejectedSize": "Can't attach {name}: it's over 10 MB.",
+      "rejectedCount": "Can't attach {name}: up to {max} images per message."
     }
   },
   "issues": {
@@ -987,7 +1006,8 @@
     "GitHubRateLimited": "GitHub rate-limited the API calls. Try again later. {resetAt}",
     "InvalidSetting": "Invalid value for this setting. Nothing was saved.",
     "InvalidPath": "This path is outside the thread's folder: {path}",
-    "FileConflict": "The file changed on disk since it was opened."
+    "FileConflict": "The file changed on disk since it was opened.",
+    "AttachmentRejected": "This file can't be attached."
   },
   "files": {
     "panel": {
