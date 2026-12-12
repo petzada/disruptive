@@ -89,7 +89,7 @@ cargo build
 
 Uma tag `vX.Y.Z` roda o `.github/workflows/release.yml`, que grava a versão da tag no `tauri.conf.json` e no `package.json` (`scripts/release-version.ts`), gera o `.msi` e o `-setup.exe` e os publica num GitHub Release. A versão no repositório fica em `0.0.1`; quem manda é a tag. Passo a passo, chave do updater e como testar: [`.github/README.md`](../../.github/README.md#release).
 
-O bundle não liga `createUpdaterArtifacts` no `tauri.conf.json`: o CI liga por `--config` só quando o secret da chave existe, e o `tauri build` local continua funcionando sem chave.
+O bundle não liga `createUpdaterArtifacts` no `tauri.conf.json`: o CI liga por `--config`, junto com `plugins.updater` (o bundler exige a `pubkey` quando gera os artefatos do updater), só quando a chave existe (secret `TAURI_SIGNING_PRIVATE_KEY` e variável `TAURI_UPDATER_PUBKEY`). O `tauri build` local continua funcionando sem chave.
 
 ## Ainda não
 

@@ -1,7 +1,7 @@
 name: Release
 
 # Uma tag `vX.Y.Z` gera o instalador do Windows (.msi e .exe NSIS) e o publica num GitHub Release.
-# Com a chave do updater nos secrets, gera também as assinaturas (.sig) e o `latest.json`.
+# Com a chave do updater (secret com a privada e variável com a pública), gera também as assinaturas (.sig) e o `latest.json`.
 # Passo a passo da chave: .github/README.md, seção "Release".
 on:
   push:
@@ -61,21 +61,30 @@ jobs:
         run: bun scripts/release-version.ts "$TAG"
 
       # Os secrets não podem ir direto num `if:`; aqui só se expõe se a chave existe (nunca o valor).
+      # O updater precisa das duas metades: a privada (secret) assina, e a pública (variável do
+      # repositório) é exigida pelo bundler em `plugins.updater.pubkey` quando `createUpdaterArtifacts` está ligado.
       - name: Updater ligado?
         id: updater
         env:
           HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
         run: |
-          if [ "$HAS_KEY" = "true" ]; then
+          reason=""
+          if [ "$HAS_KEY" != "true" ]; then
+            reason="O secret \`TAURI_SIGNING_PRIVATE_KEY\` não existe."
+          elif [ -z "$PUBKEY" ]; then
+            reason="O secret \`TAURI_SIGNING_PRIVATE_KEY\` existe, mas a variável \`TAURI_UPDATER_PUBKEY\` não."
+          fi
+          if [ -z "$reason" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
             echo "Updater: chave encontrada, o release terá as assinaturas (.sig) e o latest.json."
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Updater desligado::O secret TAURI_SIGNING_PRIVATE_KEY não existe. O instalador sai sem assinatura do updater e sem latest.json."
+            echo "::warning title=Updater desligado::$reason O instalador sai sem assinatura do updater e sem latest.json."
             {
               echo "### Updater desligado"
               echo
-              echo "O secret \`TAURI_SIGNING_PRIVATE_KEY\` não existe neste repositório. O instalador foi gerado sem as assinaturas do updater (\`.sig\`) e sem o \`latest.json\`."
+              echo "$reason O instalador foi gerado sem as assinaturas do updater (\`.sig\`) e sem o \`latest.json\`."
               echo "Para ligar, siga a seção **Release** de \`.github/README.md\`."
               echo
             } >> "$GITHUB_STEP_SUMMARY"
@@ -90,13 +99,24 @@ jobs:
         working-directory: apps/desktop
         run: bun run tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
+      - name: Config do updater
+        if: steps.updater.outputs.enabled == 'true'
+        env:
+          PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: >-
+          bun -e 'console.log(JSON.stringify({
+          bundle: { createUpdaterArtifacts: true },
+          plugins: { updater: { pubkey: process.env.PUBKEY.trim(),
+          endpoints: [`https://github.com/${process.env.GITHUB_REPOSITORY}/releases/latest/download/latest.json`] } } }))'
+          > "$RUNNER_TEMP/tauri.updater.conf.json"
+
       - name: Build (com updater)
         if: steps.updater.outputs.enabled == 'true'
         working-directory: apps/desktop
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: bun run tauri build --config '{"bundle":{"createUpdaterArtifacts":true}}'
+        run: bun run tauri build --config "$RUNNER_TEMP/tauri.updater.conf.json"
 
       - name: Manifesto do updater (latest.json)
         if: steps.updater.outputs.enabled == 'true'

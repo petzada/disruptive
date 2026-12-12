@@ -39,7 +39,7 @@ A tag `vX.Y.Z` dispara o `release.yml` no `windows-latest`:
 1. `bun install --frozen-lockfile`, com cache do Bun e do Rust (`Swatinem/rust-cache`).
 2. `bun scripts/release-version.ts <tag>` grava a versão da tag em `apps/desktop/src-tauri/tauri.conf.json` e `apps/desktop/package.json` (só no runner, sem commit). A tag precisa ser `vMAJOR.MINOR.PATCH` (pré-release só numérico, como `v0.1.0-1`), porque o `.msi` não aceita outra coisa. Uma tag fora do formato falha aqui, antes do build.
 3. `tauri build`: o `beforeBuildCommand` compila o ade-server (sidecar) e a web, e saem o `.msi` e o `-setup.exe` (NSIS), com o `disruptive-ade.exe` dentro.
-4. Com a chave do updater nos secrets: as assinaturas `.sig` e o `latest.json` (`bun scripts/updater-manifest.ts`). Sem a chave: o run segue, publica só os instaladores e avisa no resumo ("Updater desligado").
+4. Com a chave do updater (secret `TAURI_SIGNING_PRIVATE_KEY` e variável `TAURI_UPDATER_PUBKEY`): o build liga `createUpdaterArtifacts` e injeta `plugins.updater` (pubkey e endpoint) por `--config` (o bundler do Tauri recusa `createUpdaterArtifacts` sem `plugins.updater`), saem as assinaturas `.sig`, e `bun scripts/updater-manifest.ts` monta o `latest.json`. Sem a chave (ou sem a variável): o run segue, publica só os instaladores e avisa no resumo ("Updater desligado").
 5. Publica tudo num GitHub Release da tag (`gh release create`; num re-run, `gh release upload --clobber`). Uma tag com pré-release vira um release marcado como pré-release.
 
 O instalador não tem assinatura de código (ADR 0008): o SmartScreen avisa na primeira execução ("Mais informações › Executar assim mesmo").
@@ -56,12 +56,13 @@ A chave assina os instaladores para o updater do Tauri. **Guarde a privada e a s
    bun tauri signer generate -w ~/.tauri/disruptive.key
    ```
    Ele pede uma senha. Saem `~/.tauri/disruptive.key` (privada) e `~/.tauri/disruptive.key.pub` (pública).
-2. Crie os dois secrets do repositório (**Settings › Secrets and variables › Actions**), ou pelo `gh`:
+2. Crie os dois secrets e a variável do repositório (**Settings › Secrets and variables › Actions**, abas *Secrets* e *Variables*), ou pelo `gh`:
    ```sh
    gh secret set TAURI_SIGNING_PRIVATE_KEY -R petzada/disruptive < ~/.tauri/disruptive.key
    gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD -R petzada/disruptive   # cola a senha
+   gh variable set TAURI_UPDATER_PUBKEY -R petzada/disruptive < ~/.tauri/disruptive.key.pub
    ```
-   A partir da próxima tag, o release sai com `.sig` e `latest.json`.
+   A pública não é segredo, por isso vai como variável. A partir da próxima tag, o release sai com `.sig` e `latest.json`.
 3. A chave **pública** entra no app na 1.8.3 (updater no app, `docs/specs/m1/08-primeira-abertura-ajustes.md`), em `apps/desktop/src-tauri/tauri.conf.json`, junto com o registro do `tauri-plugin-updater` no Rust e a permissão `updater:default`:
    ```json
    "plugins": {
@@ -71,7 +72,7 @@ A chave assina os instaladores para o updater do Tauri. **Guarde a privada e a s
      }
    }
    ```
-   Ela não entra agora porque o plugin exige a `pubkey` na configuração e a chave ainda não existe.
+   Ela não entra agora porque o plugin exige a `pubkey` na configuração e a chave ainda não existe. Até lá, o CI a injeta só no build do release, a partir da variável `TAURI_UPDATER_PUBKEY`. Quando ela estiver no `tauri.conf.json`, a variável continua valendo (o `--config` sobrepõe com o mesmo valor).
 
 **Repositório privado.** Enquanto o repositório for privado, a URL acima responde 404 sem autenticação, e o mesmo vale para as URLs dos instaladores dentro do `latest.json`. O ADR 0008 prevê um token de leitura (fine-grained, só **Contents: read** neste repositório) guardado no app e mandado no cabeçalho `Authorization` do updater. Isso é da 1.8.3, que precisa confirmar se o download pelo `github.com/.../releases/download/...` aceita o token ou se o endpoint e as URLs do manifesto têm de ir pela API (`api.github.com/repos/<repo>/releases/assets/<id>` com `Accept: application/octet-stream`). As URLs do manifesto são montadas só em `scripts/updater-manifest.ts`: se precisarem mudar, é ali.
 
