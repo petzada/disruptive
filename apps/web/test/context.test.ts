@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { AdeEvent, PrStatus, Thread, ThreadDetail } from "@disruptive/contracts";
+import type { AdeEvent, DiffFile, DiffResult, PrStatus, Thread, ThreadDetail } from "@disruptive/contracts";
 import { createI18n } from "@disruptive/i18n";
 
 import { createNotifier, type SystemNotice } from "../src/lib/context/notify.ts";
@@ -14,10 +14,14 @@ import {
 } from "../src/lib/context/state.ts";
 import {
   type ContextApi,
+  changedFilesCount,
   createContextController,
   createReloadScheduler,
+  filesGoneWithArchive,
+  followChangedFiles,
   reloadsChangedFiles,
 } from "../src/lib/context/store.ts";
+import { createDiffController, type DiffApi } from "../src/lib/diff/store.ts";
 
 const THREAD_ID = "t1";
 const AT = "2026-12-12T10:00:00.000Z";
@@ -338,6 +342,75 @@ describe("changed files of the Context tab", () => {
     scheduler.dispose();
     await new Promise((done) => setTimeout(done, 20));
     expect(loads).toBe(1);
+  });
+});
+
+describe("changed files count (Context tab and the header's Revisar)", () => {
+  const files: DiffFile[] = [
+    { path: "a.ts", status: "M", additions: 1, deletions: 1, binary: false },
+    { path: "b.ts", status: "A", additions: 2, deletions: 0, binary: false },
+  ];
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+  /** `diff.get` answers the list until the worktree is removed, then fails like the server does. */
+  const setup = () => {
+    let worktree = true;
+    const api: DiffApi = {
+      get: async (payload) => {
+        if (!worktree) throw { _tag: "GitError", message: "worktree removida" };
+        return { base: payload.base, baseSha: "abc", files } as DiffResult;
+      },
+      discard: async () => {},
+      send: async () => {},
+    };
+    const diff = createDiffController(api, THREAD_ID);
+    const feed = followChangedFiles(diff, THREAD_ID, 5);
+    return {
+      diff,
+      feed,
+      removeWorktree: () => {
+        worktree = false;
+      },
+    };
+  };
+
+  test("archiving the thread with its worktree removed makes the count go away", async () => {
+    const { diff, feed, removeWorktree } = setup();
+    await diff.load();
+    await wait(0);
+    expect(changedFilesCount(diff, feed.archived())).toBe(2);
+
+    removeWorktree();
+    feed.handleEvent(event("thread.archived", { thread: thread({ status: "archived" }) }));
+    await wait(30);
+    expect(feed.archived()).toBe(true);
+    expect(filesGoneWithArchive(diff, feed.archived())).toBe(true);
+    expect(changedFilesCount(diff, feed.archived())).toBe(0);
+    feed.dispose();
+    diff.dispose();
+  });
+
+  test("archiving and keeping the worktree keeps the count", async () => {
+    const { diff, feed } = setup();
+    await diff.load();
+    feed.handleEvent(event("thread.archived", { thread: thread({ status: "archived" }) }));
+    await wait(30);
+    expect(feed.archived()).toBe(true);
+    expect(changedFilesCount(diff, feed.archived())).toBe(2);
+    feed.dispose();
+    diff.dispose();
+  });
+
+  test("a failed read of a thread that is not archived keeps the count", async () => {
+    const { diff, feed, removeWorktree } = setup();
+    await diff.load();
+    removeWorktree();
+    feed.handleEvent(event("git.changed", { threadId: THREAD_ID }));
+    await wait(30);
+    expect(feed.archived()).toBe(false);
+    expect(changedFilesCount(diff, feed.archived())).toBe(2);
+    feed.dispose();
+    diff.dispose();
   });
 });
 
