@@ -4,7 +4,16 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
-import { GitError, GitHubAuthMissing, NotAFolder, NotFound } from "../errors.ts";
+import {
+  Busy,
+  Cancelled,
+  DestinationExists,
+  GitError,
+  GitHubAuthMissing,
+  NetworkError,
+  NotAFolder,
+  NotFound,
+} from "../errors.ts";
 
 export const PermissionMode = Schema.Literals(["auto", "bypass"]);
 export type PermissionMode = typeof PermissionMode.Type;
@@ -46,11 +55,13 @@ export const ClonePhase = Schema.Literals([
   "checkout",
   "done",
   "failed",
+  "cancelled",
 ]);
 export type ClonePhase = typeof ClonePhase.Type;
 
 /** Payload of the `clone.progress` event. `percent` is the whole clone, 0 to 100. */
 export const CloneProgress = Schema.Struct({
+  /** The `repo` of the `project.clone` call, as it was sent (trimmed). */
   repo: Schema.String,
   percent: Schema.Number,
   phase: ClonePhase,
@@ -70,18 +81,47 @@ export const ProjectAddFolderRpc = Rpc.make("project.addFolder", {
 
 export const ProjectCloneRpc = Rpc.make("project.clone", {
   payload: Schema.Struct({
-    /** `owner/name` on GitHub. */
+    /**
+     * `owner/name` on GitHub, or a clone URL: `https://github.com/owner/name`, `git@github.com:owner/name.git`
+     * (both cloned over https with the GitHub token), or any other `https://`, `ssh://`, `git@host:path`
+     * or `file://` URL (cloned as is, without the token). A login inside an https URL is dropped.
+     */
     repo: Schema.String,
-    /** Folder the clone goes in (`<parentDir>/<name>`). Default: `C:\dev`. */
+    /** Folder the clone goes in (`<parentDir>/<name>`). Default: `project.defaults().cloneDir`. */
     parentDir: Schema.optionalKey(Schema.String),
   }),
   success: Project,
-  error: Schema.Union([GitHubAuthMissing, GitError, NotAFolder]),
+  /**
+   * `GitHubAuthMissing` (GitHub without a token: "Conecte o GitHub"), `DestinationExists` (the folder is
+   * there and is neither empty nor a clone), `NetworkError`, `Cancelled` (`project.cancelClone`), `Busy`
+   * (the same `repo` is already being cloned), `NotAFolder` (the parent folder cannot be created) and
+   * `GitError` (invalid `repo`, or git failed).
+   */
+  error: Schema.Union([GitHubAuthMissing, GitError, NotAFolder, DestinationExists, NetworkError, Cancelled, Busy]),
+});
+
+export const ProjectCancelCloneRpc = Rpc.make("project.cancelClone", {
+  /** The same `repo` sent to `project.clone`. */
+  payload: Schema.Struct({ repo: Schema.String }),
+  /** `cancelled: false` when no clone of `repo` is running. */
+  success: Schema.Struct({ cancelled: Schema.Boolean }),
+});
+
+/** Where the add-project dialogs start: the clone folder and the folders `project.detect` scans. */
+export const ProjectDefaults = Schema.Struct({
+  cloneDir: Schema.String,
+  detectRoots: Schema.Array(Schema.String),
+});
+export type ProjectDefaults = typeof ProjectDefaults.Type;
+
+export const ProjectDefaultsRpc = Rpc.make("project.defaults", {
+  payload: Schema.Struct({}),
+  success: ProjectDefaults,
 });
 
 export const ProjectDetectRpc = Rpc.make("project.detect", {
   payload: Schema.Struct({
-    /** Folders to scan. Default: Desktop, Documents and `C:\dev`. */
+    /** Folders to scan. Default: `project.defaults().detectRoots` (Desktop, Documents and `C:\dev`). */
     roots: Schema.optionalKey(Schema.Array(Schema.String)),
   }),
   success: Schema.Array(DetectedProject),
@@ -109,6 +149,8 @@ export const ProjectRpcs = RpcGroup.make(
   ProjectListRpc,
   ProjectAddFolderRpc,
   ProjectCloneRpc,
+  ProjectCancelCloneRpc,
+  ProjectDefaultsRpc,
   ProjectDetectRpc,
   ProjectUpdateRpc,
   ProjectRemoveRpc,

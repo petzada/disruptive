@@ -58,6 +58,7 @@ const NAMES = [
   "layout-sidebar-right",
   "layout-sidebar-right-collapse",
   "layout-sidebar-right-expand",
+  "link",
   "list-check",
   "lock",
   "message",

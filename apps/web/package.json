@@ -33,6 +33,7 @@
     "@solidjs/router": "^2.0.1",
     "@solidjs/web": "^2.0.5",
     "@tauri-apps/api": "^2.9.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-notification": "^2.8.1",
     "effect": "4.2.1",
     "solid-js": "^2.0.5"

@@ -12,6 +12,7 @@ const { mountComposer, mountQueue } = await import("./fixtures/composer.tsx");
 const { flush, settle, waitFor } = await import("../../../packages/ui/test/fixtures/mount.tsx");
 const { SEARCH_DEBOUNCE_MS } = await import("../src/thread/Composer.tsx");
 const attachmentsLib = await import("../src/lib/composer/attachments.ts");
+const commandsLib = await import("../src/lib/composer/commands.ts");
 
 const {
   addMention,
@@ -553,5 +554,192 @@ describe("QueueList", () => {
     await settle();
     expect(q.calls).toEqual([{ action: "resume" }]);
     q.unmount();
+  });
+});
+
+const COMMANDS = [
+  ...["clear", "compact", "model", "permissions", "review"].map((name) => ({
+    name,
+    description: "",
+    source: "builtin" as const,
+    kind: "command" as const,
+  })),
+  {
+    name: "deploy",
+    description: "Publica no staging",
+    source: "project" as const,
+    kind: "skill" as const,
+    argumentHint: "<ambiente>",
+  },
+  { name: "standup", description: "Escreve o standup", source: "user" as const, kind: "command" as const },
+  {
+    name: "cloudflare:wrangler",
+    description: "(cloudflare) Wrangler",
+    source: "plugin" as const,
+    kind: "skill" as const,
+  },
+  { name: "init", description: "Initialize a new CLAUDE.md", source: "claude" as const, kind: "command" as const },
+];
+
+describe("commands: filter and insert", () => {
+  const { filterCommands, groupCommands, insertCommand, matchRank } = commandsLib;
+  const all = () => true;
+
+  test("grouped by source in a fixed order; the best match starts active; built-ins only when they run here", () => {
+    const everything = filterCommands(COMMANDS, "", all);
+    expect(groupCommands(everything.items).map((group) => group.source)).toEqual([
+      "builtin",
+      "project",
+      "user",
+      "plugin",
+      "claude",
+    ]);
+    expect(everything.best).toBe(0);
+    // "in": `init` starts with it (best); `deploy` only has it in its description ("staging").
+    const query = filterCommands(COMMANDS, "in", all);
+    expect(query.items.map((command) => command.name)).toEqual(["deploy", "init"]);
+    expect(query.items[query.best]?.name).toBe("init");
+    // A part of the name, and the description.
+    expect(matchRank(COMMANDS[7] as (typeof COMMANDS)[number], "wran")).toBe(1);
+    expect(filterCommands(COMMANDS, "staging", all).items.map((command) => command.name)).toEqual(["deploy"]);
+    expect(filterCommands(COMMANDS, "zzz", all)).toEqual({ items: [], best: -1 });
+    const noReview = filterCommands(COMMANDS, "", (name) => name !== "review" && name !== "clear");
+    expect(noReview.items.filter((command) => command.source === "builtin").map((command) => command.name)).toEqual([
+      "compact",
+      "model",
+      "permissions",
+    ]);
+  });
+
+  test("inserting a command puts /name and a space at the start", () => {
+    expect(insertCommand("", "deploy")).toEqual({ text: "/deploy ", caret: 8 });
+    expect(insertCommand(" para prod", "deploy")).toEqual({ text: "/deploy para prod", caret: 8 });
+  });
+});
+
+describe("Composer: /", () => {
+  test("/ at the start lists the commands grouped; typing filters; ↑↓ move; Enter inserts /name for Claude", async () => {
+    const c = mountComposer({ store: memoryStore(), files: FILES, commands: COMMANDS });
+    type(c.input, "/");
+    expect(c.input.getAttribute("aria-expanded")).toBe("true");
+    await settle();
+    expect(c.commandLoads()).toBe(1);
+    const listbox = c.root.querySelector("[role=listbox]");
+    expect(c.input.getAttribute("aria-controls")).toBe(listbox?.id ?? "missing");
+    const groups = Array.from(c.root.querySelectorAll<HTMLElement>("[role=group]"));
+    expect(groups.map((group) => group.getAttribute("aria-labelledby") !== null)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(
+      groups.map((group) => c.root.querySelector(`#${group.getAttribute("aria-labelledby")}`)?.textContent),
+    ).toEqual(["disruptive", "Projeto", "Seus comandos e skills", "Plugins", "Claude Code"]);
+    // `clear` has no action here: not listed. Built-ins carry their translated description.
+    expect(options(c.root).map((option) => option.dataset.command)).toEqual([
+      "compact",
+      "model",
+      "permissions",
+      "review",
+      "deploy",
+      "standup",
+      "cloudflare:wrangler",
+      "init",
+    ]);
+    expect(options(c.root)[3]?.textContent).toContain("Abre a revisão das mudanças");
+
+    type(c.input, "/dep");
+    expect(c.commandLoads()).toBe(1);
+    expect(options(c.root).map((option) => option.dataset.command)).toEqual(["deploy"]);
+    expect(options(c.root)[0]?.textContent).toContain("<ambiente>");
+    expect(c.input.getAttribute("aria-activedescendant")).toBe(options(c.root)[0]?.id ?? "missing");
+    const enter = press(c.input, "Enter");
+    expect(enter.defaultPrevented).toBe(true);
+    expect(c.sent).toEqual([]);
+    expect(c.input.value).toBe("/deploy ");
+    expect(c.input.selectionStart).toBe(8);
+    expect(c.input.getAttribute("aria-expanded")).toBe("false");
+
+    type(c.input, "/deploy prod");
+    press(c.input, "Enter");
+    await settle();
+    expect(c.sent.at(-1)?.parts).toEqual([{ type: "text", text: "/deploy prod" }]);
+    expect(c.ran).toEqual([]);
+    c.unmount();
+  });
+
+  test("built-ins run their action, leave no text and send nothing; Tab picks too", async () => {
+    const c = mountComposer({ store: memoryStore(), commands: COMMANDS });
+    type(c.input, "/rev");
+    await settle();
+    press(c.input, "Enter");
+    expect(c.ran).toEqual(["review"]);
+    expect(c.input.value).toBe("");
+    type(c.input, "/mo");
+    await settle();
+    press(c.input, "Tab");
+    type(c.input, "/");
+    await settle();
+    press(c.input, "ArrowDown");
+    press(c.input, "ArrowDown");
+    // compact (0) → model (1) → permissions (2)
+    press(c.input, "Enter");
+    expect(c.ran).toEqual(["review", "model", "permissions"]);
+    await settle();
+    expect(c.sent).toEqual([]);
+    c.unmount();
+  });
+
+  test("/ only at the start; Esc closes and keeps the text; no match says so; a failed list still has the built-ins", async () => {
+    const c = mountComposer({
+      store: memoryStore(),
+      commands: () => Promise.reject(new Error("offline")),
+    });
+    type(c.input, "use /de");
+    expect(c.input.getAttribute("aria-expanded")).toBe("false");
+    type(c.input, "/");
+    await settle();
+    expect(c.root.querySelector(".mention-empty")?.textContent).toContain("Não consegui listar");
+    expect(options(c.root).map((option) => option.dataset.command)).toEqual([
+      "compact",
+      "model",
+      "permissions",
+      "review",
+    ]);
+    type(c.input, "/zzz");
+    expect(options(c.root)).toHaveLength(0);
+    press(c.input, "Escape");
+    expect(c.input.getAttribute("aria-expanded")).toBe("false");
+    expect(c.input.value).toBe("/zzz");
+    // Enter with the list closed sends the text as it is.
+    press(c.input, "Enter");
+    await settle();
+    expect(c.sent.at(-1)?.parts).toEqual([{ type: "text", text: "/zzz" }]);
+    c.unmount();
+  });
+
+  test("the list shows while it loads and fills in when the server answers; without commands, / is plain", async () => {
+    let answer: ((items: ReadonlyArray<(typeof COMMANDS)[number]>) => void) | undefined;
+    const c = mountComposer({
+      store: memoryStore(),
+      commands: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    type(c.input, "/");
+    expect(c.root.querySelector("[role=listbox]")?.getAttribute("aria-busy")).toBe("true");
+    answer?.(COMMANDS);
+    await settle();
+    expect(c.root.querySelector("[role=listbox]")?.getAttribute("aria-busy")).toBe("false");
+    expect(options(c.root).length).toBeGreaterThan(4);
+    c.unmount();
+
+    const plain = mountComposer({ store: memoryStore() });
+    type(plain.input, "/");
+    expect(plain.input.getAttribute("aria-expanded")).toBe("false");
+    plain.unmount();
   });
 });

@@ -7,6 +7,7 @@ import {
   type AdeError,
   type AdeErrorTag,
   adeErrorTags,
+  type CloneProgress,
   errorMessageKey,
   type PermissionMode,
   type Project,
@@ -60,6 +61,10 @@ export interface Projects {
   readonly update: (id: string, change: ProjectUpdate) => Promise<void>;
   readonly remove: (id: string) => Promise<void>;
   readonly renameThread: (id: string, title: string) => Promise<void>;
+  /** A project just added by this window (`project.addFolder`/`project.clone`): shown before its event. */
+  readonly added: (project: Project) => void;
+  /** Calls `listener` with every `clone.progress` (ephemeral, live only). Returns the unsubscribe. */
+  readonly onCloneProgress: (listener: (progress: CloneProgress) => void) => () => void;
 }
 
 const isAdeError = (error: unknown): error is AdeError =>
@@ -92,6 +97,7 @@ export function createProjects(
   const [failure, setFailure] = createSignal<Failure | undefined>(undefined);
 
   const ordered = createMemo(() => orderProjects(state));
+  const cloneListeners = new Set<(progress: CloneProgress) => void>();
 
   const call = async <A>(run: () => Promise<A>, onSuccess?: (value: A) => void): Promise<void> => {
     try {
@@ -129,10 +135,15 @@ export function createProjects(
 
   if (client !== undefined) {
     const follower = followEvents(client, {
-      onEvent: (event) =>
+      onEvent: (event) => {
+        if (event.type === "clone.progress") {
+          for (const listener of cloneListeners) listener(event.payload as CloneProgress);
+          return;
+        }
         setState((draft) => {
           applyEvent(draft, event);
-        }),
+        });
+      },
       resync: loadSnapshot,
     });
     onCleanup(() => follower.stop());
@@ -187,6 +198,11 @@ export function createProjects(
             applyEvent(draft, { seq: null, at: thread.updatedAt, type: "thread.updated", payload: { thread } });
           }),
       ),
+    added: upsertProject,
+    onCloneProgress: (listener) => {
+      cloneListeners.add(listener);
+      return () => cloneListeners.delete(listener);
+    },
   };
 }
 

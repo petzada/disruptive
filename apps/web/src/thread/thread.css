@@ -1077,6 +1077,45 @@ svg.thumb {
   color: var(--color-text-muted);
 }
 
+/* Lista do / (comandos e skills): grupos por origem, nome em mono e descrição à direita */
+.command-grp {
+  padding: 8px 8px 2px;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+.command-opt .command-name {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  color: var(--color-text);
+}
+
+.command-opt .command-hint {
+  flex: none;
+  max-width: 25%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
+.command-opt .command-desc {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
 /* Seletor de modelo na barra (design: .picker) */
 .composer .bar .picker {
   max-width: 200px;

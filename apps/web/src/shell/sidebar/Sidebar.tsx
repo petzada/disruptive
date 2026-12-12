@@ -13,6 +13,8 @@ import { newThreadPath } from "../../issues/route.ts";
 import { useAde } from "../../lib/ade/context.ts";
 import { usePrefs } from "../../lib/prefs/context.ts";
 import { useProjectActions } from "../../lib/projects/actions.ts";
+import { addProjectApi } from "../../lib/projects/add.ts";
+import { hasNativeFolderPicker, pickFolder } from "../../lib/projects/native.ts";
 import {
   normalizeQuery,
   runningCount,
@@ -24,6 +26,7 @@ import { useProjects } from "../../lib/projects/store.ts";
 import { SetupStrip } from "../../onboarding/SetupStrip.tsx";
 import { settingsPath } from "../../settings/sections.ts";
 import { PANEL_IDS } from "../TitleBar.tsx";
+import { AddProjectDialogs, AddProjectNotice, createAddProject, DropOverlay } from "./add/AddProjectDialogs.tsx";
 import { type ProjectNode, ProjectTree } from "./ProjectTree.tsx";
 
 const PROJECTS_TITLE_ID = "sidebar-projects-title";
@@ -108,6 +111,20 @@ export function Sidebar(): JSX.Element {
 
   // "A partir de uma issue" (spec m1/07): from the project menu or "Nova thread ▾".
   const ade = useAde();
+
+  // "+ Projeto" (spec m1/01): Abrir pasta, Clonar do GitHub, Detectar, and folders dropped on the window.
+  const native = hasNativeFolderPicker();
+  const addApi = createMemo(() => {
+    const client = ade.client;
+    return client === undefined ? undefined : addProjectApi(client, projects.onCloneProgress);
+  });
+  const add = createAddProject({
+    api: addApi,
+    onAdded: projects.added,
+    native,
+    pickFolder,
+    pickerTitle: () => i18n.t("addProject.openFolder.pickerTitle"),
+  });
   const [issuesFor, setIssuesFor] = createSignal<Project | undefined>(undefined);
   /** After the menu that asked for it has closed (and given focus back), so the dialog keeps the focus. */
   const openIssues = (project: Project | undefined) => {
@@ -269,12 +286,26 @@ export function Sidebar(): JSX.Element {
                 title={i18n.t("sidebar.addProject")}
               />
               <MenuContent>
-                {addItem({ icon: "folder-open", label: i18n.t("sidebar.add.openFolder"), run: actions.openFolder })}
-                {addItem({ icon: "git-branch", label: i18n.t("sidebar.add.clone"), run: actions.cloneFromGitHub })}
-                {addItem({ icon: "search", label: i18n.t("sidebar.add.detect"), run: actions.detectRepositories })}
+                {addItem({
+                  icon: "folder-open",
+                  label: i18n.t("sidebar.add.openFolder"),
+                  run: actions.openFolder ?? add.openFolder,
+                })}
+                {addItem({
+                  icon: "git-branch",
+                  label: i18n.t("sidebar.add.clone"),
+                  run: actions.cloneFromGitHub ?? (addApi() === undefined ? undefined : add.cloneFromGitHub),
+                })}
+                {addItem({
+                  icon: "search",
+                  label: i18n.t("sidebar.add.detect"),
+                  run: actions.detectRepositories ?? (addApi() === undefined ? undefined : add.detectRepositories),
+                })}
               </MenuContent>
             </Menu>
           </div>
+
+          <AddProjectNotice add={add} />
 
           <Show when={projects.failure()}>
             {(failure) => (
@@ -356,6 +387,15 @@ export function Sidebar(): JSX.Element {
           onClick={() => navigate("/settings")}
         />
       </div>
+
+      <AddProjectDialogs
+        add={add}
+        api={addApi()}
+        onAdded={projects.added}
+        onConnectGitHub={() => navigate("/settings")}
+        pickFolder={native ? pickFolder : undefined}
+      />
+      <DropOverlay add={add} />
 
       <IssuePicker
         open={issuesFor() !== undefined}

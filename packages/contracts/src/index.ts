@@ -7,6 +7,8 @@ export {
   AttachmentRejected,
   adeErrorTags,
   Busy,
+  Cancelled,
+  DestinationExists,
   errorMessageKey,
   FileConflict,
   GitError,
@@ -17,6 +19,7 @@ export {
   InvalidPath,
   InvalidSetting,
   MergeConflict,
+  NetworkError,
   NoChanges,
   NoRemote,
   NotAFolder,
@@ -39,6 +42,14 @@ export {
   AttachmentUploaded,
   AttachmentUploadRpc,
 } from "./groups/attachment.ts";
+export {
+  BUILTIN_COMMANDS,
+  type BuiltinCommand,
+  CommandSource,
+  CommandsListRpc,
+  CommandsRpcs,
+  SlashCommand,
+} from "./groups/commands.ts";
 export {
   DiffBase,
   DiffDiscardFileRpc,
@@ -116,7 +127,10 @@ export {
   PermissionMode,
   Project,
   ProjectAddFolderRpc,
+  ProjectCancelCloneRpc,
   ProjectCloneRpc,
+  ProjectDefaults,
+  ProjectDefaultsRpc,
   ProjectDetectRpc,
   ProjectListRpc,
   ProjectRemoveRpc,
