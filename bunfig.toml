@@ -1,0 +1,3 @@
+[test]
+# spikes/ têm dependências e testes próprios; fora do `bun test` da raiz.
+pathIgnorePatterns = ["spikes/**", "reference/**"]

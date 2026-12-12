@@ -1,0 +1,25 @@
+{
+  "name": "disruptive",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run --filter '@disruptive/*' dev",
+    "build": "bun run --filter '@disruptive/*' build",
+    "check": "bun run typecheck && bun run lint && bun run test",
+    "typecheck": "tsc -p tsconfig.json && bun run --filter '@disruptive/*' typecheck",
+    "lint": "biome check . && bun scripts/lint-solid.ts",
+    "format": "biome check --write .",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/bun": "1.4.5",
+    "typescript": "~6.0.3"
+  }
+}
