@@ -16,5 +16,20 @@ export {
   ProviderNotLoggedIn,
   WorktreeDirty,
 } from "./errors.ts";
+export { GitHubListReposRpc, GitHubRepo, GitHubRpcs } from "./groups/github.ts";
+export {
+  ClonePhase,
+  CloneProgress,
+  DetectedProject,
+  PermissionMode,
+  Project,
+  ProjectAddFolderRpc,
+  ProjectCloneRpc,
+  ProjectDetectRpc,
+  ProjectListRpc,
+  ProjectRemoveRpc,
+  ProjectRpcs,
+  ProjectUpdateRpc,
+} from "./groups/project.ts";
 export { ServerInfo, ServerInfoRpc, ServerRpcs } from "./groups/server.ts";
 export { ADE_RPC_PATH, type AdeRpcClient, AdeRpcGroup } from "./rpc.ts";
