@@ -1,9 +1,12 @@
 import { useI18n } from "@disruptive/i18n";
-import { SplitPane } from "@disruptive/ui";
-import { useNavigate } from "@solidjs/router";
+import { SplitPane, TabPanel, Tabs } from "@disruptive/ui";
+import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { onCleanup } from "solid-js";
+import { createMemo, createSignal, onCleanup, Show } from "solid-js";
 
+import { ContextEmpty, ContextTab } from "../context/ContextTab.tsx";
+import { ThreadNotifications } from "../context/ThreadNotifications.tsx";
+import { threadIdOfPath } from "../lib/context/state.ts";
 import { usePrefs } from "../lib/prefs/context.ts";
 import { PANEL_SIZE_KEYS, PANEL_SIZES, panelForShortcut } from "../lib/prefs/layout.ts";
 import { TerminalsProvider } from "../lib/terminal/store.ts";
@@ -12,18 +15,32 @@ import { ConnectionBanner } from "./ConnectionStatus.tsx";
 import { Sidebar } from "./sidebar/Sidebar.tsx";
 import { PANEL_IDS, TitleBar } from "./TitleBar.tsx";
 
+/**
+ * The right panel: tabs about the open thread (spec m1/03 §Painel direito). It always opens on
+ * Contexto (screen 01, decided on approval). Outside a thread the tab says what it will show. The
+ * system notifications of the threads (spec m1/07) live here too: the panel is always mounted.
+ */
 function RightPanel(): JSX.Element {
   const i18n = useI18n();
+  const location = useLocation();
+  const threadId = createMemo(() => threadIdOfPath(location.pathname));
+  const [tab, setTab] = createSignal("context");
   return (
-    <aside id={PANEL_IDS.right} class="panel" aria-labelledby="shell-right-title">
-      <div class="panel-head">
-        <h2 id="shell-right-title" class="panel-title">
-          {i18n.t("shell.rightPanel.title")}
-        </h2>
-      </div>
-      <div class="panel-scroll">
-        <p class="panel-empty">{i18n.t("shell.rightPanel.empty")}</p>
-      </div>
+    <aside id={PANEL_IDS.right} class="panel" aria-label={i18n.t("shell.panels.right")}>
+      <Tabs
+        class="right-tabs"
+        aria-label={i18n.t("shell.rightPanel.tabs")}
+        value={tab()}
+        onChange={setTab}
+        items={[{ value: "context", label: i18n.t("context.tab") }]}
+      >
+        <TabPanel value="context">
+          <Show when={threadId()} keyed fallback={<ContextEmpty />}>
+            {(id) => <ContextTab threadId={id} />}
+          </Show>
+        </TabPanel>
+      </Tabs>
+      <ThreadNotifications />
     </aside>
   );
 }
