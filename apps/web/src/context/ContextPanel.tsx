@@ -20,7 +20,7 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, For, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { ciOf, type PrView, pendingReviewCount, prView } from "../lib/context/state.ts";
-import type { ContextController } from "../lib/context/store.ts";
+import { type ContextController, changedFilesCount, filesGoneWithArchive } from "../lib/context/store.ts";
 import type { DiffController } from "../lib/diff/store.ts";
 import { contextLevel, contextPercent, modelLabel } from "../lib/thread/format.ts";
 import "./context.css";
@@ -296,22 +296,18 @@ function FilesSection(props: {
   const state = () => props.files.state;
   const shown = createMemo(() => state().files.slice(0, FILES_SHOWN));
   const hidden = () => Math.max(0, state().files.length - FILES_SHOWN);
-  const unreadable = () =>
-    state().status === "error" || state().status === "notFound" || props.files.failure() !== undefined;
+  const gone = () => filesGoneWithArchive(props.files, props.archived);
+  const count = () => changedFilesCount(props.files, props.archived);
   return (
     <Section
       title={i18n.t("context.files.title")}
-      aside={
-        state().files.length > 0 && !(props.archived && unreadable())
-          ? i18n.t("context.files.count", { count: state().files.length })
-          : undefined
-      }
+      aside={count() > 0 ? i18n.t("context.files.count", { count: count() }) : undefined}
     >
       <Switch>
         <Match when={state().status === "loading"}>
           <div class="cx-skel" aria-hidden="true" />
         </Match>
-        <Match when={props.archived && unreadable()}>
+        <Match when={gone()}>
           <p class="cx-cap">{i18n.t("context.files.archived")}</p>
         </Match>
         <Match when={state().status === "error" || state().status === "notFound"}>

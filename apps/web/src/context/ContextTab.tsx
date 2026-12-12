@@ -10,12 +10,7 @@ import { createMemo, onCleanup } from "solid-js";
 
 import { useAde } from "../lib/ade/context.ts";
 import { followEvents } from "../lib/ade/events.ts";
-import {
-  adeContextApi,
-  createContextController,
-  createReloadScheduler,
-  reloadsChangedFiles,
-} from "../lib/context/store.ts";
+import { adeContextApi, createContextController, followChangedFiles } from "../lib/context/store.ts";
 import { adeDiffApi, createDiffController } from "../lib/diff/store.ts";
 import { useFilesHub } from "../lib/files/hub.ts";
 import { useProjectActions } from "../lib/projects/actions.ts";
@@ -41,8 +36,8 @@ export function ContextTab(props: { readonly threadId: string }): JSX.Element {
   const files = createDiffController(client === undefined ? undefined : adeDiffApi(client), props.threadId);
   onCleanup(files.dispose);
   // Archiving (or any change of the thread or its worktree) reads the changed files again.
-  const reloadFiles = createReloadScheduler(() => void files.load());
-  onCleanup(reloadFiles.dispose);
+  const filesFeed = followChangedFiles(files, props.threadId);
+  onCleanup(filesFeed.dispose);
 
   if (client !== undefined) {
     const follower = followEvents(client, {
@@ -52,8 +47,7 @@ export function ContextTab(props: { readonly threadId: string }): JSX.Element {
       },
       onEvent: (event) => {
         controller.handleEvent(event);
-        if (reloadsChangedFiles(event, props.threadId)) reloadFiles.schedule();
-        else files.handleEvent(event);
+        filesFeed.handleEvent(event);
       },
     });
     onCleanup(() => follower.stop());

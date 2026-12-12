@@ -15,6 +15,7 @@ import type { AdeEvent, PrStatus, Thread, ThreadDetail } from "@disruptive/contr
 import type { AdeClient } from "@disruptive/contracts/client";
 import { type Accessor, createSignal, createStore, type Store } from "solid-js";
 
+import type { DiffController } from "../diff/store.ts";
 import { type Failure, failureOf } from "../projects/store.ts";
 import { applyContextEvent, applyContextSnapshot, type ContextState, emptyContextState } from "./state.ts";
 
@@ -94,6 +95,55 @@ export function createReloadScheduler(
       timer = undefined;
     },
   };
+}
+
+/**
+ * The feed of the files a thread changed, shared by the Context tab and "Revisar (N arquivos)" in the
+ * thread header: `reloadsChangedFiles` events reload the list after the debounce; the rest go to the
+ * diff controller. `archived` follows `thread.archived`/`thread.updated` of the thread.
+ */
+export interface ChangedFilesFollower {
+  readonly handleEvent: (event: AdeEvent) => void;
+  /** The feed said the thread is archived (false until an event says so). */
+  readonly archived: Accessor<boolean>;
+  readonly dispose: () => void;
+}
+
+export function followChangedFiles(
+  files: Pick<DiffController, "load" | "handleEvent">,
+  threadId: string,
+  debounceMs: number = FILES_RELOAD_DEBOUNCE_MS,
+): ChangedFilesFollower {
+  const reload = createReloadScheduler(() => void files.load(), debounceMs);
+  const [archived, setArchived] = createSignal(false);
+  return {
+    archived,
+    handleEvent: (event) => {
+      if (!reloadsChangedFiles(event, threadId)) {
+        files.handleEvent(event);
+        return;
+      }
+      if (event.type === "thread.archived") setArchived(true);
+      else if (event.type === "thread.updated") {
+        const thread = (event.payload as { thread?: Pick<Thread, "status"> } | null)?.thread;
+        setArchived(thread?.status === "archived");
+      }
+      reload.schedule();
+    },
+    dispose: reload.dispose,
+  };
+}
+
+/** The thread is archived and its changed files can no longer be read: the worktree went with it. */
+export function filesGoneWithArchive(files: Pick<DiffController, "state" | "failure">, archived: boolean): boolean {
+  if (!archived) return false;
+  const status = files.state.status;
+  return status === "error" || status === "notFound" || files.failure() !== undefined;
+}
+
+/** How many changed files to show: none once they went with the archive (never the old count). */
+export function changedFilesCount(files: Pick<DiffController, "state" | "failure">, archived: boolean): number {
+  return filesGoneWithArchive(files, archived) ? 0 : files.state.files.length;
 }
 
 /** An action of the tab that is running (its button shows the spinner; the others wait). */
