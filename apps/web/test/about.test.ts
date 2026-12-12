@@ -153,6 +153,16 @@ describe("Ajustes › Sobre", () => {
     expect(asked).toEqual(["notices"]);
     expect(document.querySelector(".about-doc pre")?.textContent).toBe("# Avisos de terceiros\n<script>x</script>");
     expect(document.querySelector(".about-doc script")).toBeNull();
+    // Esc closes only the text, and the key does not reach Ajustes (which also closes on Esc).
+    let reached = false;
+    const listener = (event: KeyboardEvent) => {
+      if (event.key === "Escape") reached = true;
+    };
+    window.addEventListener("keydown", listener);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    window.removeEventListener("keydown", listener);
+    await waitFor(() => document.querySelector(".about-doc") === null);
+    expect(reached).toBe(false);
   });
 
   test("a license text that fails to load says so", async () => {
@@ -167,6 +177,12 @@ describe("update notice in the shell", () => {
   const mountNotice = (updater: Updater, running: () => number) => {
     unmount = fixtures.mountNotice(updater, running).unmount;
   };
+
+  test("without a provider it uses the app's controller (here, the browser: nothing to show)", async () => {
+    unmount = fixtures.mountNoticeWithoutProvider().unmount;
+    await settle();
+    expect(bodyText()).toBe("");
+  });
 
   test("stays hidden without the key or with nothing to install", async () => {
     const updater = createUpdater(port(false));

@@ -57,3 +57,13 @@ export function mountNotice(updater: UpdaterController, running: () => number) {
     </I18nProvider>
   ));
 }
+
+/** The notice with no `UpdaterContext` above it, as in the app: it uses the app's controller. */
+export function mountNoticeWithoutProvider() {
+  const i18n = createI18n({ locale: "pt-BR" });
+  return mount(() => (
+    <I18nProvider i18n={i18n}>
+      <UpdateNoticeView running={() => 0} />
+    </I18nProvider>
+  ));
+}

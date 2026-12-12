@@ -34,7 +34,8 @@ export function appUpdater(): UpdaterController {
   return shared;
 }
 
-export const UpdaterContext = createContext<UpdaterController>();
+/** Optional: without a provider, `useUpdater()` uses the app's controller. */
+export const UpdaterContext = createContext<UpdaterController | null>(null);
 
 export interface UpdaterView {
   readonly controller: UpdaterController;
