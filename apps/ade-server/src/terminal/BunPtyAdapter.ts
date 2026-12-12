@@ -17,6 +17,11 @@
  *   dev runner) disabled Ctrl+C for its group. The shell and its `ping -t` then inherit it and ignore
  *   the event. Before the first spawn the server clears the flag on itself with
  *   `SetConsoleCtrlHandler(NULL, FALSE)` (through `bun:ffi`), so the shells start with Ctrl+C enabled.
+ * - Ctrl+C on Linux: `Bun.spawn({ terminal })` does not make the pty the shell's controlling terminal
+ *   ("bash: no job control in this shell"), so the line discipline has no foreground process group
+ *   to send `SIGINT` to. The shell is started through util-linux `setsid -w -c` (new session, the pty
+ *   on stdin becomes its controlling terminal, `-w` keeps the exit code). Where that `setsid` is
+ *   missing (macOS), the shell starts as before.
  */
 import { dlopen, FFIType } from "bun:ffi";
 
@@ -105,6 +110,30 @@ export const killProcessTree = (pid: number): Promise<void> =>
   process.platform === "win32" ? killTreeWindows(pid) : killTreePosix(pid);
 
 let ctrlCEnabled = false;
+let setsidPath: string | null | undefined;
+
+/** util-linux `setsid` with `--ctty` (Linux only), or `null`. Probed once. */
+function setsidWithCtty(): string | null {
+  if (setsidPath !== undefined) return setsidPath;
+  setsidPath = null;
+  if (process.platform !== "linux") return setsidPath;
+  const path = Bun.which("setsid");
+  if (path === null) return setsidPath;
+  try {
+    const help = Bun.spawnSync([path, "--help"], { stdout: "pipe", stderr: "pipe" });
+    const text = `${help.stdout.toString()}${help.stderr.toString()}`;
+    if (text.includes("--ctty") && text.includes("--wait")) setsidPath = path;
+  } catch {
+    // No usable setsid: the shell starts without a controlling terminal.
+  }
+  return setsidPath;
+}
+
+/** The argv of the shell: on Linux behind `setsid -w -c`, so Ctrl+C reaches the foreground job. */
+export function shellArgv(shell: string, args: ReadonlyArray<string>): string[] {
+  const setsid = setsidWithCtty();
+  return setsid === null ? [shell, ...args] : [setsid, "-w", "-c", shell, ...args];
+}
 
 /**
  * Windows: lets the children of this process receive Ctrl+C again (see the header). Runs once, before
@@ -150,7 +179,7 @@ const spawn = (input: PtySpawnInput): Effect.Effect<PtyProcess, PtySpawnError> =
 
       let proc: Bun.Subprocess;
       try {
-        proc = Bun.spawn([input.shell, ...(input.args ?? [])], {
+        proc = Bun.spawn(shellArgv(input.shell, input.args ?? []), {
           cwd: input.cwd,
           env: { ...input.env },
           terminal,
