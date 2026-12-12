@@ -10,6 +10,7 @@
 import type { DetectedProject, Project } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Button, Icon, type IconName, Input, Select } from "@disruptive/ui";
+import { useNavigate } from "@solidjs/router";
 import { type JSX, Portal } from "@solidjs/web";
 import {
   createEffect,
@@ -23,11 +24,13 @@ import {
   Show,
   Switch,
 } from "solid-js";
+import { useAde } from "../lib/ade/context.ts";
 import {
   INSTALL_URLS,
   type LoginTool,
   nextStep,
   type OnboardingStep,
+  onboardingPath,
   onboardingSteps,
   stepMark,
   type ToolState,
@@ -37,8 +40,11 @@ import { usePrefs } from "../lib/prefs/context.ts";
 import { isLocalePreference } from "../lib/prefs/locale.ts";
 import { type ThemePreference, themePreferences } from "../lib/prefs/theme.ts";
 import { useProjectActions } from "../lib/projects/actions.ts";
-import { failureOf } from "../lib/projects/store.ts";
+import { addProjectApi } from "../lib/projects/add.ts";
+import { hasNativeFolderPicker, pickFolder } from "../lib/projects/native.ts";
+import { failureOf, useProjects } from "../lib/projects/store.ts";
 import { openExternal } from "../lib/terminal/open.ts";
+import { type AddProject, AddProjectDialogs, createAddProject } from "../shell/sidebar/add/AddProjectDialogs.tsx";
 import { LoginTerminal } from "./LoginTerminal.tsx";
 
 import "../settings/settings.css";
@@ -51,6 +57,11 @@ export interface FirstRunViewProps {
   readonly onFinish: (project: Project | undefined) => void;
   /** Projects the app already has (step 3 is done when there is one). */
   readonly projects: ReadonlyArray<Project>;
+  /**
+   * The built-in dialogs of "+ Projeto" (1.1.3): Abrir pasta, Clonar do GitHub, Detectar. Without
+   * them (tests, no server), step 3 keeps its own path field.
+   */
+  readonly add?: AddProject | undefined;
 }
 
 /** The screen itself, over `useOnboarding()` (tests mount it with fakes). */
@@ -115,8 +126,9 @@ export function FirstRunView(props: FirstRunViewProps): JSX.Element {
 
   // A project added from step 3 (its own buttons or the dialogs of "+ Projeto") ends the first run.
   const known = new Set(props.projects.map((project) => project.id));
+  // While a dialog is open (Detectar can add several), wait for it to close.
   createEffect(
-    () => props.projects.find((project) => !known.has(project.id)),
+    () => (props.add?.dialog() === undefined ? props.projects.find((project) => !known.has(project.id)) : undefined),
     (added) => {
       if (added !== undefined && step() === "project") void finish(added);
     },
@@ -185,6 +197,7 @@ export function FirstRunView(props: FirstRunViewProps): JSX.Element {
                           <ProjectStep
                             hasProject={props.projects.length > 0}
                             busy={finishing()}
+                            add={props.add}
                             onAdded={(project) => void finish(project)}
                             onSkip={() => void finish(undefined)}
                           />
@@ -589,6 +602,7 @@ function ToolsStep(props: { readonly onNext: () => void; readonly onSkip: () => 
 function ProjectStep(props: {
   readonly hasProject: boolean;
   readonly busy: boolean;
+  readonly add?: AddProject | undefined;
   readonly onAdded: (project: Project) => void;
   readonly onSkip: () => void;
 }): JSX.Element {
@@ -639,9 +653,19 @@ function ProjectStep(props: {
   };
 
   const chosen = () => found()?.[selected()];
+  // An action given by the app wins; then the built-in dialogs; else the path field right here.
+  const openFolder = () => actions.openFolder ?? props.add?.openFolder;
+  const clone = () => actions.cloneFromGitHub ?? props.add?.cloneFromGitHub;
+  const detectMore = () => actions.detectRepositories ?? props.add?.detectRepositories;
   const otherFolder = () => {
-    if (actions.openFolder !== undefined) actions.openFolder();
+    const open = openFolder();
+    if (open !== undefined) open();
     else setTyping(true);
+  };
+  // Errors of the native picker land in the dialogs' notice.
+  const addError = () => {
+    const notice = props.add?.notice();
+    return notice?.tone === "error" ? i18n.t(notice.key as TranslationKey, notice.vars) : undefined;
   };
 
   return (
@@ -696,7 +720,7 @@ function ProjectStep(props: {
           </Match>
         </Switch>
 
-        <Show when={typing() || (found() !== undefined && found()?.length === 0 && actions.openFolder === undefined)}>
+        <Show when={typing() || (found() !== undefined && found()?.length === 0 && openFolder() === undefined)}>
           <form
             class="ob-token"
             onSubmit={(event) => {
@@ -725,7 +749,7 @@ function ProjectStep(props: {
           </form>
         </Show>
 
-        <Show when={error()}>
+        <Show when={error() ?? addError()}>
           {(message) => (
             <div class="notice danger ob-notice" role="alert">
               <Icon name="alert-circle" />
@@ -751,14 +775,14 @@ function ProjectStep(props: {
               {i18n.t("onboarding.project.otherFolder")}
             </Button>
           </Show>
-          <Show when={actions.cloneFromGitHub}>
-            {(clone) => (
-              <Button variant="secondary" icon="brand-github" onClick={() => clone()()}>
+          <Show when={clone()}>
+            {(cloneRepo) => (
+              <Button variant="secondary" icon="brand-github" onClick={() => cloneRepo()()}>
                 {i18n.t("onboarding.project.clone")}
               </Button>
             )}
           </Show>
-          <Show when={actions.detectRepositories}>
+          <Show when={detectMore()}>
             {(open) => (
               <Button variant="ghost" icon="search" onClick={() => open()()}>
                 {i18n.t("onboarding.project.detectMore")}
@@ -779,6 +803,10 @@ function ProjectStep(props: {
  * but inert, out of reach of the keyboard and screen readers.
  */
 export function FirstRunHost(props: FirstRunViewProps): JSX.Element {
+  const i18n = useI18n();
+  const ade = useAde();
+  const projects = useProjects();
+  const navigate = useNavigate();
   const [host, setHost] = createSignal<HTMLElement | null | undefined>(undefined);
   onSettled(() => {
     const body = document.querySelector<HTMLElement>(".shell-body");
@@ -793,12 +821,41 @@ export function FirstRunHost(props: FirstRunViewProps): JSX.Element {
       covered.inert = false;
     };
   });
-  const view = () => <FirstRunView onFinish={props.onFinish} projects={props.projects} />;
+
+  // The dialogs of "+ Projeto", its own copy: the sidebar's sit under the inert shell. No drop
+  // handling here (the sidebar already adds dropped folders).
+  const native = hasNativeFolderPicker();
+  const addApi = createMemo(() => {
+    const client = ade.client;
+    return client === undefined ? undefined : addProjectApi(client, projects.onCloneProgress);
+  });
+  const add = createAddProject({
+    api: addApi,
+    onAdded: projects.added,
+    native,
+    pickFolder,
+    pickerTitle: () => i18n.t("addProject.openFolder.pickerTitle"),
+    onDrop: () => () => undefined,
+  });
+
+  const view = () => <FirstRunView onFinish={props.onFinish} projects={props.projects} add={add} />;
   return (
-    <Show when={host() !== undefined}>
-      <Show when={host()} fallback={view()}>
-        {(mount) => <Portal mount={mount()}>{view()}</Portal>}
+    <>
+      <Show when={host() !== undefined}>
+        <Show when={host()} fallback={view()}>
+          {(mount) => <Portal mount={mount()}>{view()}</Portal>}
+        </Show>
       </Show>
-    </Show>
+      <AddProjectDialogs
+        add={add}
+        api={addApi()}
+        onAdded={projects.added}
+        onConnectGitHub={() => {
+          add.close();
+          navigate(onboardingPath("tools"));
+        }}
+        pickFolder={native ? pickFolder : undefined}
+      />
+    </>
   );
 }
