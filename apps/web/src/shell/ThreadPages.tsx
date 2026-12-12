@@ -9,13 +9,15 @@ import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Button, Icon, IconButton, Spinner } from "@disruptive/ui";
 import { useLocation, useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
 
 import { DiffView } from "../diff/DiffView.tsx";
 import { ReviewButton } from "../diff/ReviewButton.tsx";
+import { FilesEditor } from "../files/FilesEditor.tsx";
 import { createIssueDraft } from "../issues/issueDraft.tsx";
 import { issueParam, newThreadPath } from "../issues/route.ts";
 import { useAde } from "../lib/ade/context.ts";
+import { useFilesHub } from "../lib/files/hub.ts";
 import { type Failure, failureOf, useProjects } from "../lib/projects/store.ts";
 import { Composer } from "../thread/Composer.tsx";
 import { ThreadView } from "../thread/ThreadView.tsx";
@@ -180,19 +182,55 @@ export function NewThreadPage(): JSX.Element {
 
 /**
  * The conversation and, over it, the diff screen (`?review=1`, spec m1/05: "Revisar (N arquivos)" or
- * `Ctrl+Shift+D`). The conversation stays mounted while the diff is open, so going back keeps its
- * scroll and its subscription.
+ * `Ctrl+Shift+D`) or the Files screen (`?files=1`, spec m1/06: the right panel's tree, `Ctrl+P`, a
+ * terminal `path:line` link or "Abrir no editor" of the diff; `open`, `line` and `col` name the file
+ * to open and leave the URL once it is open). The conversation stays mounted while they are open, so
+ * going back keeps its scroll and its subscription.
  */
 function ThreadWithReview(props: { readonly threadId: string }): JSX.Element {
-  const [search, setSearch] = useSearchParams<{ review?: string }>();
+  const [search, setSearch] = useSearchParams<{
+    review?: string;
+    files?: string;
+    open?: string;
+    line?: string;
+    col?: string;
+  }>();
+  const hub = useFilesHub();
   const reviewing = () => search.review === "1";
-  const setReviewing = (open: boolean) => setSearch({ review: open ? "1" : undefined });
+  const editing = () => search.files === "1" && !reviewing();
+  const setReviewing = (open: boolean) => setSearch({ review: open ? "1" : undefined, files: undefined });
+  const setEditing = (open: boolean) => setSearch({ files: open ? "1" : undefined, review: undefined });
+  const [filterRequest, setFilterRequest] = createSignal(0);
+
+  // A file to open (`?open=`): into the editor of this thread, then out of the URL.
+  createEffect(
+    () => ({ path: search.open, line: search.line, col: search.col }),
+    (request) => {
+      if (request.path === undefined || request.path === "" || hub === undefined) return;
+      const line = Number(request.line);
+      const column = Number(request.col);
+      void hub
+        .forThread(props.threadId)
+        .editor.open(
+          request.path,
+          Number.isFinite(line) && line > 0
+            ? { line, ...(Number.isFinite(column) && column > 0 ? { column } : {}) }
+            : undefined,
+        );
+      queueMicrotask(() => setSearch({ open: undefined, line: undefined, col: undefined }, { replace: true }));
+    },
+  );
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented) return;
-    if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === "d") {
+    const mod = (event.ctrlKey || event.metaKey) && !event.altKey;
+    if (mod && event.shiftKey && event.key.toLowerCase() === "d") {
       event.preventDefault();
       setReviewing(!reviewing());
+    } else if (mod && !event.shiftKey && event.key.toLowerCase() === "p" && hub !== undefined) {
+      event.preventDefault();
+      if (!editing()) setEditing(true);
+      setFilterRequest((count) => count + 1);
     }
   };
   window.addEventListener("keydown", onKeyDown);
@@ -209,9 +247,12 @@ function ThreadWithReview(props: { readonly threadId: string }): JSX.Element {
   };
   onCleanup(() => observer?.disconnect());
 
+  const openInEditor = (path: string, line?: number) =>
+    hub?.open({ threadId: props.threadId, path, ...(line === undefined ? {} : { target: { line } }) });
+
   return (
     <>
-      <div class="thread-page" hidden={reviewing()}>
+      <div class="thread-page" hidden={reviewing() || editing()}>
         <ThreadView threadId={props.threadId} />
         {/* Until the thread header (M1-03/M1-07) takes the button, it sits at the header's right end. */}
         <div class="thread-review-entry" ref={measureEntry}>
@@ -219,7 +260,19 @@ function ThreadWithReview(props: { readonly threadId: string }): JSX.Element {
         </div>
       </div>
       <Show when={reviewing()}>
-        <DiffView threadId={props.threadId} onBack={() => setReviewing(false)} />
+        <DiffView
+          threadId={props.threadId}
+          onBack={() => setReviewing(false)}
+          {...(hub === undefined ? {} : { onOpenFile: openInEditor })}
+        />
+      </Show>
+      <Show when={editing() && hub !== undefined}>
+        <FilesEditor
+          threadId={props.threadId}
+          onBack={() => setEditing(false)}
+          onViewDiff={() => setReviewing(true)}
+          filterRequest={filterRequest()}
+        />
       </Show>
     </>
   );

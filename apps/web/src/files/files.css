@@ -1,0 +1,355 @@
+/* Aba Arquivos (tela 15: .feditor, .ftree, .tnode, .tm, .ed-*, .etab de design/components.css). */
+
+/* Tela do editor, no lugar da conversa */
+.feditor {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  background: var(--color-canvas);
+}
+
+.ftree-pane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--color-divider);
+  background: var(--color-surface);
+  padding: var(--space-3) var(--space-2);
+}
+
+/* Árvore */
+.ftree {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.fpanel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3) var(--space-2);
+}
+
+.ftree-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 var(--space-1);
+}
+
+.ftree-title {
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  flex: none;
+}
+
+.ftree-spacer,
+.ed-spacer {
+  flex: 1;
+}
+
+.ftree-filter {
+  height: var(--control-h-sm);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.ftree-filter:focus-within {
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 1px var(--color-focus);
+}
+
+.ftree-filter input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  outline: none;
+}
+
+.ftree-filter input::placeholder {
+  color: var(--color-text-placeholder);
+}
+
+.ftree-filter input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.ftree-filter .kbd {
+  font-size: 10px;
+}
+
+.ftree-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ftree-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-2);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.tnode {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 calc(6px + var(--d) * 14px);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-small);
+  cursor: pointer;
+  color: var(--color-text);
+  user-select: none;
+}
+
+.tnode .ti {
+  font-size: 14px;
+  color: var(--color-text-muted);
+  flex: none;
+}
+
+.tnode:hover {
+  background: var(--color-tint-hover-soft);
+}
+
+.tnode.selected {
+  background: var(--color-tint-selected);
+  color: var(--color-accent-text);
+}
+
+.tnode:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.tnode + .tnode {
+  margin-top: 1px;
+}
+
+.tnode.ignored {
+  color: var(--color-text-muted);
+}
+
+.tm {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  width: 14px;
+  text-align: center;
+  flex: none;
+}
+
+.tm.m {
+  color: var(--color-warn-text);
+}
+
+.tm.a {
+  color: var(--color-success-text);
+}
+
+/* Editor */
+.ed-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-surface-raised);
+}
+
+.ed-tabs {
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--color-divider);
+  background: var(--color-surface);
+}
+
+.ed-tablist {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.etab {
+  height: var(--control-h-sm);
+  padding: 0 2px 0 0;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  max-width: 220px;
+}
+
+.etab-name {
+  height: 100%;
+  min-width: 0;
+  padding: 0 4px 0 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.etab .ti {
+  font-size: 14px;
+  flex: none;
+}
+
+.etab .x {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.etab .x .ti {
+  font-size: 12px;
+}
+
+.etab .x:hover {
+  background: var(--color-tint-hover);
+}
+
+.etab-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: var(--radius-full);
+  background: var(--color-text);
+}
+
+.etab:hover {
+  background: var(--color-tint-hover-soft);
+  color: var(--color-text);
+}
+
+.etab.selected {
+  background: var(--color-tint-selected);
+  color: var(--color-accent-text);
+}
+
+.etab.selected .etab-dot {
+  background: var(--color-accent-text);
+}
+
+.etab-name:focus-visible,
+.etab .x:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.ed-state {
+  margin: 0 var(--space-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.ed-tabs .btn {
+  flex: none;
+}
+
+.ed-path {
+  height: 30px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  font-size: 12px;
+  color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-divider);
+  min-width: 0;
+}
+
+.ed-path b {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+.ed-path .cap {
+  flex: none;
+}
+
+.ed-note {
+  flex: none;
+  margin: var(--space-2) var(--space-4) 0;
+}
+
+.ed-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.ed-code-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ed-code-wrap[hidden] {
+  display: none;
+}
+
+.ed-code {
+  flex: 1;
+  min-height: 0;
+}
+
+.ed-code .cm-editor {
+  height: 100%;
+}
+
+.ed-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: var(--space-8);
+}

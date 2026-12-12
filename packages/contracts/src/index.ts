@@ -7,11 +7,13 @@ export {
   adeErrorTags,
   Busy,
   errorMessageKey,
+  FileConflict,
   GitError,
   GitHubAuthMissing,
   GitHubError,
   GitHubRateLimited,
   HookFailed,
+  InvalidPath,
   MergeConflict,
   NoChanges,
   NoRemote,
@@ -35,6 +37,19 @@ export {
   GitChanged,
 } from "./groups/diff.ts";
 export { AdeEvent, type AdeEventPayloads, EventsRpcs, EventsSubscribeRpc } from "./groups/events.ts";
+export {
+  FileContent,
+  FileContentKind,
+  FileEncoding,
+  FileEntry,
+  FileEntryKind,
+  FileEol,
+  FilesReadRpc,
+  FilesRpcs,
+  FilesTreeResult,
+  FilesTreeRpc,
+  FilesWriteRpc,
+} from "./groups/files.ts";
 export {
   GitCommitRpc,
   GitCreatePrRpc,
