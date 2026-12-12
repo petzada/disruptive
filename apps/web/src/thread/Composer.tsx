@@ -8,17 +8,44 @@
  * - `@` opens the list of files and folders of the worktree (`FileMentionList`): `↑`/`↓` move,
  *   `Enter`/`Tab` pick (a chip `@caminho`), `Esc` closes. The text box is its combobox.
  * - The draft is kept per thread (`lib/composer/drafts.ts`).
+ * - Images and files (1.4.2, with `attachments`): `Ctrl+V` of an image, dropping files on the box, or
+ *   the paperclip (the file picker). Each one goes up at once (`attachment.upload`); images become
+ *   removable thumbnails, other files a chip `@caminho` of their copy. What cannot be attached (type,
+ *   over 10 MB, more than 10 images) is said above the box. Sending waits for the uploads.
  *
- * Extension points: `tools` (left of the bar: "anexar" is the 1.4.2), `actions` (right of the bar),
+ * Extension points: `tools` (left of the bar, after the paperclip), `actions` (right of the bar),
  * `sendOptions` (the ▾ of Enviar) and `findTrigger` already knows `/` (commands are the 1.4.3).
  */
-import type { MessageDelivery, Part, WorkspaceEntry } from "@disruptive/contracts";
-import { useI18n } from "@disruptive/i18n";
-import { Button, Icon, IconButton, type IconName, Menu, MenuContent, MenuItem, MenuTrigger } from "@disruptive/ui";
+import {
+  ATTACHMENT_MAX_PER_MESSAGE,
+  type MessageDelivery,
+  type Part,
+  type WorkspaceEntry,
+} from "@disruptive/contracts";
+import { type TranslationKey, useI18n } from "@disruptive/i18n";
+import {
+  Button,
+  Icon,
+  IconButton,
+  type IconName,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+  Spinner,
+} from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import {
+  type AttachmentApi,
+  fileToBase64,
+  planFiles,
+  type Rejection,
+  rememberLocal,
+} from "../lib/composer/attachments.ts";
+import {
+  addImage,
   addMention,
   composerKey,
   type Draft,
@@ -27,12 +54,14 @@ import {
   isEmptyDraft,
   mentionLabel,
   moveActive,
+  removeImage,
   removeMention,
   removeTrigger,
   type Trigger,
 } from "../lib/composer/draft.ts";
 import { type DraftScope, loadDraft, saveDraft } from "../lib/composer/drafts.ts";
 import { browserStore, type KeyValueStore } from "../lib/prefs/storage.ts";
+import { AttachmentThumb } from "./AttachmentThumb.tsx";
 import { FileMentionList, type MentionListState } from "./FileMentionList.tsx";
 
 /** Two Esc within this window stop the agent. */
@@ -59,6 +88,8 @@ export interface ComposerProps {
   /** Resolves true when the message was accepted (the draft is cleared then). `option`: a `sendOptions` id. */
   readonly onSend: (parts: Part[], delivery: MessageDelivery, option?: string) => Promise<boolean>;
   readonly onStop?: (() => void) | undefined;
+  /** Uploads and loads attachments. Without it there is no paperclip, and pasting or dropping files does nothing. */
+  readonly attachments?: AttachmentApi | undefined;
   /** Searches the worktree for `@`. Without it, `@` is plain text. */
   readonly search?: ((query: string) => Promise<ReadonlyArray<WorkspaceEntry>>) | undefined;
   readonly sendOptions?: ReadonlyArray<SendOption> | undefined;
@@ -80,6 +111,25 @@ export interface ComposerProps {
 
 let nextId = 0;
 
+/** A file on its way to the server, or one that did not go (its chip says so until removed). */
+interface Upload {
+  readonly key: number;
+  readonly name: string;
+  readonly kind: "image" | "file";
+  readonly failed: boolean;
+}
+
+const REJECTION: Readonly<Record<Rejection, TranslationKey>> = {
+  type: "thread.attach.rejectedType",
+  size: "thread.attach.rejectedSize",
+  count: "thread.attach.rejectedCount",
+};
+
+/** Files of a paste or drop (`DataTransfer.files`), as an array. */
+const filesOf = (transfer: DataTransfer | null): File[] => (transfer === null ? [] : [...transfer.files]);
+
+const hasFiles = (transfer: DataTransfer | null): boolean => transfer !== null && [...transfer.types].includes("Files");
+
 export function Composer(props: ComposerProps): JSX.Element {
   const i18n = useI18n();
   const id = `composer-${++nextId}`;
@@ -94,6 +144,16 @@ export function Composer(props: ComposerProps): JSX.Element {
     setDraftSignal(next);
   };
   const [sending, setSending] = createSignal(false);
+  let uploadList: ReadonlyArray<Upload> = [];
+  const [uploads, setUploadsSignal] = createSignal<ReadonlyArray<Upload>>(uploadList);
+  const setUploads = (next: ReadonlyArray<Upload>) => {
+    uploadList = next;
+    setUploadsSignal(next);
+  };
+  const [notice, setNotice] = createSignal<string | undefined>(undefined);
+  const [dragging, setDragging] = createSignal(false);
+  let uploadKey = 0;
+  let picker: HTMLInputElement | undefined;
 
   const closedList: MentionListState = { open: false, query: "", items: [], active: -1, loading: false, failed: false };
   let list: MentionListState = closedList;
@@ -131,6 +191,66 @@ export function Composer(props: ComposerProps): JSX.Element {
   );
 
   const empty = createMemo(() => isEmptyDraft(draft()));
+  const uploading = createMemo(() => uploads().some((upload) => !upload.failed));
+  const isUploading = () => uploadList.some((upload) => !upload.failed);
+  const canAttach = () => props.attachments !== undefined && props.disabled !== true;
+
+  /** Sends the files up, in order; the refused ones are said in the notice. */
+  const addFiles = (files: ReadonlyArray<File>) => {
+    const api = props.attachments;
+    if (api === undefined || files.length === 0 || props.disabled === true) return;
+    const pendingImages = uploadList.filter((upload) => !upload.failed && upload.kind === "image").length;
+    const plan = planFiles(files, current.images.length + pendingImages);
+    const first = plan.rejected[0];
+    setNotice(
+      first === undefined
+        ? undefined
+        : i18n.t(REJECTION[first.reason], {
+            name: first.file.name,
+            max: ATTACHMENT_MAX_PER_MESSAGE,
+            count: plan.rejected.length,
+          }),
+    );
+    for (const { file, kind } of plan.accepted) {
+      const key = ++uploadKey;
+      setUploads([...uploadList, { key, name: file.name, kind, failed: false }]);
+      const done = (failed: boolean) =>
+        setUploads(
+          failed
+            ? uploadList.map((upload) => (upload.key === key ? { ...upload, failed: true } : upload))
+            : uploadList.filter((upload) => upload.key !== key),
+        );
+      void fileToBase64(file)
+        .then((bytesBase64) => api.upload({ mime: file.type, bytesBase64, name: file.name }))
+        .then(
+          (uploaded) => {
+            // Removed while it went up: nothing to add.
+            if (!uploadList.some((upload) => upload.key === key)) return;
+            if (uploaded.kind === "image") {
+              rememberLocal(uploaded.attachmentId, file);
+              setDraft(
+                addImage(current, { attachmentId: uploaded.attachmentId, mime: uploaded.mime, name: file.name }),
+              );
+            } else if (uploaded.path !== undefined) {
+              setDraft(addMention(current, { path: uploaded.path, kind: "file" }));
+            }
+            done(false);
+          },
+          (error: unknown) => {
+            const tag = (error as { _tag?: unknown } | undefined)?._tag;
+            const reason = (error as { reason?: unknown } | undefined)?.reason;
+            if (tag === "AttachmentRejected" && (reason === "type" || reason === "size"))
+              setNotice(i18n.t(REJECTION[reason], { name: file.name, max: ATTACHMENT_MAX_PER_MESSAGE, count: 1 }));
+            done(true);
+          },
+        );
+    }
+  };
+
+  const dropUpload = (key: number) => {
+    setUploads(uploadList.filter((upload) => upload.key !== key));
+    input?.focus();
+  };
   const listId = `${id}-list`;
   const optionId = (index: number) => `${id}-opt-${index}`;
 
@@ -196,14 +316,16 @@ export function Composer(props: ComposerProps): JSX.Element {
 
   const send = async (delivery: MessageDelivery, option?: string) => {
     const value = current;
-    if (isEmptyDraft(value) || sending() || props.disabled === true) return;
+    if (isEmptyDraft(value) || sending() || isUploading() || props.disabled === true) return;
     closeList();
     setSending(true);
     try {
       const accepted = await props.onSend(draftToParts(value), delivery, option);
       // Only what was sent is cleared: text typed while it went stays.
       if (accepted && current === value) {
-        setDraft({ text: "", mentions: [] });
+        setDraft({ text: "", mentions: [], images: [] });
+        setUploads(uploadList.filter((upload) => !upload.failed));
+        setNotice(undefined);
         if (input !== undefined) input.value = "";
       }
     } finally {
@@ -264,6 +386,9 @@ export function Composer(props: ComposerProps): JSX.Element {
     }
   };
 
+  /** A name for an image without one (a restored queue item). */
+  const imageName = (name: string) => (name === "" ? i18n.t("thread.attach.image") : name);
+
   const sendLabel = () =>
     props.busy === true ? i18n.t("thread.composer.queueHint") : i18n.t("thread.composer.sendHint");
 
@@ -271,7 +396,47 @@ export function Composer(props: ComposerProps): JSX.Element {
     <div class="composer-wrap">
       <div class="inner">
         {props.header}
-        <div class={["composer", { disabled: props.disabled === true }]}>
+        <Show when={notice()}>
+          {(text) => (
+            <div class="notice warn att-notice" role="alert">
+              <Icon name="alert-triangle" />
+              <span class="notice-text">{text()}</span>
+              <IconButton size="sm" icon="x" label={i18n.t("ui.close")} onClick={() => setNotice(undefined)} />
+            </div>
+          )}
+        </Show>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the paperclip is the keyboard way. */}
+        <div
+          class={["composer", { disabled: props.disabled === true, drop: dragging() }]}
+          onDragEnter={(event) => {
+            if (!canAttach() || !hasFiles(event.dataTransfer)) return;
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragOver={(event) => {
+            if (!canAttach() || !hasFiles(event.dataTransfer)) return;
+            event.preventDefault();
+            if (event.dataTransfer !== null) event.dataTransfer.dropEffect = "copy";
+            if (!dragging()) setDragging(true);
+          }}
+          onDragLeave={(event) => {
+            const next = event.relatedTarget;
+            if (next instanceof Node && event.currentTarget.contains(next)) return;
+            setDragging(false);
+          }}
+          onDrop={(event) => {
+            if (!canAttach() || !hasFiles(event.dataTransfer)) return;
+            event.preventDefault();
+            setDragging(false);
+            addFiles(filesOf(event.dataTransfer));
+            input?.focus();
+          }}
+        >
+          <Show when={dragging()}>
+            <div class="drop-hint" aria-hidden="true">
+              {i18n.t("thread.attach.drop")}
+            </div>
+          </Show>
           <Show when={listState().open}>
             <FileMentionList
               id={listId}
@@ -280,6 +445,57 @@ export function Composer(props: ComposerProps): JSX.Element {
               onPick={pick}
               onHover={(index) => setList({ ...list, active: index })}
             />
+          </Show>
+          <Show when={draft().images.length > 0 || uploads().length > 0}>
+            <ul class="atts" aria-label={i18n.t("thread.attach.chips")}>
+              <For each={draft().images}>
+                {(image) => (
+                  <li class="chip att img" title={image.name} data-attachment={image.attachmentId}>
+                    <AttachmentThumb
+                      class="thumb"
+                      attachmentId={image.attachmentId}
+                      load={props.attachments?.load}
+                      alt={imageName(image.name)}
+                    />
+                    <span class="nm">{imageName(image.name)}</span>
+                    <button
+                      type="button"
+                      class="x"
+                      aria-label={i18n.t("thread.attach.remove", { name: imageName(image.name) })}
+                      disabled={props.disabled === true}
+                      onClick={() => {
+                        setDraft(removeImage(current, image.attachmentId));
+                        input?.focus();
+                      }}
+                    >
+                      <Icon name="x" />
+                    </button>
+                  </li>
+                )}
+              </For>
+              <For each={uploads()}>
+                {(upload) => (
+                  <li class={["chip att", upload.failed ? "err" : "up"]} title={upload.name}>
+                    <Show when={upload.failed} fallback={<Spinner />}>
+                      <Icon name="alert-triangle" />
+                    </Show>
+                    <span class="nm">
+                      {upload.failed
+                        ? i18n.t("thread.attach.failed", { name: upload.name })
+                        : i18n.t("thread.attach.uploading", { name: upload.name })}
+                    </span>
+                    <button
+                      type="button"
+                      class="x"
+                      aria-label={i18n.t("thread.attach.remove", { name: upload.name })}
+                      onClick={() => dropUpload(upload.key)}
+                    >
+                      <Icon name="x" />
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ul>
           </Show>
           <Show when={draft().mentions.length > 0}>
             <ul class="atts" aria-label={i18n.t("thread.mention.chips")}>
@@ -341,8 +557,39 @@ export function Composer(props: ComposerProps): JSX.Element {
             }}
             onClick={syncTrigger}
             onBlur={() => closeList()}
+            onPaste={(event) => {
+              if (!canAttach()) return;
+              const files = filesOf(event.clipboardData);
+              if (files.length === 0) return;
+              event.preventDefault();
+              addFiles(files);
+            }}
           />
           <div class="bar">
+            <Show when={props.attachments !== undefined}>
+              <IconButton
+                size="sm"
+                icon="paperclip"
+                label={i18n.t("thread.attach.button")}
+                disabled={props.disabled === true}
+                onClick={() => picker?.click()}
+              />
+              <input
+                ref={(element) => {
+                  picker = element;
+                }}
+                type="file"
+                multiple
+                class="visually-hidden"
+                tabindex={-1}
+                aria-hidden="true"
+                onChange={(event) => {
+                  addFiles([...(event.currentTarget.files ?? [])]);
+                  event.currentTarget.value = "";
+                  input?.focus();
+                }}
+              />
+            </Show>
             {props.tools}
             <span class="bar-spacer" />
             {props.actions}
@@ -361,8 +608,8 @@ export function Composer(props: ComposerProps): JSX.Element {
               variant="primary"
               size="sm"
               icon="arrow-up"
-              label={sendLabel()}
-              disabled={empty() || props.disabled === true}
+              label={uploading() ? i18n.t("thread.attach.waiting") : sendLabel()}
+              disabled={empty() || uploading() || props.disabled === true}
               loading={sending()}
               onClick={() => void send("auto")}
             />
@@ -374,7 +621,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                   icon="chevron-down"
                   class="btn-icon send-more"
                   aria-label={i18n.t("thread.composer.sendOptions")}
-                  disabled={empty() || props.disabled === true || sending()}
+                  disabled={empty() || props.disabled === true || sending() || uploading()}
                 />
                 <MenuContent>
                   <For each={props.sendOptions ?? []}>
