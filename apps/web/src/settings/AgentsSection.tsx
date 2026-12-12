@@ -2,11 +2,11 @@
  * Ajustes › Agentes e contas (screen 08, M1 part: Claude Code only; spec m1/08): the Claude Code
  * status from `providers.status`, and the defaults of new threads and agent sessions.
  */
-import type { ClaudeStatus, EffortLevel, PermissionMode } from "@disruptive/contracts";
+import type { ClaudeStatus, EffortLevel, PermissionMode, SettingsPatch } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Button, Icon, Select, Switch } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
-import { createUniqueId, Match, Show, Switch as SwitchCase } from "solid-js";
+import { createMemo, createUniqueId, Match, Show, Switch as SwitchCase } from "solid-js";
 
 import { Scope, SetRow, SetSection } from "./parts.tsx";
 import { ServerSettingsGate, settingError } from "./ServerSettingsGate.tsx";
@@ -127,33 +127,46 @@ export function AgentsSection(): JSX.Element {
     connectors: `set-conn-${createUniqueId()}`,
   };
   const current = () => settings.state.current?.settings;
-  const modelOptions = () => {
+  // Options are memos: the Select picks its value again when they change identity, and a new array
+  // on every settings update would make it call onChange again.
+  const savedModel = createMemo(() => current()?.defaultModel);
+  const modelOptions = createMemo(() => {
     const known = MODELS.map((model) => ({
       value: model,
       label: i18n.t(`settings.agents.model.${model}` as TranslationKey),
     }));
-    const saved = current()?.defaultModel;
+    const saved = savedModel();
     // A model saved by hand (or a full id) still shows up as itself.
     return saved === undefined || known.some((option) => option.value === saved)
       ? known
       : [...known, { value: saved, label: saved }];
-  };
-  const effortOptions = () => [
+  });
+  const effortOptions = createMemo(() => [
     { value: NO_EFFORT, label: i18n.t("settings.agents.effort.default") },
     ...EFFORTS.map((effort) => ({
       value: effort,
       label: i18n.t(`settings.agents.effort.${effort}` as TranslationKey),
     })),
-  ];
-  const permissionOptions = (): ReadonlyArray<{ value: PermissionMode; label: string }> => [
-    { value: "auto", label: i18n.t("thread.permission.auto") },
-    { value: "bypass", label: i18n.t("thread.permission.bypass") },
-  ];
-  const percentOptions = () =>
+  ]);
+  const permissionOptions = createMemo(
+    (): ReadonlyArray<{ value: PermissionMode; label: string }> => [
+      { value: "auto", label: i18n.t("thread.permission.auto") },
+      { value: "bypass", label: i18n.t("thread.permission.bypass") },
+    ],
+  );
+  const percentOptions = createMemo(() =>
     COMPACT_PERCENTS.map((percent) => ({
       value: String(percent),
       label: i18n.t("settings.agents.compact.percent", { percent }),
-    }));
+    })),
+  );
+  /** Saves only a real change (a Select may repeat its current value). */
+  const change = (patch: SettingsPatch) => {
+    const now = current();
+    if (now === undefined) return;
+    const changed = (Object.keys(patch) as Array<keyof SettingsPatch>).some((key) => patch[key] !== now[key]);
+    if (changed) void settings.save(patch);
+  };
   const error = (
     key:
       | "defaultModel"
@@ -185,7 +198,7 @@ export function AgentsSection(): JSX.Element {
               options={modelOptions()}
               value={current()?.defaultModel}
               error={error("defaultModel")}
-              onChange={(defaultModel) => void settings.save({ defaultModel })}
+              onChange={(defaultModel) => change({ defaultModel })}
             />
           </SetRow>
           <SetRow
@@ -199,9 +212,7 @@ export function AgentsSection(): JSX.Element {
               options={effortOptions()}
               value={current()?.defaultEffort ?? NO_EFFORT}
               error={error("defaultEffort")}
-              onChange={(value) =>
-                void settings.save({ defaultEffort: value === NO_EFFORT ? null : (value as EffortLevel) })
-              }
+              onChange={(value) => change({ defaultEffort: value === NO_EFFORT ? null : (value as EffortLevel) })}
             />
           </SetRow>
           <SetRow
@@ -213,7 +224,7 @@ export function AgentsSection(): JSX.Element {
               labelledBy={ids.permission}
               options={permissionOptions()}
               value={current()?.defaultPermissionMode}
-              onChange={(defaultPermissionMode) => void settings.save({ defaultPermissionMode })}
+              onChange={(defaultPermissionMode) => change({ defaultPermissionMode })}
             />
           </SetRow>
         </SetSection>
@@ -232,13 +243,13 @@ export function AgentsSection(): JSX.Element {
                   options={percentOptions()}
                   value={String(current()?.autoCompactPercent ?? 85)}
                   error={error("autoCompactPercent")}
-                  onChange={(value) => void settings.save({ autoCompactPercent: Number(value) })}
+                  onChange={(value) => change({ autoCompactPercent: Number(value) })}
                 />
               </Show>
               <Switch
                 aria-label={i18n.t("settings.agents.compact.label")}
                 checked={current()?.autoCompact === true}
-                onChange={(autoCompact) => void settings.save({ autoCompact })}
+                onChange={(autoCompact) => change({ autoCompact })}
               />
             </div>
           </SetRow>
@@ -250,7 +261,7 @@ export function AgentsSection(): JSX.Element {
             <Switch
               aria-label={i18n.t("settings.agents.connectors.label")}
               checked={current()?.claudeAiConnectors === true}
-              onChange={(claudeAiConnectors) => void settings.save({ claudeAiConnectors })}
+              onChange={(claudeAiConnectors) => change({ claudeAiConnectors })}
             />
           </SetRow>
           <div class={["notice", "set-notice", { warn: current()?.claudeAiConnectors === true }]}>

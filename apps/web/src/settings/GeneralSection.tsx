@@ -3,7 +3,7 @@ import type { Settings } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Icon, Select } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
-import { createUniqueId, For } from "solid-js";
+import { createMemo, createUniqueId, For } from "solid-js";
 
 import { usePrefs } from "../lib/prefs/context.ts";
 import { isLocalePreference } from "../lib/prefs/locale.ts";
@@ -29,11 +29,11 @@ export function GeneralSection(): JSX.Element {
     notify: `set-notify-${createUniqueId()}`,
   };
   // Language names stay in their own language, so they are findable whatever the UI language is.
-  const localeOptions = () => [
+  const localeOptions = createMemo(() => [
     { value: "system", label: i18n.t("settings.language.system") },
     { value: "pt-BR", label: i18n.t("settings.language.ptBR") },
     { value: "en", label: i18n.t("settings.language.en") },
-  ];
+  ]);
   const notifyOptions = (): ReadonlyArray<{ value: NotificationPreference; label: string }> => [
     { value: "always", label: i18n.t("settings.general.notify.always") },
     { value: "unfocused", label: i18n.t("settings.general.notify.unfocused") },
@@ -60,7 +60,7 @@ export function GeneralSection(): JSX.Element {
             options={localeOptions()}
             value={prefs.locale()}
             onChange={(value) => {
-              if (isLocalePreference(value)) prefs.setLocale(value);
+              if (isLocalePreference(value) && value !== prefs.locale()) prefs.setLocale(value);
             }}
           />
         </SetRow>
