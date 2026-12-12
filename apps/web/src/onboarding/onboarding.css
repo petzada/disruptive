@@ -1,0 +1,390 @@
+/*
+ * Primeira abertura (tela 05) e a faixa "Deixe tudo pronto" da sidebar.
+ * .first, .onboard, .check, .arow e .folders vêm de design/components.css, só com tokens.
+ */
+
+/* Tela: cobre o corpo da casca, sob a barra de título (como Ajustes) */
+.first {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--color-canvas);
+}
+
+.first-top {
+  height: 44px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.ob-spacer {
+  flex: 1;
+}
+
+.first-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-6) var(--space-12);
+}
+
+.onboard {
+  max-width: 600px;
+  margin: 8vh auto 0;
+}
+
+.onboard .empty-text {
+  margin-bottom: var(--space-5);
+}
+
+.ob-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Passo (checklist) */
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  margin-top: var(--space-3);
+}
+
+.check.now {
+  border-color: var(--color-border-hover);
+}
+
+.check.done,
+.check.later,
+.check.skip {
+  background: transparent;
+}
+
+.check.done > .ti {
+  color: var(--color-success);
+  font-size: 18px;
+  flex: none;
+}
+
+.check .num {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--color-border-hover);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  flex: none;
+  margin-top: 2px;
+}
+
+.check.now .num {
+  border-color: var(--color-primary);
+  color: var(--color-accent-text);
+}
+
+.ob-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ob-step-title {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-weight: var(--weight-medium);
+}
+
+.ob-step-title:focus {
+  outline: none;
+}
+
+.ob-step-title:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.check.later .ob-step-title,
+.check.skip .ob-step-title {
+  color: var(--color-text-muted);
+}
+
+.check.skip .ob-step-title {
+  font-weight: var(--weight-regular);
+}
+
+.ob-body > .cap,
+.ob-body > p {
+  margin: var(--space-1) 0 0;
+}
+
+.check .foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-top: var(--space-4);
+}
+
+/* Passo 1: idioma e tema */
+.ob-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.ob-field-stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.ob-label {
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+/* Passo 2: ferramentas */
+.check .arows {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--color-divider);
+}
+
+.arows > li {
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.arows > li:last-child {
+  border-bottom: 0;
+}
+
+.arow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px 0;
+  font-size: var(--text-small);
+  min-height: 52px;
+}
+
+.arow .logo {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.arow .logo .ti {
+  font-size: 16px;
+  color: var(--color-text-muted);
+}
+
+.arow .meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.arow .meta b {
+  font-weight: var(--weight-medium);
+}
+
+.arow .meta .cap {
+  overflow-wrap: anywhere;
+}
+
+.arow .st {
+  font-size: var(--text-caption);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+}
+
+.arow .st.ok {
+  color: var(--color-success-text);
+}
+
+.arow .st.warn {
+  color: var(--color-warn-text);
+}
+
+.arow .st.err {
+  color: var(--color-danger-text);
+}
+
+.arow .btn {
+  flex: none;
+}
+
+.ob-hint {
+  margin: 0 0 var(--space-2);
+}
+
+.ob-notice {
+  margin-top: var(--space-3);
+}
+
+/* Terminal de login dentro do cartão */
+.ob-term {
+  height: 240px;
+  margin-bottom: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-surface);
+}
+
+.ob-term-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  height: 32px;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.ob-term-spacer {
+  flex: 1;
+}
+
+.ob-term-wait {
+  padding: var(--space-3);
+}
+
+/* Token do GitHub e caminho da pasta */
+.ob-token {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+}
+
+.ob-token-help {
+  margin: 0;
+}
+
+.ob-token-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.ob-token-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Passo 3: repositórios encontrados */
+.folders {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  max-height: 264px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ob-folder {
+  height: auto;
+  padding: 6px var(--space-2);
+  cursor: pointer;
+}
+
+.ob-folder:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.ob-folder-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+/* Faixa "Deixe tudo pronto" no rodapé da sidebar */
+.ob-strip {
+  margin: 0 var(--space-2) var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+}
+
+.ob-strip-trigger.btn {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.ob-strip-trigger .btn-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ob-strip-text {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ob-strip-count {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.ob-strip-meter {
+  height: 4px;
+  margin: 2px var(--space-2) 0;
+  border-radius: var(--radius-full);
+  background: var(--color-fill-2);
+  overflow: hidden;
+}
+
+.ob-strip-meter > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+}
+
+.ob-strip-item.done .ti {
+  color: var(--color-success);
+}

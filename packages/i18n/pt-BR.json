@@ -1019,6 +1019,12 @@
       "shell": {
         "label": "Shell padrão",
         "help": "Caminho completo ou comando do PATH. Vale para os terminais que você abrir daqui em diante."
+      },
+      "firstRun": {
+        "section": "Primeira abertura",
+        "label": "Rever a primeira abertura",
+        "help": "Idioma e tema, ferramentas e primeiro projeto, de novo.",
+        "open": "Abrir"
       }
     },
     "agents": {
@@ -1170,6 +1176,104 @@
       "appVersion": "Versão do app: {version}",
       "serverVersion": "Versão do servidor: {version}",
       "attribution": "Based on agentes.chat by AGENTESCHAT, LLC"
+    }
+  },
+  "onboarding": {
+    "title": "Vamos deixar tudo pronto",
+    "lead": "Três passos até a primeira conversa. Dá para pular qualquer um, e tudo muda depois em Ajustes.",
+    "progress": "Passo {step} de {total}",
+    "stepLabel": "Passo {step}:",
+    "skipAll": "Pular por agora",
+    "skipStep": "Pular",
+    "skipped": "pulado",
+    "change": "Mudar",
+    "continue": "Continuar",
+    "continueAnyway": "Continuar assim mesmo",
+    "finish": "Ir para o app",
+    "welcome": {
+      "title": "Boas-vindas",
+      "summary": "Idioma e tema do app.",
+      "text": "O disruptive roda no seu computador. Escolha o idioma e o tema; vale na hora."
+    },
+    "tools": {
+      "title": "Ferramentas",
+      "summary": "Git, Claude Code e GitHub.",
+      "text": "O app usa o git e conversa com o Claude Code. O GitHub é opcional: serve para clonar, ver issues e abrir PRs.",
+      "version": "v{version}",
+      "install": "Instalar",
+      "update": "Atualizar",
+      "signIn": "Entrar",
+      "recheck": "Verificar de novo",
+      "later": "Dá para terminar depois pela faixa no rodapé da barra lateral.",
+      "checkFailed": "Não consegui verificar as ferramentas agora.",
+      "openingTerminal": "Abrindo o terminal…",
+      "terminalFailed": "Não consegui abrir o terminal.",
+      "closeTerminal": "Fechar o terminal",
+      "state": {
+        "ok": "pronto",
+        "checking": "verificando",
+        "missing": "não instalado",
+        "outdated": "desatualizado",
+        "signedOut": "não entrou",
+        "failed": "não verificado"
+      },
+      "git": {
+        "name": "Git",
+        "what": "Controle de versão; cada conversa ganha a própria worktree",
+        "missing": "Não encontrei o git no PATH. Instale e verifique de novo."
+      },
+      "claude": {
+        "name": "Claude Code",
+        "what": "Agente de linha de comando da Anthropic",
+        "missing": "Não encontrei o Claude Code. Instale pela página oficial e verifique de novo.",
+        "outdated": "A versão {version} é antiga demais. Atualize para a {minVersion} ou mais nova.",
+        "signedOut": "Instalado, mas ainda não entrou na conta. Entrar abre um terminal com claude auth login."
+      },
+      "github": {
+        "name": "GitHub",
+        "optional": "Opcional. Entre pelo GitHub CLI (gh auth login) ou cole um token.",
+        "refused": "O GitHub recusou o token em uso. Entre de novo ou cole outro.",
+        "as": "Conectado como {login} · {source}",
+        "source": {
+          "env": "variável de ambiente",
+          "gh": "GitHub CLI",
+          "keyring": "token no cofre"
+        },
+        "paste": "Colar token",
+        "noGh": "Sem o GitHub CLI, o comando falha no terminal.",
+        "installGh": "Instalar o GitHub CLI"
+      }
+    },
+    "project": {
+      "title": "Primeiro projeto",
+      "summary": "Uma pasta com repositório git. Cada conversa ganha a própria worktree.",
+      "already": "Você já tem um projeto. Dá para adicionar outros pelo + da barra lateral.",
+      "detecting": "Procurando repositórios nas suas pastas de código…",
+      "found": "Achei estes repositórios nas suas pastas de código.",
+      "none": "Não achei repositórios nas pastas de código. Escolha uma pasta.",
+      "detectFailed": "Não consegui procurar repositórios agora. Escolha uma pasta.",
+      "open": "Abrir {name}",
+      "otherFolder": "Escolher outra pasta",
+      "clone": "Clonar do GitHub",
+      "detectMore": "Detectar repositórios",
+      "later": "Pular, abro depois",
+      "pathLabel": "Caminho da pasta",
+      "pathPlaceholder": "C:\\dev\\meu-projeto",
+      "add": "Abrir"
+    },
+    "strip": {
+      "title": "Deixe tudo pronto",
+      "count": "{done} de {total}",
+      "label": "Deixe tudo pronto: {done} de {total}",
+      "done": "pronto",
+      "pending": "falta",
+      "soon": "em breve",
+      "items": {
+        "git": "Git",
+        "claude": "Claude Code",
+        "github": "GitHub",
+        "vps": "VPS"
+      }
     }
   },
   "ui": {

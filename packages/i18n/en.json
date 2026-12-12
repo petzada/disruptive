@@ -1019,6 +1019,12 @@
       "shell": {
         "label": "Default shell",
         "help": "Full path or a command on the PATH. Applies to terminals you open from now on."
+      },
+      "firstRun": {
+        "section": "First run",
+        "label": "Go through the first run again",
+        "help": "Language and theme, tools and first project, once more.",
+        "open": "Open"
       }
     },
     "agents": {
@@ -1170,6 +1176,104 @@
       "appVersion": "App version: {version}",
       "serverVersion": "Server version: {version}",
       "attribution": "Based on agentes.chat by AGENTESCHAT, LLC"
+    }
+  },
+  "onboarding": {
+    "title": "Let's get everything ready",
+    "lead": "Three steps to the first conversation. Every one can be skipped, and everything changes later in Settings.",
+    "progress": "Step {step} of {total}",
+    "stepLabel": "Step {step}:",
+    "skipAll": "Skip for now",
+    "skipStep": "Skip",
+    "skipped": "skipped",
+    "change": "Change",
+    "continue": "Continue",
+    "continueAnyway": "Continue anyway",
+    "finish": "Go to the app",
+    "welcome": {
+      "title": "Welcome",
+      "summary": "Language and theme of the app.",
+      "text": "disruptive runs on your computer. Pick the language and the theme; they apply right away."
+    },
+    "tools": {
+      "title": "Tools",
+      "summary": "Git, Claude Code and GitHub.",
+      "text": "The app uses git and talks to Claude Code. GitHub is optional: it is for cloning, issues and pull requests.",
+      "version": "v{version}",
+      "install": "Install",
+      "update": "Update",
+      "signIn": "Sign in",
+      "recheck": "Check again",
+      "later": "You can finish later from the strip at the foot of the sidebar.",
+      "checkFailed": "Could not check the tools right now.",
+      "openingTerminal": "Opening the terminal…",
+      "terminalFailed": "Could not open the terminal.",
+      "closeTerminal": "Close the terminal",
+      "state": {
+        "ok": "ready",
+        "checking": "checking",
+        "missing": "not installed",
+        "outdated": "outdated",
+        "signedOut": "not signed in",
+        "failed": "not checked"
+      },
+      "git": {
+        "name": "Git",
+        "what": "Version control; every conversation gets its own worktree",
+        "missing": "git was not found on the PATH. Install it and check again."
+      },
+      "claude": {
+        "name": "Claude Code",
+        "what": "Anthropic's command-line agent",
+        "missing": "Claude Code was not found. Install it from the official page and check again.",
+        "outdated": "Version {version} is too old. Update to {minVersion} or newer.",
+        "signedOut": "Installed, but not signed in yet. Sign in opens a terminal with claude auth login."
+      },
+      "github": {
+        "name": "GitHub",
+        "optional": "Optional. Sign in with the GitHub CLI (gh auth login) or paste a token.",
+        "refused": "GitHub refused the token in use. Sign in again or paste another one.",
+        "as": "Connected as {login} · {source}",
+        "source": {
+          "env": "environment variable",
+          "gh": "GitHub CLI",
+          "keyring": "token in the vault"
+        },
+        "paste": "Paste a token",
+        "noGh": "Without the GitHub CLI, the command fails in the terminal.",
+        "installGh": "Install the GitHub CLI"
+      }
+    },
+    "project": {
+      "title": "First project",
+      "summary": "A folder with a git repository. Every conversation gets its own worktree.",
+      "already": "You already have a project. Add more from the + in the sidebar.",
+      "detecting": "Looking for repositories in your code folders…",
+      "found": "Found these repositories in your code folders.",
+      "none": "No repositories in your code folders. Pick a folder.",
+      "detectFailed": "Could not look for repositories right now. Pick a folder.",
+      "open": "Open {name}",
+      "otherFolder": "Choose another folder",
+      "clone": "Clone from GitHub",
+      "detectMore": "Detect repositories",
+      "later": "Skip, I'll open one later",
+      "pathLabel": "Folder path",
+      "pathPlaceholder": "C:\\dev\\my-project",
+      "add": "Open"
+    },
+    "strip": {
+      "title": "Get everything ready",
+      "count": "{done} of {total}",
+      "label": "Get everything ready: {done} of {total}",
+      "done": "ready",
+      "pending": "missing",
+      "soon": "coming soon",
+      "items": {
+        "git": "Git",
+        "claude": "Claude Code",
+        "github": "GitHub",
+        "vps": "VPS"
+      }
     }
   },
   "ui": {
