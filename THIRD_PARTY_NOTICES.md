@@ -41,6 +41,8 @@ O texto da OFL 1.1 vai junto em cada pacote (`LICENSE`) e está em https://openf
 | `apps/ade-server/src/persistence/EventStore.ts` (forma do serviço `append`/leitura por `seq`) | T3 Code, v0.1.15, `apps/server/src/orchestration-v2/EventStore.ts` | MIT | Sim (reescrito: tabela única `events`, payload JSON livre, sem comandos nem streams) |
 | `spikes/0.5.5-ghostty/web/src/ghostty/{core,renderer,runtime,keyCodes}.ts` (spike, descartável) | T3 Code, v0.1.15, `apps/web/src/terminal/ghostty/` | MIT | Sim: `keyCodes.ts` usa um shim local no lugar de `@t3tools/shared/keybindings`; `core.ts` ganhou `setGhosttyScrollbackBytes` |
 | `spikes/0.5.5-ghostty/web/src/ghostty/vendor/ghostty-vt.wasm` e `ghostty-write-pty.wasm` (spike) | T3 Code, v0.1.15, `apps/web/src/terminal/ghostty/vendor/` (build de `libghostty-vt` do Ghostty, revisão `573c4a21e02311ae87844af26b6a7a179f82858e`) | MIT (T3 Code e Ghostty) | Não |
+| `apps/ade-server/src/terminal/PtyAdapter.ts` (interface do PTY como serviço do Effect) | T3 Code, v0.1.15, `packages/shared/src/PtyAdapter.ts` | MIT | Sim (`kill()` assíncrono que encerra a árvore, erro com `Data.TaggedError`; o `NodePtyAdapter` não foi portado: o adaptador é o `BunPtyAdapter`, novo, sobre `Bun.Terminal`) |
+| `apps/ade-server/src/terminal/TerminalManager.ts` e `shell.ts` (gerência dos terminais, busca do shell, setup UTF-8 do PowerShell e filtro do ambiente) | T3 Code, v0.1.15, `apps/server/src/terminal/Manager.ts` | MIT | Sim (reescrito e muito podado: terminais globais só em memória, sem histórico em disco, sem sessões por thread, sem polling de subprocessos nem snapshots; saída agrupada em janelas de ~12 ms) |
 
 ## Ghostty (`libghostty-vt`)
 
