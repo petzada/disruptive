@@ -17,8 +17,12 @@ import * as GitHubRepos from "./github/GitHubRepos.ts";
 import { defaultTokenStore, type TokenStore } from "./github/keyring.ts";
 import { layerRoutes } from "./http.ts";
 import { layerLogging } from "./logging.ts";
+import * as Orchestrator from "./orchestration/Orchestrator.ts";
 import { layerPersistence } from "./persistence/index.ts";
 import * as ProjectService from "./project/ProjectService.ts";
+import * as ClaudeAdapter from "./provider/claude/ClaudeAdapter.ts";
+import type { ProviderAdapter } from "./provider/ProviderAdapter.ts";
+import { layerTerminalManagerBun } from "./terminal/index.ts";
 import * as ClaudeShipTextGenerator from "./textGeneration/ClaudeShipTextGenerator.ts";
 import * as ClaudeTitleGenerator from "./textGeneration/ClaudeTitleGenerator.ts";
 import type { ShipTextGenerator } from "./textGeneration/ShipTextGenerator.ts";
@@ -37,6 +41,10 @@ export interface AppOptions {
   readonly threads?: ThreadService.ThreadServiceOptions;
   /** Thread titles. Default: Claude (`claude-haiku-5-5`) through the installed Claude Code. */
   readonly titleGenerator?: Layer.Layer<TitleGenerator>;
+  /** The agent. Default: Claude Code through the Agent SDK, claude.ai connectors off. */
+  readonly provider?: Layer.Layer<ProviderAdapter>;
+  /** Attachments folder, interrupt timeout... Defaults in `Orchestrator`. */
+  readonly orchestrator?: Orchestrator.OrchestratorOptions;
   /** Git limits and generation wait of `git.*`. Defaults in `GitService`. */
   readonly git?: GitService.GitServiceOptions;
   /** Commit and PR texts. Default: Claude (`claude-haiku-5-5`) through the installed Claude Code. */
@@ -44,7 +52,8 @@ export interface AppOptions {
 }
 
 /**
- * Domain services over the database: projects (and their live events), threads, git and GitHub. One
+ * Domain services over the database: projects (and their live events), threads, git, GitHub, and the
+ * orchestrator of the agent turns (building it recovers turns a previous run left `running`). One
  * GitHub client and one keyring are shared, so a token saved by `github.setToken` is seen by
  * `github.listRepos` and `project.clone` at once.
  */
@@ -59,15 +68,19 @@ export const layerServices = (options: AppOptions = {}) => {
     });
   const projects = options.projects ?? {};
   const gitOptions = options.git ?? {};
-  return GitService.layer({
+  const git = GitService.layer({
     ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
     ...gitOptions,
     client: gitOptions.client ?? client,
     token: { keyring, ...(github.token ?? {}), ...(gitOptions.token ?? {}) },
-  }).pipe(
-    Layer.provide(options.shipTextGenerator ?? ClaudeShipTextGenerator.layer()),
-    Layer.provideMerge(ThreadService.layer(options.threads)),
-    Layer.provide(options.titleGenerator ?? ClaudeTitleGenerator.layer()),
+  }).pipe(Layer.provide(options.shipTextGenerator ?? ClaudeShipTextGenerator.layer()));
+  return Layer.mergeAll(
+    Orchestrator.layer(options.orchestrator).pipe(Layer.provide(options.provider ?? ClaudeAdapter.layer())),
+    git,
+  ).pipe(
+    Layer.provideMerge(
+      ThreadService.layer(options.threads).pipe(Layer.provide(options.titleGenerator ?? ClaudeTitleGenerator.layer())),
+    ),
     Layer.provideMerge(
       Layer.mergeAll(
         ProjectService.layer({ ...projects, token: { keyring, ...(projects.token ?? {}) } }),
@@ -121,8 +134,9 @@ const layerLifecycleLog = (config: ServerConfig) =>
   );
 
 /**
- * The whole app: database (opened and migrated first), server, lifecycle log and the daily JSON logger.
- * If the database cannot be opened, the server does not start.
+ * The whole app: database (opened and migrated first), terminals, server, lifecycle log and the daily
+ * JSON logger. If the database cannot be opened, the server does not start. Stopping the app kills
+ * every terminal.
  */
 export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
   const logging = layerLogging({
@@ -133,10 +147,12 @@ export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
   });
   return layerLifecycleLog(config).pipe(
     Layer.provideMerge(layerServer(config)),
+    Layer.provideMerge(layerTerminalManagerBun()),
     Layer.provideMerge(
       layerServices({
         ...options,
         threads: { worktreesDir: join(config.dataDir, "worktrees"), ...options.threads },
+        orchestrator: { attachmentsDir: join(config.dataDir, "attachments"), ...options.orchestrator },
       }),
     ),
     Layer.provideMerge(layerPersistence(config.dataDir)),

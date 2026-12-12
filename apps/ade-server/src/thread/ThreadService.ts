@@ -22,6 +22,7 @@ import { mkdir } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import {
+  type ContextUsage,
   GitError,
   NotFound,
   type Part,
@@ -57,6 +58,14 @@ import { EventStore } from "../persistence/EventStore.ts";
 import { ProjectEvents } from "../project/ProjectEvents.ts";
 import { ProjectService } from "../project/ProjectService.ts";
 import { TitleGenerator } from "../textGeneration/TitleGenerator.ts";
+import {
+  type ApprovalRow,
+  type MessageRow,
+  type QueuedMessageRow,
+  toApproval,
+  toMessage,
+  toQueuedMessage,
+} from "./rows.ts";
 import { provisionalTitle, sanitizeGeneratedTitle, threadSlugBase, uniqueSlug } from "./slug.ts";
 
 /** Prefix of the thread branches: `dsr/<slug>`. */
@@ -99,8 +108,22 @@ export interface ThreadServiceShape {
     readonly includeArchived?: boolean;
   }) => Effect.Effect<ReadonlyArray<Thread>>;
   readonly create: (input: ThreadCreateInput) => Effect.Effect<Thread, NotFound | GitError>;
-  /** The thread with its messages, queue and approvals (empty until the agent adapter, 1.3.1). */
+  /** The thread with its messages (oldest first), queue and approvals. */
   readonly get: (id: string) => Effect.Effect<ThreadDetail, NotFound>;
+  /** Just the thread. */
+  readonly find: (id: string) => Effect.Effect<Thread, NotFound>;
+  /**
+   * Runtime state set by the orchestrator: status, provider session, context usage. Saved with a new
+   * `updatedAt` and a `thread.updated` event. Unchanged values write nothing.
+   */
+  readonly updateRuntime: (
+    id: string,
+    patch: {
+      readonly status?: ThreadStatus;
+      readonly providerSessionId?: string | null;
+      readonly contextUsage?: ContextUsage;
+    },
+  ) => Effect.Effect<Thread, NotFound>;
   /** New title (the slug and the branch stay). An empty title changes nothing. */
   readonly rename: (input: { readonly id: string; readonly title: string }) => Effect.Effect<Thread, NotFound>;
   readonly setPermissionMode: (input: {
@@ -176,6 +199,12 @@ export function messageText(input: Pick<ThreadCreateInput, "text" | "parts">): s
   return texts.join("\n");
 }
 
+/** Parts of the first message: `parts` when given, else `text` as one text part. */
+export function messageParts(input: Pick<ThreadCreateInput, "text" | "parts">): ReadonlyArray<Part> {
+  if (input.parts !== undefined && input.parts.length > 0) return input.parts;
+  return input.text === undefined || input.text.trim() === "" ? [] : [{ type: "text", text: input.text }];
+}
+
 /** `https://github.com/<owner>/<repo>/issues/<n>` when `origin` is on GitHub, else `undefined`. */
 export function issueUrl(remoteUrl: string | null, issueNumber: number): string | undefined {
   if (remoteUrl === null) return undefined;
@@ -244,6 +273,9 @@ export const make = (options: ThreadServiceOptions = {}) =>
             model = ${row.model},
             effort = ${row.effort},
             permission_mode = ${row.permission_mode},
+            status = ${row.status},
+            provider_session_id = ${row.provider_session_id},
+            context_usage = ${row.context_usage},
             updated_at = ${row.updated_at}
           WHERE id = ${row.id}
         `.pipe(Effect.orDie, Effect.as(row)),
@@ -431,8 +463,39 @@ export const make = (options: ThreadServiceOptions = {}) =>
       Effect.gen(function* () {
         const row = yield* selectThread(id);
         if (!row) return yield* Effect.fail(new NotFound());
-        return { thread: toThread(row), messages: [], queue: [], approvals: [] };
+        const messages = yield* sql<MessageRow>`
+          SELECT * FROM messages WHERE thread_id = ${id} ORDER BY created_at ASC, rowid ASC
+        `.pipe(Effect.orDie);
+        const queue = yield* sql<QueuedMessageRow>`
+          SELECT * FROM queued_messages WHERE thread_id = ${id} ORDER BY created_at ASC, rowid ASC
+        `.pipe(Effect.orDie);
+        const approvals = yield* sql<ApprovalRow>`
+          SELECT * FROM approvals WHERE thread_id = ${id} ORDER BY created_at ASC, rowid ASC
+        `.pipe(Effect.orDie);
+        return {
+          thread: toThread(row),
+          messages: messages.map(toMessage),
+          queue: queue.map(toQueuedMessage),
+          approvals: approvals.map(toApproval),
+        };
       }).pipe(Effect.withSpan("ThreadService.get"));
+
+    const find: ThreadServiceShape["find"] = (id) =>
+      Effect.gen(function* () {
+        const row = yield* selectThread(id);
+        if (!row) return yield* Effect.fail(new NotFound());
+        return toThread(row);
+      });
+
+    const updateRuntime: ThreadServiceShape["updateRuntime"] = (id, patch) =>
+      updateThread(id, (row) => {
+        const status = patch.status ?? row.status;
+        const session = patch.providerSessionId === undefined ? row.provider_session_id : patch.providerSessionId;
+        const context = patch.contextUsage === undefined ? row.context_usage : JSON.stringify(patch.contextUsage);
+        return status === row.status && session === row.provider_session_id && context === row.context_usage
+          ? row
+          : { ...row, status, provider_session_id: session, context_usage: context };
+      }).pipe(Effect.withSpan("ThreadService.updateRuntime"));
 
     const rename: ThreadServiceShape["rename"] = (input) =>
       updateThread(input.id, (row) => {
@@ -468,7 +531,7 @@ export const make = (options: ThreadServiceOptions = {}) =>
         ).pipe(Effect.map(toThread));
       }).pipe(Effect.withSpan("ThreadService.setPr"));
 
-    return ThreadService.of({ list, create, get, rename, setPermissionMode, setModel, setPr });
+    return ThreadService.of({ list, create, get, find, updateRuntime, rename, setPermissionMode, setModel, setPr });
   });
 
 /** `ThreadService` over the database, the event store, the projects and a `TitleGenerator`. */

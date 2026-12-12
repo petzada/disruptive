@@ -5,7 +5,7 @@
  * - durable (`project.added`, `project.updated`, `project.removed`): `ProjectService` writes them to the
  *   `EventStore` in the same transaction as the `projects` row, then calls `publish` with the stored
  *   event, which already has its `seq`;
- * - ephemeral (`clone.progress`, `git.progress`): not stored, `seq` is `null`, and a client that reconnects does not
+ * - ephemeral (`clone.progress`, `message.delta`, `git.progress`): not stored, `seq` is `null`, and a client that reconnects does not
  *   get them again (they only matter while the clone runs).
  *
  * `events.subscribe` will read the log with `EventStore.readFrom(fromSeq)` and then follow `subscribe`
@@ -41,7 +41,7 @@ export interface ProjectEventsShape {
   readonly publish: (event: StoredEvent) => Effect.Effect<void>;
   /** Broadcasts a `clone.progress` (not stored). */
   readonly publishCloneProgress: (progress: CloneProgress) => Effect.Effect<void>;
-  /** Broadcasts another ephemeral event (not stored, `seq: null`), e.g. `git.progress`. */
+  /** Broadcasts any other ephemeral event (`seq: null`, not stored), such as `message.delta`. */
   readonly publishEphemeral: (type: string, payload: unknown) => Effect.Effect<void>;
   /** Live events from now on, until the scope closes. */
   readonly subscribe: Effect.Effect<PubSub.Subscription<LiveEvent>, never, Scope.Scope>;
@@ -53,21 +53,18 @@ export class ProjectEvents extends Context.Service<ProjectEvents, ProjectEventsS
 
 export const make = Effect.gen(function* () {
   const pubsub = yield* PubSub.unbounded<LiveEvent>();
+  const publishEphemeral = (type: string, payload: unknown) =>
+    Effect.gen(function* () {
+      const at = new Date(yield* Clock.currentTimeMillis).toISOString();
+      yield* PubSub.publish(pubsub, { seq: null, at, type, payload });
+    });
   return ProjectEvents.of({
     publish: (event) =>
       PubSub.publish(pubsub, { seq: event.seq, at: event.at, type: event.type, payload: event.payload }).pipe(
         Effect.asVoid,
       ),
-    publishCloneProgress: (progress) =>
-      Effect.gen(function* () {
-        const at = new Date(yield* Clock.currentTimeMillis).toISOString();
-        yield* PubSub.publish(pubsub, { seq: null, at, type: "clone.progress", payload: progress });
-      }),
-    publishEphemeral: (type, payload) =>
-      Effect.gen(function* () {
-        const at = new Date(yield* Clock.currentTimeMillis).toISOString();
-        yield* PubSub.publish(pubsub, { seq: null, at, type, payload });
-      }),
+    publishCloneProgress: (progress) => publishEphemeral("clone.progress", progress),
+    publishEphemeral,
     subscribe: PubSub.subscribe(pubsub),
   });
 });

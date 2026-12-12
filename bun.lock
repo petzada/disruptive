@@ -23,7 +23,7 @@
     },
     "apps/desktop": {
       "name": "@disruptive/desktop",
-      "version": "0.0.0",
+      "version": "0.0.1",
       "devDependencies": {
         "@tauri-apps/cli": "^2.13.0",
       },

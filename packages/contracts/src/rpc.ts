@@ -5,17 +5,30 @@
 import type * as RpcClient from "effect/rpc/RpcClient";
 import type * as RpcClientError from "effect/rpc/RpcClientError";
 
+import { ApprovalRpcs } from "./groups/approval.ts";
 import { GitRpcs } from "./groups/git.ts";
 import { GitHubRpcs } from "./groups/github.ts";
+import { MessageRpcs } from "./groups/message.ts";
 import { ProjectRpcs } from "./groups/project.ts";
+import { ProvidersRpcs } from "./groups/providers.ts";
 import { ServerRpcs } from "./groups/server.ts";
+import { TerminalRpcs } from "./groups/terminal.ts";
 import { ThreadRpcs } from "./groups/thread.ts";
 
 /** WebSocket path of the RPC endpoint. The token goes in `?token=`. */
 export const ADE_RPC_PATH = "/ws";
 
 /** Every RPC the ade-server serves. New groups are merged here (`ServerRpcs.merge(ProjectRpcs, ...)`). */
-export const AdeRpcGroup = ServerRpcs.merge(ProjectRpcs, GitHubRpcs, ThreadRpcs, GitRpcs);
+export const AdeRpcGroup = ServerRpcs.merge(
+  ProjectRpcs,
+  GitHubRpcs,
+  ThreadRpcs,
+  MessageRpcs,
+  ApprovalRpcs,
+  ProvidersRpcs,
+  TerminalRpcs,
+  GitRpcs,
+);
 export type AdeRpcGroup = typeof AdeRpcGroup;
 
 /** Typed client of the whole group: `client["server.info"]({})`. */
