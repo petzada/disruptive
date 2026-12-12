@@ -2,14 +2,14 @@
 
 Casca desktop do **disruptive** em Tauri 2. O Rust (`src-tauri`) fica fino: janela sem moldura, bandeja, deep link `disruptive://`, notificações, cofre do Windows e o sidecar do ade-server. A interface inteira é o `apps/web`.
 
-Spec: [`docs/specs/m0/fundacao.md`](../../docs/specs/m0/fundacao.md), E0.3 › 0.3.1 e 0.3.2.
+Spec: [`docs/specs/m0/fundacao.md`](../../docs/specs/m0/fundacao.md), E0.3 › 0.3.1, 0.3.2 e 0.3.3.
 
 ## Comandos
 
 | Comando | O que faz |
 |---|---|
 | `bun run dev` (na raiz ou aqui) | `tauri dev`: sobe o dev da web (`beforeDevCommand`) e abre o app nativo apontando para ele |
-| `bun run tauri:build` | `tauri build`: builda a web e gera `.msi` e `.exe` (NSIS). Fica fora do CI de PR |
+| `bun run tauri:build` | `tauri build`: builda o ade-server e a web e gera `.msi` e `.exe` (NSIS) em `src-tauri/target/release/bundle/`. Fica fora do CI de PR; na tag `v*`, quem roda é o `release.yml` |
 | `bun run tauri build --debug --no-bundle` | Binário de debug com a web embutida, sem instalador |
 | `bun run tauri:icon` | Regera os ícones a partir de `design/brand/app-icon.svg` (apague depois o que for de Android, iOS, macOS e Store) |
 | `cargo test` (em `src-tauri`) | Testes do Rust, inclusive um ciclo real no Credential Manager e um ciclo real do sidecar (matar e voltar) |
@@ -85,7 +85,13 @@ cargo build
 ./target/debug/disruptive.exe --smoke-sidecar
 ```
 
+## Release
+
+Uma tag `vX.Y.Z` roda o `.github/workflows/release.yml`, que grava a versão da tag no `tauri.conf.json` e no `package.json` (`scripts/release-version.ts`), gera o `.msi` e o `-setup.exe` e os publica num GitHub Release. A versão no repositório fica em `0.0.1`; quem manda é a tag. Passo a passo, chave do updater e como testar: [`.github/README.md`](../../.github/README.md#release).
+
+O bundle não liga `createUpdaterArtifacts` no `tauri.conf.json`: o CI liga por `--config` só quando o secret da chave existe, e o `tauri build` local continua funcionando sem chave.
+
 ## Ainda não
 
-- **Updater:** a chave pública e o endpoint vêm na 0.3.3, junto com o `release.yml`. Até lá o plugin não é registrado (ele exige a chave na configuração).
+- **Updater no app:** o `release.yml` já gera as assinaturas e o `latest.json` quando a chave existe, mas o `tauri-plugin-updater` só é registrado na 1.8.3, com a chave pública e o endpoint (ele exige a `pubkey` na configuração, e a chave ainda não foi criada). Ver [`.github/README.md`](../../.github/README.md#release).
 - **Recursos ao lado do sidecar:** o fff-node (`spikes/0.5.2-fff/RESULTADO.md`) vai precisar de um `node_modules/` ao lado do `disruptive-ade.exe` como `bundle.resources`, com o caminho passado ao sidecar por variável de ambiente. Entra quando o ade-server passar a usar o fff (M1). O mesmo vale para o `pathToClaudeCodeExecutable` do Claude Agent SDK (`spikes/0.5.3-claude-sdk/RESULTADO.md`): o sidecar já pode receber variáveis de ambiente do Rust.

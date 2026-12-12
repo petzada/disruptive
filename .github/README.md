@@ -3,6 +3,7 @@
 Configuração do GitHub do disruptive:
 
 - `workflows/ci.yml`: CI de PR (typecheck, lint, testes e build em Ubuntu e Windows).
+- `workflows/release.yml`: release por tag `v*` (instalador Windows e updater). Ver [Release](#release).
 - `pull_request_template.md`: modelo de PR.
 - `ISSUE_TEMPLATE/`: modelos de issue (tarefa e bug). Issues em branco estão desligadas.
 
@@ -20,3 +21,65 @@ A proteção é configurada à mão, em **Settings › Branches** (ou **Settings
 - [ ] Em **Settings › General › Pull Requests**: **apagar a branch automaticamente** após o merge.
 
 > **Observação:** o repositório é privado no plano gratuito, e o GitHub só permite proteger branches (ou usar rulesets) em repositório privado com GitHub Pro ou Team, ou tornando o repositório público. Até lá, a regra é seguida por processo: toda mudança entra por PR com o CI verde, sem push direto nem force-push na `main`. Os ajustes de squash merge e de apagar a branch após o merge funcionam no plano gratuito e já podem ser ligados.
+
+## Release
+
+Spec: [`docs/specs/m0/fundacao.md`](../docs/specs/m0/fundacao.md), E0.3 › 0.3.3. ADR: [0008](../docs/adr/0008-operacao.md).
+
+### Como publicar
+
+```sh
+git switch main && git pull
+git tag v0.0.1
+git push origin v0.0.1
+```
+
+A tag `vX.Y.Z` dispara o `release.yml` no `windows-latest`:
+
+1. `bun install --frozen-lockfile`, com cache do Bun e do Rust (`Swatinem/rust-cache`).
+2. `bun scripts/release-version.ts <tag>` grava a versão da tag em `apps/desktop/src-tauri/tauri.conf.json` e `apps/desktop/package.json` (só no runner, sem commit). A tag precisa ser `vMAJOR.MINOR.PATCH` (pré-release só numérico, como `v0.1.0-1`), porque o `.msi` não aceita outra coisa. Uma tag fora do formato falha aqui, antes do build.
+3. `tauri build`: o `beforeBuildCommand` compila o ade-server (sidecar) e a web, e saem o `.msi` e o `-setup.exe` (NSIS), com o `disruptive-ade.exe` dentro.
+4. Com a chave do updater nos secrets: as assinaturas `.sig` e o `latest.json` (`bun scripts/updater-manifest.ts`). Sem a chave: o run segue, publica só os instaladores e avisa no resumo ("Updater desligado").
+5. Publica tudo num GitHub Release da tag (`gh release create`; num re-run, `gh release upload --clobber`). Uma tag com pré-release vira um release marcado como pré-release.
+
+O instalador não tem assinatura de código (ADR 0008): o SmartScreen avisa na primeira execução ("Mais informações › Executar assim mesmo").
+
+A versão base no repositório é `0.0.1`. Não é preciso mudá-la a cada release: quem manda é a tag.
+
+### Chave do updater (uma vez, pelo dono)
+
+A chave assina os instaladores para o updater do Tauri. **Guarde a privada e a senha no gerenciador de senhas**: sem elas, os apps já instalados não aceitam nenhuma atualização nova.
+
+1. Gere o par de chaves, fora do repositório:
+   ```sh
+   cd apps/desktop
+   bun tauri signer generate -w ~/.tauri/disruptive.key
+   ```
+   Ele pede uma senha. Saem `~/.tauri/disruptive.key` (privada) e `~/.tauri/disruptive.key.pub` (pública).
+2. Crie os dois secrets do repositório (**Settings › Secrets and variables › Actions**), ou pelo `gh`:
+   ```sh
+   gh secret set TAURI_SIGNING_PRIVATE_KEY -R petzada/disruptive < ~/.tauri/disruptive.key
+   gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD -R petzada/disruptive   # cola a senha
+   ```
+   A partir da próxima tag, o release sai com `.sig` e `latest.json`.
+3. A chave **pública** entra no app na 1.8.3 (updater no app, `docs/specs/m1/08-primeira-abertura-ajustes.md`), em `apps/desktop/src-tauri/tauri.conf.json`, junto com o registro do `tauri-plugin-updater` no Rust e a permissão `updater:default`:
+   ```json
+   "plugins": {
+     "updater": {
+       "pubkey": "<conteúdo de ~/.tauri/disruptive.key.pub>",
+       "endpoints": ["https://github.com/petzada/disruptive/releases/latest/download/latest.json"]
+     }
+   }
+   ```
+   Ela não entra agora porque o plugin exige a `pubkey` na configuração e a chave ainda não existe.
+
+**Repositório privado.** Enquanto o repositório for privado, a URL acima responde 404 sem autenticação, e o mesmo vale para as URLs dos instaladores dentro do `latest.json`. O ADR 0008 prevê um token de leitura (fine-grained, só **Contents: read** neste repositório) guardado no app e mandado no cabeçalho `Authorization` do updater. Isso é da 1.8.3, que precisa confirmar se o download pelo `github.com/.../releases/download/...` aceita o token ou se o endpoint e as URLs do manifesto têm de ir pela API (`api.github.com/repos/<repo>/releases/assets/<id>` com `Accept: application/octet-stream`). As URLs do manifesto são montadas só em `scripts/updater-manifest.ts`: se precisarem mudar, é ali.
+
+### Como testar o instalador
+
+Num Windows limpo (uma VM, ou o **Windows Sandbox**):
+
+1. Baixe o `disruptive_<versão>_x64-setup.exe` do release.
+2. Rode. O SmartScreen avisa: **Mais informações › Executar assim mesmo**.
+3. Instale (por usuário, sem pedir administrador) e abra pelo menu Iniciar. A janela abre, e o `disruptive-ade.exe` aparece no Gerenciador de Tarefas como filho do `disruptive.exe`.
+4. Repita com o `.msi` (este pede administrador).

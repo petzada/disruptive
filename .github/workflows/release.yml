@@ -1,0 +1,156 @@
+name: Release
+
+# Uma tag `vX.Y.Z` gera o instalador do Windows (.msi e .exe NSIS) e o publica num GitHub Release.
+# Com a chave do updater nos secrets, gera também as assinaturas (.sig) e o `latest.json`.
+# Passo a passo da chave: .github/README.md, seção "Release".
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: release (windows)
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ github.ref_name }}
+      BUNDLE_DIR: apps/desktop/src-tauri/target/release/bundle
+    steps:
+      # O runner Windows converte LF em CRLF no checkout, e o Biome reprova.
+      - name: Manter finais de linha LF
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Cache do Bun
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Rust estável
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Cache do Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+          shared-key: release
+
+      - name: Instalar dependências
+        run: bun install --frozen-lockfile
+
+      - name: Versão a partir da tag
+        id: version
+        run: bun scripts/release-version.ts "$TAG"
+
+      # Os secrets não podem ir direto num `if:`; aqui só se expõe se a chave existe (nunca o valor).
+      - name: Updater ligado?
+        id: updater
+        env:
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Updater: chave encontrada, o release terá as assinaturas (.sig) e o latest.json."
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Updater desligado::O secret TAURI_SIGNING_PRIVATE_KEY não existe. O instalador sai sem assinatura do updater e sem latest.json."
+            {
+              echo "### Updater desligado"
+              echo
+              echo "O secret \`TAURI_SIGNING_PRIVATE_KEY\` não existe neste repositório. O instalador foi gerado sem as assinaturas do updater (\`.sig\`) e sem o \`latest.json\`."
+              echo "Para ligar, siga a seção **Release** de \`.github/README.md\`."
+              echo
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Limpar instaladores antigos
+        run: rm -rf "$BUNDLE_DIR"
+
+      # O beforeBuildCommand do tauri.conf.json compila o ade-server (sidecar) e a web.
+      - name: Build (sem updater)
+        if: steps.updater.outputs.enabled != 'true'
+        working-directory: apps/desktop
+        run: bun run tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Build (com updater)
+        if: steps.updater.outputs.enabled == 'true'
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun run tauri build --config '{"bundle":{"createUpdaterArtifacts":true}}'
+
+      - name: Manifesto do updater (latest.json)
+        if: steps.updater.outputs.enabled == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          bun scripts/updater-manifest.ts
+          --bundle-dir "$BUNDLE_DIR"
+          --version "$VERSION"
+          --tag "$TAG"
+          --repo "$GITHUB_REPOSITORY"
+          --out "$BUNDLE_DIR/latest.json"
+
+      - name: Publicar no GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          UPDATER: ${{ steps.updater.outputs.enabled }}
+        run: |
+          shopt -s nullglob
+          files=("$BUNDLE_DIR"/msi/*.msi "$BUNDLE_DIR"/nsis/*-setup.exe)
+          if [ "${#files[@]}" -ne 2 ]; then
+            echo "::error::Esperava 1 .msi e 1 -setup.exe em $BUNDLE_DIR, achei ${#files[@]}."
+            exit 1
+          fi
+          if [ "$UPDATER" = "true" ]; then
+            files+=("$BUNDLE_DIR"/msi/*.msi.sig "$BUNDLE_DIR"/nsis/*-setup.exe.sig "$BUNDLE_DIR/latest.json")
+          fi
+
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "Instalador do **disruptive** $VERSION para Windows (x64)."
+            echo
+            echo "- \`*-setup.exe\`: instalador NSIS, por usuário (recomendado)."
+            echo "- \`*.msi\`: instalador MSI."
+            echo
+            echo "O instalador não tem assinatura de código (ADR 0008): o Windows SmartScreen mostra um aviso na primeira vez. Clique em **Mais informações › Executar assim mesmo**."
+          } > "$notes"
+
+          prerelease=()
+          if [[ "$VERSION" == *-* ]]; then prerelease=(--prerelease); fi
+
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" --verify-tag --title "disruptive $VERSION" --notes-file "$notes" "${prerelease[@]}"
+          fi
+
+          {
+            echo "### Release $TAG"
+            echo
+            echo "| Arquivo | Tamanho |"
+            echo "|---|---|"
+            for f in "${files[@]}"; do
+              echo "| \`$(basename "$f")\` | $(du -h "$f" | cut -f1) |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
