@@ -88,6 +88,13 @@ async function killTreePosix(pid: number): Promise<void> {
   for (const child of descendants) signal(child, "SIGKILL");
 }
 
+/**
+ * Kills `pid` and every descendant: `taskkill /T /F` on Windows, SIGKILL on POSIX. Also used by the
+ * worktree setup (`worktreeSetup/`).
+ */
+export const killProcessTree = (pid: number): Promise<void> =>
+  process.platform === "win32" ? killTreeWindows(pid) : killTreePosix(pid);
+
 const spawn = (input: PtySpawnInput): Effect.Effect<PtyProcess, PtySpawnError> =>
   Effect.try({
     try: (): PtyProcess => {

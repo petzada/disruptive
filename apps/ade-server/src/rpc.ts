@@ -22,6 +22,7 @@ import { ProjectService } from "./project/ProjectService.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
 import { messageParts, ThreadService } from "./thread/ThreadService.ts";
+import { WorktreeSetup } from "./worktreeSetup/WorktreeSetup.ts";
 
 /** Handlers of every RPC in `AdeRpcGroup`. Built once per server; they close over the services. */
 export const rpcHandlers = (info: ServerInfo) =>
@@ -34,6 +35,7 @@ export const rpcHandlers = (info: ServerInfo) =>
     const live = yield* ProjectEvents;
     const git = yield* GitService;
     const orchestrator = yield* Orchestrator;
+    const setup = yield* WorktreeSetup;
     const terminal = yield* makeTerminalHandlers;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
@@ -48,15 +50,25 @@ export const rpcHandlers = (info: ServerInfo) =>
       "github.setToken": ({ token }) => githubAuth.setToken(token),
       "github.clearToken": () => githubAuth.clearToken,
       "thread.list": (input) => threads.list(input),
-      // The first message goes to the agent once the thread exists (in the background).
+      // The worktree setup runs first (in the background); then the first message goes to the agent.
       "thread.create": (input) =>
-        threads.create(input).pipe(Effect.tap((thread) => orchestrator.sendInitial(thread.id, messageParts(input)))),
-      "thread.get": ({ id }) => threads.get(id),
+        threads.create(input).pipe(Effect.tap((thread) => setup.start(thread, messageParts(input)))),
+      // While the setup runs, its output so far comes from memory.
+      "thread.get": ({ id }) =>
+        threads.get(id).pipe(
+          Effect.map((detail) => {
+            const live = setup.liveOutput(id);
+            return live === undefined ? detail : { ...detail, setupOutput: live };
+          }),
+        ),
       "thread.rename": (input) => threads.rename(input),
       "thread.setPermissionMode": (input) => threads.setPermissionMode(input),
       "thread.setModel": (input) => threads.setModel(input),
+      "thread.rerunSetup": ({ id }) => setup.rerun(id),
+      "thread.skipSetup": ({ id }) => setup.skip(id),
       "events.subscribe": ({ fromSeq }) => subscribeFrom(store, live, fromSeq),
-      "message.send": (input) => orchestrator.send(input),
+      // The agent waits for the setup (spec m1/02 §Criação item 8).
+      "message.send": (input) => setup.guardSend(input.threadId).pipe(Effect.andThen(orchestrator.send(input))),
       "turn.interrupt": ({ threadId }) => orchestrator.interrupt(threadId).pipe(Effect.as({})),
       "queue.list": ({ threadId }) => orchestrator.queueList(threadId),
       "queue.edit": (input) => orchestrator.queueEdit(input).pipe(Effect.as({})),
@@ -64,7 +76,8 @@ export const rpcHandlers = (info: ServerInfo) =>
       "queue.reorder": (input) => orchestrator.queueReorder(input).pipe(Effect.as({})),
       "queue.pause": ({ threadId }) => orchestrator.queuePause(threadId).pipe(Effect.as({})),
       "queue.resume": ({ threadId }) => orchestrator.queueResume(threadId).pipe(Effect.as({})),
-      "queue.sendNow": (input) => orchestrator.queueSendNow(input),
+      "queue.sendNow": (input) =>
+        setup.guardSend(input.threadId).pipe(Effect.andThen(orchestrator.queueSendNow(input))),
       "approval.decide": (input) => orchestrator.decide(input).pipe(Effect.as({})),
       "providers.status": ({ refresh }) => orchestrator.status(refresh ?? false),
       ...terminal,

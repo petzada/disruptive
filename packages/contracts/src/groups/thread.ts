@@ -4,7 +4,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
-import { GitError, NotFound } from "../errors.ts";
+import { Busy, GitError, NotFound } from "../errors.ts";
 import { PermissionMode } from "./project.ts";
 
 export const ThreadStatus = Schema.Literals(["idle", "running", "waiting", "error", "archived"]);
@@ -53,6 +53,38 @@ export const ThreadIssue = Schema.Struct({
 });
 export type ThreadIssue = typeof ThreadIssue.Type;
 
+/**
+ * Setup of a new worktree (spec m1/02 §Criação items 7–8): `.disruptive/setup.ps1` (or `setup.sh` with
+ * Git Bash), else the install of the lockfile (`bun.lock`, `package-lock.json`, `pnpm-lock.yaml`).
+ * Absent when there was nothing to run (or the thread works in the project folder).
+ * - `running`: the agent waits; `message.send` is `Busy`.
+ * - `succeeded`: the first message went to the agent.
+ * - `failed`: the thread is `error`; the way out is `thread.rerunSetup` ("Tentar de novo") or
+ *   `thread.skipSetup` ("Continuar mesmo assim"). `message.send` is `Busy` meanwhile.
+ * - `skipped`: the user went on without a working setup (the fields of the failure stay).
+ */
+export const ThreadSetupStatus = Schema.Literals(["running", "succeeded", "failed", "skipped"]);
+export type ThreadSetupStatus = typeof ThreadSetupStatus.Type;
+
+/** Why a setup failed: exit code not 0, time limit, could not start, cancelled, or the server stopped. */
+export const ThreadSetupFailure = Schema.Literals(["exit", "timeout", "spawn", "cancelled", "interrupted"]);
+export type ThreadSetupFailure = typeof ThreadSetupFailure.Type;
+
+export const ThreadSetup = Schema.Struct({
+  status: ThreadSetupStatus,
+  /** `script`: `.disruptive/setup.ps1` or `setup.sh`; `install`: the package manager of the lockfile. */
+  kind: Schema.Literals(["script", "install"]),
+  /** What runs, for display: `.disruptive/setup.ps1`, `bun install`, `npm ci`... */
+  command: Schema.String,
+  /** ISO 8601 UTC. */
+  startedAt: Schema.String,
+  /** ISO 8601 UTC. */
+  finishedAt: Schema.optionalKey(Schema.String),
+  exitCode: Schema.optionalKey(Schema.Number),
+  failure: Schema.optionalKey(ThreadSetupFailure),
+});
+export type ThreadSetup = typeof ThreadSetup.Type;
+
 export const Thread = Schema.Struct({
   id: Schema.String,
   projectId: Schema.String,
@@ -71,6 +103,8 @@ export const Thread = Schema.Struct({
   contextUsage: Schema.optionalKey(ContextUsage),
   pr: Schema.optionalKey(ThreadPr),
   issue: Schema.optionalKey(ThreadIssue),
+  /** Setup of the worktree. Its output is in `ThreadDetail.setupOutput` and the `thread.setupOutput` event. */
+  setup: Schema.optionalKey(ThreadSetup),
   /** ISO 8601 UTC. */
   createdAt: Schema.String,
   /** ISO 8601 UTC. */
@@ -219,6 +253,8 @@ export const ThreadDetail = Schema.Struct({
   messages: Schema.Array(Message),
   queue: Schema.Array(QueuedMessage),
   approvals: Schema.Array(Approval),
+  /** Output of the worktree setup (stdout and stderr, the last 64 KB), while it runs and after. */
+  setupOutput: Schema.optionalKey(Schema.String),
 });
 export type ThreadDetail = typeof ThreadDetail.Type;
 
@@ -275,6 +311,22 @@ export const ThreadSetModelRpc = Rpc.make("thread.setModel", {
   error: NotFound,
 });
 
+/** "Tentar de novo": runs the setup again (detected anew), then sends the first message. */
+export const ThreadRerunSetupRpc = Rpc.make("thread.rerunSetup", {
+  payload: Schema.Struct({ id: Schema.String }),
+  success: Thread,
+  /** `Busy`: the setup is already running. */
+  error: Schema.Union([NotFound, Busy]),
+});
+
+/** "Continuar mesmo assim": goes on after a failed setup (`skipped`) and sends the first message. */
+export const ThreadSkipSetupRpc = Rpc.make("thread.skipSetup", {
+  payload: Schema.Struct({ id: Schema.String }),
+  success: Thread,
+  /** `Busy`: the setup is still running. */
+  error: Schema.Union([NotFound, Busy]),
+});
+
 export const ThreadRpcs = RpcGroup.make(
   ThreadListRpc,
   ThreadCreateRpc,
@@ -282,4 +334,6 @@ export const ThreadRpcs = RpcGroup.make(
   ThreadRenameRpc,
   ThreadSetPermissionModeRpc,
   ThreadSetModelRpc,
+  ThreadRerunSetupRpc,
+  ThreadSkipSetupRpc,
 );

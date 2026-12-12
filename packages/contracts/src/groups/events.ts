@@ -37,6 +37,8 @@ export interface AdeEventPayloads {
   readonly "project.removed": { readonly id: string };
   readonly "thread.created": { readonly thread: Thread };
   readonly "thread.updated": { readonly thread: Thread };
+  /** Ephemeral: output of the worktree setup as it comes. */
+  readonly "thread.setupOutput": { readonly threadId: string; readonly data: string };
   readonly "clone.progress": CloneProgress;
   readonly "git.progress": GitShipProgress;
 }
