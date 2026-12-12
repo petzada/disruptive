@@ -17,6 +17,17 @@ Ela aparece em Ajustes › Sobre. "agentes", "agentes.chat" e os logos do agente
 | DougBot | github.com/DougBotAPP/DougBot (dougbot-desktop-v0.8.38) | AGPL-3.0-only | Baseado no agentes.chat; mesma atribuição acima |
 | OpenBot | github.com/nightly-labs/openbot (v0.1.11) | Apache-2.0 | Copyright 2026 Norbert Bodziony (NOTICE: "This product includes software developed by Norbert Bodziony."). Arquivos modificados a partir dele estão listados abaixo |
 
+## Fontes empacotadas
+
+Empacotadas no app (ADR 0001), sem nenhuma chamada à rede. Entram como dependências de `@disruptive/tokens` e são importadas por `packages/tokens/fonts.css`.
+
+| Fonte | Pacote | Licença | Aviso |
+|---|---|---|---|
+| Geist | `@fontsource-variable/geist` (5.3.1), de github.com/vercel/geist-font | SIL Open Font License 1.1 | Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font) |
+| Geist Mono | `@fontsource-variable/geist-mono` (5.3.1), de github.com/vercel/geist-font | SIL Open Font License 1.1 | Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font) |
+
+O texto da OFL 1.1 vai junto em cada pacote (`LICENSE`) e está em https://openfontlicense.org.
+
 ## Módulos portados
 
 | Módulo no disruptive | Origem (projeto, tag, caminho) | Licença | Modificado |

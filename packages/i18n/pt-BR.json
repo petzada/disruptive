@@ -1,0 +1,58 @@
+{
+  "app": {
+    "name": "disruptive"
+  },
+  "shell": {
+    "newProject": "Novo projeto",
+    "projectCount": {
+      "one": "{count} projeto",
+      "other": "{count} projetos"
+    },
+    "panels": {
+      "sidebar": "Barra lateral",
+      "right": "Painel direito",
+      "bottom": "Painel inferior",
+      "show": "Mostrar {panel}",
+      "hide": "Esconder {panel}"
+    },
+    "window": {
+      "minimize": "Minimizar",
+      "maximize": "Maximizar",
+      "restore": "Restaurar",
+      "close": "Fechar"
+    }
+  },
+  "settings": {
+    "title": "Ajustes",
+    "theme": {
+      "label": "Tema",
+      "system": "Sistema",
+      "light": "Claro",
+      "dark": "Escuro"
+    },
+    "language": {
+      "label": "Idioma",
+      "system": "Idioma do sistema",
+      "ptBR": "Português (Brasil)",
+      "en": "English"
+    },
+    "about": {
+      "title": "Sobre",
+      "appVersion": "Versão do app: {version}",
+      "serverVersion": "Versão do servidor: {version}",
+      "attribution": "Based on agentes.chat by AGENTESCHAT, LLC"
+    }
+  },
+  "errors": {
+    "unknown": "Algo deu errado. Tente de novo.",
+    "NotFound": "Não encontrado.",
+    "NotAFolder": "Esse caminho não é uma pasta.",
+    "GitError": "O git falhou: {stderr}",
+    "GitHubAuthMissing": "Conecte sua conta do GitHub para continuar.",
+    "GitHubError": "O GitHub respondeu com erro {status}: {message}",
+    "ProviderNotInstalled": "Esse agente não está instalado.",
+    "ProviderNotLoggedIn": "Você não entrou nesse agente. Faça login e tente de novo.",
+    "WorktreeDirty": "A worktree tem mudanças que ainda não foram salvas.",
+    "Busy": "Ainda estou ocupado com outra tarefa. Tente de novo em instantes."
+  }
+}
