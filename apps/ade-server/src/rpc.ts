@@ -15,12 +15,14 @@ import { GitHubRepos } from "./github/GitHubRepos.ts";
 import { ProjectService } from "./project/ProjectService.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
+import { ThreadService } from "./thread/ThreadService.ts";
 
 /** Handlers of every RPC in `AdeRpcGroup`. Built once per server; they close over the services. */
 export const rpcHandlers = (info: ServerInfo) =>
   Effect.gen(function* () {
     const projects = yield* ProjectService;
     const github = yield* GitHubRepos;
+    const threads = yield* ThreadService;
     const terminal = yield* makeTerminalHandlers;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
@@ -31,6 +33,12 @@ export const rpcHandlers = (info: ServerInfo) =>
       "project.update": (input) => projects.update(input),
       "project.remove": ({ id }) => projects.remove(id).pipe(Effect.as({})),
       "github.listRepos": ({ owner }) => github.listRepos(owner),
+      "thread.list": (input) => threads.list(input),
+      "thread.create": (input) => threads.create(input),
+      "thread.get": ({ id }) => threads.get(id),
+      "thread.rename": (input) => threads.rename(input),
+      "thread.setPermissionMode": (input) => threads.setPermissionMode(input),
+      "thread.setModel": (input) => threads.setModel(input),
       ...terminal,
     });
   });
