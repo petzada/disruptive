@@ -283,8 +283,10 @@ export async function ignoredPaths(
   paths: ReadonlyArray<string>,
 ): Promise<ReadonlySet<string>> {
   if (paths.length === 0) return new Set();
-  const result = await git(ctx, cwd, ["check-ignore", "-z", "--", ...paths]);
+  // `-z` only works with `--stdin`, which `runGit` does not feed: one path per line (a path with a
+  // line break or quotes comes back quoted and is simply not matched, so it counts as a change).
+  const result = await git(ctx, cwd, ["check-ignore", "--", ...paths]);
   // 0: some ignored; 1: none; anything else: an error.
   if (result.code !== 0) return new Set();
-  return new Set(result.stdout.split("\0").filter((path) => path !== ""));
+  return new Set(result.stdout.split(/\r?\n/).filter((path) => path !== ""));
 }

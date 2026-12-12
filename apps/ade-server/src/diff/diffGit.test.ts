@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { insideWorktree, parseRawNumstat, splitPatch, truncatePatch } from "./diffGit.ts";
+import { ignoredPaths, insideWorktree, parseRawNumstat, splitPatch, truncatePatch } from "./diffGit.ts";
 
 describe("parseRawNumstat", () => {
   test("raw records then numstat ones, renames and binaries included", () => {
@@ -78,6 +79,29 @@ describe("insideWorktree", () => {
         // No permission to create links here: skip that part.
       }
       if (linked) await expect(insideWorktree(root, "out/x.txt")).rejects.toMatchObject({ _tag: "GitError" });
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("ignoredPaths", () => {
+  test("files and folders .gitignore ignores, with or without the trailing slash", async () => {
+    const base = realpathSync.native(mkdtempSync(join(tmpdir(), "disruptive-ignored-")));
+    try {
+      spawnSync("git", ["init", "-q", base]);
+      writeFileSync(join(base, ".gitignore"), "*.log\nbuild/\n");
+      mkdirSync(join(base, "build"));
+      writeFileSync(join(base, "build", "out.js"), "x\n");
+      const ignored = await ignoredPaths({ env: process.env }, base, [
+        "debug.log",
+        "build",
+        "build/",
+        "build/out.js",
+        "README.md",
+        "src/a.ts",
+      ]);
+      expect([...ignored].sort()).toEqual(["build", "build/", "build/out.js", "debug.log"]);
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
