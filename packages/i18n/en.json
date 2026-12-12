@@ -510,6 +510,113 @@
       }
     }
   },
+  "diff": {
+    "title": "Review changes",
+    "open": {
+      "one": "Review (1 file)",
+      "other": "Review ({count} files)"
+    },
+    "openNone": "Review",
+    "openHint": "Review changes (Ctrl+Shift+D)",
+    "back": "Back to the conversation (Esc)",
+    "files": {
+      "one": "{count} file",
+      "other": "{count} files"
+    },
+    "seenCount": {
+      "one": "{count} viewed",
+      "other": "{count} viewed"
+    },
+    "listLabel": "Changed files",
+    "diffLabel": "Diff",
+    "branch": "{branch} → {base}",
+    "base": {
+      "label": "Compare with",
+      "mergeBase": "Everything in the session",
+      "head": "Only uncommitted changes"
+    },
+    "layout": {
+      "label": "View",
+      "unified": "Unified",
+      "split": "Side by side"
+    },
+    "wrap": "Wrap long lines",
+    "status": {
+      "A": "new",
+      "M": "modified",
+      "D": "deleted",
+      "R": "renamed"
+    },
+    "renamedFrom": "was: {from}",
+    "binary": "Binary file: the diff is not shown.",
+    "truncated": "The diff of this file is too large and was cut at the end.",
+    "omitted": "The diff of this file was left out: the total went over the limit.",
+    "noLines": "No content change (only the mode or the name).",
+    "loadingFile": "Loading the diff…",
+    "loadFileFailed": "Couldn't load the diff of this file.",
+    "retry": "Try again",
+    "loading": "Loading the changes",
+    "loadFailed": "Couldn't load the changes",
+    "loadFailedText": "The local server didn't answer. Try again.",
+    "noServer": "The app is not connected to the local server.",
+    "notFound": "This thread no longer exists.",
+    "empty": {
+      "title": "No changes yet",
+      "text": "The session hasn't touched any file yet. When it does, the diff shows up here.",
+      "textHead": "There are no uncommitted changes. See everything in the session to include what was committed.",
+      "back": "Back to the conversation"
+    },
+    "refreshing": "Updating",
+    "changed": "Changed since you opened it",
+    "seen": "Viewed",
+    "seenLabel": "Mark {path} as viewed",
+    "collapse": "Collapse {path}",
+    "expand": "Expand {path}",
+    "actions": "Actions for {path}",
+    "copyPath": "Copy path",
+    "discard": "Discard changes",
+    "discardDialog": {
+      "title": "Discard the changes to {path}?",
+      "text": "The file goes back to how it is in the last commit. What wasn't committed is lost, and this can't be undone.",
+      "textNew": "The file is new and will be deleted. This can't be undone.",
+      "confirm": "Discard changes",
+      "cancel": "Cancel"
+    },
+    "linesLabel": "Lines of {path}",
+    "comment": {
+      "action": "Comment",
+      "actionHint": "Comment on the selected lines (C)",
+      "placeholder": "What should the agent do with these lines?",
+      "label": "Comment on {where}",
+      "hint": "Goes to the agent with {where} · Ctrl+Enter",
+      "save": "Comment",
+      "cancel": "Cancel",
+      "you": "You",
+      "remove": "Remove comment",
+      "outdated": "These lines changed since the comment"
+    },
+    "draft": {
+      "send": "Send comments to the agent",
+      "count": {
+        "one": "{count} comment",
+        "other": "{count} comments"
+      },
+      "sent": "Comments sent. They go into the thread queue.",
+      "hint": "Select lines and comment: the comments go to the agent together, with the excerpt."
+    },
+    "keys": "J and K switch files, C comments, V marks as viewed, Esc goes back.",
+    "message": {
+      "intro": {
+        "one": "Comment from the diff review:",
+        "other": "Comments from the diff review ({count}):"
+      },
+      "lines": {
+        "one": "line {start}",
+        "other": "lines {start}–{end}"
+      },
+      "oldSide": "(previous version)"
+    }
+  },
   "terminal": {
     "tabs": "Terminals",
     "new": "New terminal",

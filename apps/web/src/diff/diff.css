@@ -1,0 +1,439 @@
+/*
+ * Revisar mudanças (tela 11 e design/components.css: .review, .rv-*, .dfile, .dhunk, .dl, .dcomment),
+ * reescrito só com tokens de @disruptive/tokens.
+ */
+
+.thread-page {
+  height: 100%;
+  position: relative;
+}
+
+.thread-page[hidden] {
+  display: none;
+}
+
+/* Até o cabeçalho da thread receber o botão "Revisar", ele fica na ponta direita do cabeçalho. */
+.thread-review-entry {
+  position: absolute;
+  top: 0;
+  right: var(--space-4);
+  height: var(--control-h-lg);
+  display: flex;
+  align-items: center;
+}
+
+.thread-page .thread-head {
+  padding-right: calc(var(--space-4) + var(--space-3) + var(--review-entry-w, 0px));
+}
+
+.diff-view .thread-head {
+  gap: var(--space-2);
+}
+
+.diff-titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: var(--leading-caption);
+}
+
+.diff-title {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-weight: var(--weight-medium);
+}
+
+.diff-head-spacer,
+.rv-bar-spacer,
+.dfile-spacer,
+.who-spacer {
+  flex: 1;
+}
+
+.diff-view .thread-head .btn .badge {
+  margin-left: var(--space-1);
+}
+
+.review {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+}
+
+/* Lista de arquivos */
+.rv-files {
+  border-right: 1px solid var(--color-divider);
+  padding: var(--space-3) var(--space-3) var(--space-6);
+  overflow-y: auto;
+  background: var(--color-surface);
+}
+
+.rv-files .p-title {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+  margin: var(--space-1) 0 var(--space-2);
+  display: flex;
+  justify-content: space-between;
+}
+
+.rv-tree:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-md);
+}
+
+.rv-files .file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 30px;
+  padding: 0 6px 0 calc(6px + var(--depth, 0) * var(--space-3));
+  margin: 0 -6px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-small);
+  cursor: pointer;
+  user-select: none;
+}
+
+.rv-files .file .ti {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: 15px;
+}
+
+.rv-files .file:hover {
+  background: var(--color-tint-hover-soft);
+}
+
+.rv-files .file:active {
+  background: var(--color-tint-pressed);
+}
+
+.rv-files .file.selected {
+  background: var(--color-tint-selected);
+  color: var(--color-accent-text);
+}
+
+.rv-files .file.selected .ti {
+  color: var(--color-accent-text);
+}
+
+.rv-tree:focus-visible .file.is-focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.rv-files .file .seen {
+  color: var(--color-success-text);
+  font-size: 14px;
+}
+
+.rv-files .file.done .ellipsis {
+  color: var(--color-text-muted);
+}
+
+.rv-files .file.deleted .ellipsis {
+  text-decoration: line-through;
+  color: var(--color-text-muted);
+}
+
+.rv-files .file.changed::after,
+.dchanged {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  flex: none;
+}
+
+.delta {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  white-space: nowrap;
+}
+
+.file > .delta {
+  margin-left: auto;
+}
+
+.rv-hint {
+  margin: var(--space-4) 0 0;
+}
+
+/* Diff */
+.rv-main {
+  overflow-y: auto;
+  overflow-anchor: auto;
+  padding: var(--space-4) var(--space-6) var(--space-12);
+  min-width: 0;
+}
+
+.rv-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-small);
+  margin-bottom: var(--space-4);
+}
+
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+}
+
+.dfile {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  margin-bottom: var(--space-4);
+  overflow: clip;
+}
+
+.dfile-head {
+  position: sticky;
+  top: calc(-1 * var(--space-4));
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-h-lg);
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border-bottom: 1px solid var(--color-divider);
+  font-size: var(--text-small);
+  background: var(--color-surface);
+}
+
+.dfile.collapsed .dfile-head {
+  border-bottom: 0;
+}
+
+.dfile.selected .dfile-head {
+  box-shadow: inset 2px 0 0 var(--color-primary);
+}
+
+.dfile-toggle {
+  display: grid;
+  place-items: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.dfile-toggle:hover {
+  background: var(--color-tint-hover-soft);
+}
+
+.dfile-toggle:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.dfile-path {
+  font-size: var(--text-caption);
+  min-width: 0;
+}
+
+.dnote {
+  margin: 0;
+  padding: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dhunk {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  background: var(--color-fill-1);
+  padding: var(--space-1) var(--space-3);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dlines {
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  line-height: var(--leading-code);
+}
+
+.dlines:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.dl {
+  display: grid;
+  grid-template-columns: 44px 44px 18px minmax(0, 1fr);
+  white-space: pre;
+}
+
+.dl:hover {
+  box-shadow: inset 2px 0 0 var(--color-primary);
+}
+
+.dl .n {
+  text-align: right;
+  padding-right: var(--space-2);
+  color: var(--color-text-placeholder);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  cursor: pointer;
+}
+
+.dl .n:hover {
+  color: var(--color-text);
+}
+
+.dl .s {
+  color: var(--color-text-muted);
+  user-select: none;
+}
+
+.dl .c {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dbody.wrap .dl {
+  white-space: pre-wrap;
+}
+
+.dbody.wrap .dl .c {
+  overflow-wrap: anywhere;
+}
+
+.dl.a {
+  background: color-mix(in srgb, var(--color-success-bg) 80%, transparent);
+}
+
+.dl.a .s {
+  color: var(--color-success-text);
+}
+
+.dl.r {
+  background: color-mix(in srgb, var(--color-danger-bg) 80%, transparent);
+}
+
+.dl.r .s {
+  color: var(--color-danger-text);
+}
+
+.dl.sel {
+  background: var(--color-tint-selected);
+  box-shadow: inset 2px 0 0 var(--color-primary);
+}
+
+.dlines:focus-visible .dl.is-cursor {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+/* Lado a lado: duas metades com número, sinal e código. */
+.dl-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.dbody.split .dl {
+  grid-template-columns: 44px 18px minmax(0, 1fr);
+}
+
+.dl-pair > .dl + .dl {
+  border-left: 1px solid var(--color-divider);
+}
+
+.dl.blank {
+  background: var(--color-fill-1);
+}
+
+.dl.blank:hover {
+  box-shadow: none;
+}
+
+/* Comentários */
+.dsel-bar {
+  padding: var(--space-1) var(--space-3) var(--space-1) 106px;
+  font-family: var(--font-sans);
+}
+
+.dcomment {
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  white-space: normal;
+  margin: var(--space-1) var(--space-3) var(--space-2) 106px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  padding: var(--space-2) var(--space-3);
+}
+
+.dbody.split .dcomment,
+.dbody.split .dsel-bar {
+  margin-left: var(--space-12);
+}
+
+.dbody.split .dsel-bar {
+  padding-left: 0;
+}
+
+.dcomment.composing {
+  border-color: var(--color-primary);
+}
+
+.dcomment .who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: var(--space-1);
+}
+
+.dcomment .who b {
+  font-weight: var(--weight-medium);
+}
+
+.dcomment-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dcomment .acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.dcomment .acts-hint {
+  flex: 1;
+}
+
+.dcomment .field {
+  margin: 0;
+}
+
+.dchanged {
+  display: inline-block;
+}
+
+fieldset.seg {
+  border: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
