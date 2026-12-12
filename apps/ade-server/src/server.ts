@@ -1,0 +1,103 @@
+import { resolve } from "node:path";
+
+import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import { HttpRouter, HttpServer, UrlParams } from "effect/http";
+import * as Layer from "effect/Layer";
+import type { NetAddress } from "effect/net";
+import * as Scope from "effect/Scope";
+
+import type { ServerConfig } from "./config.ts";
+import { layerRoutes } from "./http.ts";
+import { layerLogging } from "./logging.ts";
+import { layerPersistence } from "./persistence/index.ts";
+
+/** TCP port of a listening address, if it has one. */
+export const portOf = (address: NetAddress.SocketAddress): number | undefined =>
+  address._tag === "UnixPathAddress" ? undefined : address.port;
+
+/** Seconds Bun waits for in-flight requests on shutdown. */
+const GRACEFUL_SHUTDOWN = "3 seconds";
+
+/** HTTP + WebSocket server on `127.0.0.1:<port>`, with the routes. */
+export const layerServer = (config: ServerConfig) =>
+  HttpRouter.serve(
+    layerRoutes({
+      token: config.token,
+      info: { version: config.version, dataDir: resolve(config.dataDir), platform: process.platform },
+    }),
+    {
+      disableListenLog: true,
+    },
+  ).pipe(
+    Layer.provideMerge(
+      BunHttpServer.layer({
+        hostname: config.host,
+        port: config.port,
+        gracefulShutdownTimeout: GRACEFUL_SHUTDOWN,
+      }),
+    ),
+    // Error reports and spans redact `?token=`. The request logger already logs the path only.
+    Layer.provide(Layer.succeed(UrlParams.CurrentRedactedNames, ["token"])),
+  );
+
+/** Logs the start (without the token) and the stop of the server. */
+const layerLifecycleLog = (config: ServerConfig) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const server = yield* HttpServer.HttpServer;
+      const port = portOf(server.address);
+      yield* Effect.logInfo("server.started").pipe(
+        Effect.annotateLogs({ version: config.version, host: config.host, port, pid: process.pid }),
+      );
+      yield* Effect.addFinalizer(() => Effect.logInfo("server.stopped"));
+    }),
+  );
+
+/**
+ * The whole app: database (opened and migrated first), server, lifecycle log and the daily JSON logger.
+ * If the database cannot be opened, the server does not start.
+ */
+export const layerApp = (config: ServerConfig, options: { readonly now?: () => Date } = {}) => {
+  const logging = layerLogging({
+    logDir: config.logDir,
+    secrets: [config.token],
+    console: !config.production,
+    ...(options.now === undefined ? {} : { now: options.now }),
+  });
+  return layerLifecycleLog(config).pipe(
+    Layer.provideMerge(layerServer(config)),
+    Layer.provideMerge(layerPersistence(config.dataDir)),
+    Layer.provideMerge(logging),
+  );
+};
+
+export interface RunningServer {
+  readonly port: number;
+  readonly url: string;
+  readonly close: () => Promise<void>;
+}
+
+/** Starts the app outside `runMain` (tests, embedding). `close` releases everything. */
+export async function startServer(
+  config: ServerConfig,
+  options: { readonly now?: () => Date } = {},
+): Promise<RunningServer> {
+  const scope = Effect.runSync(Scope.make());
+  try {
+    const context = await Effect.runPromise(Layer.buildWithScope(layerApp(config, options), scope));
+    const server = Context.get(context, HttpServer.HttpServer);
+    const port = portOf(server.address);
+    if (port === undefined) throw new Error("expected a TCP address");
+    return {
+      port,
+      url: `http://${config.host}:${port}`,
+      close: () => Effect.runPromise(Scope.close(scope, Exit.void)),
+    };
+  } catch (error) {
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+    throw error;
+  }
+}

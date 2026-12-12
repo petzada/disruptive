@@ -11,10 +11,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@disruptive/contracts": "workspace:*",
     "@disruptive/i18n": "workspace:*",
     "@disruptive/tokens": "workspace:*",
     "@disruptive/ui": "workspace:*",
     "@solidjs/web": "^2.0.5",
+    "@tauri-apps/api": "^2.9.0",
     "solid-js": "^2.0.5"
   },
   "devDependencies": {

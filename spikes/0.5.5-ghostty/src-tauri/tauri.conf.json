@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ghostty-bench",
+  "version": "0.0.0",
+  "identifier": "dev.disruptive.spike.ghostty-bench",
+  "build": { "frontendDist": "../web/dist" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      { "title": "spike 0.5.5 ghostty", "width": 1240, "height": 800, "resizable": false, "center": true }
+    ],
+    "security": { "csp": null }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico", "icons/icon.png"] }
+}

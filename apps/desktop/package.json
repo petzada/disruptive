@@ -8,8 +8,14 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "dev": "echo \"@disruptive/desktop: dev ainda não configurado\"",
-    "build": "echo \"@disruptive/desktop: build ainda não configurado\"",
+    "dev": "tauri dev",
+    "build": "echo \"@disruptive/desktop: o build nativo é 'bun run tauri:build' (fora do CI de PR)\"",
+    "tauri": "tauri",
+    "tauri:build": "tauri build",
+    "tauri:icon": "tauri icon ../../design/brand/app-icon.svg",
     "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
   }
 }

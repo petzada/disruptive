@@ -8,8 +8,15 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "dev": "echo \"@disruptive/ade-server: dev ainda não configurado\"",
-    "build": "echo \"@disruptive/ade-server: build ainda não configurado\"",
+    "dev": "bun --watch src/main.ts",
+    "start": "bun src/main.ts",
+    "build": "bun scripts/build.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@disruptive/contracts": "workspace:*",
+    "@effect/platform-bun": "4.2.1",
+    "@effect/sql-sqlite-bun": "4.2.1",
+    "effect": "4.2.1"
   }
 }
