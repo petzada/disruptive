@@ -18,6 +18,11 @@ import { PtyAdapter, type PtyExitEvent, type PtyProcess, PtySpawnError, type Pty
 
 const ADAPTER = "Bun.Terminal";
 
+// DIAGNÓSTICO TEMPORÁRIO (CI Linux): remover antes do merge.
+const dbg = (...args: unknown[]) => {
+  if (process.env.CI && process.platform !== "win32") console.error(`[pty ${new Date().toISOString()}]`, ...args);
+};
+
 /** How long `kill()` waits for the shell to go away before giving up on it. */
 const KILL_WAIT_MS = 3_000;
 /** POSIX: grace between SIGHUP and SIGKILL. */
@@ -83,6 +88,7 @@ async function killTreeWindows(pid: number): Promise<void> {
 
 async function killTreePosix(pid: number, exited: Promise<unknown>): Promise<void> {
   const descendants = await posixDescendants(pid);
+  dbg("descendants", pid, descendants);
   // An interactive shell forwards SIGHUP to its jobs, which live in their own process groups.
   signal(pid, "SIGHUP");
   for (const child of descendants) signal(child, "SIGHUP");
@@ -140,17 +146,23 @@ const spawn = (input: PtySpawnInput): Effect.Effect<PtyProcess, PtySpawnError> =
         }, EXIT_DRAIN_MS);
       });
 
+      dbg("spawned", proc.pid, input.shell, input.args);
       let killing: Promise<void> | undefined;
       const kill = () => {
         killing ??= (async () => {
+          dbg("kill start", proc.pid, exitEvent);
           if (exitEvent === undefined) {
             if (process.platform === "win32") await killTreeWindows(proc.pid);
             else await killTreePosix(proc.pid, exited);
+            dbg("tree signalled", proc.pid);
             if (!(await within(exited, KILL_WAIT_MS))) proc.kill("SIGKILL");
+            dbg("after wait", proc.pid, exitEvent);
           }
           // Closing the pseudo-console ends any console client still attached to it.
           if (!terminal.closed) terminal.close();
+          dbg("closed", proc.pid);
           await within(exited, KILL_WAIT_MS);
+          dbg("kill done", proc.pid, exitEvent);
         })();
         return killing;
       };

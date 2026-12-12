@@ -2,6 +2,15 @@ import { describe, expect, test } from "bun:test";
 
 import { POWERSHELL_UTF8_SETUP, resolveDefaultShell, terminalEnv } from "./shell.ts";
 
+// DIAGNÓSTICO TEMPORÁRIO (CI Linux): remover antes do merge.
+if (process.env.CI && process.platform !== "win32") {
+  console.error(`[diag] loaded ${import.meta.path} at ${new Date().toISOString()}`);
+  setTimeout(() => {
+    console.error(`[diag] watchdog fired in ${import.meta.path}`);
+    process.exit(3);
+  }, 240_000).unref();
+}
+
 const which = (found: Record<string, string>) => (command: string) => found[command] ?? null;
 
 describe("resolveDefaultShell", () => {
