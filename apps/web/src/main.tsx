@@ -3,6 +3,7 @@ import "@disruptive/tokens/fonts.css";
 import "@disruptive/ui/styles.css";
 import "./shell/shell.css";
 import "./shell/sidebar/sidebar.css";
+import "./shell/sidebar/add/add.css";
 import "./thread/thread.css";
 import "./issues/issues.css";
 import { createI18n, I18nProvider } from "@disruptive/i18n";

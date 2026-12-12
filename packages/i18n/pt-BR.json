@@ -117,6 +117,92 @@
     "blankThread": "Thread em branco",
     "fromIssue": "A partir de uma issue"
   },
+  "addProject": {
+    "openFolder": {
+      "title": "Abrir pasta",
+      "description": "Cole o caminho de uma pasta deste computador. Com git, cada thread ganha a própria worktree; sem git, as threads rodam direto na pasta.",
+      "pathLabel": "Caminho da pasta",
+      "pathPlaceholder": "C:\\dev\\meu-projeto",
+      "required": "Informe o caminho da pasta.",
+      "pickerTitle": "Escolha a pasta do projeto",
+      "cancel": "Cancelar",
+      "confirm": "Adicionar projeto"
+    },
+    "added": "{name} entrou nos projetos.",
+    "addedNoGit": "{name} entrou nos projetos. Sem git: as threads rodam direto nesta pasta.",
+    "addedMany": {
+      "one": "{count} projeto entrou na lista.",
+      "other": "{count} projetos entraram na lista."
+    },
+    "dropTitle": "Solte para adicionar como projeto",
+    "dropText": "Cada pasta vira um projeto. Nada é copiado nem movido.",
+    "notFolders": {
+      "one": "{names} não é uma pasta e ficou de fora.",
+      "other": "{names} não são pastas e ficaram de fora."
+    },
+    "noServer": "O servidor local não está conectado. Tente de novo quando ele voltar.",
+    "clone": {
+      "title": "Clonar do GitHub",
+      "description": "Escolha um repositório de petzada ou marct-tecnologia, digite dono/ para ver os de outro dono, ou cole uma URL.",
+      "searchLabel": "Buscar repositório ou colar URL",
+      "searchPlaceholder": "Buscar, dono/ ou URL",
+      "listLabel": "Repositórios",
+      "loading": "Carregando repositórios",
+      "empty": "Nenhum repositório encontrado.",
+      "noResults": "Nenhum repositório para “{query}”.",
+      "direct": "Clonar {repo}",
+      "directMeta": "Endereço digitado",
+      "private": "Privado",
+      "destLabel": "Pasta de destino",
+      "destHelp": "O clone vai para {path}",
+      "destPickerTitle": "Escolha onde clonar",
+      "change": "Trocar",
+      "cancel": "Cancelar",
+      "confirm": "Clonar",
+      "cloning": "Clonando {repo}",
+      "progressLabel": "Progresso do clone",
+      "cancelClone": "Cancelar clone",
+      "phase": {
+        "starting": "Começando",
+        "counting": "Contando objetos",
+        "receiving": "Recebendo objetos",
+        "resolving": "Resolvendo deltas",
+        "checkout": "Extraindo arquivos",
+        "done": "Pronto",
+        "failed": "Falhou",
+        "cancelled": "Cancelado"
+      },
+      "failedTitle": "O clone não terminou",
+      "back": "Voltar",
+      "retry": "Tentar de novo",
+      "authTitle": "Conecte o GitHub",
+      "authText": "Para listar e clonar seus repositórios, entre com sua conta do GitHub em Ajustes. Uma URL fora do GitHub clona sem isso.",
+      "authAction": "Abrir Ajustes › GitHub",
+      "listFailed": "Não consegui carregar os repositórios.",
+      "keys": "↑↓ para escolher · Enter para clonar · Esc para fechar"
+    },
+    "detect": {
+      "title": "Detectar repositórios",
+      "description": "Procuro repositórios git em {roots}, até 3 níveis.",
+      "descriptionDefault": "Procuro repositórios git na Área de Trabalho, em Documentos e na pasta de clones, até 3 níveis.",
+      "scanning": "Procurando repositórios",
+      "empty": "Nenhum repositório novo. Os que encontrei já estão no disruptive.",
+      "listLabel": "Repositórios encontrados",
+      "selectAll": "Marcar todos",
+      "selectNone": "Desmarcar todos",
+      "selected": "Marcados: {count} de {total}",
+      "cancel": "Cancelar",
+      "close": "Fechar",
+      "confirm": {
+        "one": "Adicionar {count} projeto",
+        "other": "Adicionar {count} projetos"
+      },
+      "confirmNone": "Adicionar projetos",
+      "failed": "Não consegui procurar repositórios.",
+      "retry": "Procurar de novo",
+      "itemFailed": "Não entrou: {reason}"
+    }
+  },
   "thread": {
     "newTitle": "Nova thread",
     "newIn": "em {project}",
@@ -897,6 +983,9 @@
     "MergeConflict": "Há conflitos para resolver em: {files}",
     "GitHubRateLimited": "O GitHub limitou as chamadas à API. Tente de novo mais tarde. {resetAt}",
     "InvalidPath": "Esse caminho fica fora da pasta da thread: {path}",
-    "FileConflict": "O arquivo mudou no disco desde que foi aberto."
+    "FileConflict": "O arquivo mudou no disco desde que foi aberto.",
+    "DestinationExists": "Já existe uma pasta com arquivos em {path}. Escolha outro destino.",
+    "NetworkError": "Não consegui falar com o servidor do repositório. Confira a conexão e tente de novo.",
+    "Cancelled": "Cancelado."
   }
 }
