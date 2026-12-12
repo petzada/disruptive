@@ -11,6 +11,7 @@ import Migration0002 from "./migrations/0002_projects_state.ts";
 import Migration0003 from "./migrations/0003_threads_slug.ts";
 import Migration0004 from "./migrations/0004_agent_turns.ts";
 import Migration0005 from "./migrations/0005_thread_queue.ts";
+import Migration0006 from "./migrations/0006_thread_setup.ts";
 import Migration0007 from "./migrations/0007_pr_watch.ts";
 
 /** Control table of the applied migrations. */
@@ -23,6 +24,7 @@ export const migrations = {
   "3_threads_slug": Migration0003,
   "4_agent_turns": Migration0004,
   "5_thread_queue": Migration0005,
+  "6_thread_setup": Migration0006,
   "7_pr_watch": Migration0007,
 };
 
