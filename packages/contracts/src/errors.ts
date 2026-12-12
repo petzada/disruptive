@@ -27,6 +27,38 @@ export class WorktreeDirty extends Schema.TaggedError<WorktreeDirty>()("Worktree
 
 export class Busy extends Schema.TaggedError<Busy>()("Busy", {}) {}
 
+/** `git.shipIt`/`git.commit`: no change to commit and no commit to push. */
+export class NoChanges extends Schema.TaggedError<NoChanges>()("NoChanges", {}) {}
+
+/** The repository has no `origin` remote (nothing to push to, no PR possible). */
+export class NoRemote extends Schema.TaggedError<NoRemote>()("NoRemote", {}) {}
+
+/** The remote has commits the branch lacks (non-fast-forward): pull or rebase, then push again. */
+export class PushNonFastForward extends Schema.TaggedError<PushNonFastForward>()("PushNonFastForward", {
+  stderr: Schema.String,
+}) {}
+
+/** The remote refused the push for another reason (protected branch, permissions, server hook). */
+export class PushRejected extends Schema.TaggedError<PushRejected>()("PushRejected", {
+  stderr: Schema.String,
+}) {}
+
+/** A git hook (`pre-commit`, `commit-msg`, `pre-push`) failed; `output` is what it printed (the end). */
+export class HookFailed extends Schema.TaggedError<HookFailed>()("HookFailed", {
+  hook: Schema.String,
+  output: Schema.String,
+}) {}
+
+/** The worktree has unmerged files (a merge or rebase in the middle): resolve them first. */
+export class MergeConflict extends Schema.TaggedError<MergeConflict>()("MergeConflict", {
+  files: Schema.Array(Schema.String),
+}) {}
+
+/** The GitHub API rate limit is exhausted. `resetAt`: ISO 8601 when it lifts, or `""` if unknown. */
+export class GitHubRateLimited extends Schema.TaggedError<GitHubRateLimited>()("GitHubRateLimited", {
+  resetAt: Schema.String,
+}) {}
+
 /** Every typed error of the contract. RPCs declare the subset they can fail with. */
 export const AdeError = Schema.Union([
   NotFound,
@@ -38,6 +70,13 @@ export const AdeError = Schema.Union([
   ProviderNotLoggedIn,
   WorktreeDirty,
   Busy,
+  NoChanges,
+  NoRemote,
+  PushNonFastForward,
+  PushRejected,
+  HookFailed,
+  MergeConflict,
+  GitHubRateLimited,
 ]);
 export type AdeError = typeof AdeError.Type;
 export type AdeErrorTag = AdeError["_tag"];
@@ -52,6 +91,13 @@ export const adeErrorTags: ReadonlyArray<AdeErrorTag> = [
   "ProviderNotLoggedIn",
   "WorktreeDirty",
   "Busy",
+  "NoChanges",
+  "NoRemote",
+  "PushNonFastForward",
+  "PushRejected",
+  "HookFailed",
+  "MergeConflict",
+  "GitHubRateLimited",
 ];
 
 /** i18n key and variables for an error: `t(key, vars)`. */
@@ -64,6 +110,16 @@ export function errorMessageKey(error: AdeError): {
       return { key: "errors.GitError", vars: { stderr: error.stderr } };
     case "GitHubError":
       return { key: "errors.GitHubError", vars: { status: error.status, message: error.message } };
+    case "PushNonFastForward":
+      return { key: "errors.PushNonFastForward", vars: { stderr: error.stderr } };
+    case "PushRejected":
+      return { key: "errors.PushRejected", vars: { stderr: error.stderr } };
+    case "HookFailed":
+      return { key: "errors.HookFailed", vars: { hook: error.hook, output: error.output } };
+    case "MergeConflict":
+      return { key: "errors.MergeConflict", vars: { files: error.files.join(", "), count: error.files.length } };
+    case "GitHubRateLimited":
+      return { key: "errors.GitHubRateLimited", vars: { resetAt: error.resetAt } };
     default:
       return { key: `errors.${error._tag}`, vars: {} };
   }
