@@ -4,12 +4,21 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
-  },
   "scripts": {
-    "dev": "echo \"@disruptive/web: dev ainda não configurado\"",
-    "build": "echo \"@disruptive/web: build ainda não configurado\"",
+    "dev": "bun --bun vite --port 5173 --strictPort",
+    "build": "bun --bun vite build",
+    "preview": "bun --bun vite preview --port 5173",
     "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@disruptive/i18n": "workspace:*",
+    "@disruptive/tokens": "workspace:*",
+    "@disruptive/ui": "workspace:*",
+    "@solidjs/web": "^2.0.5",
+    "solid-js": "^2.0.5"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.1",
+    "vite": "^8"
   }
 }
