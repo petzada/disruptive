@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
-import { createOutputRouter, followTerminals } from "../src/lib/terminal/session.ts";
+import { createOutputRouter, followTerminals, TERMINAL_RESET } from "../src/lib/terminal/session.ts";
 
 /** A fake server: each `terminal.subscribe` gets its own queue; `terminal.list` answers `terminals`. */
 function fakeServer(terminals: () => Terminal[]) {
@@ -109,6 +109,25 @@ describe("output router", () => {
     detach();
     router.deliver("a", "two");
     expect(seen).toEqual(["one"]);
+  });
+
+  test("a snapshot replaces the buffer of a terminal without a surface", () => {
+    const router = createOutputRouter();
+    router.deliver("a", "stale");
+    router.snapshot("a", "PS C:\\> ping\r\n");
+    router.deliver("a", "live");
+    const seen: string[] = [];
+    router.attach("a", (data) => seen.push(data));
+    expect(seen).toEqual(["PS C:\\> ping\r\nlive"]);
+  });
+
+  test("a snapshot for a mounted surface resets it before writing, so nothing shows twice", () => {
+    const router = createOutputRouter();
+    const seen: string[] = [];
+    router.attach("a", (data) => seen.push(data));
+    router.deliver("a", "old");
+    router.snapshot("a", "old");
+    expect(seen).toEqual(["old", `${TERMINAL_RESET}old`]);
   });
 
   test("buffers output until the surface attaches, then flushes it first", () => {
