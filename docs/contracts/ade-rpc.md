@@ -7,7 +7,7 @@ Base: o contrato do T3 (`T3/packages/contracts/src/{rpc,orchestrationV2}.ts`), p
 ## Transporte (0.4.3)
 - **Endpoint:** `ws://127.0.0.1:<port>/ws?token=<token>`. O token é conferido em tempo constante antes do upgrade (401 sem ele) e nunca vai para logs.
 - **Serialização:** JSON (`RpcSerialization.layerJson`). O heartbeat do servidor (`{"_tag":"Pong"}` a cada 20 s ocioso) e o ping do cliente já são texto JSON, o socket é só de loopback (o msgpack não economiza nada que importe) e os frames ficam legíveis no devtools.
-- **Código:** um arquivo por grupo em `packages/contracts/src/groups/` (hoje `server.ts`, `project.ts`, `github.ts` e `thread.ts`), unidos em `AdeRpcGroup` (`src/rpc.ts`). Erros em `src/errors.ts`.
+- **Código:** um arquivo por grupo em `packages/contracts/src/groups/` (hoje `server.ts`, `project.ts`, `github.ts`, `thread.ts` e `events.ts`), unidos em `AdeRpcGroup` (`src/rpc.ts`). Erros em `src/errors.ts`.
 - **Cliente:** `@disruptive/contracts/client`, sem UI e sem framework: `createAdeClient({ endpoint: {url, token} | () => Promise<{url, token}> })` expõe o cliente RPC e o estado da conexão (`connecting | open | reconnecting | closed`) como um observável simples. Reconecta sozinho com backoff exponencial (250 ms, dobrando, teto de 5 s), relendo o endpoint a cada tentativa. A ligação com Solid (`useAde()`) e a origem de `{port, token}` (comando `ade_connection` e evento `ade-restarted` do Tauri, ou `VITE_ADE_URL` em dev web) ficam em `apps/web/src/lib/ade/`.
 
 ## Modelo
@@ -82,14 +82,23 @@ Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 
 ## Eventos (servidor → UI, assinatura `events.subscribe`)
 
-Ainda não implementado (M1): o stream precisa de uma cauda ao vivo sobre o `EventStore`, que hoje só lê por `seq`.
+`events.subscribe({fromSeq?})` é um stream RPC (`stream: true`, grupo `events`, 1.1.2). Cada item é `AdeEvent {seq: number | null, at, type, payload}`; o `payload` de cada tipo está abaixo (e em `AdeEventPayloads`, no código). No fio o `payload` é aberto (`unknown`), então um tipo novo não quebra clientes antigos: quem não conhece o tipo, ignora.
 
-Cada evento tem `{seq, at, type, ...}`. A UI guarda o último `seq` e, ao reconectar, pede `events.subscribe({fromSeq})`.
+- **Com `fromSeq`:** primeiro os eventos duráveis do log com `seq > fromSeq`, do mais antigo ao mais novo (lidos em páginas de 500), depois os ao vivo. `fromSeq: 0` repassa o log inteiro.
+- **Sem `fromSeq`:** só os ao vivo. A UI usa isso na primeira conexão, junto com o retrato (`project.list` e `thread.list`).
+- **Sem buraco nem duplicata na troca:** o servidor assina o canal ao vivo antes de ler o log; um evento ao vivo com `seq` até o último lido é descartado. Efêmeros (`seq: null`) nunca são descartados nem repassados.
+- **Falha ao ler o log:** o stream termina com defeito; o cliente assina de novo.
+- **Cliente (`apps/web/src/lib/ade/events.ts`, `followEvents`):** guarda o maior `seq` recebido. A cada conexão aberta, assina de novo: com cursor, pede `{fromSeq}` e não recarrega nada; sem cursor, assina só ao vivo, carrega o retrato e entrega depois dele, em ordem, os eventos que chegaram enquanto carregava. Durável com `seq` até o cursor é duplicata e cai fora.
+
+### Publicar um evento (servidor)
+O canal é o `ProjectEvents` (`apps/ade-server/src/project/ProjectEvents.ts`), um `PubSub` só. O `events.subscribe` (`apps/ade-server/src/events/EventFeed.ts`) lê dele e do `EventStore`.
+
+- **Durável** (vai para o log e é repassado ao reconectar): `EventStore.append([{type, aggregateId, payload}])` na mesma transação da linha que o evento descreve; depois do commit, `ProjectEvents.publish(stored)` com o que o `append` devolveu (já com `seq`).
+- **Efêmero** (só para quem está conectado agora, `seq: null`): `ProjectEvents.publishEphemeral(type, payload)`. O `clone.progress` usa `publishCloneProgress`, que é o mesmo com o tipo fixo.
 
 - `project.added` `{project}`; `project.updated` `{project}`; `project.removed` `{id}`: gravados no `EventStore` (com `seq`) na mesma transação da tabela `projects`
 - `clone.progress` `{repo, percent, phase}`: `percent` é o clone inteiro (0 a 100) e `phase` é `starting | counting | receiving | resolving | checkout | done | failed`. Efêmero: não é gravado, vem com `seq: null` e não é reenviado ao reconectar
 
-Hoje esses eventos já são publicados num `PubSub` (`apps/ade-server/src/project/ProjectEvents.ts`); o `events.subscribe` vai ler o log a partir de `fromSeq` e depois seguir esse `PubSub`.
 - `thread.created` `{thread}`; `thread.updated` `{thread}`: gravados no `EventStore` na mesma transação da tabela `threads` e publicados no mesmo `PubSub` dos projetos. `thread.updated` também chega quando o título gerado substitui o provisório
 - `message.added` `{message}`; `message.delta` `{messageId, partIndex, textDelta}`; `message.partUpdated` `{messageId, partIndex, part}`
 - `queue.updated` `{threadId, queue}`

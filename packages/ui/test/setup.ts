@@ -9,6 +9,7 @@
  *   cached, so the plugin rewrites the import specifiers of the modules it loads (our `.tsx`,
  *   Kobalte, its primitives and Solid's own browser files) to the absolute browser paths.
  *
+ * The `.tsx` of `packages/ui` and of `apps/web` (its presentational components) are compiled.
  * The plugin only affects modules loaded after it is registered: tests call `setupDom()` and
  * then load components with `await import()`.
  */
@@ -42,7 +43,7 @@ export function setupDom(): void {
   plugin({
     name: "solid-test",
     setup(build) {
-      build.onLoad({ filter: /[\\/]packages[\\/]ui[\\/].*\.tsx$/ }, async (args) => {
+      build.onLoad({ filter: /[\\/](packages[\\/]ui|apps[\\/]web)[\\/].*\.tsx$/ }, async (args) => {
         const { transform } = await import("@solidjs/compiler");
         const source = await Bun.file(args.path).text();
         const result = transform(source, { filename: args.path, generate: "dom" });
