@@ -52,6 +52,9 @@ Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 | | `project.update` | `{id, pinned?, collapsed?, name?, permissionModeDefault?}` → `Project` (erro: `NotFound`; nome vazio volta ao nome da pasta) |
 | | `project.remove` | `{id}` → `{}` (erro: `NotFound`; não apaga nada do disco) |
 | github | `github.listRepos` | `{owner?}` → `{fullName, private, updatedAt}[]`, do mais recente ao mais antigo (erros: `GitHubAuthMissing`, `GitHubError`). Sem `owner`, junta `petzada` e `marct-tecnologia` |
+| | `github.authStatus` | `{}` → `{source: "env"\|"gh"\|"keyring"\|null, login?, scopes?}`. `source` é a primeira fonte com token; `login` e `scopes` (do `X-OAuth-Scopes`; ausente em token fine-grained) vêm de `GET /user`. Token recusado (401): só `source`, sem `login`. Erro: `GitHubError` (rede ou outro status) |
+| | `github.setToken` | `{token}` → `{login}`. Valida com `GET /user` antes de gravar no keyring; token recusado não é gravado (`GitHubError {status: 401}`); formato inválido é `GitHubError {status: 400}` sem chamar a API; sem keyring na plataforma, `GitHubError {status: 0}`. Nunca loga nem devolve o token |
+| | `github.clearToken` | `{}` → `{removed}`. Apaga o token do keyring (`removed: false` se não havia). Não mexe em `GH_TOKEN` nem no `gh` |
 | | `github.listIssues` | `{projectId, query?}` → `{number, title, url, labels}[]` |
 | thread | `thread.list` | `{projectId, includeArchived?}` → `Thread[]`, do `updatedAt` mais recente ao mais antigo |
 | | `thread.create` | `{projectId, text?, parts?, mode?: "worktree"|"folder", issueNumber?, issueTitle?}` → `Thread` (erros: `NotFound`, `GitError`). Ver [Threads (1.2.1)](#threads-121) |
@@ -128,7 +131,7 @@ Erros tipados com `_tag`: `NotFound`, `NotAFolder`, `GitError {stderr}`, `GitHub
 
 ## Projetos (1.1.1)
 - **Git:** `defaultBranch` é `origin/HEAD`, senão `main`, senão `master`, senão a branch atual. `remoteUrl` é o `origin`, sempre sem usuário nem token.
-- **Clone:** o token vem de `GH_TOKEN`, `GITHUB_TOKEN` ou `gh auth token` (a 1.7.1 acrescenta o keyring). Vai para o git só pelo ambiente (`GIT_CONFIG_KEY_0=http.https://github.com/.extraHeader`), nunca na URL, nos argumentos, no `.git/config` ou em logs.
+- **Clone:** o token vem de `GH_TOKEN`, `GITHUB_TOKEN`, `gh auth token` ou do keyring (ver "GitHub" abaixo). Vai para o git só pelo ambiente (`GIT_CONFIG_KEY_0=http.https://github.com/.extraHeader`), nunca na URL, nos argumentos, no `.git/config` ou em logs.
 - **Detectar:** varre as raízes até a profundidade 3 (a raiz é 0), só lendo diretórios: uma pasta com uma pasta `.git` é um repositório, e a busca não entra nela. Não entra em `node_modules`, `.git` e `reference`, não segue links simbólicos e não sugere worktrees nem submódulos (`.git` como arquivo). O `origin` sai do `.git/config`, sem rodar o git.
 - **Ordem do `project.list`:** fixados primeiro, na ordem em que foram fixados (`pinned_at`), depois por `lastActivityAt`. A cada `project.list`, um projeto aberto e sem atividade há 7 dias recolhe sozinho, uma vez (guarda em `auto_collapsed_activity_at` o `lastActivityAt` em que recolheu); se o usuário expandir, só recolhe de novo depois de nova atividade.
 - **Remover:** o serviço tem o gancho `beforeRemove`, onde as threads vão pedir confirmação quando houver threads rodando.
@@ -146,6 +149,13 @@ Erros tipados com `_tag`: `NotFound`, `NotAFolder`, `GitError {stderr}`, `GitHub
 - **Issue:** `issue = {number, url, title: issueTitle ?? ""}` quando o `origin` é do GitHub (o `url` é montado a partir dele). A busca da issue no GitHub é da 1.7.4.
 - **Padrões:** `model = "default"` (o modelo padrão do Claude Code), `permissionMode` = `permissionModeDefault` do projeto, `status = "idle"`. A criação move o `lastActivityAt` do projeto.
 - A primeira mensagem ainda não é gravada nem enviada ao agente: isso entra com o adaptador (1.3.1). O setup da worktree é a 1.2.2, e arquivar e limpar, a 1.2.3.
+
+## GitHub (1.7.1)
+- **Ordem do token:** `GH_TOKEN`, `GITHUB_TOKEN`, `gh auth token` (sem prompt, sem `GH_DEBUG`, sem token enterprise) e, por último, o token colado pelo usuário, no keyring. O token master do Vault (ADR 0005) entra no M2 como mais uma fonte, depois do keyring (`apps/ade-server/src/github/auth.ts`).
+- **Keyring:** o próprio ade-server lê e grava o Credential Manager do Windows por `bun:ffi` (`advapi32`: `CredReadW`, `CredWriteW`, `CredDeleteW`). A credencial tem o mesmo formato do cofre do desktop (`vault.rs`): genérica, alvo `github-token.disruptive`, usuário `github-token`, persistência `Local`, valor em UTF-16LE; logo `vault_has("github-token")` enxerga o mesmo token. O valor é lido uma vez e fica em memória (a chamada pode levar até ~1 s). Fora do Windows não há keyring ainda: `setToken` falha e a fonte é pulada.
+- **Por que no servidor, e não no Rust:** o token não volta ao webview, não passa por linha de comando nem por variável de ambiente, e o `setToken` valida antes de gravar. O caminho alternativo (o Rust entregar o segredo ao sidecar) pediria um canal privado a cada troca de token.
+- **Cliente:** `apps/ade-server/src/github/client.ts`, `fetch` para `api.github.com` (REST e GraphQL em `/graphql`). Token só no header `Authorization` e só para a origem da API (uma página `Link` em outra origem é recusada). `User-Agent: disruptive`, `X-GitHub-Api-Version: 2022-11-28`. Paginação por `Link: rel="next"` (até 50 páginas). Rate limit (429; 403 com `x-ratelimit-remaining: 0` ou que cite o limite; GraphQL `RATE_LIMITED`) vira `GitHubError` com o horário de liberação na mensagem e não é repetido. Só 5xx e falhas de rede/timeout são repetidos (2 vezes, 500 ms e 1 s). Timeout de 30 s por tentativa.
+- **Redação:** mensagens de erro passam por `redactToken` antes de sair; os logs de nova tentativa levam só o caminho (sem query), o status e a tentativa.
 
 ## Persistência (SQLite)
 - `events(seq INTEGER PK, at, type, aggregate_id, payload JSON)`: só inserção, base do `events.subscribe`.

@@ -17,7 +17,16 @@ export {
   WorktreeDirty,
 } from "./errors.ts";
 export { ApprovalDecideRpc, ApprovalRpcs } from "./groups/approval.ts";
-export { GitHubListReposRpc, GitHubRepo, GitHubRpcs } from "./groups/github.ts";
+export {
+  GitHubAuthSource,
+  GitHubAuthStatus,
+  GitHubAuthStatusRpc,
+  GitHubClearTokenRpc,
+  GitHubListReposRpc,
+  GitHubRepo,
+  GitHubRpcs,
+  GitHubSetTokenRpc,
+} from "./groups/github.ts";
 export { MessageDelivery, MessageRpcs, MessageSendRpc, TurnInterruptRpc } from "./groups/message.ts";
 export {
   ClonePhase,
