@@ -19,11 +19,13 @@ if (root === null) throw new Error("#root is missing from index.html");
 
 // The gallery (#/dev/gallery) only exists in dev: `import.meta.env.DEV` is false in the build,
 // so the import is dropped and the gallery never reaches apps/web/dist. Same for the timeline
-// states page (#/dev/timeline).
+// states page (#/dev/timeline) and the Context tab states (#/dev/context).
 if (import.meta.env.DEV && location.hash.startsWith("#/dev/gallery")) {
   void import("./dev/gallery.tsx").then((gallery) => gallery.mount(root));
 } else if (import.meta.env.DEV && location.hash.startsWith("#/dev/timeline")) {
   void import("./dev/timeline.tsx").then((page) => page.mount(root));
+} else if (import.meta.env.DEV && location.hash.startsWith("#/dev/context")) {
+  void import("./dev/context.tsx").then((page) => page.mount(root));
 } else {
   // Before the first render, so the page never shows the wrong theme or language.
   applyInitialTheme();
