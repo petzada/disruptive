@@ -11,6 +11,7 @@ const { memoryStore } = await import("../src/lib/prefs/storage.ts");
 const { mountComposer, mountQueue } = await import("./fixtures/composer.tsx");
 const { flush, settle, waitFor } = await import("../../../packages/ui/test/fixtures/mount.tsx");
 const { SEARCH_DEBOUNCE_MS } = await import("../src/thread/Composer.tsx");
+const attachmentsLib = await import("../src/lib/composer/attachments.ts");
 
 const {
   addMention,
@@ -53,7 +54,7 @@ describe("mentions: trigger, parts and back", () => {
   });
 
   test("a draft becomes text + fileRef parts (folders end in /) and comes back the same", () => {
-    let draft = { text: "  corrige o imposto  ", mentions: [] as const };
+    let draft = { text: "  corrige o imposto  ", mentions: [] as const, images: [] as const };
     let withMentions = addMention(draft, { path: "src/checkout/tax.ts", kind: "file" });
     withMentions = addMention(withMentions, { path: "src/checkout", kind: "dir" });
     withMentions = addMention(withMentions, { path: "src/checkout/tax.ts", kind: "file" });
@@ -69,10 +70,11 @@ describe("mentions: trigger, parts and back", () => {
         { path: "src/checkout/tax.ts", kind: "file" },
         { path: "src/checkout", kind: "dir" },
       ],
+      images: [],
     });
-    draft = { text: "   ", mentions: [] };
+    draft = { text: "   ", mentions: [], images: [] };
     expect(draftToParts(draft)).toEqual([]);
-    expect(draftToParts({ text: "", mentions: [{ path: "a.ts", kind: "file" }] })).toEqual([
+    expect(draftToParts({ text: "", mentions: [{ path: "a.ts", kind: "file" }], images: [] })).toEqual([
       { type: "fileRef", path: "a.ts" },
     ]);
   });
@@ -115,18 +117,27 @@ describe("mentions: trigger, parts and back", () => {
 describe("drafts per thread", () => {
   test("saved and loaded per thread and per new-thread project; empty or broken reads as empty", () => {
     const store = memoryStore();
-    saveDraft(store, { threadId: "a" }, { text: "rascunho A", mentions: [{ path: "x.ts", kind: "file" }] });
-    saveDraft(store, { newInProject: "p1" }, { text: "primeira", mentions: [] });
+    const image = { attachmentId: `${"a".repeat(64)}.png`, mime: "image/png", name: "print.png" };
+    saveDraft(
+      store,
+      { threadId: "a" },
+      { text: "rascunho A", mentions: [{ path: "x.ts", kind: "file" }], images: [image] },
+    );
+    saveDraft(store, { newInProject: "p1" }, { text: "primeira", mentions: [], images: [] });
     expect(loadDraft(store, { threadId: "a" })).toEqual({
       text: "rascunho A",
       mentions: [{ path: "x.ts", kind: "file" }],
+      images: [image],
     });
+    // Only an image is not an empty draft.
+    saveDraft(store, { threadId: "i" }, { text: "", mentions: [], images: [image] });
+    expect(loadDraft(store, { threadId: "i" }).images).toEqual([image]);
     expect(loadDraft(store, { threadId: "b" }).text).toBe("");
     expect(loadDraft(store, { newInProject: "p1" }).text).toBe("primeira");
-    saveDraft(store, { threadId: "a" }, { text: "", mentions: [] });
+    saveDraft(store, { threadId: "a" }, { text: "", mentions: [], images: [] });
     expect(store.data.get(draftKey({ threadId: "a" }))).toBe("");
     store.setItem(draftKey({ threadId: "c" }), "{quebrado");
-    expect(loadDraft(store, { threadId: "c" })).toEqual({ text: "", mentions: [] });
+    expect(loadDraft(store, { threadId: "c" })).toEqual({ text: "", mentions: [], images: [] });
   });
 });
 
@@ -269,6 +280,208 @@ describe("Composer", () => {
     await settle();
     expect(c.sent).toHaveLength(1);
     expect(c.input.value).toBe("não foi");
+    c.unmount();
+  });
+});
+
+const IMG_ID = `${"b".repeat(64)}.png`;
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+describe("attachments: what may go, and the parts", () => {
+  const { planFiles, imageMimeOf, bytesToBase64, base64ToBytes } = attachmentsLib;
+  const file = (name: string, type: string, size = 100) => ({ name, type, size });
+
+  test("png/jpg/gif/webp up to 10 MB and 10 per message; other images refused; other files go as files", () => {
+    expect(imageMimeOf(file("a.png", "image/png"))).toBe("image/png");
+    expect(imageMimeOf(file("a.jpg", "image/jpg"))).toBe("image/jpeg");
+    expect(imageMimeOf(file("a.WEBP", ""))).toBe("image/webp");
+    expect(imageMimeOf(file("a.svg", "image/svg+xml"))).toBeUndefined();
+
+    const plan = planFiles(
+      [
+        file("print.png", "image/png"),
+        file("grande.png", "image/png", 10 * 1024 * 1024 + 1),
+        file("logo.svg", "image/svg+xml"),
+        file("dados.csv", "text/csv"),
+        file("vazio.txt", "text/plain", 0),
+      ],
+      0,
+    );
+    expect(plan.accepted.map((item) => [item.file.name, item.kind])).toEqual([
+      ["print.png", "image"],
+      ["dados.csv", "file"],
+    ]);
+    expect(plan.rejected.map((item) => [item.file.name, item.reason])).toEqual([
+      ["grande.png", "size"],
+      ["logo.svg", "type"],
+      ["vazio.txt", "type"],
+    ]);
+
+    // Nine already in the message: one more goes, the next is over the limit.
+    const full = planFiles([file("a.png", "image/png"), file("b.gif", "image/gif"), file("c.txt", "text/plain")], 9);
+    expect(full.accepted.map((item) => item.file.name)).toEqual(["a.png", "c.txt"]);
+    expect(full.rejected).toEqual([{ file: file("b.gif", "image/gif"), reason: "count" }]);
+  });
+
+  test("base64 both ways", () => {
+    const bytes = new Uint8Array(70_000).map((_, index) => index % 256);
+    expect(base64ToBytes(bytesToBase64(bytes))).toEqual(bytes);
+    expect(bytesToBase64(PNG_BYTES)).toBe(Buffer.from(PNG_BYTES).toString("base64"));
+  });
+
+  test("images become image parts after the text and chips, come back, and editing the queue keeps them once", () => {
+    let draft = draftLib.addImage(draftLib.EMPTY_DRAFT, { attachmentId: IMG_ID, mime: "image/png", name: "p.png" });
+    draft = draftLib.addImage(draft, { attachmentId: IMG_ID, mime: "image/png", name: "p.png" });
+    expect(draftLib.isEmptyDraft(draft)).toBe(false);
+    draft = addMention({ ...draft, text: "olha" }, { path: "a.ts", kind: "file" });
+    const parts = draftToParts(draft);
+    expect(parts).toEqual([
+      { type: "text", text: "olha" },
+      { type: "fileRef", path: "a.ts" },
+      { type: "image", attachmentId: IMG_ID, mime: "image/png" },
+    ]);
+    expect(partsToDraft(parts).images).toEqual([{ attachmentId: IMG_ID, mime: "image/png", name: "" }]);
+    expect(editedParts(parts, { ...partsToDraft(parts), text: "novo" })).toEqual([
+      { type: "text", text: "novo" },
+      { type: "fileRef", path: "a.ts" },
+      { type: "image", attachmentId: IMG_ID, mime: "image/png" },
+    ]);
+    expect(draftLib.removeImage(draft, IMG_ID).images).toEqual([]);
+    const onlyImages: Part[] = [{ type: "image", attachmentId: IMG_ID, mime: "image/png" }];
+    expect(partsPreview(onlyImages, (count) => `${count} imagem`)).toBe("1 imagem");
+    expect(partsPreview(onlyImages)).toBe("");
+  });
+});
+
+/** A paste of files into the box (happy-dom has no ClipboardEvent with data). */
+const paste = (input: HTMLTextAreaElement, files: File[]) => {
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "clipboardData", { value: { files, types: ["Files"] } });
+  input.dispatchEvent(event);
+  flush();
+  return event;
+};
+
+const drop = (target: Element, files: File[]) => {
+  const transfer = { files, types: ["Files"], dropEffect: "none" };
+  for (const type of ["dragenter", "drop"]) {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: transfer });
+    target.dispatchEvent(event);
+    flush();
+  }
+};
+
+describe("Composer: images and files", () => {
+  if (typeof URL.createObjectURL !== "function") URL.createObjectURL = () => "blob:test";
+
+  const fakeApi = (options: { fail?: boolean } = {}) => {
+    const uploads: Array<{ mime: string; name: string; bytesBase64: string }> = [];
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const api = {
+      uploads,
+      release,
+      gate,
+      upload: async (input: { mime: string; bytesBase64: string; name: string }) => {
+        uploads.push(input);
+        await gate;
+        if (options.fail === true) throw { _tag: "AttachmentRejected", reason: "type" };
+        return input.mime.startsWith("image/")
+          ? { attachmentId: IMG_ID, kind: "image" as const, mime: "image/png" }
+          : { attachmentId: "h", kind: "file" as const, mime: input.mime, path: `C:\\dados\\${input.name}` };
+      },
+      load: async () => ({ mime: "image/png", bytesBase64: bytesToBase64Test(PNG_BYTES) }),
+    };
+    return api;
+  };
+  const bytesToBase64Test = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+
+  test("Ctrl+V of an image uploads it, shows a removable thumbnail, and the send carries an image part", async () => {
+    const api = fakeApi();
+    const c = mountComposer({ store: memoryStore(), attachments: api });
+    const event = paste(c.input, [new File([PNG_BYTES], "print.png", { type: "image/png" })]);
+    expect(event.defaultPrevented).toBe(true);
+    await settle();
+    expect(api.uploads).toEqual([{ mime: "image/png", name: "print.png", bytesBase64: bytesToBase64Test(PNG_BYTES) }]);
+    // While it goes up: a chip "enviando", and Enviar waits.
+    expect(c.root.querySelector(".chip.att.up")?.textContent).toContain("print.png");
+    const sendButton = () => c.root.querySelector<HTMLButtonElement>(".bar .btn-pri");
+    expect(sendButton()?.disabled).toBe(true);
+    api.release();
+    await settle();
+    const chip = c.root.querySelector(`[data-attachment="${IMG_ID}"]`);
+    expect(chip?.querySelector("img")?.getAttribute("alt")).toBe("print.png");
+    expect(c.root.querySelector(".chip.att.up")).toBeNull();
+
+    type(c.input, "o que tem aqui?");
+    press(c.input, "Enter");
+    await settle();
+    expect(c.sent[0]?.parts).toEqual([
+      { type: "text", text: "o que tem aqui?" },
+      { type: "image", attachmentId: IMG_ID, mime: "image/png" },
+    ]);
+    expect(c.root.querySelector(`[data-attachment="${IMG_ID}"]`)).toBeNull();
+    c.unmount();
+  });
+
+  test("an image can be removed with its X (keyboard reachable), and the draft keeps images between mounts", async () => {
+    const api = fakeApi();
+    api.release();
+    const store = memoryStore();
+    const c = mountComposer({ store, attachments: api });
+    paste(c.input, [new File([PNG_BYTES], "print.png", { type: "image/png" })]);
+    await settle();
+    c.unmount();
+    const again = mountComposer({ store, attachments: api });
+    await settle();
+    const remove = again.root.querySelector<HTMLButtonElement>(`[data-attachment="${IMG_ID}"] button.x`);
+    expect(remove?.getAttribute("aria-label")).toBe("Remover print.png");
+    remove?.click();
+    flush();
+    expect(again.root.querySelector(`[data-attachment="${IMG_ID}"]`)).toBeNull();
+    again.unmount();
+  });
+
+  test("dropping files: a refused type is said, another file becomes a chip with its copied path", async () => {
+    const api = fakeApi();
+    api.release();
+    const c = mountComposer({ store: memoryStore(), attachments: api });
+    const box = c.root.querySelector(".composer") as HTMLElement;
+    drop(box, [
+      new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" }),
+      new File(["a,b"], "dados.csv", { type: "text/csv" }),
+    ]);
+    await settle();
+    expect(c.root.querySelector(".att-notice")?.textContent).toContain("logo.svg");
+    expect(api.uploads.map((upload) => upload.name)).toEqual(["dados.csv"]);
+    expect(c.root.querySelector("[data-mention]")?.getAttribute("data-mention")).toBe("C:\\dados\\dados.csv");
+    expect(box.classList.contains("drop")).toBe(false);
+    c.unmount();
+  });
+
+  test("a refused upload stays as a failed chip, removable, and does not block sending", async () => {
+    const api = fakeApi({ fail: true });
+    api.release();
+    const c = mountComposer({ store: memoryStore(), attachments: api });
+    paste(c.input, [new File([PNG_BYTES], "print.png", { type: "image/png" })]);
+    await settle();
+    expect(c.root.querySelector(".chip.att.err")?.textContent).toContain("print.png");
+    expect(c.root.querySelector(".att-notice")).not.toBeNull();
+    type(c.input, "sem imagem");
+    press(c.input, "Enter");
+    await settle();
+    expect(c.sent[0]?.parts).toEqual([{ type: "text", text: "sem imagem" }]);
+    c.unmount();
+  });
+
+  test("without attachments there is no paperclip and a paste is plain", () => {
+    const c = mountComposer({ store: memoryStore() });
+    expect(c.root.querySelector('[aria-label="Anexar imagem ou arquivo"]')).toBeNull();
+    const event = paste(c.input, [new File([PNG_BYTES], "print.png", { type: "image/png" })]);
+    expect(event.defaultPrevented).toBe(false);
     c.unmount();
   });
 });

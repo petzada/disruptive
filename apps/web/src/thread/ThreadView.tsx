@@ -16,6 +16,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { useAde } from "../lib/ade/context.ts";
+import type { AttachmentApi } from "../lib/composer/attachments.ts";
 import { type Projects, useProjects } from "../lib/projects/store.ts";
 import { isGoToApprovalShortcut, waitingApprovals } from "../lib/thread/approvals.ts";
 import { isBusy } from "../lib/thread/state.ts";
@@ -153,7 +154,22 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
   };
 
   const offlineOrNoServer = () => ade.client === undefined || offline();
+  // Attachments of this thread (1.4.2): uploaded from the composer, loaded back by the timeline.
+  const loadAttachment = (attachmentId: string) => {
+    const client = ade.client;
+    if (client === undefined) return Promise.reject(new Error("no server"));
+    return client.run((api) => api["attachment.get"]({ threadId: props.threadId, attachmentId }));
+  };
+  const attachments: AttachmentApi = {
+    upload: (input) => {
+      const client = ade.client;
+      if (client === undefined) return Promise.reject(new Error("no server"));
+      return client.run((api) => api["attachment.upload"]({ threadId: props.threadId, ...input }));
+    },
+    load: loadAttachment,
+  };
   const slots = {
+    attachment: loadAttachment,
     approval: (slot: ApprovalSlotProps) => (
       <ApprovalCard
         approval={slot.approval}
@@ -255,6 +271,7 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
         onSend={send}
         onStop={() => void controller.interrupt()}
         search={controller.searchFiles}
+        attachments={ade.client === undefined ? undefined : attachments}
         actions={
           <Show when={state.thread}>
             {(thread) => (

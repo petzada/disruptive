@@ -16,6 +16,7 @@ import { ReviewButton } from "../diff/ReviewButton.tsx";
 import { createIssueDraft } from "../issues/issueDraft.tsx";
 import { issueParam, newThreadPath } from "../issues/route.ts";
 import { useAde } from "../lib/ade/context.ts";
+import type { AttachmentApi } from "../lib/composer/attachments.ts";
 import { type Failure, failureOf, useProjects } from "../lib/projects/store.ts";
 import { Composer } from "../thread/Composer.tsx";
 import { ThreadView } from "../thread/ThreadView.tsx";
@@ -34,6 +35,15 @@ export function NewThreadPage(): JSX.Element {
   });
   const [failure, setFailure] = createSignal<Failure | undefined>(undefined);
   const noServer = () => ade.client === undefined;
+  // Images of the first message wait apart on the server until `thread.create` takes them (1.4.2).
+  const attachmentsFor = (projectId: string): AttachmentApi | undefined => {
+    const client = ade.client;
+    if (client === undefined) return undefined;
+    return {
+      upload: (input) => client.run((rpc) => rpc["attachment.upload"]({ projectId, ...input })),
+      load: (attachmentId) => client.run((rpc) => rpc["attachment.get"]({ attachmentId })),
+    };
+  };
   const searchProject = async (projectId: string, query: string) => {
     const client = ade.client;
     if (client === undefined) return [];
@@ -109,6 +119,7 @@ export function NewThreadPage(): JSX.Element {
                 ? undefined
                 : (query) => searchProject(projectId, query)
             }
+            attachments={project() === undefined ? undefined : attachmentsFor(projectId)}
             sendOptions={[{ id: FOLDER_OPTION, label: i18n.t("thread.composer.workInFolder"), icon: "folder" }]}
             placeholder={
               noServer()
