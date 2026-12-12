@@ -47,7 +47,7 @@ export interface ProjectServiceOptions {
   readonly detectDepth?: number;
   /** Clone URL of `owner/name`. Default `https://github.com/<owner>/<name>.git`. */
   readonly cloneUrl?: (repo: string) => string;
-  /** GitHub token sources for `project.clone`. */
+  /** GitHub token sources for `project.clone` (env > gh > keyring; the server passes the shared keyring). */
   readonly token?: GitHubTokenSource;
   /** Environment of the git processes. Default `process.env`. */
   readonly env?: Env;
