@@ -1196,7 +1196,10 @@
     "InvalidSetting": "Invalid value for this setting. Nothing was saved.",
     "InvalidPath": "This path is outside the thread's folder: {path}",
     "FileConflict": "The file changed on disk since it was opened.",
-    "AttachmentRejected": "This file can't be attached."
+    "AttachmentRejected": "This file can't be attached.",
+    "DestinationExists": "There is already a folder with files at {path}. Choose another destination.",
+    "NetworkError": "Could not reach the repository's server. Check your connection and try again.",
+    "Cancelled": "Cancelled."
   },
   "files": {
     "panel": {
@@ -1309,6 +1312,92 @@
       "unfoldedLines": "Unfolded lines",
       "foldLine": "Fold line",
       "unfoldLine": "Unfold line"
+    }
+  },
+  "addProject": {
+    "openFolder": {
+      "title": "Open folder",
+      "description": "Paste the path of a folder on this computer. With git, each thread gets its own worktree; without git, threads run right in the folder.",
+      "pathLabel": "Folder path",
+      "pathPlaceholder": "C:\\dev\\my-project",
+      "required": "Enter the folder path.",
+      "pickerTitle": "Choose the project folder",
+      "cancel": "Cancel",
+      "confirm": "Add project"
+    },
+    "added": "{name} was added to your projects.",
+    "addedNoGit": "{name} was added to your projects. No git: threads run right in this folder.",
+    "addedMany": {
+      "one": "{count} project was added.",
+      "other": "{count} projects were added."
+    },
+    "dropTitle": "Drop to add as a project",
+    "dropText": "Each folder becomes a project. Nothing is copied or moved.",
+    "notFolders": {
+      "one": "{names} is not a folder and was left out.",
+      "other": "{names} are not folders and were left out."
+    },
+    "noServer": "The local server is not connected. Try again when it is back.",
+    "clone": {
+      "title": "Clone from GitHub",
+      "description": "Pick a repository from petzada or marct-tecnologia, type owner/ to see another owner's, or paste a URL.",
+      "searchLabel": "Search repositories or paste a URL",
+      "searchPlaceholder": "Search, owner/ or URL",
+      "listLabel": "Repositories",
+      "loading": "Loading repositories",
+      "empty": "No repositories found.",
+      "noResults": "No repositories for “{query}”.",
+      "direct": "Clone {repo}",
+      "directMeta": "Typed address",
+      "private": "Private",
+      "destLabel": "Destination folder",
+      "destHelp": "The clone goes to {path}",
+      "destPickerTitle": "Choose where to clone",
+      "change": "Change",
+      "cancel": "Cancel",
+      "confirm": "Clone",
+      "cloning": "Cloning {repo}",
+      "progressLabel": "Clone progress",
+      "cancelClone": "Cancel clone",
+      "phase": {
+        "starting": "Starting",
+        "counting": "Counting objects",
+        "receiving": "Receiving objects",
+        "resolving": "Resolving deltas",
+        "checkout": "Checking out files",
+        "done": "Done",
+        "failed": "Failed",
+        "cancelled": "Cancelled"
+      },
+      "failedTitle": "The clone did not finish",
+      "back": "Back",
+      "retry": "Try again",
+      "authTitle": "Connect GitHub",
+      "authText": "To list and clone your repositories, sign in with your GitHub account in Settings. A URL outside GitHub clones without it.",
+      "authAction": "Open Settings › GitHub",
+      "listFailed": "Could not load the repositories.",
+      "keys": "↑↓ to choose · Enter to clone · Esc to close"
+    },
+    "detect": {
+      "title": "Detect repositories",
+      "description": "I look for git repositories in {roots}, up to 3 levels deep.",
+      "descriptionDefault": "I look for git repositories on the Desktop, in Documents and in the clone folder, up to 3 levels deep.",
+      "scanning": "Looking for repositories",
+      "empty": "No new repositories. The ones I found are already in disruptive.",
+      "listLabel": "Repositories found",
+      "selectAll": "Select all",
+      "selectNone": "Select none",
+      "selected": "Selected: {count} of {total}",
+      "cancel": "Cancel",
+      "close": "Close",
+      "confirm": {
+        "one": "Add {count} project",
+        "other": "Add {count} projects"
+      },
+      "confirmNone": "Add projects",
+      "failed": "Could not look for repositories.",
+      "retry": "Look again",
+      "itemFailed": "Not added: {reason}"
     }
   }
 }

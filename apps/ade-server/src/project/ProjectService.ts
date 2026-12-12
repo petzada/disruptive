@@ -10,20 +10,25 @@
  * orchestration, cloud, favicons, imported sessions, setup scripts or tracked folders.
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
-import { mkdir, stat } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import {
+  Busy,
+  Cancelled,
   type CloneProgress,
+  DestinationExists,
   type DetectedProject,
   GitError,
   type GitHubAuthMissing,
+  NetworkError,
   NotAFolder,
   NotFound,
   type PermissionMode,
   type Project,
+  type ProjectDefaults,
 } from "@disruptive/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -34,8 +39,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { type GitHubTokenSource, resolveGitHubToken } from "../github/auth.ts";
 import { EventStore } from "../persistence/EventStore.ts";
 import * as SettingsService from "../settings/Settings.ts";
-import { DEFAULT_DETECT_DEPTH, detectRepositories } from "./detect.ts";
-import { cloneRepository, type Env, gitHubAuthEnv, readGitInfo } from "./git.ts";
+import { isNetworkFailure, parseCloneTarget } from "./cloneTarget.ts";
+import { DEFAULT_DETECT_DEPTH, DEFAULT_DETECT_TIMEOUT_MS, detectRepositories } from "./detect.ts";
+import { cloneRepository, type Env, type GitResult, gitHubAuthEnv, readGitInfo } from "./git.ts";
 import { applyAutoCollapse, compareProjects } from "./ordering.ts";
 import { type ProjectEvent, ProjectEvents, layer as ProjectEventsLayer } from "./ProjectEvents.ts";
 import { absolutePath, folderName, pathKey } from "./paths.ts";
@@ -46,6 +52,8 @@ export interface ProjectServiceOptions {
   /** Folders `project.detect` scans without `roots`. Default Desktop, Documents and the clone folder. */
   readonly detectRoots?: ReadonlyArray<string>;
   readonly detectDepth?: number;
+  /** `project.detect` stops walking after this and returns what it found. Default 4 s (spec: under 5 s). */
+  readonly detectTimeoutMs?: number;
   /** Clone URL of `owner/name`. Default `https://github.com/<owner>/<name>.git`. */
   readonly cloneUrl?: (repo: string) => string;
   /** GitHub token sources for `project.clone` (env > gh > keyring; the server passes the shared keyring). */
@@ -73,11 +81,21 @@ export interface ProjectServiceShape {
   readonly list: Effect.Effect<ReadonlyArray<Project>>;
   /** Adds a folder. The same folder (any case or slashes on Windows) returns the existing project. */
   readonly addFolder: (path: string) => Effect.Effect<Project, NotAFolder>;
-  /** Clones `owner/name` into `<parentDir>/<name>` and adds it, sending `clone.progress` meanwhile. */
+  /**
+   * Clones `owner/name` (or a clone URL) into `<parentDir>/<name>` and adds it, sending `clone.progress`
+   * meanwhile. Interrupting it (or `cancelClone`) kills git and removes the half-made folder.
+   */
   readonly clone: (input: {
     readonly repo: string;
     readonly parentDir?: string;
-  }) => Effect.Effect<Project, GitHubAuthMissing | GitError | NotAFolder>;
+  }) => Effect.Effect<
+    Project,
+    GitHubAuthMissing | GitError | NotAFolder | DestinationExists | NetworkError | Cancelled | Busy
+  >;
+  /** Stops the running clone of `repo`. `false` when there is none. */
+  readonly cancelClone: (repo: string) => Effect.Effect<boolean>;
+  /** The clone folder and the detect roots the dialogs start from. */
+  readonly defaults: Effect.Effect<ProjectDefaults>;
   /** Git repositories under `roots` that are not projects yet. */
   readonly detect: (input: { readonly roots?: ReadonlyArray<string> }) => Effect.Effect<ReadonlyArray<DetectedProject>>;
   readonly update: (input: ProjectUpdate) => Effect.Effect<Project, NotFound>;
@@ -101,7 +119,35 @@ export function defaultDetectRoots(cloneDir: string, home: string = homedir()): 
   return [join(home, "Desktop"), join(home, "Documents"), cloneDir];
 }
 
-const REPO_PATTERN = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})$/;
+/** What is at a clone destination: nothing, an empty folder, a clone, or something else. */
+async function inspectDestination(dest: string): Promise<"missing" | "empty" | "repository" | "occupied"> {
+  const info = await stat(dest).catch(() => undefined);
+  if (info === undefined) return "missing";
+  if (!info.isDirectory()) return "occupied";
+  const gitDir = await stat(join(dest, ".git")).catch(() => undefined);
+  if (gitDir?.isDirectory() === true) return "repository";
+  const entries = await readdir(dest).catch(() => ["?"]);
+  return entries.length === 0 ? "empty" : "occupied";
+}
+
+/**
+ * Removes a half-made clone: the folder when the clone created it, else only what is inside (it was an
+ * empty folder before). Windows may hold files for a moment after git is killed: retries.
+ */
+async function removeHalfClone(dir: string, created: boolean): Promise<void> {
+  const remove = (path: string) =>
+    rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => undefined);
+  if (created) return remove(dir);
+  const entries = await readdir(dir).catch(() => []);
+  await Promise.all(entries.map((entry) => remove(join(dir, entry))));
+}
+
+/** Hides the token (and its Basic form) in git output. */
+function scrub(text: string, token: string | undefined): string {
+  if (token === undefined || token === "") return text;
+  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
+  return text.replaceAll(token, "***").replaceAll(basic, "***");
+}
 
 interface ProjectRow {
   readonly id: string;
@@ -158,19 +204,24 @@ export const make = (options: ProjectServiceOptions = {}) =>
 
     const platform = options.platform ?? process.platform;
     const env = options.env ?? process.env;
-    const cloneDir = options.defaultCloneDir ?? defaultCloneDir(platform);
-    const detectRoots = options.detectRoots ?? defaultDetectRoots(cloneDir);
+    const fallbackCloneDir = options.defaultCloneDir ?? defaultCloneDir(platform);
     // Ajustes (1.8.2): clone folder, detect roots and the permission default of new projects.
     const settings = yield* SettingsService.optional;
     const cloneUrl = options.cloneUrl ?? ((repo: string) => `https://github.com/${repo}.git`);
 
-    /** Detect roots: the setting, else the option, else Desktop, Documents and the (current) clone folder. */
-    const configuredRoots = (): ReadonlyArray<string> => {
+    /**
+     * The one place that decides the clone folder and the detect roots: the setting, else the option, else
+     * the defaults (Desktop, Documents and the current clone folder). The dialogs ask `project.defaults`.
+     */
+    const resolveDefaults: Effect.Effect<ProjectDefaults> = Effect.sync(() => {
       const current = settings?.current();
-      if (current?.detectRoots != null) return current.detectRoots;
-      if (options.detectRoots !== undefined || current?.cloneDir == null) return detectRoots;
-      return defaultDetectRoots(current.cloneDir);
-    };
+      const cloneDir = current?.cloneDir ?? fallbackCloneDir;
+      const detectRoots = current?.detectRoots ?? options.detectRoots ?? defaultDetectRoots(cloneDir);
+      return { cloneDir, detectRoots: [...detectRoots] };
+    });
+
+    /** Clones running now, by the `repo` the UI sent, with the `pathKey` of their destination. */
+    const running = new Map<string, { readonly controller: AbortController; readonly destKey: string }>();
 
     const nowIso = Effect.map(Clock.currentTimeMillis, (ms) => new Date(ms).toISOString());
 
@@ -305,63 +356,109 @@ export const make = (options: ProjectServiceOptions = {}) =>
 
     const clone: ProjectServiceShape["clone"] = (input) =>
       Effect.gen(function* () {
-        const repo = input.repo.trim().replace(/\.git$/, "");
-        const match = REPO_PATTERN.exec(repo);
-        const name = match?.[2];
-        if (!name || name === "." || name === "..") {
-          return yield* Effect.fail(new GitError({ stderr: `invalid repository: ${input.repo}` }));
-        }
-        const parent = absolutePath(input.parentDir ?? settings?.current().cloneDir ?? cloneDir, platform);
-        const dest = join(parent, name);
+        const repo = input.repo.trim();
+        const target = parseCloneTarget(repo);
+        if (target === undefined) return yield* Effect.fail(new GitError({ stderr: `invalid repository: ${repo}` }));
+        const parent = absolutePath(input.parentDir ?? (yield* resolveDefaults).cloneDir, platform);
+        const dest = join(parent, target.name);
 
+        // The same repo, or another one into the same folder, is being cloned (its `.git` is already there).
+        const destKey = pathKey(dest, platform);
+        const busy = () => running.has(repo) || [...running.values()].some((entry) => entry.destKey === destKey);
+        if (busy()) return yield* Effect.fail(new Busy());
+        const existing = yield* Effect.promise(() => inspectDestination(dest));
+        if (busy()) return yield* Effect.fail(new Busy());
         // Already cloned there: just add it.
-        if (existsSync(join(dest, ".git"))) return yield* addFolder(dest);
-
-        const token = yield* resolveGitHubToken({
-          ...(options.token ?? {}),
-          env: options.token?.env ?? env,
-        });
-        yield* Effect.tryPromise({
-          try: () => mkdir(parent, { recursive: true }),
-          catch: () => new NotAFolder(),
+        if (existing === "repository") return yield* addFolder(dest);
+        if (existing === "occupied") return yield* Effect.fail(new DestinationExists({ path: dest }));
+        const created = existing === "missing";
+        // Reserved with no yield since the last check, so a second clone is `Busy`.
+        const controller = new AbortController();
+        running.set(repo, { controller, destKey });
+        let git: Promise<GitResult> | undefined;
+        const release = Effect.gen(function* () {
+          running.delete(repo);
+          if (!controller.signal.aborted || git === undefined) return;
+          // Cancelled or interrupted: wait for git to die, then leave nothing behind.
+          const pending = git;
+          yield* Effect.promise(() => pending.then(() => undefined));
+          yield* Effect.promise(() => removeHalfClone(dest, created));
         });
 
         const progress = (phase: CloneProgress["phase"], percent: number) =>
           events.publishCloneProgress({ repo, phase, percent });
-        yield* progress("starting", 0);
-        yield* Effect.logInfo("project.clone.started").pipe(Effect.annotateLogs({ repo }));
+        const { outcome, token } = yield* Effect.gen(function* () {
+          // GitHub always goes with the token (private repos, no credential prompts); other hosts never get it.
+          const token =
+            target.github === undefined
+              ? undefined
+              : yield* resolveGitHubToken({ ...(options.token ?? {}), env: options.token?.env ?? env });
+          const url = target.github === undefined ? (target.url ?? "") : cloneUrl(target.github);
+          yield* Effect.tryPromise({
+            try: () => mkdir(parent, { recursive: true }),
+            catch: () => new NotAFolder(),
+          });
+          yield* progress("starting", 0);
+          yield* Effect.logInfo("project.clone.started").pipe(Effect.annotateLogs({ name: target.name }));
 
-        const result = yield* Effect.promise(() =>
-          cloneRepository({
-            url: cloneUrl(repo),
-            dest,
-            env,
-            extraEnv: gitHubAuthEnv(token),
-            onProgress: (phase, percent) => {
-              Effect.runFork(progress(phase, percent));
-            },
-          }),
-        );
-        if (result.code !== 0) {
+          // Interrupting the RPC (client gone) aborts git as `cancelClone` does.
+          const outcome = yield* Effect.promise((interrupted) => {
+            const stop = () => controller.abort();
+            interrupted.addEventListener("abort", stop, { once: true });
+            git = cloneRepository({
+              url,
+              dest,
+              env,
+              ...(token === undefined ? {} : { extraEnv: gitHubAuthEnv(token) }),
+              signal: controller.signal,
+              onProgress: (phase, percent) => {
+                Effect.runFork(progress(phase, percent));
+              },
+            });
+            return git.finally(() => interrupted.removeEventListener("abort", stop));
+          });
+          return { outcome, token };
+        }).pipe(Effect.ensuring(release));
+
+        if (controller.signal.aborted) {
+          yield* progress("cancelled", 0);
+          yield* Effect.logInfo("project.clone.cancelled").pipe(Effect.annotateLogs({ name: target.name }));
+          return yield* Effect.fail(new Cancelled());
+        }
+        if (outcome.code !== 0) {
+          yield* Effect.promise(() => removeHalfClone(dest, created));
           yield* progress("failed", 0);
-          yield* Effect.logWarning("project.clone.failed").pipe(Effect.annotateLogs({ repo, code: result.code }));
-          const stderr = result.stderr.replaceAll(token, "***").trim();
+          yield* Effect.logWarning("project.clone.failed").pipe(
+            Effect.annotateLogs({ name: target.name, code: outcome.code }),
+          );
+          const stderr = scrub(outcome.stderr, token).trim();
+          if (isNetworkFailure(stderr)) return yield* Effect.fail(new NetworkError());
           return yield* Effect.fail(new GitError({ stderr }));
         }
         yield* progress("done", 100);
-        yield* Effect.logInfo("project.clone.finished").pipe(Effect.annotateLogs({ repo }));
+        yield* Effect.logInfo("project.clone.finished").pipe(Effect.annotateLogs({ name: target.name }));
         return yield* addFolder(dest);
       }).pipe(Effect.withSpan("ProjectService.clone"));
+
+    const cancelClone: ProjectServiceShape["cancelClone"] = (repo) =>
+      Effect.sync(() => {
+        const entry = running.get(repo.trim());
+        if (entry === undefined) return false;
+        entry.controller.abort();
+        return true;
+      });
 
     const detect: ProjectServiceShape["detect"] = (input) =>
       Effect.gen(function* () {
         const rows = yield* selectAll;
         const exclude = new Set(rows.map((row) => row.path_key ?? pathKey(row.path, platform)));
+        const roots = input.roots ?? (yield* resolveDefaults).detectRoots;
         const found = yield* Effect.promise(() =>
-          detectRepositories(input.roots ?? configuredRoots(), {
+          detectRepositories(roots, {
             exclude,
             platform,
             maxDepth: options.detectDepth ?? DEFAULT_DETECT_DEPTH,
+            timeoutMs: options.detectTimeoutMs ?? DEFAULT_DETECT_TIMEOUT_MS,
           }),
         );
         return found;
@@ -411,7 +508,17 @@ export const make = (options: ProjectServiceOptions = {}) =>
         yield* saveUpdated({ ...row, last_activity_at: when });
       });
 
-    return ProjectService.of({ list, addFolder, clone, detect, update, remove, recordActivity });
+    return ProjectService.of({
+      list,
+      addFolder,
+      clone,
+      cancelClone,
+      defaults: resolveDefaults,
+      detect,
+      update,
+      remove,
+      recordActivity,
+    });
   });
 
 /** `ProjectService` over the database and the event store. Also provides `ProjectEvents`. */

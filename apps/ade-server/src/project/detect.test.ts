@@ -75,4 +75,12 @@ describe("detectRepositories", () => {
     console.info(`detect: ${found.length} repos in ${Math.round(elapsed)} ms`);
     expect(elapsed).toBeLessThan(5000);
   }, 60_000);
+  test("skips hidden folders and stops at the time limit", async () => {
+    const root = join(base, "hidden");
+    fakeRepo(join(root, ".cache", "tool"));
+    fakeRepo(join(root, "visible"));
+    const found = await detectRepositories([root], { platform: process.platform });
+    expect(found.map((repo) => repo.name)).toEqual(["visible"]);
+    expect(await detectRepositories([root], { timeoutMs: -1 })).toEqual([]);
+  });
 });
