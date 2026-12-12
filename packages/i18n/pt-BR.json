@@ -543,6 +543,134 @@
     "issueFailed": "Não consegui buscar a issue #{number}.",
     "closed": "A issue #{number} está fechada."
   },
+  "diff": {
+    "title": "Revisar mudanças",
+    "open": {
+      "one": "Revisar (1 arquivo)",
+      "other": "Revisar ({count} arquivos)"
+    },
+    "openNone": "Revisar",
+    "openHint": "Revisar mudanças (Ctrl+Shift+D)",
+    "back": "Voltar à conversa (Esc)",
+    "files": {
+      "one": "{count} arquivo",
+      "other": "{count} arquivos"
+    },
+    "seenCount": {
+      "one": "{count} visto",
+      "other": "{count} vistos"
+    },
+    "listLabel": "Arquivos mudados",
+    "diffLabel": "Diff",
+    "branch": "{branch} → {base}",
+    "base": {
+      "label": "Comparar com",
+      "mergeBase": "Tudo da sessão",
+      "head": "Só mudanças sem commit"
+    },
+    "layout": {
+      "label": "Visualização",
+      "unified": "Unificado",
+      "split": "Lado a lado"
+    },
+    "wrap": "Quebrar linhas longas",
+    "status": {
+      "A": "novo",
+      "M": "modificado",
+      "D": "apagado",
+      "R": "renomeado"
+    },
+    "renamedFrom": "antes: {from}",
+    "binary": "Arquivo binário: o diff não é mostrado.",
+    "truncated": "O diff deste arquivo é grande demais e foi cortado no fim.",
+    "omitted": "O diff deste arquivo ficou de fora: o total passou do limite.",
+    "noLines": "Sem mudança de conteúdo (só o modo ou o nome).",
+    "loadingFile": "Carregando o diff…",
+    "loadFileFailed": "Não consegui carregar o diff deste arquivo.",
+    "retry": "Tentar de novo",
+    "loading": "Carregando as mudanças",
+    "loadFailed": "Não consegui carregar as mudanças",
+    "loadFailedText": "O servidor local não respondeu. Tente de novo.",
+    "noServer": "O app não está conectado ao servidor local.",
+    "notFound": "Esta thread não existe mais.",
+    "empty": {
+      "title": "Nenhuma mudança ainda",
+      "text": "A sessão ainda não mexeu em arquivos. Quando mexer, o diff aparece aqui.",
+      "textHead": "Não há mudanças sem commit. Veja tudo da sessão para incluir o que já foi commitado.",
+      "back": "Voltar à conversa"
+    },
+    "refreshing": "Atualizando",
+    "changed": "Mudou desde que você abriu",
+    "seen": "Visto",
+    "seenLabel": "Marcar {path} como visto",
+    "collapse": "Recolher {path}",
+    "expand": "Expandir {path}",
+    "actions": "Ações de {path}",
+    "copyPath": "Copiar caminho",
+    "discard": "Descartar mudanças",
+    "discardDialog": {
+      "title": "Descartar as mudanças de {path}?",
+      "text": "O arquivo volta a ser como está no último commit. O que não foi commitado se perde, e isso não pode ser desfeito.",
+      "textNew": "O arquivo é novo e será apagado. Isso não pode ser desfeito.",
+      "confirm": "Descartar mudanças",
+      "cancel": "Cancelar"
+    },
+    "linesLabel": "Linhas de {path}",
+    "comment": {
+      "action": "Comentar",
+      "actionHint": "Comentar as linhas selecionadas (C)",
+      "placeholder": "O que o agente deve fazer nestas linhas?",
+      "label": "Comentário sobre {where}",
+      "hint": "Vai para o agente com {where} · Ctrl+Enter",
+      "save": "Comentar",
+      "cancel": "Cancelar",
+      "you": "Você",
+      "remove": "Remover comentário",
+      "outdated": "Estas linhas mudaram desde o comentário"
+    },
+    "draft": {
+      "send": "Enviar comentários ao agente",
+      "count": {
+        "one": "{count} comentário",
+        "other": "{count} comentários"
+      },
+      "sent": "Comentários enviados. Eles entram na fila da thread.",
+      "hint": "Selecione linhas e comente: os comentários vão juntos para o agente, com o trecho."
+    },
+    "keys": "J e K trocam de arquivo, C comenta, V marca como visto, Esc volta.",
+    "message": {
+      "intro": {
+        "one": "Comentário da revisão do diff:",
+        "other": "Comentários da revisão do diff ({count}):"
+      },
+      "lines": {
+        "one": "linha {start}",
+        "other": "linhas {start}–{end}"
+      },
+      "oldSide": "(versão anterior)"
+    }
+  },
+  "terminal": {
+    "tabs": "Terminais",
+    "new": "Novo terminal",
+    "open": "Abrir terminal",
+    "close": "Fechar {title}",
+    "renameHint": "Clique duas vezes ou F2 para renomear",
+    "renameLabel": "Nome do terminal",
+    "stop": "Parar o processo",
+    "running": "rodando",
+    "exited": "terminou · código {code}",
+    "exitedNotice": "O processo terminou com o código {code}.",
+    "reopen": "Reabrir",
+    "emptyTitle": "Nenhum terminal aberto",
+    "emptyText": "O terminal abre na pasta da thread ativa. Os terminais não pertencem à thread: trocar de thread não fecha nenhum.",
+    "noServer": "Sem o servidor local, não dá para abrir terminais.",
+    "region": "Terminal {title}",
+    "input": "Entrada do terminal {title}",
+    "scrollback": "Histórico do terminal {title}",
+    "loadFailed": "Não foi possível carregar o terminal.",
+    "hint": "Ctrl Shift C copia e Ctrl Shift V cola. O clique direito copia a seleção ou cola."
+  },
   "settings": {
     "title": "Ajustes",
     "theme": {

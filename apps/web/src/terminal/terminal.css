@@ -1,0 +1,266 @@
+/*
+ * Painel de terminais (tela 15, design/screens/15-terminal-arquivos.html: .pterm, .ttabs, .ttab,
+ * .tdot, .tinfo, .tfoot), montado no painel inferior (ADR 0003 §Layout). Só tokens.
+ * O terminal em si é um canvas: as cores dele vêm dos mesmos tokens (lib/terminal/theme.ts).
+ */
+
+.pterm {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ttabs {
+  height: var(--control-h-lg);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 var(--space-2);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.ttabs-list {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ttabs-spacer {
+  flex: 1;
+}
+
+.ttab-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border-radius: var(--radius-md);
+}
+
+.ttab {
+  height: var(--control-h-sm);
+  max-width: 180px;
+  padding: 0 calc(var(--control-h-sm) - 4px) 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-small);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.ttab .ti {
+  font-size: 14px;
+  flex: none;
+}
+
+.ttab:hover {
+  background: var(--color-tint-hover-soft);
+  color: var(--color-text);
+}
+
+.ttab.selected {
+  background: var(--color-tint-selected);
+  color: var(--color-accent-text);
+}
+
+.ttab:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+/* O "x" de fechar aparece no hover e na aba ativa, por cima do fim da aba. */
+.ttab-close.btn {
+  position: absolute;
+  right: 2px;
+  width: calc(var(--control-h-sm) - 6px);
+  height: calc(var(--control-h-sm) - 6px);
+  opacity: 0;
+}
+
+.ttab-close.btn:focus-visible,
+.ttab-item:hover .ttab-close.btn,
+.ttab-item.selected .ttab-close.btn {
+  opacity: 1;
+}
+
+.ttab-rename {
+  height: var(--control-h-sm);
+  width: 140px;
+  padding: 0 var(--space-2);
+  margin-right: calc(var(--control-h-sm) - 4px);
+  border: 1px solid var(--color-focus);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-small);
+}
+
+.ttab-rename:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 0;
+}
+
+.tdot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--color-text-placeholder);
+}
+
+.tdot.run {
+  background: var(--color-success);
+}
+
+.tdot.err {
+  background: var(--color-danger);
+}
+
+.tinfo {
+  height: 30px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.tinfo .cap {
+  white-space: nowrap;
+  flex: none;
+}
+
+.tinfo .terminal-exit-error {
+  color: var(--color-danger-text);
+}
+
+.terminal-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-code-bg);
+}
+
+.terminal-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.terminal-view[hidden] {
+  display: none;
+}
+
+/* A superfície mede este elemento para calcular colunas e linhas do PTY. */
+.terminal-mount {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.terminal-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: text;
+}
+
+/* A textarea escondida recebe o teclado e o IME; a superfície a posiciona no cursor. */
+.terminal-input {
+  position: absolute;
+  left: var(--space-1);
+  top: var(--space-1);
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  padding: 0;
+  border: 0;
+  resize: none;
+  pointer-events: none;
+}
+
+.terminal-mount:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.terminal-scrollbar {
+  position: absolute;
+  top: var(--space-1);
+  right: 1px;
+  bottom: var(--space-1);
+  width: var(--space-2);
+  z-index: 1;
+  cursor: default;
+  touch-action: none;
+}
+
+.terminal-scrollbar-thumb {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-border-hover);
+}
+
+.terminal-scrollbar:hover .terminal-scrollbar-thumb,
+.terminal-scrollbar:focus-visible .terminal-scrollbar-thumb {
+  background: var(--color-text-placeholder);
+}
+
+.terminal-scrollbar:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.terminal-failed {
+  margin: 0;
+  padding: var(--space-3);
+  font-size: var(--text-small);
+  color: var(--color-danger-text);
+}
+
+.terminal-empty {
+  margin: auto;
+  padding: var(--space-6);
+  background: var(--color-surface);
+}
+
+.terminal-body:has(.terminal-empty) {
+  background: var(--color-surface);
+}
+
+.tfoot {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-divider);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-lg);
+}
+
+.tfoot .notice {
+  flex: 1;
+  margin: 0;
+}

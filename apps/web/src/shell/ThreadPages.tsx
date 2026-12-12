@@ -6,10 +6,12 @@
  */
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Button, Icon, IconButton, Spinner } from "@disruptive/ui";
-import { useLocation, useNavigate, useParams } from "@solidjs/router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, onCleanup, Show } from "solid-js";
 
+import { DiffView } from "../diff/DiffView.tsx";
+import { ReviewButton } from "../diff/ReviewButton.tsx";
 import { createIssueDraft, threadCreateInput } from "../issues/issueDraft.tsx";
 import { issueParam, newThreadPath } from "../issues/route.ts";
 import { useAde } from "../lib/ade/context.ts";
@@ -147,12 +149,59 @@ export function NewThreadPage(): JSX.Element {
   );
 }
 
+/**
+ * The conversation and, over it, the diff screen (`?review=1`, spec m1/05: "Revisar (N arquivos)" or
+ * `Ctrl+Shift+D`). The conversation stays mounted while the diff is open, so going back keeps its
+ * scroll and its subscription.
+ */
+function ThreadWithReview(props: { readonly threadId: string }): JSX.Element {
+  const [search, setSearch] = useSearchParams<{ review?: string }>();
+  const reviewing = () => search.review === "1";
+  const setReviewing = (open: boolean) => setSearch({ review: open ? "1" : undefined });
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented) return;
+    if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === "d") {
+      event.preventDefault();
+      setReviewing(!reviewing());
+    }
+  };
+  window.addEventListener("keydown", onKeyDown);
+  onCleanup(() => window.removeEventListener("keydown", onKeyDown));
+
+  // The header keeps its own right-side items (e.g. the waiting chip); reserve room for the floating button.
+  let observer: ResizeObserver | undefined;
+  const measureEntry = (entry: HTMLDivElement) => {
+    if (typeof ResizeObserver === "undefined") return;
+    observer = new ResizeObserver(() => {
+      entry.parentElement?.style.setProperty("--review-entry-w", `${entry.offsetWidth}px`);
+    });
+    observer.observe(entry);
+  };
+  onCleanup(() => observer?.disconnect());
+
+  return (
+    <>
+      <div class="thread-page" hidden={reviewing()}>
+        <ThreadView threadId={props.threadId} />
+        {/* Until the thread header (M1-03/M1-07) takes the button, it sits at the header's right end. */}
+        <div class="thread-review-entry" ref={measureEntry}>
+          <ReviewButton threadId={props.threadId} onOpen={() => setReviewing(true)} />
+        </div>
+      </div>
+      <Show when={reviewing()}>
+        <DiffView threadId={props.threadId} onBack={() => setReviewing(false)} />
+      </Show>
+    </>
+  );
+}
+
 export function ThreadPage(): JSX.Element {
   const params = useParams<{ threadId: string }>();
   // Keyed: another thread is another view (store, subscription and scroll), never a reused one.
   return (
     <Show when={params.threadId} keyed>
-      {(threadId) => <ThreadView threadId={threadId} />}
+      {(threadId) => <ThreadWithReview threadId={threadId} />}
     </Show>
   );
 }
