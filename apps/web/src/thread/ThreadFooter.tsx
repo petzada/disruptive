@@ -1,7 +1,7 @@
 /**
  * Footer of the thread, under the composer (screen 01 `.composer-foot`): branch (or "sem worktree"),
- * model, context use (ring from `contextUsage`, amber from 70% and red from 85%) and the usage of
- * the last turn (tokens and estimated cost).
+ * model, context use (ring from `contextUsage`, amber from 70% and red from 85%), the usage of
+ * the last turn (tokens and estimated cost) and, at the end, the "+" of the permissions.
  */
 import type { Thread, TurnUsage } from "@disruptive/contracts";
 import { useI18n } from "@disruptive/i18n";
@@ -14,6 +14,8 @@ import { contextLevel, contextPercent, modelLabel, totalTokens } from "../lib/th
 export interface ThreadFooterProps {
   readonly thread: Thread | undefined;
   readonly lastUsage: TurnUsage | undefined;
+  /** At the right end: the "+" of the permissions (`PermissionMenu`). */
+  readonly actions?: JSX.Element;
 }
 
 export function ThreadFooter(props: ThreadFooterProps): JSX.Element {
@@ -81,6 +83,7 @@ export function ThreadFooter(props: ThreadFooterProps): JSX.Element {
       <span class="foot-item" title={i18n.t("thread.footer.model", { model: model() })}>
         <Icon name="sparkles" /> {model()}
       </span>
+      {props.actions}
     </div>
   );
 }

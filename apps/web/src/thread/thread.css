@@ -946,3 +946,189 @@ code.inline {
   margin-left: auto;
   white-space: nowrap;
 }
+
+/* Cabeçalho: "Esperando você" leva ao pedido (Ctrl+Shift+A). */
+.thread-head .head-spacer {
+  flex: 1;
+}
+
+.chip.waiting-chip {
+  border: 0;
+  font: inherit;
+  font-size: var(--text-caption);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+  cursor: pointer;
+  flex: none;
+}
+
+.chip.waiting-chip:hover {
+  background: color-mix(in srgb, var(--color-warn) 22%, var(--color-warn-bg));
+}
+
+.chip.waiting-chip:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Cartão de aprovação interativo (design/guide-cartao.html). */
+.card.approval {
+  outline: none;
+}
+
+.card.approval:focus-visible,
+.card.approval:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.card.approval .card-head .approval-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card.approval .approval-kind {
+  color: inherit;
+}
+
+.card-actions {
+  flex-wrap: wrap;
+}
+
+.approval-detail {
+  margin: calc(-1 * var(--space-1)) 0 var(--space-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.approval-result {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.approval-result .ok {
+  color: var(--color-success-text);
+}
+
+/* Pergunta do agente: opções e "Outra resposta". */
+.ap-q {
+  border: 0;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  min-width: 0;
+}
+
+/* float tira a legenda da borda do fieldset, para ela ficar no fluxo como um título. */
+.ap-q-legend {
+  float: left;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+}
+
+.ap-q-legend + * {
+  clear: both;
+}
+
+.card-body > .ap-q:first-child {
+  padding-top: var(--space-2);
+}
+
+.ap-q-text {
+  color: var(--color-text);
+}
+
+.ap-q-answer {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+  overflow-wrap: anywhere;
+}
+
+.ap-opts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
+}
+
+.ap-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.ap-opt:hover {
+  background: var(--color-tint-hover-soft);
+}
+
+.ap-opt.selected {
+  border-color: var(--color-primary);
+  background: var(--color-tint-selected);
+}
+
+.ap-opt:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.ap-opt input {
+  margin: 3px 0 0;
+  accent-color: var(--color-primary);
+  flex: none;
+}
+
+.ap-opt-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ap-opt-label {
+  font-weight: var(--weight-medium);
+}
+
+.ap-q:disabled .ap-opt {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* "+" das permissões: ponto âmbar fora do padrão do projeto (design/guide-composer.html). */
+.composer-foot .btn.plus {
+  position: relative;
+  flex: none;
+}
+
+.composer-foot .btn.plus.dot::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-warn);
+  box-shadow: 0 0 0 2px var(--ground, var(--color-canvas));
+}
+
+.composer-foot .btn.plus.bypass {
+  color: var(--color-warn-text);
+}

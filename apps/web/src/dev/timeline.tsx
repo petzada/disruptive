@@ -3,20 +3,24 @@
  * design/screens/01-conversa-folha-estados.html: streaming with steps, waiting for you (approval
  * card), tools grouped, long code folded, thinking, finished turn with its footer, stopped by
  * you, usage limit, failure with "Tentar de novo", "Ainda trabalhando" after 20 s, the queue, the
- * skeleton and a long pasted message. Sample text is fixture data (like the gallery's): it never
+ * skeleton and a long pasted message. Also the approval card of the 1.3.3 (pending command, a
+ * question of the agent, the resolved states) and the "+" of the permissions off the default. Sample text is fixture data (like the gallery's): it never
  * ships, so it doesn't go through packages/i18n.
  *
  * URL params (after the hash): `theme=light|dark` and `state=<name>` to show one state alone
  * (see STATES), for screenshots.
  */
-import type { Approval, Message, Part, Thread, ThreadDetail, TurnUsage } from "@disruptive/contracts";
+import type { Approval, Message, Part, PermissionMode, Thread, ThreadDetail, TurnUsage } from "@disruptive/contracts";
 import { I18nProvider } from "@disruptive/i18n";
 import { Button } from "@disruptive/ui";
 import { type JSX, render } from "@solidjs/web";
 import { createSignal, createStore, For, Show } from "solid-js";
 
 import { applySnapshot, emptyThreadState } from "../lib/thread/state.ts";
+import { ApprovalCard } from "../thread/ApprovalCard.tsx";
 import { MiniComposer } from "../thread/MiniComposer.tsx";
+import { PermissionMenu } from "../thread/PermissionMenu.tsx";
+import { TimelineSlotsContext } from "../thread/slots.ts";
 import { ThreadFooter } from "../thread/ThreadFooter.tsx";
 import { QueueStrip, TimelineSkeleton } from "../thread/ThreadView.tsx";
 import { Timeline } from "../thread/Timeline.tsx";
@@ -146,6 +150,59 @@ const APPROVAL: Approval = {
 
 const { decidedAt: _decided, ...UNDECIDED } = APPROVAL;
 const PENDING: Approval = { ...UNDECIDED, id: "ap2", status: "pending" };
+const PENDING_TEST: Approval = {
+  ...UNDECIDED,
+  id: "ap3",
+  status: "pending",
+  summary: "bun test src/checkout --coverage",
+  detail: "Rodar os testes do checkout com cobertura na worktree.",
+  toolName: "Bash",
+};
+const QUESTION: Approval = {
+  id: "ap4",
+  threadId: "t1",
+  kind: "question",
+  summary: "AskUserQuestion",
+  detail: "",
+  status: "pending",
+  toolName: "AskUserQuestion",
+  questions: [
+    {
+      question: "O frete grátis entra na base do imposto?",
+      header: "Imposto",
+      multiSelect: false,
+      options: [
+        { label: "Não entra", description: "A base é itens − cupom (como a nota fiscal faz hoje)." },
+        { label: "Entra", description: "A base inclui o frete, mesmo quando ele é grátis." },
+      ],
+    },
+    {
+      question: "Quais estados devo cobrir nos testes?",
+      header: "Testes",
+      multiSelect: true,
+      options: [
+        { label: "SP", description: "" },
+        { label: "RJ", description: "" },
+        { label: "MG", description: "" },
+      ],
+    },
+  ],
+};
+const RESOLVED: Approval[] = [
+  { ...PENDING_TEST, id: "r1", status: "approved", decidedAt: at(410) },
+  { ...UNDECIDED, id: "r2", status: "denied", summary: "git push --force origin main", decidedAt: at(420) },
+  { ...UNDECIDED, id: "r3", status: "pending", summary: "bun run db:migrate" },
+  {
+    ...QUESTION,
+    id: "r4",
+    status: "approved",
+    decidedAt: at(430),
+    answers: {
+      "O frete grátis entra na base do imposto?": "Não entra",
+      "Quais estados devo cobrir nos testes?": "SP, RJ",
+    },
+  },
+];
 
 interface Scenario {
   readonly title: string;
@@ -157,6 +214,8 @@ interface Scenario {
   readonly now?: number;
   readonly lastEventAt?: number;
   readonly skeleton?: boolean;
+  /** Default permission of the project (the "+" shows a dot off it). */
+  readonly projectDefault?: PermissionMode;
 }
 
 const STATES: Readonly<Record<string, () => Scenario>> = {
@@ -287,6 +346,56 @@ const STATES: Readonly<Record<string, () => Scenario>> = {
     ],
   }),
   loading: () => ({ title: "Primeira carga: esqueleto", thread: THREAD, messages: [], skeleton: true }),
+  approval: () => ({
+    title: "Aprovação pendente: comando, com Sempre permitir neste projeto",
+    thread: { ...THREAD, status: "waiting" },
+    messages: [
+      USER_ASK,
+      msg(
+        "assistant",
+        [
+          read("src\\checkout\\tax.ts"),
+          text("Corrigi a base. Quero rodar os testes do checkout com cobertura."),
+          { type: "approval", approvalId: "ap3" },
+        ],
+        5,
+        { turnId: "turn1" },
+      ),
+    ],
+    approvals: [PENDING_TEST],
+    now: 30,
+    lastEventAt: 29,
+    projectDefault: "auto",
+  }),
+  question: () => ({
+    title: "Pergunta do agente: opções e outra resposta",
+    thread: { ...THREAD, status: "waiting" },
+    messages: [USER_ASK, msg("assistant", [{ type: "approval", approvalId: "ap4" }], 5, { turnId: "turn1" })],
+    approvals: [QUESTION],
+    now: 30,
+    lastEventAt: 29,
+  }),
+  resolved: () => ({
+    title: "Resolvidas: aprovada, negada, expirou, pergunta respondida; permissão fora do padrão",
+    thread: { ...THREAD, permissionMode: "bypass" },
+    projectDefault: "auto",
+    messages: [
+      USER_ASK,
+      msg(
+        "assistant",
+        [
+          { type: "approval", approvalId: "r1" },
+          { type: "approval", approvalId: "r2" },
+          { type: "approval", approvalId: "r3" },
+          { type: "approval", approvalId: "r4" },
+          text("Rodei os testes; o push forçado ficou de fora."),
+        ],
+        5,
+        { turnId: "turn1", usage: USAGE },
+      ),
+    ],
+    approvals: RESOLVED,
+  }),
 };
 
 const defaultState = (): Scenario => (STATES.default as () => Scenario)();
@@ -312,8 +421,41 @@ function ScenarioView(props: { readonly scenario: Scenario }): JSX.Element {
     },
     at(props.scenario.lastEventAt ?? 0),
   );
-  const [state] = createStore(initial);
+  const [state, setState] = createStore(initial);
   const busy = props.scenario.thread.status === "running" || props.scenario.thread.status === "waiting";
+  // Answers go nowhere: after a short wait the card shows the decision, as the server would.
+  const decide = async (
+    approvalId: string,
+    decision: {
+      readonly decision: "approve" | "deny";
+      readonly answers?: Readonly<Record<string, string>> | undefined;
+    },
+  ) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    setState((draft) => {
+      const approval = draft.approvals[approvalId] as
+        | { status: Approval["status"]; decidedAt?: string; answers?: Record<string, string> }
+        | undefined;
+      if (approval === undefined) return;
+      approval.status = decision.decision === "approve" ? "approved" : "denied";
+      approval.decidedAt = new Date().toISOString();
+      if (decision.answers !== undefined) approval.answers = { ...decision.answers };
+    });
+    return undefined;
+  };
+  const slots = {
+    approval: (slot: {
+      readonly approval: Approval | undefined;
+      readonly approvalId: string;
+      readonly live: boolean;
+    }) => <ApprovalCard approval={slot.approval} approvalId={slot.approvalId} live={slot.live} onDecide={decide} />,
+  };
+  const setMode = async (mode: PermissionMode) => {
+    setState((draft) => {
+      if (draft.thread !== undefined) draft.thread = { ...draft.thread, permissionMode: mode };
+    });
+    return true;
+  };
   return (
     <section class="tl-case">
       <h2 class="tl-case-title">{props.scenario.title}</h2>
@@ -322,7 +464,14 @@ function ScenarioView(props: { readonly scenario: Scenario }): JSX.Element {
           <h1 class="thread-title">{props.scenario.thread.title}</h1>
         </header>
         <Show when={props.scenario.skeleton !== true} fallback={<TimelineSkeleton />}>
-          <Timeline state={state} now={BASE + (props.scenario.now ?? 0) * 1000} onRetry={() => {}} onStop={() => {}} />
+          <TimelineSlotsContext value={slots}>
+            <Timeline
+              state={state}
+              now={BASE + (props.scenario.now ?? 0) * 1000}
+              onRetry={() => {}}
+              onStop={() => {}}
+            />
+          </TimelineSlotsContext>
         </Show>
         <MiniComposer
           placeholder={busy ? "Mensagem para depois deste turno" : "Mensagem para o Claude Code"}
@@ -330,7 +479,19 @@ function ScenarioView(props: { readonly scenario: Scenario }): JSX.Element {
           onSend={async () => true}
           onStop={() => {}}
           header={<QueueStrip queue={state.queue} />}
-          footer={<ThreadFooter thread={state.thread} lastUsage={state.lastUsage} />}
+          footer={
+            <ThreadFooter
+              thread={state.thread}
+              lastUsage={state.lastUsage}
+              actions={
+                <PermissionMenu
+                  mode={state.thread?.permissionMode ?? "auto"}
+                  projectDefault={props.scenario.projectDefault ?? "auto"}
+                  onChange={setMode}
+                />
+              }
+            />
+          }
         />
       </div>
     </section>

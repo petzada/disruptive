@@ -118,6 +118,11 @@
   color: var(--color-danger-text);
 }
 
+/* Escolha arriscada ("Pular permissões"): só o ícone fica âmbar. */
+.menu .nav-item.warn-item > .ti:first-child {
+  color: var(--color-warn);
+}
+
 .menu .grp {
   font-size: var(--text-caption);
   color: var(--color-text-muted);
