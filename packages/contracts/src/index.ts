@@ -52,6 +52,19 @@ export {
 } from "./groups/providers.ts";
 export { ServerInfo, ServerInfoRpc, ServerRpcs } from "./groups/server.ts";
 export {
+  Terminal,
+  TerminalCloseRpc,
+  TerminalCreateRpc,
+  TerminalEvent,
+  TerminalExitedEvent,
+  TerminalListRpc,
+  TerminalOutputEvent,
+  TerminalResizeRpc,
+  TerminalRpcs,
+  TerminalSubscribeRpc,
+  TerminalWriteRpc,
+} from "./groups/terminal.ts";
+export {
   Approval,
   ApprovalPart,
   ApprovalQuestion,
