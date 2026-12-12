@@ -85,42 +85,6 @@ export const ThreadSetup = Schema.Struct({
 });
 export type ThreadSetup = typeof ThreadSetup.Type;
 
-export const Thread = Schema.Struct({
-  id: Schema.String,
-  projectId: Schema.String,
-  /** Starts as the first 40 characters of the message; the generated title replaces it. */
-  title: Schema.String,
-  /** kebab-case, up to 40 characters of `[a-z0-9-]`, unique in the project. Never changes. */
-  slug: Schema.String,
-  status: ThreadStatus,
-  workspace: ThreadWorkspace,
-  provider: Schema.Literal("claude"),
-  /** Model id, or `default` for the default model of Claude Code. */
-  model: Schema.String,
-  effort: Schema.optionalKey(Schema.String),
-  permissionMode: PermissionMode,
-  providerSessionId: Schema.optionalKey(Schema.String),
-  contextUsage: Schema.optionalKey(ContextUsage),
-  pr: Schema.optionalKey(ThreadPr),
-  issue: Schema.optionalKey(ThreadIssue),
-  /** Setup of the worktree. Its output is in `ThreadDetail.setupOutput` and the `thread.setupOutput` event. */
-  setup: Schema.optionalKey(ThreadSetup),
-  /** ISO 8601 UTC. */
-  createdAt: Schema.String,
-  /** ISO 8601 UTC. */
-  updatedAt: Schema.String,
-  /** ISO 8601 UTC. */
-  archivedAt: Schema.optionalKey(Schema.String),
-  /**
-   * Automatic cleanup after a merge (1.2.3). `notified`: the PR was merged but there are local changes;
-   * the thread shows the card "PR mergeada; há mudanças locais" with "Remover" (`thread.archive` with
-   * `removeWorktree` and `force`) and "Manter" (`thread.keepWorktree`). `kept`: the user chose "Manter"
-   * (or archived keeping the worktree); the cleanup leaves the worktree alone.
-   */
-  cleanup: Schema.optionalKey(Schema.Literals(["notified", "kept"])),
-});
-export type Thread = typeof Thread.Type;
-
 export const TextPart = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String });
 export const ImagePart = Schema.Struct({
   type: Schema.Literal("image"),
@@ -188,6 +152,48 @@ export const Part = Schema.Union([
   ErrorPart,
 ]);
 export type Part = typeof Part.Type;
+
+export const Thread = Schema.Struct({
+  id: Schema.String,
+  projectId: Schema.String,
+  /** Starts as the first 40 characters of the message; the generated title replaces it. */
+  title: Schema.String,
+  /** kebab-case, up to 40 characters of `[a-z0-9-]`, unique in the project. Never changes. */
+  slug: Schema.String,
+  status: ThreadStatus,
+  workspace: ThreadWorkspace,
+  provider: Schema.Literal("claude"),
+  /** Model id, or `default` for the default model of Claude Code. */
+  model: Schema.String,
+  effort: Schema.optionalKey(Schema.String),
+  permissionMode: PermissionMode,
+  providerSessionId: Schema.optionalKey(Schema.String),
+  contextUsage: Schema.optionalKey(ContextUsage),
+  pr: Schema.optionalKey(ThreadPr),
+  issue: Schema.optionalKey(ThreadIssue),
+  /** Setup of the worktree. Its output is in `ThreadDetail.setupOutput` and the `thread.setupOutput` event. */
+  setup: Schema.optionalKey(ThreadSetup),
+  /**
+   * The first message, held while the setup runs or after it failed (spec m1/02 §Criação item 8). The
+   * timeline shows it as "aguardando o setup"; it goes to the agent (and leaves this field) when the
+   * setup succeeds, on "Continuar mesmo assim", or when "Tentar de novo" finds nothing to run.
+   */
+  setupPending: Schema.optionalKey(Schema.Array(Part)),
+  /** ISO 8601 UTC. */
+  createdAt: Schema.String,
+  /** ISO 8601 UTC. */
+  updatedAt: Schema.String,
+  /** ISO 8601 UTC. */
+  archivedAt: Schema.optionalKey(Schema.String),
+  /**
+   * Automatic cleanup after a merge (1.2.3). `notified`: the PR was merged but there are local changes;
+   * the thread shows the card "PR mergeada; há mudanças locais" with "Remover" (`thread.archive` with
+   * `removeWorktree` and `force`) and "Manter" (`thread.keepWorktree`). `kept`: the user chose "Manter"
+   * (or archived keeping the worktree); the cleanup leaves the worktree alone.
+   */
+  cleanup: Schema.optionalKey(Schema.Literals(["notified", "kept"])),
+});
+export type Thread = typeof Thread.Type;
 
 /** Usage of one turn (footer of the turn: duration, tokens, estimated cost, model). */
 export const TurnUsage = Schema.Struct({

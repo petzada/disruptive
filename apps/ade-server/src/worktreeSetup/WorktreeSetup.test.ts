@@ -23,9 +23,16 @@ import { ProjectService } from "../project/ProjectService.ts";
 import { TitleGenerator } from "../textGeneration/TitleGenerator.ts";
 import * as ThreadServiceModule from "../thread/ThreadService.ts";
 import { ThreadService } from "../thread/ThreadService.ts";
-import { detectSetup, findBash } from "./plan.ts";
+import { detectSetup, findBash, findBun } from "./plan.ts";
 import { runSetupProcess } from "./run.ts";
-import { layer, setupEnv, WorktreeSetup, type WorktreeSetupOptions, type WorktreeSetupShape } from "./WorktreeSetup.ts";
+import {
+  layer,
+  SETUP_RETRY_LINE,
+  setupEnv,
+  WorktreeSetup,
+  type WorktreeSetupOptions,
+  type WorktreeSetupShape,
+} from "./WorktreeSetup.ts";
 
 const isWindows = process.platform === "win32";
 
@@ -176,10 +183,68 @@ describe("detectSetup", () => {
   });
 });
 
+describe("the bun of an install (issue #145)", () => {
+  const which = (found: Record<string, string>) => (command: string) => found[command] ?? null;
+
+  test("never the server's own executable (the compiled sidecar), even when it is what the PATH finds", () => {
+    const dir = freshDir("bun-exec");
+    writeFiles(dir, { "bun.lock": "" });
+    const sidecar = "C:\\Apps\\disruptive\\disruptive-ade.exe";
+    const home = freshDir("home");
+    writeFiles(home, { ".bun/bin/bun.exe": "" });
+    const plan = detectSetup(dir, {
+      platform: "win32",
+      env: { USERPROFILE: home },
+      which: which({ bun: sidecar }),
+      execPath: sidecar,
+    });
+    expect(plan?.argv).toEqual([join(home, ".bun", "bin", "bun.exe"), "install"]);
+    expect(plan?.argv[0]).not.toBe(sidecar);
+  });
+
+  test("the bun on the PATH when it is not the server", () => {
+    expect(findBun("linux", {}, which({ bun: "/usr/bin/bun" }), "/opt/disruptive/disruptive-ade")).toBe("/usr/bin/bun");
+    // Case and separators do not hide the server's own path on Windows.
+    expect(findBun("win32", {}, which({ bun: "C:\\X\\BUN.EXE" }), "c:/x/bun.exe")).toBe("bun");
+  });
+
+  test("by default, never process.execPath", () => {
+    const dir = freshDir("bun-default");
+    writeFiles(dir, { "bun.lock": "" });
+    const plan = detectSetup(dir, { which: which({ bun: process.execPath }), env: {} });
+    expect(plan?.argv[0]).not.toBe(process.execPath);
+  });
+});
+
 test("setupEnv drops the server's own variables", () => {
   expect(setupEnv({ PATH: "/bin", ADE_TOKEN: "secret", disruptive_x: "1", HOME: "/h", EMPTY: undefined })).toEqual({
     PATH: "/bin",
     HOME: "/h",
+  });
+});
+
+test("setupEnv: the user's environment, not the sidecar's (NODE_ENV, Bun runtime, script runner)", () => {
+  expect(
+    setupEnv({
+      PATH: "/bin",
+      NODE_ENV: "production",
+      BUN_BE_BUN: "1",
+      BUN_OPTIONS: "--x",
+      BUN_INSTALL: "/home/u/.bun",
+      BUN_INSTALL_CACHE_DIR: "/cache",
+      BUN_CONFIG_REGISTRY: "https://registry.example",
+      npm_lifecycle_event: "dev",
+      npm_execpath: "/bin/bun",
+      npm_config_user_agent: "bun/1.4.5",
+      npm_config_registry: "https://registry.example",
+      INIT_CWD: "/repo",
+    }),
+  ).toEqual({
+    PATH: "/bin",
+    BUN_INSTALL: "/home/u/.bun",
+    BUN_INSTALL_CACHE_DIR: "/cache",
+    BUN_CONFIG_REGISTRY: "https://registry.example",
+    npm_config_registry: "https://registry.example",
   });
 });
 
@@ -463,7 +528,12 @@ describe("WorktreeSetup", () => {
     const failed = await settled(app, thread.id);
     expect(failed.setup).toMatchObject({ status: "failed", failure: "exit", exitCode: 2 });
     expect(failed.status).toBe("error");
+    // The held message is on the thread, for the timeline ("aguardando o setup").
+    expect(failed.setupPending).toEqual(parts("Conserta o login"));
     expect((await detail(app, thread.id)).setupOutput).toContain("boom");
+    // An install that fails runs once more, and the output says so.
+    expect((await detail(app, thread.id)).setupOutput?.split("boom")).toHaveLength(3);
+    expect((await detail(app, thread.id)).setupOutput).toContain(SETUP_RETRY_LINE);
     expect(app.sent).toEqual([]);
     expect(tagOf(await app.exit(withSetup((s) => s.guardSend(thread.id))))).toBe("Busy");
     // The folder (the worktree) stays.
@@ -477,7 +547,44 @@ describe("WorktreeSetup", () => {
     expect(done.setup?.status).toBe("succeeded");
     await waitFor(async () => app.sent.length === 1);
     expect(app.sent[0]?.parts).toEqual(parts("Conserta o login"));
+    expect((await find(app, thread.id)).setupPending).toBeUndefined();
     expect(tagOf(await app.exit(withSetup((s) => s.guardSend(thread.id))))).toBe("success");
+  }, 60_000);
+
+  test('an install that fails once passes on the second try, after "Tentando de novo…"', async () => {
+    const code = [
+      "const fs = require('fs');",
+      "const n = fs.existsSync('tries') ? Number(fs.readFileSync('tries', 'utf8')) : 0;",
+      "fs.writeFileSync('tries', String(n + 1));",
+      "if (n === 0) { console.error('ENOENT: failed to link binaries'); process.exit(1) }",
+      "console.log('installed');",
+    ].join(" ");
+    const app = await boot(freshDir("data"), { detect: { installCommands: { bun: fakeManager(code) } } });
+    const dir = freshDir("flaky");
+    writeFiles(dir, { "bun.lock": "" });
+    const thread = await startIn(app, dir);
+
+    const done = await settled(app, thread.id);
+    expect(done.setup).toMatchObject({ status: "succeeded", exitCode: 0 });
+    expect(readFileSync(join(dir, "tries"), "utf8")).toBe("2");
+    const output = (await detail(app, thread.id)).setupOutput ?? "";
+    expect(output.indexOf("ENOENT")).toBeLessThan(output.indexOf(SETUP_RETRY_LINE));
+    expect(output.indexOf(SETUP_RETRY_LINE)).toBeLessThan(output.indexOf("installed"));
+    await waitFor(async () => app.sent.length === 1);
+  }, 60_000);
+
+  test("a script that fails is not run again (it may not be safe to repeat)", async () => {
+    const dir = freshDir("script-fails");
+    const script = isWindows
+      ? { ".disruptive/setup.ps1": "Add-Content -Path tries -Value x\nexit 1\n" }
+      : { ".disruptive/setup.sh": "echo x >> tries\nexit 1\n" };
+    writeFiles(dir, script);
+    const app = await boot(freshDir("data"));
+    const thread = await startIn(app, dir);
+    const failed = await settled(app, thread.id);
+    expect(failed.setup).toMatchObject({ status: "failed", kind: "script", exitCode: 1 });
+    expect(readFileSync(join(dir, "tries"), "utf8").trim().split(/\r?\n/)).toHaveLength(1);
+    expect((await detail(app, thread.id)).setupOutput ?? "").not.toContain(SETUP_RETRY_LINE);
   }, 60_000);
 
   test("skip after a failure: skipped, idle, and the held message goes", async () => {
