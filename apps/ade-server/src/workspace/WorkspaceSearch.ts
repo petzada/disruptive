@@ -59,7 +59,9 @@ export class WorkspaceSearch extends Context.Service<WorkspaceSearch, WorkspaceS
 
 /** `limit` between 1 and 50; anything else (or nothing) is 50. */
 export const clampLimit = (limit: number | undefined): number =>
-  limit === undefined || !Number.isFinite(limit) ? WORKSPACE_SEARCH_MAX : Math.min(WORKSPACE_SEARCH_MAX, Math.max(1, Math.floor(limit)));
+  limit === undefined || !Number.isFinite(limit)
+    ? WORKSPACE_SEARCH_MAX
+    : Math.min(WORKSPACE_SEARCH_MAX, Math.max(1, Math.floor(limit)));
 
 /** Same folder, same key (Windows paths are case-insensitive). */
 const keyOf = (root: string) => {
@@ -205,7 +207,9 @@ export const make = (options: WorkspaceSearchOptions = {}) =>
     return WorkspaceSearch.of({
       search,
       release,
-      indexes: Effect.sync(() => [...indexes.values()].map((entry) => ({ root: entry.root, engine: entry.index.engine }))),
+      indexes: Effect.sync(() =>
+        [...indexes.values()].map((entry) => ({ root: entry.root, engine: entry.index.engine })),
+      ),
     });
   });
 

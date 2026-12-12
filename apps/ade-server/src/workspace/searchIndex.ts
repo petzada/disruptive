@@ -84,9 +84,7 @@ export function rankEntries(
   const trimmed = query.trim();
   if (trimmed === "") {
     const depth = (path: string) => path.split("/").length;
-    return [...entries]
-      .sort((a, b) => depth(a.path) - depth(b.path) || a.path.localeCompare(b.path))
-      .slice(0, limit);
+    return [...entries].sort((a, b) => depth(a.path) - depth(b.path) || a.path.localeCompare(b.path)).slice(0, limit);
   }
   const scored: Array<{ entry: WorkspaceEntry; score: number }> = [];
   for (const entry of entries) {

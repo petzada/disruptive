@@ -10,9 +10,8 @@
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-
-import type { FileFinder, MixedItem } from "@ff-labs/fff-node";
 import type { WorkspaceEntry } from "@disruptive/contracts";
+import type { FileFinder, MixedItem } from "@ff-labs/fff-node";
 
 import type { SearchIndex } from "./searchIndex.ts";
 
@@ -25,7 +24,7 @@ export const FFF_MODULES_ENV = "DISRUPTIVE_FFF_MODULES";
 export const FFF_SCAN_TIMEOUT_MS = 15_000;
 
 /** Results under this share of the best score are noise (fff matches almost anything). */
-const RELATIVE_SCORE_CUTOFF = 0.25;
+const RELATIVE_SCORE_CUTOFF = 0.4;
 
 /** True inside an executable made by `bun build --compile`. */
 export function isCompiled(): boolean {
