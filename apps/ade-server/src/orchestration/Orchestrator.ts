@@ -1,0 +1,843 @@
+/**
+ * Minimal orchestrator (spec m1/03 §Adaptador, m1/02 §Ciclo de vida): turns user messages into
+ * provider turns, and the provider's events into `Message`/`Part`, approvals, thread state and
+ * events.
+ *
+ * - `message.send`: idle thread → the user message is saved and a turn starts. Turn running (or an
+ *   approval pending) → `delivery: "auto"` saves it to `queued_messages` and answers `queued: true`;
+ *   running the queue is 1.4.4. `delivery: "now"` (steer) is also 1.4.4: until then it is `Busy`.
+ * - One provider session per thread, kept between turns. A change of model, effort, permission mode
+ *   or folder opens a new session that resumes the saved `providerSessionId`.
+ * - Thread state: `running` during a turn, `waiting` while an approval is pending, `idle` after it,
+ *   `error` after a provider error (the next message clears it).
+ * - On start, a thread left `running`/`waiting` by a server that went down goes back to `idle`, with
+ *   an `interrupted` marker; its pending approvals become `denied` (their session is gone).
+ *
+ * Events (docs/contracts/ade-rpc.md §Eventos). Durable state goes to the `EventStore` in the same
+ * transaction as its table: `message.added`, `message.partUpdated` (each part when it is complete or
+ * changes state), `approval.requested`/`resolved`, `turn.started`/`finished`/`error`, `queue.updated`,
+ * and `thread.updated` (through `ThreadService`). Text and thinking deltas (`message.delta`) are only
+ * broadcast (`seq: null`): the `message.partUpdated` at the end of the part carries the whole text, so
+ * a client that reconnects loses nothing.
+ *
+ * Port in slices of T3 Code (v0.1.15, apps/server/src/orchestration-v2/{Orchestrator,
+ * ThreadMessageIntake,ProviderTurnControlService,ProviderRuntimeRecoveryService}.ts): intake (start or
+ * queue), turn control (interrupt with a forced stop), and the recovery of turns cut by a restart.
+ * Left out: the v1 importer, projections, relay and the rest.
+ */
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import {
+  type Approval,
+  Busy,
+  type Message,
+  NotFound,
+  type Part,
+  ProviderNotInstalled,
+  ProviderNotLoggedIn,
+  type ProvidersStatus,
+  type Thread,
+  type TurnUsage,
+} from "@disruptive/contracts";
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import { defaultDataDir } from "../config.ts";
+import { EventStore, type NewEvent } from "../persistence/EventStore.ts";
+import { ProjectEvents } from "../project/ProjectEvents.ts";
+import { approvalDetail, approvalKind, approvalSummary } from "../provider/claude/permissions.ts";
+import {
+  ProviderAdapter,
+  type ProviderError,
+  type ProviderEvent,
+  type ProviderImage,
+  type ProviderRequest,
+  type ProviderSession,
+  type ProviderTurnUsage,
+  type ProviderUserInput,
+} from "../provider/ProviderAdapter.ts";
+import { type ApprovalRow, toApproval, toQueuedMessage } from "../thread/rows.ts";
+import { ThreadService } from "../thread/ThreadService.ts";
+
+/** After `turn.interrupt`, how long the provider has to end the turn before the session is closed. */
+export const DEFAULT_INTERRUPT_TIMEOUT_MS = 5000;
+
+export interface OrchestratorOptions {
+  /** Attachments: `<attachmentsDir>/<threadId>/<attachmentId>`. Default `%LOCALAPPDATA%\disruptive\attachments`. */
+  readonly attachmentsDir?: string;
+  readonly interruptTimeoutMs?: number;
+}
+
+export interface SendInput {
+  readonly threadId: string;
+  readonly parts: ReadonlyArray<Part>;
+  readonly delivery: "auto" | "now";
+}
+
+export interface DecideInput {
+  readonly approvalId: string;
+  readonly decision: "approve" | "deny";
+  readonly remember?: boolean;
+  readonly answers?: Readonly<Record<string, string>>;
+}
+
+export interface OrchestratorShape {
+  readonly send: (
+    input: SendInput,
+  ) => Effect.Effect<
+    { readonly messageId: string; readonly queued: boolean },
+    NotFound | ProviderNotInstalled | ProviderNotLoggedIn | Busy
+  >;
+  /**
+   * The first message of a new thread (`thread.create`). The user message is saved before this
+   * returns; the turn starts in the background, and a provider problem becomes a `turn.error`.
+   */
+  readonly sendInitial: (threadId: string, parts: ReadonlyArray<Part>) => Effect.Effect<void>;
+  readonly interrupt: (threadId: string) => Effect.Effect<void, NotFound>;
+  readonly decide: (input: DecideInput) => Effect.Effect<void, NotFound>;
+  readonly status: (refresh?: boolean) => Effect.Effect<ProvidersStatus>;
+}
+
+export class Orchestrator extends Context.Service<Orchestrator, OrchestratorShape>()("disruptive/ade/Orchestrator") {}
+
+interface Turn {
+  readonly id: string;
+  readonly startedAt: number;
+  assistant: { readonly id: string; readonly parts: Array<Part> } | null;
+  /** Text/thinking item → part index. */
+  readonly items: Map<string, number>;
+  /** Tool call → part index and start time. */
+  readonly tools: Map<string, { readonly index: number; readonly startedAt: number }>;
+  /** Provider request → approval, while pending. */
+  readonly approvals: Map<string, string>;
+  interrupting: boolean;
+}
+
+interface Live {
+  readonly session: ProviderSession;
+  readonly key: string;
+  readonly resumed: boolean;
+  turn: Turn | null;
+  /** Approval → provider request, while pending. */
+  readonly requests: Map<string, string>;
+  context: { usedTokens?: number; windowTokens?: number };
+  sessionId: string | undefined;
+}
+
+const NOT_INSTALLED: ProviderError = {
+  kind: "not_installed",
+  message: "Claude Code is not installed, or is older than the minimum version.",
+  retryable: true,
+};
+const NOT_LOGGED_IN: ProviderError = { kind: "auth", message: "Claude Code is not signed in.", retryable: true };
+const SESSION_ENDED: ProviderError = {
+  kind: "other",
+  message: "Claude Code stopped unexpectedly.",
+  retryable: true,
+};
+
+/** `text` parts, then the file references as `@path` mentions, as Claude Code reads them. */
+export function userText(parts: ReadonlyArray<Part>): string {
+  const texts: Array<string> = [];
+  const refs: Array<string> = [];
+  for (const part of parts) {
+    if (part.type === "text" && part.text !== "") texts.push(part.text);
+    else if (part.type === "fileRef") {
+      const range = part.range === undefined ? "" : `#L${part.range.start}-${part.range.end}`;
+      refs.push(`@${part.path}${range}`);
+    }
+  }
+  if (refs.length > 0) texts.push(refs.join(" "));
+  return texts.join("\n\n");
+}
+
+const toUsage = (usage: ProviderTurnUsage): TurnUsage => ({
+  inputTokens: usage.inputTokens,
+  outputTokens: usage.outputTokens,
+  cacheReadTokens: usage.cacheReadTokens,
+  cacheWriteTokens: usage.cacheWriteTokens,
+  ...(usage.costUsd === undefined ? {} : { costUsd: usage.costUsd }),
+  durationMs: usage.durationMs,
+  ...(usage.model === undefined ? {} : { model: usage.model }),
+});
+
+export const make = (options: OrchestratorOptions = {}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const store = yield* EventStore;
+    const bus = yield* ProjectEvents;
+    const threads = yield* ThreadService;
+    const adapter = yield* ProviderAdapter;
+    const scope = yield* Effect.scope;
+
+    const attachmentsDir = options.attachmentsDir ?? join(defaultDataDir(), "attachments");
+    const interruptTimeoutMs = options.interruptTimeoutMs ?? DEFAULT_INTERRUPT_TIMEOUT_MS;
+    const lives = new Map<string, Live>();
+    const locks = new Map<string, Semaphore.Semaphore>();
+
+    /** Everything that changes one thread runs one at a time. */
+    const withLock = <A, E, R>(threadId: string, effect: Effect.Effect<A, E, R>) => {
+      let lock = locks.get(threadId);
+      if (lock === undefined) {
+        lock = Semaphore.makeUnsafe(1);
+        locks.set(threadId, lock);
+      }
+      return lock.withPermits(1)(effect);
+    };
+
+    const nowIso = Effect.map(Clock.currentTimeMillis, (ms) => new Date(ms).toISOString());
+
+    /** Runs `write`, appends `events` in the same transaction, then broadcasts them. */
+    const commit = <A>(write: Effect.Effect<A>, events: (result: A) => ReadonlyArray<NewEvent>) =>
+      Effect.gen(function* () {
+        const result = yield* write;
+        const stored = yield* store.append(events(result));
+        return { result, stored };
+      }).pipe(
+        sql.withTransaction,
+        Effect.orDie,
+        Effect.tap(({ stored }) => Effect.forEach(stored, bus.publish, { discard: true })),
+        Effect.map(({ result }) => result),
+      );
+
+    const emit = (threadId: string, type: string, payload: unknown) =>
+      commit(Effect.void, () => [{ type, aggregateId: threadId, payload }]);
+
+    const insertMessage = (message: Message) =>
+      commit(
+        sql`
+          INSERT INTO messages (id, thread_id, role, parts, created_at, turn_id, usage)
+          VALUES (${message.id}, ${message.threadId}, ${message.role}, ${JSON.stringify(message.parts)},
+            ${message.createdAt}, ${message.turnId ?? null}, ${message.usage === undefined ? null : JSON.stringify(message.usage)})
+        `.pipe(Effect.orDie),
+        () => [
+          { type: "message.added", aggregateId: message.threadId, payload: { threadId: message.threadId, message } },
+        ],
+      );
+
+    const saveParts = (threadId: string, messageId: string, parts: ReadonlyArray<Part>, partIndex: number) =>
+      commit(
+        sql`UPDATE messages SET parts = ${JSON.stringify(parts)} WHERE id = ${messageId}`.pipe(Effect.orDie),
+        () => [
+          {
+            type: "message.partUpdated",
+            aggregateId: threadId,
+            payload: { threadId, messageId, partIndex, part: parts[partIndex] },
+          },
+        ],
+      );
+
+    const systemMessage = (threadId: string, turnId: string | undefined, part: Part) =>
+      Effect.gen(function* () {
+        yield* insertMessage({
+          id: randomUUID(),
+          threadId,
+          role: "system",
+          parts: [part],
+          createdAt: yield* nowIso,
+          ...(turnId === undefined ? {} : { turnId }),
+        });
+      });
+
+    const setStatus = (threadId: string, status: Thread["status"]) =>
+      threads.updateRuntime(threadId, { status }).pipe(Effect.catch(() => Effect.void));
+
+    /** Appends a part to the turn's assistant message (created with its first part). Returns its index. */
+    const appendPart = (threadId: string, turn: Turn, part: Part) =>
+      Effect.gen(function* () {
+        if (turn.assistant === null) {
+          const message: Message = {
+            id: randomUUID(),
+            threadId,
+            role: "assistant",
+            parts: [part],
+            createdAt: yield* nowIso,
+            turnId: turn.id,
+          };
+          turn.assistant = { id: message.id, parts: [part] };
+          yield* insertMessage(message);
+          return 0;
+        }
+        turn.assistant.parts.push(part);
+        const index = turn.assistant.parts.length - 1;
+        yield* saveParts(threadId, turn.assistant.id, turn.assistant.parts, index);
+        return index;
+      });
+
+    const replacePart = (threadId: string, turn: Turn, index: number, part: Part) =>
+      Effect.gen(function* () {
+        if (turn.assistant === null) return;
+        turn.assistant.parts[index] = part;
+        yield* saveParts(threadId, turn.assistant.id, turn.assistant.parts, index);
+      });
+
+    const resolveApproval = (
+      threadId: string,
+      approvalId: string,
+      status: "approved" | "denied",
+      answers?: Readonly<Record<string, string>>,
+    ) =>
+      Effect.gen(function* () {
+        const decidedAt = yield* nowIso;
+        const answersJson = answers === undefined ? null : JSON.stringify(answers);
+        yield* commit(
+          sql<{ readonly id: string }>`
+            UPDATE approvals SET status = ${status}, decided_at = ${decidedAt},
+              answers = COALESCE(${answersJson}, answers)
+            WHERE id = ${approvalId} AND status = 'pending'
+            RETURNING id
+          `.pipe(Effect.orDie),
+          (rows) =>
+            rows.length === 0
+              ? []
+              : [{ type: "approval.resolved", aggregateId: threadId, payload: { threadId, approvalId, status } }],
+        );
+      });
+
+    const providerStatus = Effect.promise(() => adapter.status());
+
+    const checkProvider = Effect.gen(function* () {
+      const status = yield* providerStatus;
+      if (!status.claude.installed) return yield* Effect.fail(new ProviderNotInstalled());
+      if (!status.claude.loggedIn) return yield* Effect.fail(new ProviderNotLoggedIn());
+    });
+
+    /** Text and images of the user parts. Images come from the attachments folder; missing ones are skipped. */
+    const resolveInput = (threadId: string, parts: ReadonlyArray<Part>) =>
+      Effect.gen(function* () {
+        const images: Array<ProviderImage> = [];
+        for (const part of parts) {
+          if (part.type !== "image") continue;
+          const data = yield* Effect.promise(() =>
+            readFile(join(attachmentsDir, threadId, part.attachmentId)).then(
+              (buffer) => buffer.toString("base64"),
+              () => null,
+            ),
+          );
+          if (data === null) {
+            yield* Effect.logWarning("orchestrator.attachment.missing").pipe(Effect.annotateLogs({ threadId }));
+            continue;
+          }
+          images.push({ mime: part.mime, dataBase64: data });
+        }
+        return { text: userText(parts), images } satisfies ProviderUserInput;
+      });
+
+    /** A turn that could not start: the error stays in the timeline and the thread goes to `error`. */
+    const failTurn = (threadId: string, turnId: string, error: ProviderError) =>
+      Effect.gen(function* () {
+        yield* systemMessage(threadId, turnId, {
+          type: "error",
+          kind: error.kind,
+          message: error.message,
+          retryable: error.retryable,
+          ...(error.resetsAt === undefined ? {} : { resetsAt: error.resetsAt }),
+        });
+        yield* setStatus(threadId, "error");
+        yield* emit(threadId, "turn.error", { threadId, turnId, ...error });
+      });
+
+    /** Ends the running turn of `live`: closes what is still open, saves usage and state, and tells. */
+    const finishTurn = (
+      threadId: string,
+      live: Live,
+      outcome: "success" | "interrupted" | "error",
+      usage: ProviderTurnUsage | undefined,
+      error: ProviderError | undefined,
+    ) =>
+      Effect.gen(function* () {
+        const turn = live.turn;
+        if (turn === null) return;
+        live.turn = null;
+        const now = yield* Clock.currentTimeMillis;
+        if (turn.assistant !== null) {
+          for (const [, tool] of turn.tools) {
+            const part = turn.assistant.parts[tool.index];
+            if (part?.type !== "toolCall" || part.status !== "running") continue;
+            yield* replacePart(threadId, turn, tool.index, {
+              ...part,
+              status: "error",
+              durationMs: now - tool.startedAt,
+            });
+          }
+          if (usage !== undefined) {
+            yield* sql`UPDATE messages SET usage = ${JSON.stringify(toUsage(usage))} WHERE id = ${turn.assistant.id}`.pipe(
+              Effect.orDie,
+            );
+          }
+        }
+        for (const [requestId, approvalId] of turn.approvals) {
+          live.requests.delete(approvalId);
+          turn.approvals.delete(requestId);
+          yield* resolveApproval(threadId, approvalId, "denied");
+        }
+        if (outcome === "interrupted") yield* systemMessage(threadId, turn.id, { type: "marker", kind: "interrupted" });
+        if (outcome === "error" && error !== undefined) {
+          yield* systemMessage(threadId, turn.id, {
+            type: "error",
+            kind: error.kind,
+            message: error.message,
+            retryable: error.retryable,
+            ...(error.resetsAt === undefined ? {} : { resetsAt: error.resetsAt }),
+          });
+        }
+        const context =
+          live.context.usedTokens !== undefined && live.context.windowTokens !== undefined
+            ? { usedTokens: live.context.usedTokens, windowTokens: live.context.windowTokens }
+            : undefined;
+        yield* threads
+          .updateRuntime(threadId, {
+            status: outcome === "error" ? "error" : "idle",
+            ...(context === undefined ? {} : { contextUsage: context }),
+          })
+          .pipe(Effect.catch(() => Effect.void));
+        if (outcome === "error" && error !== undefined) {
+          yield* emit(threadId, "turn.error", { threadId, turnId: turn.id, ...error });
+        }
+        yield* emit(threadId, "turn.finished", {
+          threadId,
+          turnId: turn.id,
+          outcome,
+          ...(usage === undefined ? {} : { usage: toUsage(usage) }),
+        });
+      });
+
+    const openRequest = (threadId: string, live: Live, turn: Turn, request: ProviderRequest) =>
+      Effect.gen(function* () {
+        const approvalId = randomUUID();
+        const kind = request.kind === "question" ? "question" : approvalKind(request.toolName);
+        const row: ApprovalRow = {
+          id: approvalId,
+          thread_id: threadId,
+          turn_id: turn.id,
+          kind,
+          summary:
+            kind === "question"
+              ? (request.questions?.[0]?.question ?? request.toolName)
+              : approvalSummary(request.toolName, request.input, request.title),
+          detail: approvalDetail(request.input, request.reason),
+          status: "pending",
+          tool_name: request.toolName,
+          input: JSON.stringify(request.input ?? null),
+          questions: request.questions === undefined ? null : JSON.stringify(request.questions),
+          answers: null,
+          can_remember: request.canRemember ? 1 : 0,
+          created_at: yield* nowIso,
+          decided_at: null,
+        };
+        const approval: Approval = toApproval(row);
+        yield* commit(
+          sql`
+            INSERT INTO approvals (id, thread_id, turn_id, kind, summary, detail, status, tool_name, input,
+              questions, answers, can_remember, created_at, decided_at)
+            VALUES (${row.id}, ${row.thread_id}, ${row.turn_id}, ${row.kind}, ${row.summary}, ${row.detail},
+              ${row.status}, ${row.tool_name}, ${row.input}, ${row.questions}, ${row.answers}, ${row.can_remember},
+              ${row.created_at}, ${row.decided_at})
+          `.pipe(Effect.orDie),
+          () => [{ type: "approval.requested", aggregateId: threadId, payload: { threadId, approval } }],
+        );
+        turn.approvals.set(request.requestId, approvalId);
+        live.requests.set(approvalId, request.requestId);
+        yield* appendPart(threadId, turn, { type: "approval", approvalId });
+        yield* setStatus(threadId, "waiting");
+      });
+
+    const handle = (threadId: string, live: Live, event: ProviderEvent) =>
+      Effect.gen(function* () {
+        if (lives.get(threadId) !== live) return;
+        const turn = live.turn;
+        switch (event.type) {
+          case "session.started": {
+            if (live.sessionId === event.sessionId) return;
+            live.sessionId = event.sessionId;
+            yield* threads
+              .updateRuntime(threadId, { providerSessionId: event.sessionId })
+              .pipe(Effect.catch(() => Effect.void));
+            return;
+          }
+          case "content.started": {
+            if (turn === null) return;
+            const index = yield* appendPart(threadId, turn, { type: event.kind, text: "" });
+            turn.items.set(event.itemId, index);
+            return;
+          }
+          case "content.delta": {
+            const index = turn?.items.get(event.itemId);
+            if (turn === null || turn.assistant === null || index === undefined) return;
+            const part = turn.assistant.parts[index];
+            if (part?.type !== "text" && part?.type !== "thinking") return;
+            turn.assistant.parts[index] = { ...part, text: part.text + event.text };
+            yield* bus.publishEphemeral("message.delta", {
+              threadId,
+              messageId: turn.assistant.id,
+              partIndex: index,
+              textDelta: event.text,
+            });
+            return;
+          }
+          case "content.completed": {
+            const index = turn?.items.get(event.itemId);
+            if (turn === null || turn.assistant === null || index === undefined) return;
+            const part = turn.assistant.parts[index];
+            if (part?.type !== "text" && part?.type !== "thinking") return;
+            yield* replacePart(threadId, turn, index, { ...part, text: event.text });
+            return;
+          }
+          case "tool.started": {
+            if (turn === null || turn.tools.has(event.callId)) return;
+            const startedAt = yield* Clock.currentTimeMillis;
+            const index = yield* appendPart(threadId, turn, {
+              type: "toolCall",
+              callId: event.callId,
+              name: event.name,
+              input: event.input,
+              status: "running",
+            });
+            turn.tools.set(event.callId, { index, startedAt });
+            return;
+          }
+          case "tool.input": {
+            const tool = turn?.tools.get(event.callId);
+            if (turn === null || turn.assistant === null || tool === undefined) return;
+            const part = turn.assistant.parts[tool.index];
+            if (part?.type !== "toolCall") return;
+            yield* replacePart(threadId, turn, tool.index, { ...part, input: event.input });
+            return;
+          }
+          case "tool.completed": {
+            const tool = turn?.tools.get(event.callId);
+            if (turn === null || turn.assistant === null || tool === undefined) return;
+            const part = turn.assistant.parts[tool.index];
+            if (part?.type !== "toolCall") return;
+            const now = yield* Clock.currentTimeMillis;
+            yield* replacePart(threadId, turn, tool.index, {
+              ...part,
+              status: event.isError ? "error" : "done",
+              output: event.output,
+              durationMs: now - tool.startedAt,
+            });
+            return;
+          }
+          case "request.opened": {
+            if (turn === null) {
+              // No turn to attach it to: refuse it rather than leave the provider waiting.
+              yield* Effect.promise(() => live.session.respond(event.request.requestId, { decision: "deny" }));
+              return;
+            }
+            yield* openRequest(threadId, live, turn, event.request);
+            return;
+          }
+          case "request.closed": {
+            const approvalId = turn?.approvals.get(event.requestId);
+            if (turn === null || approvalId === undefined) return;
+            turn.approvals.delete(event.requestId);
+            live.requests.delete(approvalId);
+            yield* resolveApproval(threadId, approvalId, "denied");
+            if (turn.approvals.size === 0 && !turn.interrupting) yield* setStatus(threadId, "running");
+            return;
+          }
+          case "context.usage": {
+            live.context = {
+              ...live.context,
+              ...(event.usedTokens === undefined ? {} : { usedTokens: event.usedTokens }),
+              ...(event.windowTokens === undefined ? {} : { windowTokens: event.windowTokens }),
+            };
+            return;
+          }
+          case "turn.completed": {
+            yield* finishTurn(threadId, live, event.outcome, event.usage, event.error);
+            return;
+          }
+          case "session.exited": {
+            lives.delete(threadId);
+            live.session.close();
+            if (event.error !== undefined && live.resumed && live.sessionId === undefined) {
+              // The saved session could not be resumed: the next message starts a new one.
+              yield* threads.updateRuntime(threadId, { providerSessionId: null }).pipe(Effect.catch(() => Effect.void));
+            }
+            if (turn !== null) {
+              if (turn.interrupting) yield* finishTurn(threadId, live, "interrupted", undefined, undefined);
+              else yield* finishTurn(threadId, live, "error", undefined, event.error ?? SESSION_ENDED);
+            }
+            return;
+          }
+        }
+      });
+
+    const consume = (threadId: string, live: Live) =>
+      Stream.fromAsyncIterable(live.session.events, (error) => error).pipe(
+        Stream.runForEach((event) =>
+          withLock(threadId, handle(threadId, live, event)).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logError("orchestrator.event.failed").pipe(
+                Effect.annotateLogs({ threadId, event: event.type, cause: Cause.pretty(cause) }),
+              ),
+            ),
+          ),
+        ),
+        Effect.catchCause((cause) =>
+          Effect.logError("orchestrator.session.failed").pipe(
+            Effect.annotateLogs({ threadId, cause: Cause.pretty(cause) }),
+          ),
+        ),
+      );
+
+    /** The live session of the thread, opened (or reopened with resume) for its current settings. */
+    const ensureSession = (thread: Thread) =>
+      Effect.gen(function* () {
+        const config = {
+          threadId: thread.id,
+          cwd: thread.workspace.path,
+          model: thread.model,
+          ...(thread.effort === undefined ? {} : { effort: thread.effort }),
+          permissionMode: thread.permissionMode,
+        };
+        const key = JSON.stringify(config);
+        const existing = lives.get(thread.id);
+        if (existing !== undefined && existing.key === key) return existing;
+        if (existing !== undefined) {
+          lives.delete(thread.id);
+          existing.session.close();
+        }
+        const resume = thread.providerSessionId;
+        const session = yield* Effect.try({
+          try: () => adapter.open({ ...config, ...(resume === undefined ? {} : { resumeSessionId: resume }) }),
+          catch: (cause) => cause,
+        });
+        const live: Live = {
+          session,
+          key,
+          resumed: resume !== undefined,
+          turn: null,
+          requests: new Map(),
+          context: thread.contextUsage === undefined ? {} : { ...thread.contextUsage },
+          sessionId: undefined,
+        };
+        lives.set(thread.id, live);
+        yield* Effect.forkIn(scope)(consume(thread.id, live));
+        return live;
+      });
+
+    /** Starts a turn for an already saved user message. Never fails: problems become `turn.error`. */
+    const startTurn = (thread: Thread, turnId: string, parts: ReadonlyArray<Part>) =>
+      Effect.gen(function* () {
+        const opened = yield* Effect.result(ensureSession(thread));
+        if (opened._tag === "Failure") {
+          const message = opened.failure instanceof Error ? opened.failure.message : String(opened.failure);
+          return yield* failTurn(thread.id, turnId, { kind: "other", message, retryable: true });
+        }
+        const live = opened.success;
+        live.turn = {
+          id: turnId,
+          startedAt: yield* Clock.currentTimeMillis,
+          assistant: null,
+          items: new Map(),
+          tools: new Map(),
+          approvals: new Map(),
+          interrupting: false,
+        };
+        yield* setStatus(thread.id, "running");
+        yield* emit(thread.id, "turn.started", { threadId: thread.id, turnId });
+        const input = yield* resolveInput(thread.id, parts);
+        live.session.send(input);
+      });
+
+    const saveUserMessage = (threadId: string, turnId: string, parts: ReadonlyArray<Part>) =>
+      Effect.gen(function* () {
+        const message: Message = {
+          id: randomUUID(),
+          threadId,
+          role: "user",
+          parts: [...parts],
+          createdAt: yield* nowIso,
+          turnId,
+        };
+        yield* insertMessage(message);
+        return message;
+      });
+
+    const send: OrchestratorShape["send"] = (input) =>
+      withLock(
+        input.threadId,
+        Effect.gen(function* () {
+          const thread = yield* threads.find(input.threadId);
+          if (thread.status === "archived") return yield* Effect.fail(new Busy());
+          if (lives.get(thread.id)?.turn != null) {
+            if (input.delivery === "now") return yield* Effect.fail(new Busy());
+            const queued = { id: randomUUID(), threadId: thread.id, parts: [...input.parts], createdAt: yield* nowIso };
+            yield* commit(
+              sql`
+                INSERT INTO queued_messages (id, thread_id, parts, created_at)
+                VALUES (${queued.id}, ${queued.threadId}, ${JSON.stringify(queued.parts)}, ${queued.createdAt})
+              `.pipe(
+                Effect.andThen(
+                  sql<{
+                    readonly id: string;
+                    readonly thread_id: string;
+                    readonly parts: string;
+                    readonly created_at: string;
+                  }>`SELECT * FROM queued_messages WHERE thread_id = ${thread.id} ORDER BY created_at ASC, rowid ASC`,
+                ),
+                Effect.orDie,
+              ),
+              (rows) => [
+                {
+                  type: "queue.updated",
+                  aggregateId: thread.id,
+                  payload: { threadId: thread.id, queue: rows.map(toQueuedMessage) },
+                },
+              ],
+            );
+            return { messageId: queued.id, queued: true };
+          }
+          yield* checkProvider;
+          const turnId = randomUUID();
+          const message = yield* saveUserMessage(thread.id, turnId, input.parts);
+          yield* startTurn(thread, turnId, input.parts);
+          return { messageId: message.id, queued: false };
+        }),
+      ).pipe(Effect.withSpan("Orchestrator.send"));
+
+    const sendInitial: OrchestratorShape["sendInitial"] = (threadId, parts) =>
+      Effect.gen(function* () {
+        if (userText(parts).trim() === "" && !parts.some((part) => part.type === "image")) return;
+        const turnId = randomUUID();
+        const saved = yield* withLock(threadId, saveUserMessage(threadId, turnId, parts));
+        yield* Effect.forkIn(scope)(
+          withLock(
+            threadId,
+            Effect.gen(function* () {
+              const thread = yield* threads.find(threadId);
+              const check = yield* Effect.result(checkProvider);
+              if (check._tag === "Failure") {
+                return yield* failTurn(
+                  threadId,
+                  turnId,
+                  check.failure._tag === "ProviderNotLoggedIn" ? NOT_LOGGED_IN : NOT_INSTALLED,
+                );
+              }
+              yield* startTurn(thread, turnId, saved.parts);
+            }),
+          ).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logError("orchestrator.initial.failed").pipe(
+                Effect.annotateLogs({ threadId, cause: Cause.pretty(cause) }),
+              ),
+            ),
+          ),
+        );
+      }).pipe(Effect.withSpan("Orchestrator.sendInitial"));
+
+    const interrupt: OrchestratorShape["interrupt"] = (threadId) =>
+      Effect.gen(function* () {
+        const target = yield* withLock(
+          threadId,
+          Effect.gen(function* () {
+            yield* threads.find(threadId);
+            const live = lives.get(threadId);
+            if (live === undefined || live.turn === null || live.turn.interrupting) return null;
+            live.turn.interrupting = true;
+            return { live, turnId: live.turn.id };
+          }),
+        );
+        if (target === null) return;
+        yield* Effect.promise(() => target.live.session.interrupt());
+        // If the provider does not end the turn in time, the session is closed and the turn ends here.
+        yield* Effect.forkIn(scope)(
+          Effect.sleep(interruptTimeoutMs).pipe(
+            Effect.andThen(
+              withLock(
+                threadId,
+                Effect.gen(function* () {
+                  const live = target.live;
+                  if (lives.get(threadId) !== live || live.turn?.id !== target.turnId) return;
+                  lives.delete(threadId);
+                  live.session.close();
+                  yield* finishTurn(threadId, live, "interrupted", undefined, undefined);
+                }),
+              ),
+            ),
+          ),
+        );
+      }).pipe(Effect.withSpan("Orchestrator.interrupt"));
+
+    const decide: OrchestratorShape["decide"] = (input) =>
+      Effect.gen(function* () {
+        const rows = yield* sql<ApprovalRow>`SELECT * FROM approvals WHERE id = ${input.approvalId}`.pipe(Effect.orDie);
+        const row = rows[0];
+        if (row === undefined || row.status !== "pending") return yield* Effect.fail(new NotFound());
+        const threadId = row.thread_id;
+        yield* withLock(
+          threadId,
+          Effect.gen(function* () {
+            const live = lives.get(threadId);
+            const requestId = live?.requests.get(input.approvalId);
+            if (live === undefined || requestId === undefined) {
+              // Its session is gone: the request can no longer be answered.
+              yield* resolveApproval(threadId, input.approvalId, "denied");
+              return yield* Effect.fail(new NotFound());
+            }
+            const answered = yield* Effect.promise(() =>
+              live.session.respond(requestId, {
+                decision: input.decision,
+                ...(input.remember === undefined ? {} : { remember: input.remember }),
+                ...(input.answers === undefined ? {} : { answers: input.answers }),
+              }),
+            );
+            live.requests.delete(input.approvalId);
+            live.turn?.approvals.delete(requestId);
+            if (!answered) {
+              yield* resolveApproval(threadId, input.approvalId, "denied");
+              return yield* Effect.fail(new NotFound());
+            }
+            yield* resolveApproval(
+              threadId,
+              input.approvalId,
+              input.decision === "approve" ? "approved" : "denied",
+              row.kind === "question" && input.decision === "approve" ? (input.answers ?? {}) : undefined,
+            );
+            if (live.turn !== null && live.turn.approvals.size === 0 && !live.turn.interrupting) {
+              yield* setStatus(threadId, "running");
+            }
+          }),
+        );
+      }).pipe(Effect.withSpan("Orchestrator.decide"));
+
+    const status: OrchestratorShape["status"] = (refresh = false) => Effect.promise(() => adapter.status({ refresh }));
+
+    // Recovery: turns cut by a restart. Their sessions are gone; the thread can resume with a new message.
+    const orphanApprovals = yield* sql<{ readonly id: string; readonly thread_id: string }>`
+      SELECT id, thread_id FROM approvals WHERE status = 'pending'
+    `.pipe(Effect.orDie);
+    for (const approval of orphanApprovals) yield* resolveApproval(approval.thread_id, approval.id, "denied");
+    const stuck = yield* sql<{ readonly id: string }>`
+      SELECT id FROM threads WHERE status IN ('running', 'waiting')
+    `.pipe(Effect.orDie);
+    for (const { id } of stuck) {
+      yield* systemMessage(id, undefined, { type: "marker", kind: "interrupted" });
+      yield* setStatus(id, "idle");
+    }
+    if (stuck.length > 0) {
+      yield* Effect.logInfo("orchestrator.recovered").pipe(Effect.annotateLogs({ threads: stuck.length }));
+    }
+
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        for (const live of lives.values()) live.session.close();
+        lives.clear();
+      }),
+    );
+
+    return Orchestrator.of({ send, sendInitial, interrupt, decide, status });
+  });
+
+/** `Orchestrator` over the database, the event bus, the threads and a `ProviderAdapter`. */
+export const layer = (options: OrchestratorOptions = {}) => Layer.effect(Orchestrator, make(options));
