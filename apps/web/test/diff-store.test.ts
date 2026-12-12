@@ -1,14 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { AdeEvent, DiffBase, DiffFile, DiffResult } from "@disruptive/contracts";
-import { setupDom } from "../../../packages/ui/test/setup.ts";
+import { createI18n } from "@disruptive/i18n";
+
 import { commentLabels } from "../src/lib/diff/comments.ts";
 import { createDiffController, type DiffApi } from "../src/lib/diff/store.ts";
 import { memoryStore } from "../src/lib/prefs/storage.ts";
-
-// Every test file shares one process: loading the i18n package (and its Solid context) before
-// setupDom() would cache Solid's server build and break the DOM tests that run later.
-setupDom();
-const { createI18n } = await import("@disruptive/i18n");
 
 const THREAD = "t1";
 

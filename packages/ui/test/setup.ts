@@ -20,7 +20,10 @@ import { plugin } from "bun";
 
 let ready = false;
 
-const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(solid-js|@solidjs\/web)\2/g;
+const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(solid-js|@solidjs\/web|@disruptive\/i18n)\2/g;
+const RELATIVE_TS = /(["'])(\.\/[^"']+\.ts)\1/g;
+/** Query that gives the i18n modules a second, browser-only instance (see `setupDom`). */
+const DOM_QUERY = "?dom";
 
 function rewrite(code: string, targets: Record<string, string>): string {
   return code.replace(SPECIFIER, (match, lead: string, quote: string, name: string) => {
@@ -66,6 +69,10 @@ export function setupDom(): void {
   const targets: Record<string, string> = {
     "solid-js": join(solidDir, "dist", "solid.js"),
     "@solidjs/web": join(webDir, "dist", "web.js"),
+    // Another test file may have loaded `@disruptive/i18n` before this ran (e.g. through a lib that
+    // detects the locale), caching its context on Solid's server build. Compiled components get
+    // their own instance of the package, keyed by a query, so the cache never leaks into them.
+    "@disruptive/i18n": join(import.meta.dir, "..", "..", "i18n", "src", "index.ts") + DOM_QUERY,
   };
 
   plugin({
@@ -83,6 +90,14 @@ export function setupDom(): void {
         contents: rewrite(await Bun.file(args.path).text(), targets),
         loader: "ts",
       }));
+      build.onLoad({ filter: /[\\/]packages[\\/]i18n[\\/]src[\\/][^\\/]+\.ts\?dom$/ }, async (args) => {
+        const source = await Bun.file(args.path.slice(0, -DOM_QUERY.length)).text();
+        const local = source.replace(
+          RELATIVE_TS,
+          (_match, quote: string, path: string) => `${quote}${path}${DOM_QUERY}${quote}`,
+        );
+        return { contents: rewrite(local, targets), loader: "ts" };
+      });
       build.onLoad(
         {
           filter:
