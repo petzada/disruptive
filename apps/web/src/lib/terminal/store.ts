@@ -85,6 +85,7 @@ export function createTerminals(
     const follower = followTerminals(client, {
       onEvent: (event) => {
         if (event.type === "terminal.output") router.deliver(event.id, event.data);
+        else if (event.type === "terminal.snapshot") router.snapshot(event.id, event.data);
         else setState((draft) => markExited(draft, event.id, event.exitCode));
       },
       onList: (terminals) =>

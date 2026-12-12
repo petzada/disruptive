@@ -36,6 +36,23 @@ Os desenhos dos ícones vêm do Tabler Icons. `packages/ui/scripts/gen-icons.ts`
 |---|---|---|---|
 | Tabler Icons (outline) | `@tabler/icons` (3.57.0), de github.com/tabler/tabler-icons | MIT | Copyright (c) 2020-2026 Paweł Kuna |
 
+## Editor de código
+
+A aba Arquivos usa o CodeMirror 6 como dependência (`@codemirror/*` e `@lezer/*`, de github.com/codemirror), sem código copiado: o tema e a ligação com o Solid são nossos.
+
+| Projeto | Pacotes | Licença | Aviso |
+|---|---|---|---|
+| CodeMirror 6 | `@codemirror/state`, `view`, `commands`, `language`, `search` e `lang-*` (javascript, json, css, html, markdown, python, rust, yaml); `@lezer/highlight` | MIT | Copyright (C) 2018-2021 by Marijn Haverbeke <marijn@haverbeke.berlin> and others |
+
+## Bibliotecas nativas empacotadas
+
+Vão ao lado do sidecar do ade-server (`node_modules/`, por `bundle.resources` do Tauri), fora do executável. Busca de arquivos do `@` do composer (spike 0.5.2).
+
+| Biblioteca | Pacote | Licença | Aviso |
+|---|---|---|---|
+| fff (Fast File Finder) | `@ff-labs/fff-node` (0.11.0) e `@ff-labs/fff-bin-<plataforma>` (0.11.0), de github.com/dmtrKovalenko/fff | MIT | Copyright (c) Dmitry Kovalenko |
+| ffi-rs | `ffi-rs` (1.3.7) e `@yuuang/ffi-rs-<plataforma>` (1.3.7), de github.com/zhangyuang/node-ffi-rs | MIT | Copyright (c) 2019 zhangyuang |
+
 ## Módulos portados
 
 | Módulo no disruptive | Origem (projeto, tag, caminho) | Licença | Modificado |

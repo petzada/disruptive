@@ -1,7 +1,7 @@
 /**
  * Where an activated terminal link goes (spec m1/06 §Terminal): URLs to the system browser, and
- * `path:line` to the Files tab. The Files tab (1.6.3) is not there yet, so file links go through
- * an extension point: until a handler registers, they are not clickable.
+ * `path:line` to the Files tab. File links go through an extension point: the Files tab registers
+ * the handler (`lib/files/hub.ts`, 1.6.3); until it does, they are not clickable.
  */
 import { parseTerminalLink, type TerminalLinkTarget } from "./links.ts";
 

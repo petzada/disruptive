@@ -1,29 +1,52 @@
 import { useI18n } from "@disruptive/i18n";
-import { SplitPane } from "@disruptive/ui";
-import { useNavigate } from "@solidjs/router";
+import { SplitPane, TabPanel, Tabs } from "@disruptive/ui";
+import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { onCleanup } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 
+import { FilesPanel } from "../files/FilesPanel.tsx";
+import { useAde } from "../lib/ade/context.ts";
+import { createFilesHub, FilesHubProvider, fileUrl } from "../lib/files/hub.ts";
 import { usePrefs } from "../lib/prefs/context.ts";
 import { PANEL_SIZE_KEYS, PANEL_SIZES, panelForShortcut } from "../lib/prefs/layout.ts";
+import { useProjects } from "../lib/projects/store.ts";
 import { TerminalsProvider } from "../lib/terminal/store.ts";
 import { TerminalPanel } from "../terminal/TerminalPanel.tsx";
 import { ConnectionBanner } from "./ConnectionStatus.tsx";
-import { Sidebar } from "./sidebar/Sidebar.tsx";
+import { Sidebar, threadIdFromPath } from "./sidebar/Sidebar.tsx";
 import { PANEL_IDS, TitleBar } from "./TitleBar.tsx";
 
+/**
+ * The right panel (ADR 0003 §Layout): the tabs Contexto e uso and Arquivos. It always opens on
+ * Contexto (the tab is not saved).
+ */
 function RightPanel(): JSX.Element {
   const i18n = useI18n();
+  const [tab, setTab] = createSignal("context");
   return (
     <aside id={PANEL_IDS.right} class="panel" aria-labelledby="shell-right-title">
-      <div class="panel-head">
-        <h2 id="shell-right-title" class="panel-title">
-          {i18n.t("shell.rightPanel.title")}
-        </h2>
-      </div>
-      <div class="panel-scroll">
-        <p class="panel-empty">{i18n.t("shell.rightPanel.empty")}</p>
-      </div>
+      <h2 id="shell-right-title" class="visually-hidden">
+        {i18n.t("shell.rightPanel.label")}
+      </h2>
+      <Tabs
+        class="panel-tabs"
+        aria-label={i18n.t("shell.rightPanel.label")}
+        value={tab()}
+        onChange={setTab}
+        items={[
+          { value: "context", label: i18n.t("shell.rightPanel.title") },
+          { value: "files", label: i18n.t("files.panel.tab") },
+        ]}
+      >
+        <TabPanel value="context" class="panel-tab-body">
+          <div class="panel-scroll">
+            <p class="panel-empty">{i18n.t("shell.rightPanel.empty")}</p>
+          </div>
+        </TabPanel>
+        <TabPanel value="files" class="panel-tab-body">
+          <FilesPanel />
+        </TabPanel>
+      </Tabs>
     </aside>
   );
 }
@@ -65,50 +88,64 @@ export function Shell(props: { readonly children?: JSX.Element }): JSX.Element {
 
   const resizeLabel = () => i18n.t("ui.splitPane.resize");
 
+  // The Files tab of every thread (tree, open files) lives here, above the routes, so edits survive
+  // going back to the conversation or to another thread.
+  const ade = useAde();
+  const projects = useProjects();
+  const location = useLocation();
+  const filesHub = createFilesHub({
+    client: ade.client,
+    navigate: (request) => navigate(fileUrl(request)),
+    activeThreadId: () => threadIdFromPath(location.pathname),
+    threads: () => Object.values(projects.state.threads).flat(),
+  });
+
   return (
-    <TerminalsProvider>
-      <div class="shell">
-        <TitleBar />
-        <ConnectionBanner />
-        <div class="shell-body">
-          <SplitPane
-            class={["shell-split", { "is-collapsed": !prefs.panels.sidebar }]}
-            sized="start"
-            storageKey={PANEL_SIZE_KEYS.sidebar}
-            defaultSize={PANEL_SIZES.sidebar.size}
-            min={PANEL_SIZES.sidebar.min}
-            max={PANEL_SIZES.sidebar.max}
-            label={resizeLabel()}
-            start={<Sidebar />}
-            end={
-              <SplitPane
-                class={["shell-split", { "is-collapsed": !prefs.panels.right }]}
-                sized="end"
-                storageKey={PANEL_SIZE_KEYS.right}
-                defaultSize={PANEL_SIZES.right.size}
-                min={PANEL_SIZES.right.min}
-                max={PANEL_SIZES.right.max}
-                label={resizeLabel()}
-                start={
-                  <SplitPane
-                    orientation="vertical"
-                    class={["shell-split", { "is-collapsed": !prefs.panels.bottom }]}
-                    sized="end"
-                    storageKey={PANEL_SIZE_KEYS.bottom}
-                    defaultSize={PANEL_SIZES.bottom.size}
-                    min={PANEL_SIZES.bottom.min}
-                    max={PANEL_SIZES.bottom.max}
-                    label={resizeLabel()}
-                    start={<main class="main">{props.children}</main>}
-                    end={<BottomPanel />}
-                  />
-                }
-                end={<RightPanel />}
-              />
-            }
-          />
+    <FilesHubProvider hub={filesHub}>
+      <TerminalsProvider>
+        <div class="shell">
+          <TitleBar />
+          <ConnectionBanner />
+          <div class="shell-body">
+            <SplitPane
+              class={["shell-split", { "is-collapsed": !prefs.panels.sidebar }]}
+              sized="start"
+              storageKey={PANEL_SIZE_KEYS.sidebar}
+              defaultSize={PANEL_SIZES.sidebar.size}
+              min={PANEL_SIZES.sidebar.min}
+              max={PANEL_SIZES.sidebar.max}
+              label={resizeLabel()}
+              start={<Sidebar />}
+              end={
+                <SplitPane
+                  class={["shell-split", { "is-collapsed": !prefs.panels.right }]}
+                  sized="end"
+                  storageKey={PANEL_SIZE_KEYS.right}
+                  defaultSize={PANEL_SIZES.right.size}
+                  min={PANEL_SIZES.right.min}
+                  max={PANEL_SIZES.right.max}
+                  label={resizeLabel()}
+                  start={
+                    <SplitPane
+                      orientation="vertical"
+                      class={["shell-split", { "is-collapsed": !prefs.panels.bottom }]}
+                      sized="end"
+                      storageKey={PANEL_SIZE_KEYS.bottom}
+                      defaultSize={PANEL_SIZES.bottom.size}
+                      min={PANEL_SIZES.bottom.min}
+                      max={PANEL_SIZES.bottom.max}
+                      label={resizeLabel()}
+                      start={<main class="main">{props.children}</main>}
+                      end={<BottomPanel />}
+                    />
+                  }
+                  end={<RightPanel />}
+                />
+              }
+            />
+          </div>
         </div>
-      </div>
-    </TerminalsProvider>
+      </TerminalsProvider>
+    </FilesHubProvider>
   );
 }

@@ -42,6 +42,8 @@ export interface DiffScreen {
   /** Registers the section of a file (for `revealFile`). */
   readonly registerSection: (path: string, element: HTMLElement | undefined) => void;
   readonly openComposer: () => void;
+  /** "Abrir no editor" (the Files screen, spec m1/06), at `line` of the new file. Absent without it. */
+  readonly openFile?: ((path: string, line?: number) => void) | undefined;
 }
 
 export const DiffScreenContext = createContext<DiffScreen>();

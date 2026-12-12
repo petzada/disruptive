@@ -31,7 +31,8 @@
     },
     "rightPanel": {
       "title": "Context",
-      "empty": "Plan usage, conversation context and the session's files show up here."
+      "empty": "Plan usage, conversation context and the session's files show up here.",
+      "label": "Side panel"
     },
     "bottomPanel": {
       "title": "Terminal",
@@ -467,7 +468,7 @@
     },
     "composer": {
       "label": "Message",
-      "placeholder": "Message to Claude Code",
+      "placeholder": "Message Claude Code. Use @ to mention files.",
       "placeholderBusy": "Message to Claude Code. It goes to the queue while it works.",
       "placeholderNew": "Describe the task.",
       "noServer": "No server: messages can't be sent right now.",
@@ -475,12 +476,10 @@
       "send": "Send",
       "sendHint": "Send (Enter)",
       "stop": "Stop",
-      "stopHint": "Stop (Esc twice)",
-      "queued": "Queued: {text}",
-      "queuedMore": {
-        "one": "+{count} queued",
-        "other": "+{count} queued"
-      }
+      "stopHint": "Stop (Esc twice or Ctrl+.)",
+      "queueHint": "Queue (Enter) · Send now (Ctrl+Enter)",
+      "sendOptions": "Other ways to send",
+      "workInFolder": "Work in the current folder"
     },
     "footer": {
       "label": "Thread status",
@@ -510,6 +509,61 @@
         "description": "Claude Code will run commands, install packages and edit or delete files without asking first. Its questions still come. Use it only on code you trust.",
         "cancel": "Cancel",
         "confirm": "Skip permissions"
+      }
+    },
+    "mention": {
+      "label": "Files and folders",
+      "title": "Files and folders",
+      "titleQuery": "Files with \"{query}\"",
+      "chips": "Mentioned files",
+      "remove": "Remove {path}",
+      "failed": "Couldn't search the files right now.",
+      "emptyFolder": "No files in this folder.",
+      "none": "No files with \"{query}\"."
+    },
+    "queue": {
+      "label": {
+        "one": "Queue: {count} message",
+        "other": "Queue: {count} messages"
+      },
+      "title": {
+        "one": "{count} queued: goes when the turn ends",
+        "other": "{count} queued: one per turn"
+      },
+      "pause": "Pause the queue",
+      "resume": "Continue",
+      "pausedUser": "Queue paused by you",
+      "pausedError": "Queue paused: the turn ended with an error",
+      "pausedInterrupted": "Queue paused: the turn was stopped",
+      "pausedApproval": "Queue paused: an approval is waiting for you",
+      "sendNow": "Send now",
+      "sendNowHint": "Send now: goes into the current turn and redirects the agent",
+      "cannotSteer": "This agent does not take messages in the middle of a turn",
+      "edit": "Edit",
+      "remove": "Remove from queue",
+      "editLabel": "Edit the queued message",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "model": {
+      "default": "Claude Code default",
+      "opus": "Opus",
+      "sonnet": "Sonnet",
+      "haiku": "Haiku",
+      "hint": "Model: {model} · effort: {effort}",
+      "effortDefault": "Default effort",
+      "effortGroup": "Effort",
+      "claude": "Claude Code",
+      "otherAgents": "Other agents",
+      "soon": "soon",
+      "codex": "Codex",
+      "gemini": "Gemini",
+      "effort": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Very high",
+        "max": "Max"
       }
     }
   },
@@ -648,7 +702,8 @@
         "other": "lines {start}–{end}"
       },
       "oldSide": "(previous version)"
-    }
+    },
+    "openInEditor": "Open in editor"
   },
   "terminal": {
     "tabs": "Terminals",
@@ -930,6 +985,121 @@
     "HookFailed": "The {hook} hook failed:\n{output}",
     "MergeConflict": "There are conflicts to resolve in: {files}",
     "GitHubRateLimited": "GitHub rate-limited the API calls. Try again later. {resetAt}",
-    "InvalidSetting": "Invalid value for this setting. Nothing was saved."
+    "InvalidSetting": "Invalid value for this setting. Nothing was saved.",
+    "InvalidPath": "This path is outside the thread's folder: {path}",
+    "FileConflict": "The file changed on disk since it was opened."
+  },
+  "files": {
+    "panel": {
+      "tab": "Files",
+      "noThread": "Open a thread to see the files of its folder."
+    },
+    "tree": {
+      "title": "Files",
+      "label": "Thread files",
+      "filter": "Go to file",
+      "filterLabel": "Filter the loaded files",
+      "showIgnored": "Show ignored",
+      "ignored": "ignored",
+      "loading": "Loading the files",
+      "empty": "Empty folder.",
+      "noMatch": "No file in the open folders has \"{query}\".",
+      "error": "Could not read the folder.",
+      "retry": "Try again",
+      "markA": "new in this thread",
+      "markM": "changed in this thread",
+      "markR": "renamed in this thread"
+    },
+    "editor": {
+      "region": "File editor",
+      "back": "Back to the conversation",
+      "tabs": "Open files",
+      "close": "Close {path}",
+      "label": "Contents of {path}",
+      "state": {
+        "saved": "saved",
+        "dirty": "not saved · Ctrl S saves",
+        "saving": "saving…",
+        "unsaved": "not saved"
+      },
+      "save": "Save",
+      "viewDiff": "View in diff",
+      "dismiss": "Dismiss",
+      "saved": "{path} saved.",
+      "loading": "Opening the file",
+      "retry": "Try again",
+      "empty": {
+        "title": "No file open",
+        "text": "Pick a file in the tree or use Ctrl P."
+      },
+      "binary": {
+        "title": "Binary file",
+        "text": "{name} is not text ({size}). The editor only opens text."
+      },
+      "tooLarge": {
+        "title": "File too large for the editor",
+        "text": "{name} is {size}. Opening it here would slow the app down."
+      },
+      "missing": {
+        "title": "The file no longer exists",
+        "text": "{path} was deleted or renamed."
+      },
+      "error": {
+        "title": "Could not open the file"
+      },
+      "changed": {
+        "text": "The file changed on disk while you were editing.",
+        "reload": "Reload",
+        "keep": "Keep mine"
+      },
+      "conflict": {
+        "text": "The file changed on disk since you opened it. Saving now erases the other change.",
+        "overwrite": "Overwrite"
+      },
+      "deleted": {
+        "text": "The file was deleted on disk. Saving creates it again."
+      },
+      "discard": {
+        "title": "Close {path} without saving?",
+        "text": "Unsaved changes are lost.",
+        "confirm": "Close without saving",
+        "cancel": "Cancel"
+      }
+    },
+    "encoding": {
+      "utf-8": "UTF-8",
+      "utf-8-bom": "UTF-8 with BOM",
+      "utf-16le": "UTF-16 LE",
+      "utf-16be": "UTF-16 BE",
+      "latin1": "Latin-1"
+    },
+    "size": {
+      "bytes": "{n} B",
+      "kb": "{n} KB",
+      "mb": "{n} MB"
+    },
+    "cm": {
+      "find": "Find",
+      "replace": "Replace",
+      "next": "next",
+      "previous": "previous",
+      "all": "all",
+      "matchCase": "match case",
+      "regexp": "regexp",
+      "byWord": "by word",
+      "replaceOne": "replace",
+      "replaceAll": "replace all",
+      "close": "close",
+      "goToLine": "Go to line",
+      "go": "go",
+      "currentMatch": "current match",
+      "onLine": "on line",
+      "replacedOne": "replaced match on line $",
+      "replacedMany": "replaced $ matches",
+      "foldedLines": "Folded lines",
+      "unfoldedLines": "Unfolded lines",
+      "foldLine": "Fold line",
+      "unfoldLine": "Unfold line"
+    }
   }
 }

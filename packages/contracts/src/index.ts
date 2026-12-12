@@ -7,11 +7,13 @@ export {
   adeErrorTags,
   Busy,
   errorMessageKey,
+  FileConflict,
   GitError,
   GitHubAuthMissing,
   GitHubError,
   GitHubRateLimited,
   HookFailed,
+  InvalidPath,
   InvalidSetting,
   MergeConflict,
   NoChanges,
@@ -36,6 +38,19 @@ export {
   GitChanged,
 } from "./groups/diff.ts";
 export { AdeEvent, type AdeEventPayloads, EventsRpcs, EventsSubscribeRpc } from "./groups/events.ts";
+export {
+  FileContent,
+  FileContentKind,
+  FileEncoding,
+  FileEntry,
+  FileEntryKind,
+  FileEol,
+  FilesReadRpc,
+  FilesRpcs,
+  FilesTreeResult,
+  FilesTreeRpc,
+  FilesWriteRpc,
+} from "./groups/files.ts";
 export {
   GitCommitRpc,
   GitCreatePrRpc,
@@ -136,6 +151,7 @@ export {
   TerminalOutputEvent,
   TerminalResizeRpc,
   TerminalRpcs,
+  TerminalSnapshotEvent,
   TerminalSubscribeRpc,
   TerminalWriteRpc,
 } from "./groups/terminal.ts";
@@ -181,4 +197,11 @@ export {
   TurnUsage,
   WorktreeWorkspace,
 } from "./groups/thread.ts";
+export {
+  WORKSPACE_SEARCH_MAX,
+  WorkspaceEntry,
+  WorkspaceEntryKind,
+  WorkspaceRpcs,
+  WorkspaceSearchFilesRpc,
+} from "./groups/workspace.ts";
 export { ADE_RPC_PATH, type AdeRpcClient, AdeRpcGroup } from "./rpc.ts";

@@ -15,6 +15,7 @@ import * as RpcServer from "effect/rpc/RpcServer";
 
 import { DiffService } from "./diff/DiffService.ts";
 import { subscribeFrom } from "./events/EventFeed.ts";
+import { FilesService } from "./files/FilesService.ts";
 import { GitService } from "./git/GitService.ts";
 import { GitHubAuth } from "./github/GitHubAuth.ts";
 import { GitHubRepos } from "./github/GitHubRepos.ts";
@@ -30,6 +31,7 @@ import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
 import { shellArgsFor } from "./terminal/shell.ts";
 import { ThreadLifecycle } from "./thread/lifecycle.ts";
 import { messageParts, ThreadService } from "./thread/ThreadService.ts";
+import { WorkspaceSearch } from "./workspace/WorkspaceSearch.ts";
 import { WorktreeSetup } from "./worktreeSetup/WorktreeSetup.ts";
 
 /** Handlers of every RPC in `AdeRpcGroup`. Built once per server; they close over the services. */
@@ -44,9 +46,11 @@ export const rpcHandlers = (info: ServerInfo) =>
     const live = yield* ProjectEvents;
     const git = yield* GitService;
     const diff = yield* DiffService;
+    const files = yield* FilesService;
     const orchestrator = yield* Orchestrator;
     const prWatch = yield* PrWatcher;
     const setup = yield* WorktreeSetup;
+    const workspace = yield* WorkspaceSearch;
     const terminal = yield* makeTerminalHandlers;
     const lifecycle = yield* ThreadLifecycle;
     const settings = yield* SettingsService;
@@ -130,6 +134,10 @@ export const rpcHandlers = (info: ServerInfo) =>
       "pr.fixFailures": ({ threadId }) => prWatch.fixFailures(threadId),
       "diff.get": (input) => diff.get(input),
       "diff.discardFile": (input) => diff.discardFile(input).pipe(Effect.as({})),
+      "files.tree": (input) => files.tree(input),
+      "files.read": (input) => files.read(input),
+      "files.write": (input) => files.write(input),
+      "workspace.searchFiles": (input) => workspace.search(input),
     });
   });
 

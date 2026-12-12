@@ -36,6 +36,8 @@ export interface DiffViewProps {
   readonly onBack: () => void;
   /** The "Commit e PR" button of M1-07, when there is one. */
   readonly shipAction?: JSX.Element;
+  /** "Abrir no editor" of a file (the Files screen, 1.6.3), at a line of the new version. */
+  readonly onOpenFile?: (path: string, line?: number) => void;
 }
 
 const isTyping = (target: EventTarget | null): boolean =>
@@ -122,6 +124,7 @@ export function DiffView(props: DiffViewProps): JSX.Element {
       if (element === undefined) sections.delete(path);
       else sections.set(path, element);
     },
+    openFile: props.onOpenFile,
     openComposer: () => {
       if (ui.selection === undefined) return;
       setUi((draft) => {

@@ -172,6 +172,7 @@ const fakeTerminals = (open: Array<Terminal>, closed: Array<string>) =>
           if (index >= 0) open.splice(index, 1);
         }),
       get: () => Effect.die("not in these tests"),
+      history: () => Effect.die("not in these tests"),
       list: Effect.sync(() => [...open]),
       events: Stream.empty,
       subscribe: Effect.die("not in these tests"),

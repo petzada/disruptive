@@ -64,6 +64,19 @@ export class InvalidSetting extends Schema.TaggedError<InvalidSetting>()("Invali
   key: Schema.String,
 }) {}
 
+/** `files.*`: the path is absolute, has `..`, points into `.git/`, or a link takes it out of the worktree. */
+export class InvalidPath extends Schema.TaggedError<InvalidPath>()("InvalidPath", {
+  path: Schema.String,
+}) {}
+
+/**
+ * `files.write` with `expectedMtime`: the file changed on disk (or was deleted) since it was read.
+ * `mtime`: the one on disk now (`0` when the file is gone).
+ */
+export class FileConflict extends Schema.TaggedError<FileConflict>()("FileConflict", {
+  mtime: Schema.Number,
+}) {}
+
 /** Every typed error of the contract. RPCs declare the subset they can fail with. */
 export const AdeError = Schema.Union([
   NotFound,
@@ -83,6 +96,8 @@ export const AdeError = Schema.Union([
   MergeConflict,
   GitHubRateLimited,
   InvalidSetting,
+  InvalidPath,
+  FileConflict,
 ]);
 export type AdeError = typeof AdeError.Type;
 export type AdeErrorTag = AdeError["_tag"];
@@ -105,6 +120,8 @@ export const adeErrorTags: ReadonlyArray<AdeErrorTag> = [
   "MergeConflict",
   "GitHubRateLimited",
   "InvalidSetting",
+  "InvalidPath",
+  "FileConflict",
 ];
 
 /** i18n key and variables for an error: `t(key, vars)`. */
@@ -129,6 +146,8 @@ export function errorMessageKey(error: AdeError): {
       return { key: "errors.GitHubRateLimited", vars: { resetAt: error.resetAt } };
     case "InvalidSetting":
       return { key: "errors.InvalidSetting", vars: { key: error.key } };
+    case "InvalidPath":
+      return { key: "errors.InvalidPath", vars: { path: error.path } };
     default:
       return { key: `errors.${error._tag}`, vars: {} };
   }

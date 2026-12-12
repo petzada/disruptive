@@ -293,6 +293,25 @@
   font-weight: var(--weight-medium);
 }
 
+/* Abas do painel direito (Contexto e uso, Arquivos) */
+.panel-tabs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-tab-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-tab-body[hidden] {
+  display: none;
+}
+
 .panel-scroll {
   flex: 1;
   overflow-y: auto;

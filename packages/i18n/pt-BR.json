@@ -31,7 +31,8 @@
     },
     "rightPanel": {
       "title": "Contexto",
-      "empty": "O uso dos planos, o contexto da conversa e os arquivos da sessão aparecem aqui."
+      "empty": "O uso dos planos, o contexto da conversa e os arquivos da sessão aparecem aqui.",
+      "label": "Painel lateral"
     },
     "bottomPanel": {
       "title": "Terminal",
@@ -467,7 +468,7 @@
     },
     "composer": {
       "label": "Mensagem",
-      "placeholder": "Mensagem para o Claude Code",
+      "placeholder": "Mensagem para o Claude Code. Use @ para citar arquivos.",
       "placeholderBusy": "Mensagem para o Claude Code. Ela entra na fila enquanto ele trabalha.",
       "placeholderNew": "Descreva a tarefa.",
       "noServer": "Sem servidor: mensagens não podem ser enviadas agora.",
@@ -475,12 +476,10 @@
       "send": "Enviar",
       "sendHint": "Enviar (Enter)",
       "stop": "Parar",
-      "stopHint": "Parar (Esc duas vezes)",
-      "queued": "Na fila: {text}",
-      "queuedMore": {
-        "one": "+{count} na fila",
-        "other": "+{count} na fila"
-      }
+      "stopHint": "Parar (Esc duas vezes ou Ctrl+.)",
+      "queueHint": "Pôr na fila (Enter) · Enviar agora (Ctrl+Enter)",
+      "sendOptions": "Outras formas de enviar",
+      "workInFolder": "Trabalhar na pasta atual"
     },
     "footer": {
       "label": "Estado da thread",
@@ -510,6 +509,61 @@
         "description": "O Claude Code vai rodar comandos, instalar pacotes e editar ou apagar arquivos sem perguntar antes. As perguntas dele continuam chegando. Use só em código em que você confia.",
         "cancel": "Cancelar",
         "confirm": "Pular permissões"
+      }
+    },
+    "mention": {
+      "label": "Arquivos e pastas",
+      "title": "Arquivos e pastas",
+      "titleQuery": "Arquivos com \"{query}\"",
+      "chips": "Arquivos citados",
+      "remove": "Remover {path}",
+      "failed": "Não consegui buscar os arquivos agora.",
+      "emptyFolder": "Nenhum arquivo nesta pasta.",
+      "none": "Nenhum arquivo com \"{query}\"."
+    },
+    "queue": {
+      "label": {
+        "one": "Fila: {count} mensagem",
+        "other": "Fila: {count} mensagens"
+      },
+      "title": {
+        "one": "{count} na fila: sai quando o turno acabar",
+        "other": "{count} na fila: saem uma por turno"
+      },
+      "pause": "Pausar a fila",
+      "resume": "Continuar",
+      "pausedUser": "Fila pausada por você",
+      "pausedError": "Fila pausada: o turno terminou com erro",
+      "pausedInterrupted": "Fila pausada: o turno foi interrompido",
+      "pausedApproval": "Fila pausada: há uma aprovação esperando você",
+      "sendNow": "Mandar agora",
+      "sendNowHint": "Mandar agora: entra no turno atual e redireciona o agente",
+      "cannotSteer": "Este agente não aceita mensagens no meio do turno",
+      "edit": "Editar",
+      "remove": "Remover da fila",
+      "editLabel": "Editar a mensagem da fila",
+      "cancel": "Cancelar",
+      "save": "Salvar"
+    },
+    "model": {
+      "default": "Padrão do Claude Code",
+      "opus": "Opus",
+      "sonnet": "Sonnet",
+      "haiku": "Haiku",
+      "hint": "Modelo: {model} · esforço: {effort}",
+      "effortDefault": "Esforço padrão",
+      "effortGroup": "Esforço",
+      "claude": "Claude Code",
+      "otherAgents": "Outros agentes",
+      "soon": "em breve",
+      "codex": "Codex",
+      "gemini": "Gemini",
+      "effort": {
+        "low": "Baixo",
+        "medium": "Médio",
+        "high": "Alto",
+        "xhigh": "Muito alto",
+        "max": "Máximo"
       }
     }
   },
@@ -648,7 +702,8 @@
         "other": "linhas {start}–{end}"
       },
       "oldSide": "(versão anterior)"
-    }
+    },
+    "openInEditor": "Abrir no editor"
   },
   "terminal": {
     "tabs": "Terminais",
@@ -930,6 +985,121 @@
     "HookFailed": "O hook {hook} falhou:\n{output}",
     "MergeConflict": "Há conflitos para resolver em: {files}",
     "GitHubRateLimited": "O GitHub limitou as chamadas à API. Tente de novo mais tarde. {resetAt}",
-    "InvalidSetting": "Valor inválido para este ajuste. Nada foi salvo."
+    "InvalidSetting": "Valor inválido para este ajuste. Nada foi salvo.",
+    "InvalidPath": "Esse caminho fica fora da pasta da thread: {path}",
+    "FileConflict": "O arquivo mudou no disco desde que foi aberto."
+  },
+  "files": {
+    "panel": {
+      "tab": "Arquivos",
+      "noThread": "Abra uma thread para ver os arquivos da pasta dela."
+    },
+    "tree": {
+      "title": "Arquivos",
+      "label": "Arquivos da thread",
+      "filter": "Ir para arquivo",
+      "filterLabel": "Filtrar os arquivos carregados",
+      "showIgnored": "Mostrar ignorados",
+      "ignored": "ignorado",
+      "loading": "Carregando os arquivos",
+      "empty": "Pasta vazia.",
+      "noMatch": "Nenhum arquivo das pastas abertas tem \"{query}\".",
+      "error": "Não deu para ler a pasta.",
+      "retry": "Tentar de novo",
+      "markA": "novo nesta thread",
+      "markM": "mudado nesta thread",
+      "markR": "renomeado nesta thread"
+    },
+    "editor": {
+      "region": "Editor de arquivos",
+      "back": "Voltar à conversa",
+      "tabs": "Arquivos abertos",
+      "close": "Fechar {path}",
+      "label": "Conteúdo de {path}",
+      "state": {
+        "saved": "salvo",
+        "dirty": "não salvo · Ctrl S salva",
+        "saving": "salvando…",
+        "unsaved": "não salvo"
+      },
+      "save": "Salvar",
+      "viewDiff": "Ver no diff",
+      "dismiss": "Dispensar",
+      "saved": "{path} salvo.",
+      "loading": "Abrindo o arquivo",
+      "retry": "Tentar de novo",
+      "empty": {
+        "title": "Nenhum arquivo aberto",
+        "text": "Escolha um arquivo na árvore ou use Ctrl P."
+      },
+      "binary": {
+        "title": "Arquivo binário",
+        "text": "{name} não é texto ({size}). O editor só abre texto."
+      },
+      "tooLarge": {
+        "title": "Arquivo grande demais para o editor",
+        "text": "{name} tem {size}. Abrir aqui deixaria o app lento."
+      },
+      "missing": {
+        "title": "O arquivo não existe mais",
+        "text": "{path} foi apagado ou renomeado."
+      },
+      "error": {
+        "title": "Não deu para abrir o arquivo"
+      },
+      "changed": {
+        "text": "O arquivo mudou no disco enquanto você editava.",
+        "reload": "Recarregar",
+        "keep": "Manter o meu"
+      },
+      "conflict": {
+        "text": "O arquivo mudou no disco desde que você abriu. Salvar agora apaga a outra mudança.",
+        "overwrite": "Sobrescrever"
+      },
+      "deleted": {
+        "text": "O arquivo foi apagado no disco. Salvar cria ele de novo."
+      },
+      "discard": {
+        "title": "Fechar {path} sem salvar?",
+        "text": "As mudanças que não foram salvas se perdem.",
+        "confirm": "Fechar sem salvar",
+        "cancel": "Cancelar"
+      }
+    },
+    "encoding": {
+      "utf-8": "UTF-8",
+      "utf-8-bom": "UTF-8 com BOM",
+      "utf-16le": "UTF-16 LE",
+      "utf-16be": "UTF-16 BE",
+      "latin1": "Latin-1"
+    },
+    "size": {
+      "bytes": "{n} B",
+      "kb": "{n} KB",
+      "mb": "{n} MB"
+    },
+    "cm": {
+      "find": "Procurar",
+      "replace": "Substituir",
+      "next": "próximo",
+      "previous": "anterior",
+      "all": "todos",
+      "matchCase": "maiúsculas",
+      "regexp": "regex",
+      "byWord": "palavra inteira",
+      "replaceOne": "substituir",
+      "replaceAll": "substituir todos",
+      "close": "fechar",
+      "goToLine": "Ir para a linha",
+      "go": "ir",
+      "currentMatch": "resultado atual",
+      "onLine": "na linha",
+      "replacedOne": "resultado da linha $ substituído",
+      "replacedMany": "$ resultados substituídos",
+      "foldedLines": "Linhas recolhidas",
+      "unfoldedLines": "Linhas abertas",
+      "foldLine": "Recolher a linha",
+      "unfoldLine": "Abrir a linha"
+    }
   }
 }
