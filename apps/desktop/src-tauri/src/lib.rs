@@ -1,18 +1,39 @@
 //! Casca desktop do disruptive (Tauri 2). O Rust fica fino: janela, bandeja,
-//! deep link, notificações e cofre do sistema. A interface é o `apps/web`.
+//! deep link, notificações, cofre do sistema e o sidecar do ade-server.
+//! A interface é o `apps/web`.
 
 mod commands;
 mod deep_link;
+#[cfg(windows)]
+mod job;
 mod main_window;
+pub mod sidecar;
 mod smoke;
 mod tray;
 pub mod vault;
 
+use std::sync::Arc;
+
 use tauri::webview::PageLoadEvent;
+use tauri::{Emitter, Manager, RunEvent};
 use tauri_plugin_window_state::StateFlags;
+
+use crate::sidecar::{Sidecar, SidecarEvent};
+
+/// Evento à UI a cada vez que o sidecar fica pronto (na abertura e depois de um
+/// reinício), com `{ port, token }`. A porta e o token mudam a cada reinício.
+pub const ADE_READY_EVENT: &str = "ade-ready";
+/// Evento à UI quando o sidecar desistiu de voltar, com `{ reason }`.
+pub const ADE_FAILED_EVENT: &str = "ade-failed";
+
+#[derive(Clone, serde::Serialize)]
+struct FailedPayload {
+    reason: String,
+}
 
 /// Monta e roda o app. Devolve o código de saída do processo.
 pub fn run() -> i32 {
+    let smoke_sidecar = smoke::sidecar::enabled();
     let smoke = smoke::enabled();
     vault::init();
 
@@ -22,7 +43,7 @@ pub fn run() -> i32 {
     // `disruptive://` clicado no navegador) passa os argumentos à instância
     // aberta, que entrega o link ao plugin de deep link e vem para a frente.
     // No teste de fumaça fica de fora, para não "passar" só por achar o app aberto.
-    if !smoke {
+    if !smoke && !smoke_sidecar {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             main_window::show(app);
         }));
@@ -47,6 +68,7 @@ pub fn run() -> i32 {
             commands::vault_has,
             commands::vault_delete,
             tray::tray_set_labels,
+            commands::ade_connection,
         ])
         .on_page_load(move |webview, payload| {
             if smoke && payload.event() == PageLoadEvent::Finished {
@@ -55,9 +77,14 @@ pub fn run() -> i32 {
         })
         .setup(move |app| {
             tray::setup(app)?;
-            deep_link::setup(app.handle(), !smoke);
+            deep_link::setup(app.handle(), !smoke && !smoke_sidecar);
+            let sidecar = start_sidecar(app.handle(), smoke_sidecar);
+            app.manage(sidecar.clone());
             if smoke {
                 smoke::start_watchdog(app.handle().clone());
+            }
+            if smoke_sidecar {
+                smoke::sidecar::start(app.handle().clone(), sidecar);
             }
             Ok(())
         })
@@ -66,5 +93,40 @@ pub fn run() -> i32 {
 
     // Fechar a janela principal encerra o app (o padrão do Tauri quando a última
     // janela fecha). Esconder na bandeja fica para depois, se o produto pedir.
-    app.run_return(|_, _| {})
+    let code = app.run_return(|app, event| {
+        if let RunEvent::Exit = event {
+            if let Some(sidecar) = app.try_state::<Sidecar>() {
+                sidecar.shutdown();
+            }
+        }
+    });
+    if smoke_sidecar {
+        let _ = std::fs::remove_dir_all(smoke_data_dir());
+    }
+    code
+}
+
+/// Pasta de dados descartável do `--smoke-sidecar`, para não mexer nos dados reais.
+fn smoke_data_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("disruptive-smoke-sidecar-{}", std::process::id()))
+}
+
+fn start_sidecar(app: &tauri::AppHandle, smoke_sidecar: bool) -> Sidecar {
+    let mut options = sidecar::Options::beside_current_exe();
+    if smoke_sidecar {
+        options.data_dir = Some(smoke_data_dir());
+    }
+    let handle = app.clone();
+    Sidecar::start(
+        options,
+        Arc::new(move |event| {
+            // O payload leva o token para a UI; ele não passa por log nenhum.
+            let _ = match event {
+                SidecarEvent::Ready(connection) => handle.emit(ADE_READY_EVENT, connection),
+                SidecarEvent::Failed(reason) => {
+                    handle.emit(ADE_FAILED_EVENT, FailedPayload { reason })
+                }
+            };
+        }),
+    )
 }

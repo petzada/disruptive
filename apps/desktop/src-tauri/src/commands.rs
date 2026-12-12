@@ -28,3 +28,19 @@ pub async fn vault_has(account: String) -> Result<bool, String> {
 pub async fn vault_delete(account: String) -> Result<bool, String> {
     blocking(move || vault::delete(&account)).await
 }
+
+/// Até quanto o `ade_connection` espera o sidecar ficar pronto. Cobre a partida
+/// e os reinícios (4 partidas de até 15 s, mais o backoff).
+const ADE_WAIT: std::time::Duration = std::time::Duration::from_secs(75);
+
+/// `{ port, token }` do ade-server. Se a UI chamar cedo, ou durante um reinício,
+/// espera o sidecar ficar pronto. Erro com o motivo se ele desistiu.
+#[tauri::command]
+pub async fn ade_connection(
+    sidecar: tauri::State<'_, crate::sidecar::Sidecar>,
+) -> Result<crate::sidecar::Connection, String> {
+    let sidecar = sidecar.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || sidecar.connection(ADE_WAIT))
+        .await
+        .map_err(|_| "a tarefa do sidecar falhou".to_string())?
+}
