@@ -6,6 +6,7 @@ import { mount } from "../../../../packages/ui/test/fixtures/mount.tsx";
 import { AdeContext } from "../../src/lib/ade/context.ts";
 import { UpdaterContext, type UpdaterController } from "../../src/lib/updater/index.ts";
 import { AboutSection } from "../../src/settings/AboutSection.tsx";
+import { createLegalDocs, LegalDocDialog } from "../../src/settings/about/LegalDocDialog.tsx";
 import type { LegalDoc } from "../../src/settings/about/legal.ts";
 import { UpdateNoticeView } from "../../src/settings/about/UpdateNotice.tsx";
 
@@ -66,4 +67,23 @@ export function mountNoticeWithoutProvider() {
       <UpdateNoticeView running={() => 0} />
     </I18nProvider>
   ));
+}
+
+/** Only the license texts: two buttons and the dialog, as in Ajustes › Sobre. */
+export function mountLegalDocs(load: (doc: LegalDoc) => Promise<string>) {
+  const i18n = createI18n({ locale: "pt-BR" });
+  return mount(() => {
+    const docs = createLegalDocs(load);
+    return (
+      <I18nProvider i18n={i18n}>
+        <button type="button" class="open-notices" onClick={() => docs.open("notices")}>
+          notices
+        </button>
+        <button type="button" class="open-license" onClick={() => docs.open("license")}>
+          license
+        </button>
+        <LegalDocDialog open={docs.current()} onClose={() => docs.close()} />
+      </I18nProvider>
+    );
+  });
 }

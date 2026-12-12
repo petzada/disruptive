@@ -6,7 +6,6 @@
 import { useI18n } from "@disruptive/i18n";
 import { Button, Icon } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
-import { onCleanup } from "solid-js";
 
 import { AboutServerVersion } from "./AboutServerVersion.tsx";
 import { REQUIRED_ATTRIBUTION } from "./about/attribution.ts";
@@ -37,16 +36,6 @@ function ExternalLink(props: { readonly href: string; readonly children: JSX.Ele
 export function AboutSection(props: AboutSectionProps = {}): JSX.Element {
   const i18n = useI18n();
   const docs = createLegalDocs(props.loadDoc);
-  // Esc with a text open closes only the text: Ajustes also closes on Esc (window listener), so this
-  // one runs first, in the capture phase, and stops the key there.
-  const onEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || docs.current() === undefined) return;
-    event.preventDefault();
-    event.stopPropagation();
-    docs.close();
-  };
-  window.addEventListener("keydown", onEscape, true);
-  onCleanup(() => window.removeEventListener("keydown", onEscape, true));
   return (
     <>
       <h1 class="set-title">{i18n.t("settings.about.title")}</h1>

@@ -5,7 +5,7 @@
 import { useI18n } from "@disruptive/i18n";
 import { Button, Dialog, Spinner } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
-import { createSignal, Match, Switch } from "solid-js";
+import { createSignal, Match, onCleanup, Switch } from "solid-js";
 
 import { type LegalDoc, loadLegalDoc } from "./legal.ts";
 
@@ -14,12 +14,29 @@ export type OpenDoc =
   | { readonly doc: LegalDoc; readonly kind: "ready"; readonly text: string }
   | { readonly doc: LegalDoc; readonly kind: "failed" };
 
-/** The open document and how to open one. The text loads on open; a late answer for another doc is dropped. */
+/**
+ * The open document and how to open one. The text loads on open; a late answer for another doc is
+ * dropped. Call it inside a component: Esc with a text open closes only the text (Ajustes also closes
+ * on Esc, from a window listener), so this one runs first, in the capture phase, and stops the key.
+ */
 export function createLegalDocs(load: (doc: LegalDoc) => Promise<string> = loadLegalDoc) {
   const [current, setCurrent] = createSignal<OpenDoc | undefined>(undefined);
   let token = 0;
+  const close = () => {
+    token++;
+    setCurrent(undefined);
+  };
+  const onEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || current() === undefined) return;
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+  };
+  window.addEventListener("keydown", onEscape, true);
+  onCleanup(() => window.removeEventListener("keydown", onEscape, true));
   return {
     current,
+    close,
     open(doc: LegalDoc) {
       const mine = ++token;
       setCurrent({ doc, kind: "loading" });
@@ -31,10 +48,6 @@ export function createLegalDocs(load: (doc: LegalDoc) => Promise<string> = loadL
           if (mine === token) setCurrent({ doc, kind: "failed" });
         },
       );
-    },
-    close() {
-      token++;
-      setCurrent(undefined);
     },
   };
 }

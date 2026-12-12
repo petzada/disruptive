@@ -139,21 +139,33 @@ describe("Ajustes › Sobre", () => {
     await waitFor(() => installs === 1);
   });
 
-  test("the third-party notices open inside the app as plain text", async () => {
-    const asked: string[] = [];
-    mountAbout(createUpdater(undefined), {
-      loadDoc: async (doc) => {
-        asked.push(doc);
-        return "# Avisos de terceiros\n<script>x</script>";
-      },
-    });
+  test("offers the license and the notices to read inside the app", async () => {
+    mountAbout(createUpdater(undefined));
     await settle();
-    button("Ver avisos").click();
+    expect(button("Ver licença")).toBeDefined();
+    expect(button("Ver avisos")).toBeDefined();
+  });
+});
+
+describe("license texts", () => {
+  const click = (selector: string) => {
+    const element = document.querySelector<HTMLButtonElement>(selector);
+    if (element === null) throw new Error(`missing ${selector}`);
+    element.click();
+  };
+
+  test("the third-party notices open inside the app as plain text, and Esc closes only them", async () => {
+    const asked: string[] = [];
+    unmount = fixtures.mountLegalDocs(async (doc) => {
+      asked.push(doc);
+      return "# Avisos de terceiros\n<script>x</script>";
+    }).unmount;
+    click(".open-notices");
     await waitFor(() => document.querySelector(".about-doc pre") !== null);
     expect(asked).toEqual(["notices"]);
     expect(document.querySelector(".about-doc pre")?.textContent).toBe("# Avisos de terceiros\n<script>x</script>");
     expect(document.querySelector(".about-doc script")).toBeNull();
-    // Esc closes only the text, and the key does not reach Ajustes (which also closes on Esc).
+    // Esc closes only the text: the key does not reach Ajustes (which also closes on Esc).
     let reached = false;
     const listener = (event: KeyboardEvent) => {
       if (event.key === "Escape") reached = true;
@@ -166,9 +178,8 @@ describe("Ajustes › Sobre", () => {
   });
 
   test("a license text that fails to load says so", async () => {
-    mountAbout(createUpdater(undefined), { loadDoc: async () => Promise.reject(new Error("missing")) });
-    await settle();
-    button("Ver licença").click();
+    unmount = fixtures.mountLegalDocs(async () => Promise.reject(new Error("missing"))).unmount;
+    click(".open-license");
     await waitFor(() => bodyText().includes("Não consegui abrir o texto."));
   });
 });
