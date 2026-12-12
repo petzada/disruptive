@@ -22,6 +22,7 @@ export const settingsState = (over: Partial<SettingsState["settings"]> = {}): Se
     autoCompact: true,
     autoCompactPercent: 85,
     claudeAiConnectors: false,
+    onboardingCompletedAt: null,
     ...over,
   },
   defaults: {

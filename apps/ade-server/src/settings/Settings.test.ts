@@ -40,8 +40,10 @@ describe("Settings", () => {
           detectRoots: [abs("x"), abs("x"), abs("y")],
           terminalShell: "bash",
           autoCompactPercent: 70,
+          onboardingCompletedAt: "2026-12-12T10:00:00.000Z",
         });
         expect(state.settings).toMatchObject({
+          onboardingCompletedAt: "2026-12-12T10:00:00.000Z",
           claudeAiConnectors: true,
           defaultModel: "sonnet",
           defaultEffort: "high",
@@ -74,6 +76,9 @@ describe("Settings", () => {
           ["autoCompactPercent", { autoCompactPercent: 40 }],
           ["autoCompactPercent", { autoCompactPercent: 85.5 }],
           ["defaultPermissionMode", { defaultPermissionMode: "ask" }],
+          ["onboardingCompletedAt", { onboardingCompletedAt: "ontem" }],
+          ["onboardingCompletedAt", { onboardingCompletedAt: "2026-13-40T00:00:00.000Z" }],
+          ["onboardingCompletedAt", { onboardingCompletedAt: true }],
         ];
         for (const [key, patch] of cases) {
           const error = yield* Effect.flip(

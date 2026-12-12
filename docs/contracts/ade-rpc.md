@@ -330,6 +330,7 @@ Spec M1-08 §Ajustes. Código: `apps/ade-server/src/settings/Settings.ts` (servi
   - `defaultPermissionMode: "auto"|"bypass"` (`auto`): `permissionModeDefault` dos projetos adicionados daí em diante;
   - `autoCompact: boolean` (`true`) e `autoCompactPercent: number` (85, inteiro de 50 a 95): compactação automática do Claude Code;
   - `claudeAiConnectors: boolean` (`false`): carrega os conectores da conta claude.ai nas sessões do agente (custam centenas de milhares de tokens por turno; spike 0.5.3).
+  - `onboardingCompletedAt: string | null` (`null`): quando a primeira abertura (1.8.1) foi concluída ou pulada, ISO 8601 UTC (`Date.toISOString`). Com `null` e nenhum projeto, a UI abre a primeira abertura sozinha; a rota `#/welcome[/<passo>]` abre sempre (Ajustes › Geral › Rever a primeira abertura e a faixa "Deixe tudo pronto").
 - **`defaults`** diz o que cada `null` significa neste PC (`terminalShell`, `worktreesDir`, `detectRoots`, `cloneDir`), para a UI mostrar.
 - **Efeito:** threads novas (modelo, esforço, pasta da worktree), projetos novos (permissão), `project.clone` sem `parentDir`, `project.detect` sem `roots`, `terminal.create` (shell) e cada sessão nova do agente (conectores e compactação; uma sessão já aberta segue com o que tinha até ser reaberta).
 - **Validação:** caminhos absolutos, sem espaços nas pontas, até 1024 caracteres; modelo `[A-Za-z0-9._:[]-]`, até 100; o pedido inteiro é recusado com `InvalidSetting {key}` (a primeira chave inválida) e nada é gravado.

@@ -1,10 +1,11 @@
 /** Ajustes › Geral (screen 12, spec m1/08): language, theme, folders, terminal shell and notifications. */
 import type { Settings } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
-import { Icon, Select } from "@disruptive/ui";
+import { Button, Icon, Select } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createUniqueId, For } from "solid-js";
 
+import { onboardingPath } from "../lib/onboarding/state.ts";
 import { usePrefs } from "../lib/prefs/context.ts";
 import { isLocalePreference } from "../lib/prefs/locale.ts";
 import type { NotificationPreference } from "../lib/prefs/notifications.ts";
@@ -27,6 +28,7 @@ export function GeneralSection(): JSX.Element {
     detect: `set-detect-${createUniqueId()}`,
     shell: `set-shell-${createUniqueId()}`,
     notify: `set-notify-${createUniqueId()}`,
+    firstRun: `set-first-run-${createUniqueId()}`,
   };
   // Language names stay in their own language, so they are findable whatever the UI language is.
   const localeOptions = createMemo(() => [
@@ -106,6 +108,19 @@ export function GeneralSection(): JSX.Element {
             value={prefs.notifications()}
             onChange={prefs.setNotifications}
           />
+        </SetRow>
+      </SetSection>
+
+      <SetSection title={i18n.t("settings.general.firstRun.section")}>
+        <SetRow
+          titleId={ids.firstRun}
+          title={i18n.t("settings.general.firstRun.label")}
+          caption={i18n.t("settings.general.firstRun.help")}
+        >
+          {/* The hash route (works without a router in tests): the first run opens over this screen. */}
+          <Button size="sm" variant="secondary" icon="list-check" onClick={() => (location.hash = onboardingPath())}>
+            {i18n.t("settings.general.firstRun.open")}
+          </Button>
         </SetRow>
       </SetSection>
 

@@ -1,6 +1,7 @@
 import { createRouter, hashHistory } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 
+import { OnboardingRoot } from "./onboarding/OnboardingRoot.tsx";
 import { SettingsPage } from "./settings/SettingsPage.tsx";
 import { Home } from "./shell/Home.tsx";
 import { Shell } from "./shell/Shell.tsx";
@@ -15,6 +16,8 @@ export const Router = createRouter({
   routes: [
     { path: "/", component: Home },
     { path: "/settings/:section?", component: SettingsPage },
+    // The first run (1.8.1) goes over the shell body; the center under it is the empty Home.
+    { path: "/welcome/:step?", component: Home },
     { path: "/new/:projectId?", component: NewThreadPage },
     { path: "/thread/:threadId", component: ThreadPage },
     { path: "*", component: Home },
@@ -23,5 +26,13 @@ export const Router = createRouter({
 });
 
 export function App(): JSX.Element {
-  return <Router>{(route) => <Shell>{route.children}</Shell>}</Router>;
+  return (
+    <Router>
+      {(route) => (
+        <OnboardingRoot>
+          <Shell>{route.children}</Shell>
+        </OnboardingRoot>
+      )}
+    </Router>
+  );
 }
