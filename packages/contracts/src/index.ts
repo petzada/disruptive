@@ -125,6 +125,7 @@ export {
   TerminalOutputEvent,
   TerminalResizeRpc,
   TerminalRpcs,
+  TerminalSnapshotEvent,
   TerminalSubscribeRpc,
   TerminalWriteRpc,
 } from "./groups/terminal.ts";

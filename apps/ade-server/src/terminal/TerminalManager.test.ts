@@ -5,10 +5,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 
 import { PtyAdapter, type PtyExitEvent, type PtyProcess, type PtySpawnInput } from "./PtyAdapter.ts";
-import { exitCodeOf, layer, type TerminalManagerOptions } from "./TerminalManager.ts";
+import {
+  appendHistory,
+  exitCodeOf,
+  layer,
+  type TerminalEvent,
+  type TerminalManagerOptions,
+} from "./TerminalManager.ts";
 import { type Harness, makeHarness } from "./testing.ts";
 
 interface FakePty extends PtyProcess {
@@ -173,6 +181,46 @@ describe("TerminalManager (fake PTY)", () => {
     expect(fake.spawned).toHaveLength(0);
   });
 
+  test("events starts with a snapshot of each terminal's recent output, then goes live", async () => {
+    await start({ flushIntervalMs: 1 });
+    const [a, b, c] = await harness.run(
+      Effect.all([harness.manager.create(), harness.manager.create(), harness.manager.create()]),
+    );
+    if (a === undefined || b === undefined || c === undefined) throw new Error("expected three terminals");
+    const [ptyA, ptyB] = fake.spawned as [FakePty, FakePty];
+    ptyA.emit("PS> ping\r\n");
+    ptyB.emit("$ ls\r\n");
+    await harness.waitFor(a.id, /ping/);
+    await harness.waitFor(b.id, /ls/);
+    expect(await harness.run(harness.manager.history(a.id))).toBe("PS> ping\r\n");
+
+    const received: TerminalEvent[] = [];
+    const fiber = Effect.runFork(
+      Stream.runForEach(harness.manager.events, (event) => Effect.sync(() => received.push(event))),
+    );
+    await Bun.sleep(20);
+    ptyA.emit("Resposta\r\n");
+    await harness.waitFor(a.id, /Resposta/);
+    await Bun.sleep(20);
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    // The terminal with no output yet (c) gets no snapshot.
+    expect(received).toEqual([
+      { type: "terminal.snapshot", id: a.id, data: "PS> ping\r\n" },
+      { type: "terminal.snapshot", id: b.id, data: "$ ls\r\n" },
+      { type: "terminal.output", id: a.id, data: "Resposta\r\n" },
+    ]);
+  });
+
+  test("the history keeps only the newest output", async () => {
+    await start({ flushIntervalMs: 1, historyLimit: 8 });
+    const terminal = await harness.run(harness.manager.create());
+    (fake.spawned[0] as FakePty).emit("0123456789abcdef");
+    await harness.waitFor(terminal.id, /f$/);
+    expect(await harness.run(harness.manager.history(terminal.id))).toBe("89abcdef");
+    const missing = await harness.run(Effect.flip(harness.manager.history("nope")));
+    expect(missing._tag).toBe("NotFound");
+  });
+
   test("shutting down kills every terminal", async () => {
     await start();
     await harness.run(Effect.all([harness.manager.create(), harness.manager.create()]));
@@ -187,5 +235,21 @@ describe("exitCodeOf", () => {
     expect(exitCodeOf({ exitCode: null, signal: "SIGTERM" })).toBe(143);
     expect(exitCodeOf({ exitCode: null, signal: "SIGKILL" })).toBe(137);
     expect(exitCodeOf({ exitCode: null, signal: null })).toBe(1);
+  });
+});
+
+describe("appendHistory", () => {
+  test("keeps everything under the limit", () => {
+    expect(appendHistory("ab", "cd", 10)).toBe("abcd");
+  });
+
+  test("cuts the oldest part, at the next line break when one is close", () => {
+    expect(appendHistory("", "0123456789", 4)).toBe("6789");
+    expect(appendHistory("line one\nline two\n", "end", 12)).toBe("line two\nend");
+  });
+
+  test("never starts with half a surrogate pair", () => {
+    const cut = appendHistory("", "x\u{1F600}yz", 3);
+    expect(cut).toBe("yz");
   });
 });

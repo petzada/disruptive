@@ -8,11 +8,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 
 import { isBunTerminalAvailable } from "./BunPtyAdapter.ts";
 import { POWERSHELL_UTF8_SETUP, resolveDefaultShell, type ShellCommand } from "./shell.ts";
 import { layerBun } from "./TerminalManager.ts";
-import { type Harness, makeHarness } from "./testing.ts";
+import { type Harness, makeHarness, stripAnsi } from "./testing.ts";
 
 const windows = process.platform === "win32";
 const TIMEOUT = 120_000;
@@ -145,6 +146,52 @@ describe.skipIf(!isBunTerminalAvailable())("TerminalManager over Bun.Terminal", 
       expect(harness.events.some((e) => e.type === "terminal.exited" && e.id === terminal.id)).toBe(true);
       const missing = await harness.run(Effect.flip(harness.manager.get(terminal.id)));
       expect(missing._tag).toBe("NotFound");
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "Ctrl+C (\\x03) interrupts the foreground command within 3 s and the shell lives on",
+    async () => {
+      const terminal = await harness.run(harness.manager.create());
+      await harness.waitFor(terminal.id, PROMPT);
+      let from = harness.text(terminal.id).length;
+      if (windows) {
+        // `ping -t` runs until interrupted (issue #126: it used to ignore Ctrl+C).
+        await harness.run(harness.manager.write(terminal.id, `ping -t 127.0.0.1${ENTER}`));
+        await harness.waitFor(terminal.id, /127\.0\.0\.1.*\r?\n[^\r\n]*\S/, { from });
+      } else {
+        await harness.run(harness.manager.write(terminal.id, `echo "SLE""EPING"; sleep 60${ENTER}`));
+        await harness.waitFor(terminal.id, /SLEEPING\r?\n/, { from });
+        await Bun.sleep(200);
+      }
+      from = harness.text(terminal.id).length;
+      const sent = Date.now();
+      await harness.run(harness.manager.write(terminal.id, "\x03"));
+      // The prompt comes back: the command ended and the shell is in charge again.
+      await harness.waitFor(terminal.id, PROMPT, { from, timeoutMs: 3_000 });
+      expect(Date.now() - sent).toBeLessThan(3_000);
+      expect((await harness.run(harness.manager.get(terminal.id))).status).toBe("running");
+
+      from = harness.text(terminal.id).length;
+      await harness.run(harness.manager.write(terminal.id, echoCommand("VIVO_DEPOIS") + ENTER));
+      await harness.waitFor(terminal.id, /VIVO_DEPOIS\r?\n/, { from });
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "the recent output comes back as a snapshot at the start of events",
+    async () => {
+      const terminal = await harness.run(harness.manager.create());
+      await harness.waitFor(terminal.id, PROMPT);
+      await harness.run(harness.manager.write(terminal.id, echoCommand("HISTORICO_1") + ENTER));
+      await harness.waitFor(terminal.id, /HISTORICO_1\r?\n/);
+      const first = await harness.run(harness.manager.events.pipe(Stream.take(1), Stream.runCollect));
+      const snapshot = first[0];
+      expect(snapshot?.type).toBe("terminal.snapshot");
+      expect(snapshot?.id).toBe(terminal.id);
+      expect(stripAnsi(snapshot?.type === "terminal.snapshot" ? snapshot.data : "")).toContain("HISTORICO_1");
     },
     TIMEOUT,
   );
