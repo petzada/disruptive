@@ -7,6 +7,7 @@ import type * as RpcClientError from "effect/rpc/RpcClientError";
 
 import { ApprovalRpcs } from "./groups/approval.ts";
 import { AttachmentRpcs } from "./groups/attachment.ts";
+import { CommandsRpcs } from "./groups/commands.ts";
 import { DiffRpcs } from "./groups/diff.ts";
 import { EventsRpcs } from "./groups/events.ts";
 import { FilesRpcs } from "./groups/files.ts";
@@ -42,6 +43,7 @@ export const AdeRpcGroup = ServerRpcs.merge(
   FilesRpcs,
   WorkspaceRpcs,
   AttachmentRpcs,
+  CommandsRpcs,
 );
 export type AdeRpcGroup = typeof AdeRpcGroup;
 

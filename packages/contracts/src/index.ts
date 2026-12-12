@@ -39,6 +39,14 @@ export {
   AttachmentUploadRpc,
 } from "./groups/attachment.ts";
 export {
+  BUILTIN_COMMANDS,
+  type BuiltinCommand,
+  CommandSource,
+  CommandsListRpc,
+  CommandsRpcs,
+  SlashCommand,
+} from "./groups/commands.ts";
+export {
   DiffBase,
   DiffDiscardFileRpc,
   DiffFile,
