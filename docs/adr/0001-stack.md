@@ -55,7 +55,7 @@ docs/             decisões, ADRs, specs e roadmap
 ## A verificar no M0
 Cada item fecha uma issue do M0. Se a verificação falhar, o plano B já está decidido:
 - **PTY no Bun compilado:** usar a API de terminal do Bun. **Plano B:** `node-pty` num processo Node mínimo, filho do sidecar.
-- **`@ff-labs/fff-node` no Bun:** **plano B:** busca com ripgrep (`rg`) embarcado.
+- **`@ff-labs/fff-node` no Bun:** **plano B:** busca com ripgrep (`rg`) embarcado. **Verificado (0.5.2, #20): fica o fff.** Funciona no Bun compilado, mas a `fff_c.dll` não vai para dentro do .exe. O fff-node e as peças nativas dele vão em `node_modules/`, ao lado do sidecar (resources do Tauri), e são carregados por caminho absoluto. Detalhes em `spikes/0.5.2-fff/RESULTADO.md`.
 - **Effect 4 com `@effect/platform-bun`** e `bun:sqlite`: **plano B:** adaptar o `nodeSqliteClient` do T3 para `bun:sqlite`.
 - **Sidecar no Tauri 2 em Windows** (start, stop e restart com o app): obrigatório, sem plano B.
 - **Cofre do Windows pelo Tauri** (plugin `keyring` ou `stronghold`): usar `keyring`, que é o Credential Manager do Windows.
