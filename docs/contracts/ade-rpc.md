@@ -20,7 +20,10 @@ Thread    { id, projectId, title, slug, status: "idle"|"running"|"waiting"|"erro
             provider: "claude", model, effort?, permissionMode: "auto"|"bypass",
             providerSessionId?, contextUsage?: { usedTokens, windowTokens },
             pr?: { number, url, state, checks: "pending"|"passing"|"failing"|"none" },
-            issue?: { number, url, title }, createdAt, updatedAt, archivedAt? }
+            issue?: { number, url, title }, setup?: ThreadSetup, createdAt, updatedAt, archivedAt? }
+ThreadSetup { status: "running"|"succeeded"|"failed"|"skipped", kind: "script"|"install",
+            command, startedAt, finishedAt?, exitCode?,
+            failure?: "exit"|"timeout"|"spawn"|"cancelled"|"interrupted" }
 Message   { id, threadId, role: "user"|"assistant"|"system", parts: Part[], createdAt, turnId?,
             usage?: TurnUsage }   // usage: na mensagem do assistente de um turno terminado
 Part      = Text { text } | Image { attachmentId, mime } | FileRef { path, range? }
@@ -58,12 +61,14 @@ Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 | | `github.listIssues` | `{projectId, query?}` → `{number, title, url, labels}[]` |
 | thread | `thread.list` | `{projectId, includeArchived?}` → `Thread[]`, do `updatedAt` mais recente ao mais antigo |
 | | `thread.create` | `{projectId, text?, parts?, mode?: "worktree"|"folder", issueNumber?, issueTitle?}` → `Thread` (erros: `NotFound`, `GitError`). Ver [Threads (1.2.1)](#threads-121) |
-| | `thread.get` | `{id}` → `{thread, messages: Message[], queue: QueuedMessage[], approvals: Approval[]}` (erro: `NotFound`; tudo do mais antigo ao mais novo) |
+| | `thread.get` | `{id}` → `{thread, messages: Message[], queue: QueuedMessage[], approvals: Approval[], setupOutput?}` (erro: `NotFound`; tudo do mais antigo ao mais novo; `setupOutput`: os últimos 64 KB da saída do setup, também enquanto ele roda) |
 | | `thread.rename` | `{id, title}` → `Thread` (erro: `NotFound`; o slug e a branch não mudam; título vazio não muda nada) |
 | | `thread.archive` | `{id, removeWorktree: boolean}` → `{}` |
 | | `thread.setPermissionMode` | `{id, mode}` → `Thread` (erro: `NotFound`) |
 | | `thread.setModel` | `{id, model, effort?}` → `Thread` (erro: `NotFound`; sem `effort`, o esforço é limpo) |
-| message | `message.send` | `{threadId, parts, delivery: "auto"|"now"}` → `{messageId, queued: boolean}` (erros: `NotFound`, `ProviderNotInstalled`, `ProviderNotLoggedIn`, `Busy`). Ver [Agente (1.3.1)](#agente-131) |
+| | `thread.rerunSetup` | `{id}` → `Thread` ("Tentar de novo": detecta e roda o setup de novo; erros: `NotFound`, `Busy` com o setup rodando). Ver [Setup da worktree (1.2.2)](#setup-da-worktree-122) |
+| | `thread.skipSetup` | `{id}` → `Thread` ("Continuar mesmo assim": depois de uma falha, `skipped` e a primeira mensagem vai ao agente; erros: `NotFound`, `Busy` com o setup rodando) |
+| message | `message.send` | `{threadId, parts, delivery: "auto"|"now"}` → `{messageId, queued: boolean}` (erros: `NotFound`, `ProviderNotInstalled`, `ProviderNotLoggedIn`, `Busy`; `Busy` também com o setup da worktree rodando ou falho). Ver [Agente (1.3.1)](#agente-131) |
 | | `queue.remove` | `{threadId, queuedId}` → `{}` |
 | | `queue.edit` | `{threadId, queuedId, parts}` → `{}` |
 | | `turn.interrupt` | `{threadId}` → `{}` (erro: `NotFound`; sem turno rodando, não faz nada) |
@@ -102,7 +107,8 @@ Cada evento tem `{seq, at, type, ...}`. A UI guarda o último `seq` e, ao recone
 - `clone.progress` `{repo, percent, phase}`: `percent` é o clone inteiro (0 a 100) e `phase` é `starting | counting | receiving | resolving | checkout | done | failed`. Efêmero: não é gravado, vem com `seq: null` e não é reenviado ao reconectar
 
 Hoje esses eventos já são publicados num `PubSub` (`apps/ade-server/src/project/ProjectEvents.ts`); o `events.subscribe` vai ler o log a partir de `fromSeq` e depois seguir esse `PubSub`.
-- `thread.created` `{thread}`; `thread.updated` `{thread}`: gravados no `EventStore` na mesma transação da tabela `threads` e publicados no mesmo `PubSub` dos projetos. `thread.updated` também chega quando o título gerado substitui o provisório
+- `thread.created` `{thread}`; `thread.updated` `{thread}`: gravados no `EventStore` na mesma transação da tabela `threads` e publicados no mesmo `PubSub` dos projetos. `thread.updated` também chega quando o título gerado substitui o provisório e a cada mudança de `thread.setup`
+- `thread.setupOutput` `{threadId, data}`: saída do setup da worktree (stdout e stderr juntos, UTF-8), como chega. Efêmero (`seq: null`); quem reconecta lê o que já saiu em `thread.get` (`setupOutput`)
 - `message.added` `{threadId, message}`; `message.delta` `{threadId, messageId, partIndex, textDelta}`; `message.partUpdated` `{threadId, messageId, partIndex, part}`. `message.delta` é efêmero (`seq: null`); o `message.partUpdated` do fim da parte traz o texto inteiro, então quem reconecta não perde nada
 - `queue.updated` `{threadId, queue}`
 - `approval.requested` `{threadId, approval}`; `approval.resolved` `{threadId, approvalId, status}`
@@ -120,7 +126,7 @@ Spec M1-03 §Adaptador e ADR 0003 §Agentes e §Permissão. Código: `apps/ade-s
 - **Perguntas** (`AskUserQuestion`): `Approval` do tipo `question`, com `questions`; `approval.decide` com `decision: "approve"` e `answers` devolve as respostas ao agente.
 - **Estados:** `running` no turno, `waiting` com aprovação pendente, `idle` depois, `error` depois de um erro do provedor (a próxima mensagem limpa). Mudar modelo, esforço, modo de permissão ou pasta abre uma sessão nova que retoma a anterior.
 - **Fila:** com um turno rodando (ou aprovação pendente), `delivery: "auto"` grava em `queued_messages`, publica `queue.updated` e responde `queued: true`. **O processamento da fila é a 1.4.4**: por ora os itens ficam lá. `delivery: "now"` (steer) também é da 1.4.4; até lá, `Busy` com turno rodando.
-- **Primeira mensagem:** `thread.create` grava a mensagem do usuário e manda ao agente em segundo plano. Sem Claude Code (ou sem login), o turno falha com `turn.error` (`not_installed` ou `auth`), uma parte `error` numa mensagem `system` e a thread em `error`. O `message.send` checa antes e falha com `ProviderNotInstalled` ou `ProviderNotLoggedIn`, sem gravar nada. Uma versão abaixo da mínima (2.1.326) conta como não instalado (`outdated: true` no `providers.status`).
+- **Primeira mensagem:** `thread.create` grava a mensagem do usuário e manda ao agente em segundo plano (depois do setup da worktree, quando há um; ver [Setup da worktree (1.2.2)](#setup-da-worktree-122)). Sem Claude Code (ou sem login), o turno falha com `turn.error` (`not_installed` ou `auth`), uma parte `error` numa mensagem `system` e a thread em `error`. O `message.send` checa antes e falha com `ProviderNotInstalled` ou `ProviderNotLoggedIn`, sem gravar nada. Uma versão abaixo da mínima (2.1.326) conta como não instalado (`outdated: true` no `providers.status`).
 - **Interromper:** `turn.interrupt` pede ao SDK; os pedidos pendentes viram `denied`; o turno termina com `turn.finished {outcome: "interrupted"}` e uma mensagem `system` com o marcador `interrupted`. Se o provedor não encerrar em 5 s, a sessão é fechada e o turno termina do mesmo jeito.
 - **Erros do provedor:** `turn.error` com `kind` (`rate_limit` com `resetsAt` quando o SDK manda o `rate_limit_event`; `auth` não é `retryable`), e uma parte `error` numa mensagem `system`. Se o processo do CLI cai, o turno termina com erro; se a sessão salva não pôde ser retomada, o `providerSessionId` é limpo e a próxima mensagem começa uma sessão nova.
 - **Uso:** `turn.finished.usage` e `Message.usage` (tokens do turno, custo estimado = diferença do total da sessão; sem custo no primeiro turno de uma sessão retomada); `Thread.contextUsage` com os tokens da última chamada e a janela do modelo.
@@ -150,7 +156,21 @@ Erros tipados com `_tag`: `NotFound`, `NotAFolder`, `GitError {stderr}`, `GitHub
 - **Sem worktree** (`workspace.kind = "folder"`, na pasta do projeto): pasta sem git, repositório sem nenhum commit, ou `mode: "folder"`.
 - **Issue:** `issue = {number, url, title: issueTitle ?? ""}` quando o `origin` é do GitHub (o `url` é montado a partir dele). A busca da issue no GitHub é da 1.7.4.
 - **Padrões:** `model = "default"` (o modelo padrão do Claude Code), `permissionMode` = `permissionModeDefault` do projeto, `status = "idle"`. A criação move o `lastActivityAt` do projeto.
-- A primeira mensagem ainda não é gravada nem enviada ao agente: isso entra com o adaptador (1.3.1). O setup da worktree é a 1.2.2, e arquivar e limpar, a 1.2.3.
+- A primeira mensagem vai ao agente depois do setup da worktree (abaixo). Arquivar e limpar é a 1.2.3.
+
+## Setup da worktree (1.2.2)
+Spec M1-02 §Criação itens 7–8. Código: `apps/ade-server/src/worktreeSetup/`.
+- **O que roda**, decidido pelos arquivos da própria worktree (o script é o da branch da thread):
+  1. `.disruptive/setup.ps1` com `pwsh` (senão `powershell.exe`), `-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File`; ou `.disruptive/setup.sh` com o Git Bash (o `bin\bash.exe` ao lado do `git` do PATH, nunca o `bash.exe` do WSL). No Windows o `.ps1` vem primeiro; fora dele, o `.sh` (e o `.ps1` só com `pwsh` instalado);
+  2. senão, a instalação do lockfile, na ordem da spec: `bun.lock` → `bun install`, `package-lock.json` → `npm ci`, `pnpm-lock.yaml` → `pnpm install --frozen-lockfile`. O `yarn.lock` não está na spec e é ignorado. No Windows, os shims `.cmd` rodam por `cmd.exe /d /c`;
+  3. senão, nada: sem `setup` na thread, e a primeira mensagem vai ao agente na hora. Thread na pasta do projeto (`folder`) nunca roda setup.
+- **Processo:** na pasta da worktree, sem terminal e sem stdin, com o ambiente do servidor menos as variáveis dele (`ADE_*`, `DISRUPTIVE_*`). Nenhum `.env` é copiado (a spec não pede; o script do projeto pode fazê-lo). Limite de tempo de 10 min (opção `worktreeSetup.timeoutMs`); estourado, ou cancelado, a árvore de processos morre (`taskkill /T /F` no Windows, como nos terminais).
+- **Saída:** ao vivo pelo evento efêmero `thread.setupOutput`; os últimos 64 KB ficam em `thread.get` (`setupOutput`), gravados no fim (enquanto roda, vêm da memória). A saída não vai para os logs do servidor. A UI mostra num bloco recolhível na timeline.
+- **O agente espera o setup** (item 8): a primeira mensagem fica guardada (`threads.setup_pending`, migração 0005) e só é gravada e enviada ao agente quando o setup termina bem. Enquanto ele roda, e depois de uma falha, `message.send` é `Busy`.
+- **Estados** (`thread.setup.status`): `running` (thread `idle`); `succeeded`; `failed` (thread `error`, com `failure` e `exitCode`; a worktree fica); `skipped` (o usuário seguiu sem o setup; os campos da falha ficam). Cada mudança é um `thread.updated`.
+- **Falha:** "Tentar de novo" é `thread.rerunSetup` (detecta de novo; se não houver mais nada a rodar, libera a mensagem); "Continuar mesmo assim" é `thread.skipSetup`.
+- **Reinício:** parar o servidor mata os setups rodando; ao subir, um setup que ficou `running` vira `failed` com `failure: "interrupted"` e a thread fica `error`, com a mensagem ainda guardada.
+- **Arquivar** (1.2.3) deve chamar `WorktreeSetup.cancel(threadId)`, que mata o setup e o marca `failed` (`cancelled`).
 
 ## GitHub (1.7.1)
 - **Ordem do token:** `GH_TOKEN`, `GITHUB_TOKEN`, `gh auth token` (sem prompt, sem `GH_DEBUG`, sem token enterprise) e, por último, o token colado pelo usuário, no keyring. O token master do Vault (ADR 0005) entra no M2 como mais uma fonte, depois do keyring (`apps/ade-server/src/github/auth.ts`).

@@ -25,6 +25,7 @@ import { layerTerminalManagerBun } from "./terminal/index.ts";
 import * as ClaudeTitleGenerator from "./textGeneration/ClaudeTitleGenerator.ts";
 import type { TitleGenerator } from "./textGeneration/TitleGenerator.ts";
 import * as ThreadService from "./thread/ThreadService.ts";
+import * as WorktreeSetup from "./worktreeSetup/WorktreeSetup.ts";
 
 export interface AppOptions {
   readonly now?: () => Date;
@@ -42,13 +43,16 @@ export interface AppOptions {
   readonly provider?: Layer.Layer<ProviderAdapter>;
   /** Attachments folder, interrupt timeout... Defaults in `Orchestrator`. */
   readonly orchestrator?: Orchestrator.OrchestratorOptions;
+  /** Time limit of the worktree setup, its environment, fake package managers... Defaults in `WorktreeSetup`. */
+  readonly worktreeSetup?: WorktreeSetup.WorktreeSetupOptions;
 }
 
 /**
  * Domain services over the database: projects (and their live events), threads, GitHub, and the
  * orchestrator of the agent turns (building it recovers turns a previous run left `running`). One
  * GitHub client and one keyring are shared, so a token saved by `github.setToken` is seen by
- * `github.listRepos` and `project.clone` at once.
+ * `github.listRepos` and `project.clone` at once. On top, the worktree setup (building it marks setups a
+ * previous run left `running` as `interrupted`).
  */
 export const layerServices = (options: AppOptions = {}) => {
   const keyring = options.keyring ?? defaultTokenStore();
@@ -60,7 +64,8 @@ export const layerServices = (options: AppOptions = {}) => {
       ...(github.fetch === undefined ? {} : { fetch: github.fetch }),
     });
   const projects = options.projects ?? {};
-  return Orchestrator.layer(options.orchestrator).pipe(
+  return WorktreeSetup.layer(options.worktreeSetup).pipe(
+    Layer.provideMerge(Orchestrator.layer(options.orchestrator)),
     Layer.provide(options.provider ?? ClaudeAdapter.layer()),
     Layer.provideMerge(
       ThreadService.layer(options.threads).pipe(Layer.provide(options.titleGenerator ?? ClaudeTitleGenerator.layer())),

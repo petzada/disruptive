@@ -1,6 +1,6 @@
 /**
  * Threads: conversations with an agent, each in its own git worktree (ADR 0003 §Thread = worktree,
- * spec m1/02 §Criação items 1–6). Setup (items 7–8) is issue #30; the life cycle is #31.
+ * spec m1/02 §Criação items 1–6). Setup (items 7–8) is `worktreeSetup/`; the life cycle is #31.
  *
  * `thread.create`, in order:
  * 1. The provisional title is the first 40 characters of the message. Title generation starts at once,
@@ -30,6 +30,7 @@ import {
   type Thread,
   type ThreadDetail,
   type ThreadIssue,
+  type ThreadSetup,
   type ThreadStatus,
   type ThreadWorkspace,
 } from "@disruptive/contracts";
@@ -123,6 +124,24 @@ export interface ThreadServiceShape {
       readonly contextUsage?: ContextUsage;
     },
   ) => Effect.Effect<Thread, NotFound>;
+  /**
+   * State of the worktree setup (`worktreeSetup/`): `setup` (`null` clears it), and optionally the thread
+   * status, the saved output and the first message held until the setup ends (`null` clears them).
+   * Saved with a `thread.updated` event.
+   */
+  readonly updateSetup: (
+    id: string,
+    patch: {
+      readonly setup: ThreadSetup | null;
+      readonly status?: ThreadStatus;
+      readonly output?: string | null;
+      readonly pending?: ReadonlyArray<Part> | null;
+    },
+  ) => Effect.Effect<Thread, NotFound>;
+  /** The first message held while the setup runs or after it failed, if any. */
+  readonly pendingMessage: (id: string) => Effect.Effect<ReadonlyArray<Part> | null, NotFound>;
+  /** Threads whose setup is `running` in the database (left so by a previous run of the server). */
+  readonly runningSetups: Effect.Effect<ReadonlyArray<Thread>>;
   /** New title (the slug and the branch stay). An empty title changes nothing. */
   readonly rename: (input: { readonly id: string; readonly title: string }) => Effect.Effect<Thread, NotFound>;
   readonly setPermissionMode: (input: {
@@ -156,6 +175,9 @@ interface ThreadRow {
   readonly context_usage: string | null;
   readonly pr: string | null;
   readonly issue: string | null;
+  readonly setup: string | null;
+  readonly setup_output: string | null;
+  readonly setup_pending: string | null;
   readonly created_at: string;
   readonly updated_at: string;
   readonly archived_at: string | null;
@@ -183,6 +205,7 @@ const toThread = (row: ThreadRow): Thread => ({
   ...(row.context_usage === null ? {} : { contextUsage: JSON.parse(row.context_usage) }),
   ...(row.pr === null ? {} : { pr: JSON.parse(row.pr) }),
   ...(row.issue === null ? {} : { issue: JSON.parse(row.issue) }),
+  ...(row.setup === null ? {} : { setup: JSON.parse(row.setup) as ThreadSetup }),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   ...(row.archived_at === null ? {} : { archivedAt: row.archived_at }),
@@ -420,6 +443,9 @@ export const make = (options: ThreadServiceOptions = {}) =>
               context_usage: null,
               pr: null,
               issue: issue === null ? null : JSON.stringify(issue),
+              setup: null,
+              setup_output: null,
+              setup_pending: null,
               created_at: now,
               updated_at: now,
               archived_at: null,
@@ -474,6 +500,7 @@ export const make = (options: ThreadServiceOptions = {}) =>
           messages: messages.map(toMessage),
           queue: queue.map(toQueuedMessage),
           approvals: approvals.map(toApproval),
+          ...(row.setup_output === null ? {} : { setupOutput: row.setup_output }),
         };
       }).pipe(Effect.withSpan("ThreadService.get"));
 
@@ -494,6 +521,52 @@ export const make = (options: ThreadServiceOptions = {}) =>
           : { ...row, status, provider_session_id: session, context_usage: context };
       }).pipe(Effect.withSpan("ThreadService.updateRuntime"));
 
+    const updateSetup: ThreadServiceShape["updateSetup"] = (id, patch) =>
+      Effect.gen(function* () {
+        const row = yield* selectThread(id);
+        if (!row) return yield* Effect.fail(new NotFound());
+        const next: ThreadRow = {
+          ...row,
+          setup: patch.setup === null ? null : JSON.stringify(patch.setup),
+          status: patch.status ?? row.status,
+          setup_output: patch.output === undefined ? row.setup_output : patch.output,
+          setup_pending:
+            patch.pending === undefined
+              ? row.setup_pending
+              : patch.pending === null
+                ? null
+                : JSON.stringify(patch.pending),
+          updated_at: yield* nowIso,
+        };
+        return yield* commit(
+          sql`
+            UPDATE threads SET
+              setup = ${next.setup},
+              status = ${next.status},
+              setup_output = ${next.setup_output},
+              setup_pending = ${next.setup_pending},
+              updated_at = ${next.updated_at}
+            WHERE id = ${id}
+          `.pipe(Effect.orDie, Effect.as(next)),
+          (saved) => ({ type: "thread.updated", payload: { thread: toThread(saved) } }),
+          id,
+        ).pipe(Effect.map(toThread));
+      }).pipe(Effect.withSpan("ThreadService.updateSetup"));
+
+    const pendingMessage: ThreadServiceShape["pendingMessage"] = (id) =>
+      Effect.gen(function* () {
+        const row = yield* selectThread(id);
+        if (!row) return yield* Effect.fail(new NotFound());
+        return row.setup_pending === null ? null : (JSON.parse(row.setup_pending) as ReadonlyArray<Part>);
+      });
+
+    const runningSetups: ThreadServiceShape["runningSetups"] = sql<ThreadRow>`
+      SELECT * FROM threads WHERE json_extract(setup, '$.status') = 'running'
+    `.pipe(
+      Effect.orDie,
+      Effect.map((rows) => rows.map(toThread)),
+    );
+
     const rename: ThreadServiceShape["rename"] = (input) =>
       updateThread(input.id, (row) => {
         const title = input.title.replace(/\s+/g, " ").trim();
@@ -511,7 +584,19 @@ export const make = (options: ThreadServiceOptions = {}) =>
         return row.model === input.model && row.effort === effort ? row : { ...row, model: input.model, effort };
       }).pipe(Effect.withSpan("ThreadService.setModel"));
 
-    return ThreadService.of({ list, create, get, find, updateRuntime, rename, setPermissionMode, setModel });
+    return ThreadService.of({
+      list,
+      create,
+      get,
+      find,
+      updateRuntime,
+      updateSetup,
+      pendingMessage,
+      runningSetups,
+      rename,
+      setPermissionMode,
+      setModel,
+    });
   });
 
 /** `ThreadService` over the database, the event store, the projects and a `TitleGenerator`. */
