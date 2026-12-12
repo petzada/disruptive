@@ -16,6 +16,7 @@ export {
   ProviderNotLoggedIn,
   WorktreeDirty,
 } from "./errors.ts";
+export { AdeEvent, type AdeEventPayloads, EventsRpcs, EventsSubscribeRpc } from "./groups/events.ts";
 export { GitHubListReposRpc, GitHubRepo, GitHubRpcs } from "./groups/github.ts";
 export {
   ClonePhase,

@@ -1,0 +1,54 @@
+/**
+ * `events` group: the live feed from the ade-server to the UI (docs/contracts/ade-rpc.md §Eventos).
+ *
+ * `events.subscribe({fromSeq})` is a stream: first the durable events of the log with `seq > fromSeq`,
+ * oldest first, then the live ones, with no gap and no duplicate between the two. Ephemeral events
+ * (`clone.progress`, `message.delta`...) come only live, with `seq: null`. The UI keeps the highest
+ * `seq` it has seen and subscribes again with it after a reconnection.
+ */
+
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+
+import type { CloneProgress, Project } from "./project.ts";
+import type { Thread } from "./thread.ts";
+
+export const AdeEvent = Schema.Struct({
+  /** Position in the log (`events.seq`). `null` for ephemeral events, which are never replayed. */
+  seq: Schema.NullOr(Schema.Number),
+  /** ISO 8601 UTC. */
+  at: Schema.String,
+  /** `project.added`, `thread.updated`, `clone.progress`... */
+  type: Schema.String,
+  /** Depends on `type` (see `AdeEventPayloads`). */
+  payload: Schema.Unknown,
+});
+export type AdeEvent = typeof AdeEvent.Type;
+
+/**
+ * Payload of each event type the UI knows today. The wire keeps `payload` open (`unknown`), so new
+ * types (messages, turns, approvals...) can be added on the server without breaking older clients.
+ */
+export interface AdeEventPayloads {
+  readonly "project.added": { readonly project: Project };
+  readonly "project.updated": { readonly project: Project };
+  readonly "project.removed": { readonly id: string };
+  readonly "thread.created": { readonly thread: Thread };
+  readonly "thread.updated": { readonly thread: Thread };
+  readonly "clone.progress": CloneProgress;
+}
+
+export const EventsSubscribeRpc = Rpc.make("events.subscribe", {
+  payload: Schema.Struct({
+    /**
+     * Highest `seq` already seen: the stream starts with the durable events after it. `0` replays the
+     * whole log. Absent: live events only (the UI loads `project.list`/`thread.list` instead).
+     */
+    fromSeq: Schema.optionalKey(Schema.Number),
+  }),
+  success: AdeEvent,
+  stream: true,
+});
+
+export const EventsRpcs = RpcGroup.make(EventsSubscribeRpc);

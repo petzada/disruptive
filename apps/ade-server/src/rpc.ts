@@ -11,7 +11,10 @@ import { HttpServerRequest, type HttpServerResponse } from "effect/http";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 
+import { subscribeFrom } from "./events/EventFeed.ts";
 import { GitHubRepos } from "./github/GitHubRepos.ts";
+import { EventStore } from "./persistence/EventStore.ts";
+import { ProjectEvents } from "./project/ProjectEvents.ts";
 import { ProjectService } from "./project/ProjectService.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import { ThreadService } from "./thread/ThreadService.ts";
@@ -22,6 +25,8 @@ export const rpcHandlers = (info: ServerInfo) =>
     const projects = yield* ProjectService;
     const github = yield* GitHubRepos;
     const threads = yield* ThreadService;
+    const store = yield* EventStore;
+    const live = yield* ProjectEvents;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
       "project.list": () => projects.list,
@@ -37,6 +42,7 @@ export const rpcHandlers = (info: ServerInfo) =>
       "thread.rename": (input) => threads.rename(input),
       "thread.setPermissionMode": (input) => threads.setPermissionMode(input),
       "thread.setModel": (input) => threads.setModel(input),
+      "events.subscribe": ({ fromSeq }) => subscribeFrom(store, live, fromSeq),
     });
   });
 

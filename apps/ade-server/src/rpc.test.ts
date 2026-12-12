@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { type AdeClient, type ConnectionState, createAdeClient, localEndpoint } from "@disruptive/contracts/client";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 
 import { loadConfig, SERVER_VERSION } from "./config.ts";
 import { type RunningServer, startServer } from "./server.ts";
@@ -182,6 +183,40 @@ describe("RPC over /ws", () => {
     expect(missing._tag).toBe("NotFound");
     const noProject = await client.run((rpc) => Effect.flip(rpc["thread.create"]({ projectId: "nope", text: "x" })));
     expect(noProject._tag).toBe("NotFound");
+  }, 30_000);
+
+  test("events.subscribe over the socket: live events, then a resubscription replays from fromSeq", async () => {
+    const folder = join(dataDir, "workspace", "events-app");
+    mkdirSync(folder, { recursive: true });
+    const server = await start(0);
+    const client = track(createAdeClient({ endpoint: localEndpoint(server.port, TOKEN) }));
+    await client.serverInfo();
+
+    const take = (fromSeq: number | undefined, count: number) =>
+      client.run((rpc) =>
+        Stream.runCollect(Stream.take(rpc["events.subscribe"](fromSeq === undefined ? {} : { fromSeq }), count)).pipe(
+          Effect.map((events) => Array.from(events)),
+        ),
+      );
+
+    // Live only: the subscription must be up before the project is added.
+    const liveEvents = take(undefined, 1);
+    await Bun.sleep(300);
+    const project = await client.run((rpc) => rpc["project.addFolder"]({ path: folder }));
+    const [added] = await liveEvents;
+    expect(added).toMatchObject({ type: "project.added", payload: { project: { id: project.id } } });
+    const seq = added?.seq ?? 0;
+    expect(seq).toBeGreaterThan(0);
+
+    // Missed while not subscribed, then replayed from the last seq seen.
+    await client.run((rpc) => rpc["project.update"]({ id: project.id, pinned: true }));
+    await client.run((rpc) => rpc["project.update"]({ id: project.id, name: "Eventos" }));
+    const replayed = await take(seq, 2);
+    expect(replayed.map((event) => [event.seq, event.type])).toEqual([
+      [seq + 1, "project.updated"],
+      [seq + 2, "project.updated"],
+    ]);
+    expect(replayed[1]?.payload).toMatchObject({ project: { name: "Eventos", pinned: true } });
   }, 30_000);
 
   test("close stops reconnecting and fails pending calls", async () => {
