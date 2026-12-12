@@ -11,6 +11,7 @@ import {
   resendableParts,
   type ThreadState,
 } from "../src/lib/thread/state.ts";
+import { buildTimeline } from "../src/lib/thread/timeline.ts";
 import { added, delta, detail, event, message, partUpdated, THREAD_ID, text, thread, tool } from "./fixtures/thread.ts";
 
 const ready = (): ThreadState => {
@@ -233,5 +234,56 @@ describe("thread state", () => {
       text("de novo"),
       { type: "fileRef", path: "a.ts" },
     ]);
+  });
+});
+
+describe("compaction (1.4.5)", () => {
+  test("thread.compacting makes the thread busy (sends go to the queue) until thread.compacted", () => {
+    const state = ready();
+    expect(isBusy(state)).toBe(false);
+    applyThreadEvent(
+      state,
+      event("thread.compacting", { threadId: THREAD_ID, trigger: "manual", tokensBefore: 41_000 }),
+    );
+    expect(state.compacting).toBe(true);
+    expect(isBusy(state)).toBe(true);
+    applyThreadEvent(
+      state,
+      event("thread.compacted", { threadId: THREAD_ID, messageId: "m9", tokensBefore: 41_000, tokensAfter: 3000 }),
+    );
+    expect(state.compacting).toBe(false);
+    expect(isBusy(state)).toBe(false);
+  });
+
+  test("a failed compaction keeps the reason until the next turn starts", () => {
+    const state = ready();
+    applyThreadEvent(state, event("thread.compacting", { threadId: THREAD_ID, trigger: "auto" }));
+    applyThreadEvent(state, event("thread.compactFailed", { threadId: THREAD_ID, message: "sem rede" }));
+    expect(state.compacting).toBe(false);
+    expect(state.compactError).toBe("sem rede");
+    expect(state.messages).toHaveLength(1);
+    applyThreadEvent(state, event("turn.started", { threadId: THREAD_ID, turnId: "t2" }));
+    expect(state.compactError).toBeUndefined();
+  });
+
+  test("the snapshot says when a compaction is running", () => {
+    const state = emptyThreadState(THREAD_ID);
+    applySnapshot(state, { ...detail(), compacting: true }, "2026-12-01T10:00:00.000Z");
+    expect(state.compacting).toBe(true);
+    expect(isBusy(state)).toBe(true);
+  });
+
+  test("the compacted marker carries the summary and the tokens to the timeline", () => {
+    const marker = message("s1", "system", [
+      { type: "marker", kind: "compacted", summary: "## Objective\nx", tokensBefore: 41_000, tokensAfter: 3000 },
+    ]);
+    const items = buildTimeline([message("u1", "user", [text("oi")]), marker], undefined);
+    const last = items[items.length - 1];
+    expect(last?.kind).toBe("marker");
+    if (last?.kind !== "marker") return;
+    expect(last.marker).toBe("compacted");
+    expect(last.compaction).toEqual({ summary: "## Objective\nx", tokensBefore: 41_000, tokensAfter: 3000 });
+    const other = buildTimeline([message("s2", "system", [{ type: "marker", kind: "interrupted" }])], undefined)[0];
+    expect(other?.kind === "marker" ? other.compaction : "x").toBeUndefined();
   });
 });

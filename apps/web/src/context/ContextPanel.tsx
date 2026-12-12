@@ -80,9 +80,26 @@ function Section(props: {
   );
 }
 
-function UsageSection(props: { readonly thread: Thread }): JSX.Element {
+/**
+ * Context use, with "Compactar agora" (spec m1/04 §Compactação): a ghost button under the bar; while
+ * the summary is written, "Compactando…" with a spinner in its place. With a turn running, the server compacts when it
+ * ends.
+ */
+function UsageSection(props: {
+  readonly thread: Thread;
+  readonly compacting: boolean;
+  /** The request is on its way. */
+  readonly asking: boolean;
+  readonly disabled: boolean;
+  readonly onCompact: () => void;
+}): JSX.Element {
   const i18n = useI18n();
   const percent = createMemo(() => contextPercent(props.thread.contextUsage));
+  // 0% is a value (a fresh or just compacted conversation), not "no data".
+  const meter = createMemo(() => {
+    const value = percent();
+    return value === undefined ? undefined : { value };
+  });
   const compact = (value: number) => i18n.format.number(value, { notation: "compact", maximumFractionDigits: 1 });
   const amount = () => {
     const usage = props.thread.contextUsage;
@@ -92,24 +109,47 @@ function UsageSection(props: { readonly thread: Thread }): JSX.Element {
   };
   return (
     <Section title={i18n.t("context.usage.title")} aside={amount()}>
-      <Show when={percent()} fallback={<p class="cx-cap">{i18n.t("context.usage.none")}</p>}>
-        {(value) => (
+      <Show when={meter()} fallback={<p class="cx-cap">{i18n.t("context.usage.none")}</p>}>
+        {(current) => (
           <>
             <div
-              class={["cx-meter", contextLevel(value())]}
+              class={["cx-meter", contextLevel(current().value)]}
               role="img"
-              aria-label={i18n.t("context.usage.label", { percent: value() })}
+              aria-label={i18n.t("context.usage.label", { percent: current().value })}
             >
-              <i style={{ width: `${value()}%` }} />
+              <i style={{ width: `${current().value}%` }} />
             </div>
             <Switch>
-              <Match when={contextLevel(value()) === "danger"}>
+              <Match when={contextLevel(current().value) === "danger"}>
                 <p class="cx-cap danger">{i18n.t("context.usage.danger")}</p>
               </Match>
-              <Match when={contextLevel(value()) === "warn"}>
+              <Match when={contextLevel(current().value) === "warn"}>
                 <p class="cx-cap warn">{i18n.t("context.usage.warn")}</p>
               </Match>
             </Switch>
+            <Show
+              when={!props.compacting}
+              fallback={
+                <p class="cx-cap cx-inline" role="status">
+                  <Spinner />
+                  {i18n.t("context.usage.compacting")}
+                </p>
+              }
+            >
+              <div class="cx-actions">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="arrows-minimize"
+                  title={i18n.t("context.usage.compactHint")}
+                  loading={props.asking}
+                  disabled={props.disabled || props.thread.status === "archived"}
+                  onClick={() => props.onCompact()}
+                >
+                  {i18n.t("context.usage.compact")}
+                </Button>
+              </div>
+            </Show>
           </>
         )}
       </Show>
@@ -684,7 +724,13 @@ export function ContextPanel(props: ContextPanelProps): JSX.Element {
               </Show>
 
               <Show when={setupFirst()}>{setupSection()}</Show>
-              <UsageSection thread={current()} />
+              <UsageSection
+                thread={current()}
+                compacting={props.controller.state.compacting}
+                asking={pending() === "compact"}
+                disabled={offline() || (pending() !== undefined && pending() !== "compact")}
+                onCompact={() => void props.controller.compact()}
+              />
               <AgentSection thread={current()} />
               <Show when={pr()}>
                 {(view) => (

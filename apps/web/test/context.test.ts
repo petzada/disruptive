@@ -111,6 +111,10 @@ function fakeApi(initial: ThreadDetail) {
       calls.push({ rpc: "thread.keepWorktree", payload: { id } });
       return { ...current.thread, cleanup: "kept" };
     },
+    compact: async (threadId) => {
+      calls.push({ rpc: "thread.compact", payload: { threadId } });
+      maybeFail("thread.compact");
+    },
   };
   return {
     api,
@@ -275,6 +279,23 @@ describe("context controller", () => {
     await controller.load();
     expect(await controller.keepWorktree()).toBe(true);
     expect(controller.state.thread?.cleanup).toBe("kept");
+  });
+
+  test("Compactar agora calls thread.compact; the state follows the compaction events", async () => {
+    const server = fakeApi(detail());
+    const controller = createContextController(server.api, THREAD_ID);
+    await controller.load();
+    expect(controller.state.compacting).toBe(false);
+    expect(await controller.compact()).toBe(true);
+    expect(server.of("thread.compact")).toEqual([{ rpc: "thread.compact", payload: { threadId: THREAD_ID } }]);
+    controller.handleEvent(event("thread.compacting", { threadId: THREAD_ID, trigger: "manual" }));
+    expect(controller.state.compacting).toBe(true);
+    controller.handleEvent(event("thread.compactFailed", { threadId: THREAD_ID, message: "x" }));
+    expect(controller.state.compacting).toBe(false);
+
+    server.fail("thread.compact", { _tag: "Busy" });
+    expect(await controller.compact()).toBe(false);
+    expect(controller.failure()?.key).toBe("errors.Busy");
   });
 
   test("without a server it stays in error", async () => {

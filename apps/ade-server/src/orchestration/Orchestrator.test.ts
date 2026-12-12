@@ -27,8 +27,10 @@ import { AsyncQueue } from "../provider/AsyncQueue.ts";
 import * as ClaudeAdapter from "../provider/claude/ClaudeAdapter.ts";
 import type { RunCommand } from "../provider/claude/claudeStatus.ts";
 import { layerServices } from "../server.ts";
+import * as SettingsService from "../settings/Settings.ts";
 import { TitleGenerator } from "../textGeneration/TitleGenerator.ts";
 import { ThreadService, type ThreadServiceShape } from "../thread/ThreadService.ts";
+import { CompactionSummarizer, type CompactionSummarizerShape, type SummaryRequest } from "./compaction.ts";
 import { Orchestrator, type OrchestratorShape, userText } from "./Orchestrator.ts";
 
 // Each test boots the app (SQLite file, migrations) once or twice: slow on a busy Windows machine.
@@ -262,7 +264,13 @@ const quiet = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 async function boot(
   dataDir: string,
   sdk: FakeSdk,
-  options: { readonly run?: RunCommand; readonly interruptTimeoutMs?: number } = {},
+  options: {
+    readonly run?: RunCommand;
+    readonly interruptTimeoutMs?: number;
+    readonly summarizer?: CompactionSummarizerShape;
+    /** Provide the Ajustes service (the automatic compaction reads it). */
+    readonly settings?: boolean;
+  } = {},
 ): Promise<App> {
   const scope = Effect.runSync(Scope.make());
   const layer = layerServices({
@@ -277,7 +285,24 @@ async function boot(
       attachmentsDir: join(dataDir, "attachments"),
       ...(options.interruptTimeoutMs === undefined ? {} : { interruptTimeoutMs: options.interruptTimeoutMs }),
     },
-  }).pipe(Layer.provideMerge(layerPersistenceServices), Layer.provideMerge(Sqlite.layerFromDataDir(dataDir)));
+    // No test reaches a model: by default the summary fails.
+    summarizer: Layer.succeed(
+      CompactionSummarizer,
+      CompactionSummarizer.of(
+        options.summarizer ?? { summarize: () => Promise.reject(new Error("no summarizer in this test")) },
+      ),
+    ),
+  }).pipe(
+    Layer.provideMerge(
+      options.settings === true
+        ? SettingsService.layer({
+            defaults: { worktreesDir: dataDir, cloneDir: dataDir, detectRoots: [], terminalShell: "pwsh.exe" },
+          })
+        : Layer.empty,
+    ),
+    Layer.provideMerge(layerPersistenceServices),
+    Layer.provideMerge(Sqlite.layerFromDataDir(dataDir)),
+  );
   const context = await Effect.runPromise(quiet(Layer.buildWithScope(layer, scope)));
   const events: Array<LiveEvent> = [];
   const bus = Context.get(context, ProjectEvents);
@@ -1344,5 +1369,230 @@ describe("userText", () => {
         { type: "fileRef", path: "src/b.ts", range: { start: 3, end: 9 } },
       ]),
     ).toBe("veja\n\n@src/a.ts @src/b.ts#L3-9");
+  });
+});
+
+describe("compaction", () => {
+  /** A summarizer that records its requests and answers when `gate` opens (or at once). */
+  const fakeSummarizer = (gate?: Promise<void>) => {
+    const requests: Array<SummaryRequest> = [];
+    const summarizer: CompactionSummarizerShape = {
+      summarize: async (request) => {
+        requests.push(request);
+        if (gate !== undefined) await gate;
+        return { summary: "## Objective\nTerminar a tarefa", tokens: 1200, via: "api" };
+      },
+    };
+    return { requests, summarizer };
+  };
+
+  /** Each turn answers with `inputTokens` of context in a 200k window. */
+  const sdkWithContext = (inputTokens: (turn: number) => number, gate?: Promise<void>) =>
+    new FakeSdk(async (ctx, _user, turn) => {
+      if (turn === 0 && gate !== undefined) await gate;
+      streamText(ctx, `msg-${turn}`, [`resposta ${turn}`], { input_tokens: inputTokens(turn) });
+      result(ctx);
+    });
+
+  const marker = (messages: ReadonlyArray<{ readonly parts: ReadonlyArray<Part> }>) =>
+    messages.flatMap((message) => message.parts).find((part) => part.type === "marker" && part.kind === "compacted");
+
+  test("automatic at 85% when a turn ends: summary, marker, context usage, and a new session from the summary", async () => {
+    const sdk = sdkWithContext(() => 180_000);
+    const { requests, summarizer } = fakeSummarizer();
+    const app = await boot(freshDir("data"), sdk, { summarizer });
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "faça a tarefa");
+    const compacted = await waitFor(eventOf(app, "thread.compacted"));
+    expect(app.events.find((event) => event.type === "thread.compacting")?.payload).toEqual({
+      threadId: thread.id,
+      trigger: "auto",
+      tokensBefore: 180_010,
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ threadId: thread.id, sessionId: "session-1", model: thread.model });
+    expect(requests[0]?.transcript).toContain("User:\nfaça a tarefa");
+    expect(requests[0]?.transcript).toContain("Assistant:\nresposta 0");
+    const { messages, thread: saved } = await detail(app, thread);
+    expect(marker(messages)).toEqual({
+      type: "marker",
+      kind: "compacted",
+      summary: "## Objective\nTerminar a tarefa",
+      tokensBefore: 180_010,
+      tokensAfter: 1200,
+    });
+    expect(compacted.payload).toMatchObject({ threadId: thread.id, tokensBefore: 180_010, tokensAfter: 1200 });
+    // The visible history stays; only what the agent remembers changes.
+    expect(messages.filter((m) => m.role !== "system")).toHaveLength(2);
+    expect(saved.providerSessionId).toBeUndefined();
+    expect(saved.contextUsage).toEqual({ usedTokens: 1200, windowTokens: 200_000 });
+    expect(sdk.closes).toBe(1);
+    // The next message opens a new session (no resume) with the summary in the system prompt.
+    await send(app, thread, "continue");
+    await waitFor(eventOf(app, "turn.finished", 1));
+    expect(sdk.calls).toHaveLength(2);
+    expect(sdk.calls[1]?.resume).toBeUndefined();
+    const systemPrompt = sdk.calls[1]?.systemPrompt as { readonly append?: string };
+    expect(systemPrompt.append).toContain("## Objective\nTerminar a tarefa");
+    expect(sdk.calls[0]?.systemPrompt).toEqual({ type: "preset", preset: "claude_code" });
+  });
+
+  test("not below the percentage, and not with the switch of Ajustes off", async () => {
+    const below = fakeSummarizer();
+    const app = await boot(
+      freshDir("data"),
+      sdkWithContext(() => 150_000),
+      { summarizer: below.summarizer },
+    );
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "oi");
+    await waitFor(eventOf(app, "turn.finished"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(app.events.some((event) => event.type === "thread.compacting")).toBe(false);
+    expect(below.requests).toHaveLength(0);
+
+    const off = fakeSummarizer();
+    const second = await boot(
+      freshDir("data"),
+      sdkWithContext(() => 190_000),
+      {
+        summarizer: off.summarizer,
+        settings: true,
+      },
+    );
+    await second.run(
+      Effect.gen(function* () {
+        yield* (yield* SettingsService.SettingsService).update({ autoCompact: false });
+      }) as Effect.Effect<void>,
+    );
+    const other = await newThread(second, freshDir("project"));
+    await send(second, other, "oi");
+    await waitFor(eventOf(second, "turn.finished"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(second.events.some((event) => event.type === "thread.compacting")).toBe(false);
+    expect(off.requests).toHaveLength(0);
+  });
+
+  test("the percentage of Ajustes counts", async () => {
+    const { requests, summarizer } = fakeSummarizer();
+    const app = await boot(
+      freshDir("data"),
+      sdkWithContext(() => 130_000),
+      { summarizer, settings: true },
+    );
+    await app.run(
+      Effect.gen(function* () {
+        yield* (yield* SettingsService.SettingsService).update({ autoCompactPercent: 60 });
+      }) as Effect.Effect<void>,
+    );
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "oi");
+    await waitFor(eventOf(app, "thread.compacted"));
+    expect(requests).toHaveLength(1);
+  });
+
+  test("manual between turns; nothing without a session; asked during a turn, it waits for the turn to end", async () => {
+    const gate = deferred();
+    const sdk = sdkWithContext(() => 1000, gate.promise);
+    const { requests, summarizer } = fakeSummarizer();
+    const app = await boot(freshDir("data"), sdk, { summarizer });
+    const thread = await newThread(app, freshDir("project"));
+    // No agent session yet: nothing to compact.
+    await app.run(withOrch((o) => o.compact(thread.id)));
+    expect(app.events.some((event) => event.type === "thread.compacting")).toBe(false);
+
+    await send(app, thread, "primeira");
+    await waitFor(eventOf(app, "turn.started"));
+    await app.run(withOrch((o) => o.compact(thread.id)));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(requests).toHaveLength(0);
+    expect(app.events.some((event) => event.type === "thread.compacting")).toBe(false);
+    gate.resolve();
+    await waitFor(eventOf(app, "thread.compacted"));
+    const types = app.events.map((event) => event.type);
+    expect(types.indexOf("turn.finished")).toBeLessThan(types.indexOf("thread.compacting"));
+    expect(app.events.find((event) => event.type === "thread.compacting")?.payload).toMatchObject({
+      trigger: "manual",
+    });
+    expect(requests).toHaveLength(1);
+
+    // Manual again, between turns (the new session has not started yet: the cleared id is the old one's).
+    await send(app, thread, "segunda");
+    await waitFor(eventOf(app, "turn.finished", 1));
+    await app.run(withOrch((o) => o.compact(thread.id)));
+    await waitFor(eventOf(app, "thread.compacted", 1));
+    expect(requests).toHaveLength(2);
+    // The second summary folds in the first, and its transcript starts after the first marker.
+    expect(requests[1]?.previousSummary).toBe("## Objective\nTerminar a tarefa");
+    expect(requests[1]?.transcript).not.toContain("primeira");
+    expect(requests[1]?.transcript).toContain("segunda");
+  });
+
+  test("the queue waits: messages sent while compacting are queued and go after it; Enviar agora is Busy", async () => {
+    const gate = deferred();
+    const sdk = sdkWithContext(() => 1000);
+    const { summarizer } = fakeSummarizer(gate.promise);
+    const app = await boot(freshDir("data"), sdk, { summarizer });
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "primeira");
+    await waitFor(eventOf(app, "turn.finished"));
+    await app.run(withOrch((o) => o.compact(thread.id)));
+    await waitFor(eventOf(app, "thread.compacting"));
+    expect(await app.run(withOrch((o) => Effect.sync(() => o.isCompacting(thread.id))))).toBe(true);
+    expect((await send(app, thread, "na fila")).queued).toBe(true);
+    const now = await app.exit(withOrch((o) => o.send({ threadId: thread.id, parts: text("já"), delivery: "now" })));
+    expect(failureTag(now)).toBe("Busy");
+    const queued = (await queueOf(app, thread)).queue[0];
+    const sendNow = await app.exit(
+      withOrch((o) => o.queueSendNow({ threadId: thread.id, queuedId: queued?.id ?? "" })),
+    );
+    expect(failureTag(sendNow)).toBe("Busy");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(app.events.filter((event) => event.type === "turn.started")).toHaveLength(1);
+    gate.resolve();
+    await waitFor(eventOf(app, "turn.finished", 1));
+    const types = app.events.map((event) => event.type);
+    expect(types.indexOf("thread.compacted")).toBeLessThan(types.lastIndexOf("turn.started"));
+    expect(promptTexts(sdk)).toEqual(["primeira", "na fila"]);
+    expect((await queueOf(app, thread)).queue).toEqual([]);
+    expect(sdk.calls[1]?.resume).toBeUndefined();
+    expectOneTurnAtATime(app);
+  });
+
+  test("a failed summary loses nothing: thread.compactFailed, same session, and the queue goes on", async () => {
+    const gate = deferred();
+    const sdk = sdkWithContext(() => 1000);
+    let fail = () => {};
+    const failing = new Promise<void>((_resolve, reject) => {
+      fail = () => reject(new Error("API indisponível"));
+    });
+    failing.catch(() => {});
+    const app = await boot(freshDir("data"), sdk, {
+      summarizer: {
+        summarize: async () => {
+          await gate.promise;
+          await failing;
+          throw new Error("unreachable");
+        },
+      },
+    });
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "primeira");
+    await waitFor(eventOf(app, "turn.finished"));
+    await app.run(withOrch((o) => o.compact(thread.id)));
+    await send(app, thread, "na fila");
+    gate.resolve();
+    fail();
+    const failed = await waitFor(eventOf(app, "thread.compactFailed"));
+    expect(failed.payload).toEqual({ threadId: thread.id, message: "API indisponível" });
+    await waitFor(eventOf(app, "turn.finished", 1));
+    const { messages, thread: saved } = await detail(app, thread);
+    expect(marker(messages)).toBeUndefined();
+    expect(saved.providerSessionId).toBe("session-1");
+    expect(saved.status).toBe("idle");
+    // The live session was kept: the queued message went into it.
+    expect(sdk.calls).toHaveLength(1);
+    expect(promptTexts(sdk)).toEqual(["primeira", "na fila"]);
+    expect(await app.run(withOrch((o) => Effect.sync(() => o.isCompacting(thread.id))))).toBe(false);
   });
 });

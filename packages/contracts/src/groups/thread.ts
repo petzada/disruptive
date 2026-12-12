@@ -151,6 +151,12 @@ export const ApprovalPart = Schema.Struct({ type: Schema.Literal("approval"), ap
 export const MarkerPart = Schema.Struct({
   type: Schema.Literal("marker"),
   kind: Schema.Literals(["compacted", "agent-switched", "worktree-removed", "interrupted"]),
+  /** `compacted`: the summary the agent goes on from (Markdown). */
+  summary: Schema.optionalKey(Schema.String),
+  /** `compacted`: tokens in the context before the compaction. */
+  tokensBefore: Schema.optionalKey(Schema.Number),
+  /** `compacted`: size of the summary in tokens (what the new session starts with, besides its system prompt). */
+  tokensAfter: Schema.optionalKey(Schema.Number),
 });
 
 /**
@@ -263,6 +269,8 @@ export const ThreadDetail = Schema.Struct({
   approvals: Schema.Array(Approval),
   /** Output of the worktree setup (stdout and stderr, the last 64 KB), while it runs and after. */
   setupOutput: Schema.optionalKey(Schema.String),
+  /** A compaction is running (`thread.compacting` … `thread.compacted`/`thread.compactFailed`). */
+  compacting: Schema.optionalKey(Schema.Boolean),
 });
 export type ThreadDetail = typeof ThreadDetail.Type;
 
@@ -386,6 +394,18 @@ export const ThreadCleanupRpc = Rpc.make("thread.cleanup", {
   }),
 });
 
+/**
+ * Compacts the conversation now ("Compactar agora", `/compact`; spec m1/04 §Compactação): the agent
+ * summarizes it and starts a new session from the summary. With a turn running, it runs when the turn
+ * ends; nothing happens when there is no session yet or a compaction is already running.
+ */
+export const ThreadCompactRpc = Rpc.make("thread.compact", {
+  payload: Schema.Struct({ threadId: Schema.String }),
+  success: Schema.Struct({}),
+  /** `Busy`: the thread is archived. */
+  error: Schema.Union([NotFound, Busy]),
+});
+
 export const ThreadRpcs = RpcGroup.make(
   ThreadListRpc,
   ThreadCreateRpc,
@@ -399,4 +419,5 @@ export const ThreadRpcs = RpcGroup.make(
   ThreadUnarchiveRpc,
   ThreadKeepWorktreeRpc,
   ThreadCleanupRpc,
+  ThreadCompactRpc,
 );

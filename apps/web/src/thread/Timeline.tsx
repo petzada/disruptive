@@ -28,14 +28,15 @@ import {
 import { isBusy, type ThreadState } from "../lib/thread/state.ts";
 import { buildTimeline, type TimelineItem } from "../lib/thread/timeline.ts";
 import { type ToolKind, toolKind, toolTarget } from "../lib/thread/tools.ts";
-import { AgentMessage, ERROR_TITLE, ErrorCard, MarkerLine, UserMessage } from "./Messages.tsx";
+import { AgentMessage, CompactedMarker, ERROR_TITLE, ErrorCard, MarkerLine, UserMessage } from "./Messages.tsx";
 import { useDuration } from "./ToolRun.tsx";
 
 /** Seconds without news before "Ainda trabalhando". */
 export const SLOW_AFTER_MS = 20_000;
 
 export interface TimelineProps {
-  readonly state: Pick<ThreadState, "thread" | "messages" | "approvals" | "turn">;
+  readonly state: Pick<ThreadState, "thread" | "messages" | "approvals" | "turn"> &
+    Partial<Pick<ThreadState, "compacting">>;
   /** "Tentar de novo" of the last error card. */
   readonly onRetry?: (() => void) | undefined;
   readonly retrying?: boolean | undefined;
@@ -78,6 +79,8 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const items = createMemo(() => buildTimeline(props.state.messages, props.state.turn?.turnId));
   const busy = createMemo(() => isBusy(props.state));
   const waiting = createMemo(() => props.state.thread?.status === "waiting");
+  // Compacting between turns (no turn): the "working" line says so, without Parar.
+  const compacting = createMemo(() => props.state.compacting === true && props.state.turn === undefined);
   const cwd = () => props.state.thread?.workspace.path;
 
   // Clock for the "working" line: ticks only while a turn runs.
@@ -98,7 +101,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
     const elapsed = Math.max(0, now() - startedAt);
     const quiet = Math.max(0, now() - lastEventAt);
     const activity = currentActivity(items(), cwd());
-    return { elapsed, slow: quiet >= SLOW_AFTER_MS, activity };
+    return { elapsed, slow: !compacting() && quiet >= SLOW_AFTER_MS, activity };
   });
 
   /** "rodando bun test", "pensando". */
@@ -182,11 +185,14 @@ export function Timeline(props: TimelineProps): JSX.Element {
 
   // Announced only after a turn was seen running in this view (not on load).
   const announcement = createMemo<{ sawBusy: boolean; text: string }>((previous) => {
+    if (compacting()) return { sawBusy: true, text: i18n.t("thread.compaction.running") };
     if (busy()) {
       return { sawBusy: true, text: waiting() ? i18n.t("thread.live.waiting") : i18n.t("thread.live.working") };
     }
     if (previous?.sawBusy !== true) return { sawBusy: false, text: "" };
     const last = items()[items().length - 1];
+    if (last?.kind === "marker" && last.marker === "compacted")
+      return { sawBusy: true, text: i18n.t("thread.compaction.done") };
     if (last?.kind === "error")
       return { sawBusy: true, text: i18n.t("thread.live.failed", { text: i18n.t(ERROR_TITLE[last.error.kind]) }) };
     if (last?.kind === "marker" && last.marker === "interrupted")
@@ -240,7 +246,14 @@ export function Timeline(props: TimelineProps): JSX.Element {
                         item().kind === "marker" ? (item() as Extract<TimelineItem, { kind: "marker" }>) : undefined
                       }
                     >
-                      {(marker) => <MarkerLine marker={marker().marker} at={marker().at} />}
+                      {(marker) => (
+                        <Show
+                          when={marker().compaction}
+                          fallback={<MarkerLine marker={marker().marker} at={marker().at} />}
+                        >
+                          {(compaction) => <CompactedMarker compaction={compaction()} at={marker().at} />}
+                        </Show>
+                      )}
                     </Match>
                     <Match
                       when={item().kind === "error" ? (item() as Extract<TimelineItem, { kind: "error" }>) : undefined}
@@ -269,6 +282,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                 </Show>
                 <span class="working-text">
                   <Switch fallback={i18n.t("thread.working.text", { duration: duration(state().elapsed) })}>
+                    <Match when={compacting()}>{i18n.t("thread.compaction.running")}</Match>
                     <Match when={waiting()}>
                       {i18n.t("thread.working.waiting", { duration: duration(state().elapsed) })}
                     </Match>

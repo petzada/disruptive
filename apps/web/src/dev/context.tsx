@@ -257,6 +257,9 @@ function fakeContextApi(item: Case): ContextApi {
       if (item.pr === undefined) throw { _tag: "NotFound" };
       return item.pr;
     },
+    compact: async () => {
+      await wait(400);
+    },
     fixFailures: async () => {
       await wait(600);
       return { sent: true };
