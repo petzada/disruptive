@@ -41,6 +41,9 @@
     "active": true,
     "targets": ["msi", "nsis"],
     "externalBin": ["../../ade-server/dist/disruptive-ade"],
+    "resources": {
+      "../../ade-server/dist/node_modules/": "node_modules/"
+    },
     "category": "DeveloperTool",
     "shortDescription": "disruptive",
     "license": "AGPL-3.0-only",

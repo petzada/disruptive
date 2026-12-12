@@ -8,13 +8,14 @@
  * arrived while the snapshot was loading are dropped (they may already be in it); the final
  * `message.partUpdated` of each part brings the whole text anyway.
  */
-import type { Approval, Part, PermissionMode } from "@disruptive/contracts";
+import type { Approval, MessageDelivery, Part, PermissionMode, WorkspaceEntry } from "@disruptive/contracts";
 import type { AdeClient } from "@disruptive/contracts/client";
 import { type Accessor, createSignal, createStore, onCleanup, type Store } from "solid-js";
 
 import { followEvents } from "../ade/events.ts";
 import { type Failure, failureOf } from "../projects/store.ts";
 import {
+  applyQueuePause,
   applySnapshot,
   applyThreadEvent,
   emptyThreadState,
@@ -32,8 +33,23 @@ export interface ThreadController {
   readonly dismissFailure: () => void;
   /** Loads `thread.get` again ("Tentar de novo" of "Não consegui carregar esta conversa"). */
   readonly reload: () => Promise<void>;
-  /** Sends a message (`delivery: "auto"`: it queues while a turn runs). Resolves true when accepted. */
-  readonly send: (parts: ReadonlyArray<Part>) => Promise<boolean>;
+  /**
+   * Sends a message. `auto` (default): it queues while a turn runs. `now` ("Enviar agora"): it is
+   * steered into the running turn. Resolves true when accepted.
+   */
+  readonly send: (parts: ReadonlyArray<Part>, delivery?: MessageDelivery) => Promise<boolean>;
+  /** Actions on the queue (`queue.*`). Each resolves true when the server took it. */
+  readonly queue: {
+    readonly edit: (queuedId: string, parts: ReadonlyArray<Part>) => Promise<boolean>;
+    readonly remove: (queuedId: string) => Promise<boolean>;
+    readonly sendNow: (queuedId: string) => Promise<boolean>;
+    readonly pause: () => Promise<boolean>;
+    readonly resume: () => Promise<boolean>;
+  };
+  /** Changes model and effort (`thread.setModel`; no `effort` clears it). */
+  readonly setModel: (model: string, effort: string | undefined) => Promise<boolean>;
+  /** `workspace.searchFiles` in the thread's worktree. Rejects when the server fails. */
+  readonly searchFiles: (query: string) => Promise<ReadonlyArray<WorkspaceEntry>>;
   /** Stops the running turn (`turn.interrupt`). */
   readonly interrupt: () => Promise<void>;
   /** Sends the last message of the user again (error card). */
@@ -85,6 +101,15 @@ export function createThreadController(client: RpcClient | undefined, threadId: 
     try {
       const detail = await client.run((rpc) => rpc["thread.get"]({ id: threadId }));
       setState((draft) => applySnapshot(draft, detail));
+      // `thread.get` brings the items, not whether the queue waits.
+      if (detail.queue.length > 0) {
+        const queue = await client.run((rpc) => rpc["queue.list"]({ threadId })).catch(() => undefined);
+        if (queue !== undefined) setState((draft) => applyQueuePause(draft, queue));
+      } else {
+        setState((draft) => {
+          draft.queuePaused = undefined;
+        });
+      }
     } catch (error) {
       setState((draft) => {
         // A thread already on screen stays; only the first load shows the error.
@@ -125,11 +150,42 @@ export function createThreadController(client: RpcClient | undefined, threadId: 
     }
   };
 
-  const send = async (parts: ReadonlyArray<Part>): Promise<boolean> => {
+  const send = async (parts: ReadonlyArray<Part>, delivery: MessageDelivery = "auto"): Promise<boolean> => {
     const result = await call((rpc) =>
-      rpc.run((api) => api["message.send"]({ threadId, parts: [...parts], delivery: "auto" })),
+      rpc.run((api) => api["message.send"]({ threadId, parts: [...parts], delivery })),
     );
     return result !== undefined;
+  };
+
+  const ok = async (run: (client: RpcClient) => Promise<unknown>): Promise<boolean> =>
+    (await call(async (rpc) => {
+      await run(rpc);
+      return true;
+    })) === true;
+
+  const queue: ThreadController["queue"] = {
+    edit: (queuedId, parts) =>
+      ok((rpc) => rpc.run((api) => api["queue.edit"]({ threadId, queuedId, parts: [...parts] }))),
+    remove: (queuedId) => ok((rpc) => rpc.run((api) => api["queue.remove"]({ threadId, queuedId }))),
+    sendNow: (queuedId) => ok((rpc) => rpc.run((api) => api["queue.sendNow"]({ threadId, queuedId }))),
+    pause: () => ok((rpc) => rpc.run((api) => api["queue.pause"]({ threadId }))),
+    resume: () => ok((rpc) => rpc.run((api) => api["queue.resume"]({ threadId }))),
+  };
+
+  const setModel = async (model: string, effort: string | undefined): Promise<boolean> => {
+    const thread = await call((rpc) =>
+      rpc.run((api) => api["thread.setModel"]({ id: threadId, model, ...(effort === undefined ? {} : { effort }) })),
+    );
+    if (thread === undefined) return false;
+    setState((draft) => {
+      draft.thread = thread;
+    });
+    return true;
+  };
+
+  const searchFiles = async (query: string): Promise<ReadonlyArray<WorkspaceEntry>> => {
+    if (client === undefined) return [];
+    return client.run((api) => api["workspace.searchFiles"]({ threadId, query }));
   };
 
   const decide = async (approvalId: string, decision: Decision): Promise<Failure | undefined> => {
@@ -172,6 +228,9 @@ export function createThreadController(client: RpcClient | undefined, threadId: 
     failure,
     decide,
     setPermissionMode,
+    queue,
+    setModel,
+    searchFiles,
     dismissFailure: () => setFailure(undefined),
     reload: async () => {
       setState((draft) => {

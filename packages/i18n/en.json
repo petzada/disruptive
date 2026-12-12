@@ -467,7 +467,7 @@
     },
     "composer": {
       "label": "Message",
-      "placeholder": "Message to Claude Code",
+      "placeholder": "Message Claude Code. Use @ to mention files.",
       "placeholderBusy": "Message to Claude Code. It goes to the queue while it works.",
       "placeholderNew": "Describe the task.",
       "noServer": "No server: messages can't be sent right now.",
@@ -475,12 +475,10 @@
       "send": "Send",
       "sendHint": "Send (Enter)",
       "stop": "Stop",
-      "stopHint": "Stop (Esc twice)",
-      "queued": "Queued: {text}",
-      "queuedMore": {
-        "one": "+{count} queued",
-        "other": "+{count} queued"
-      }
+      "stopHint": "Stop (Esc twice or Ctrl+.)",
+      "queueHint": "Queue (Enter) · Send now (Ctrl+Enter)",
+      "sendOptions": "Other ways to send",
+      "workInFolder": "Work in the current folder"
     },
     "footer": {
       "label": "Thread status",
@@ -510,6 +508,61 @@
         "description": "Claude Code will run commands, install packages and edit or delete files without asking first. Its questions still come. Use it only on code you trust.",
         "cancel": "Cancel",
         "confirm": "Skip permissions"
+      }
+    },
+    "mention": {
+      "label": "Files and folders",
+      "title": "Files and folders",
+      "titleQuery": "Files with \"{query}\"",
+      "chips": "Mentioned files",
+      "remove": "Remove {path}",
+      "failed": "Couldn't search the files right now.",
+      "emptyFolder": "No files in this folder.",
+      "none": "No files with \"{query}\"."
+    },
+    "queue": {
+      "label": {
+        "one": "Queue: {count} message",
+        "other": "Queue: {count} messages"
+      },
+      "title": {
+        "one": "{count} queued: goes when the turn ends",
+        "other": "{count} queued: one per turn"
+      },
+      "pause": "Pause the queue",
+      "resume": "Continue",
+      "pausedUser": "Queue paused by you",
+      "pausedError": "Queue paused: the turn ended with an error",
+      "pausedInterrupted": "Queue paused: the turn was stopped",
+      "pausedApproval": "Queue paused: an approval is waiting for you",
+      "sendNow": "Send now",
+      "sendNowHint": "Send now: goes into the current turn and redirects the agent",
+      "cannotSteer": "This agent does not take messages in the middle of a turn",
+      "edit": "Edit",
+      "remove": "Remove from queue",
+      "editLabel": "Edit the queued message",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "model": {
+      "default": "Claude Code default",
+      "opus": "Opus",
+      "sonnet": "Sonnet",
+      "haiku": "Haiku",
+      "hint": "Model: {model} · effort: {effort}",
+      "effortDefault": "Default effort",
+      "effortGroup": "Effort",
+      "claude": "Claude Code",
+      "otherAgents": "Other agents",
+      "soon": "soon",
+      "codex": "Codex",
+      "gemini": "Gemini",
+      "effort": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Very high",
+        "max": "Max"
       }
     }
   },
