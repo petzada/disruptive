@@ -11,7 +11,7 @@ import {
   resendableParts,
   type ThreadState,
 } from "../src/lib/thread/state.ts";
-import { buildTimeline } from "../src/lib/thread/timeline.ts";
+import { buildTimeline, heldItem } from "../src/lib/thread/timeline.ts";
 import { added, delta, detail, event, message, partUpdated, THREAD_ID, text, thread, tool } from "./fixtures/thread.ts";
 
 const ready = (): ThreadState => {
@@ -285,5 +285,46 @@ describe("compaction (1.4.5)", () => {
     expect(last.compaction).toEqual({ summary: "## Objective\nx", tokensBefore: 41_000, tokensAfter: 3000 });
     const other = buildTimeline([message("s2", "system", [{ type: "marker", kind: "interrupted" }])], undefined)[0];
     expect(other?.kind === "marker" ? other.compaction : "x").toBeUndefined();
+  });
+});
+
+describe("worktree setup in the conversation (#145)", () => {
+  const failed = {
+    status: "failed",
+    kind: "install",
+    command: "bun install",
+    startedAt: "2026-12-01T10:00:00.000Z",
+    finishedAt: "2026-12-01T10:00:16.000Z",
+    exitCode: 1,
+    failure: "exit",
+  } as const;
+
+  test("the snapshot and the live events keep the setup output; a new run starts empty", () => {
+    const state = emptyThreadState(THREAD_ID);
+    applySnapshot(state, detail({ thread: thread({ setup: failed }), setupOutput: "ENOENT\n" }));
+    expect(state.setupOutput).toBe("ENOENT\n");
+    applyThreadEvent(state, event("thread.setupOutput", { threadId: THREAD_ID, data: "mais\n" }, false));
+    expect(state.setupOutput).toBe("ENOENT\nmais\n");
+    // "Tentar de novo": a new startedAt.
+    const again = thread({
+      setup: { status: "running", kind: "install", command: "bun install", startedAt: "2026-12-01T10:01:00.000Z" },
+    });
+    applyThreadEvent(state, event("thread.updated", { thread: again }));
+    expect(state.setupOutput).toBe("");
+    applyThreadEvent(state, event("thread.setupOutput", { threadId: "t2", data: "outra" }, false));
+    expect(state.setupOutput).toBe("");
+  });
+
+  test("the held first message becomes a user item; none when nothing is held", () => {
+    const held = heldItem(
+      thread({ setup: failed, setupPending: [text("Corrige a contagem"), { type: "fileRef", path: "a.ts" }] }),
+    );
+    expect(held?.kind).toBe("user");
+    expect(held?.text).toBe("Corrige a contagem");
+    expect(held?.blocks.map((block) => block.kind)).toEqual(["fileRef"]);
+    expect(held?.key).toBe(`setup-pending:${THREAD_ID}`);
+    expect(heldItem(thread({ setup: failed }))).toBeUndefined();
+    expect(heldItem(thread({ setupPending: [] }))).toBeUndefined();
+    expect(heldItem(undefined)).toBeUndefined();
   });
 });

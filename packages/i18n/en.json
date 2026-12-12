@@ -621,6 +621,11 @@
       "rejectedSize": "Can't attach {name}: it's over 10 MB.",
       "rejectedCount": "Can't attach {name}: up to {max} images per message."
     },
+    "setup": {
+      "held": "Waiting for the setup",
+      "heldHint": "This message goes to the agent when the setup finishes.",
+      "heldFailed": "This message goes to the agent when the setup passes, or if you continue without it."
+    },
     "compaction": {
       "running": "Compacting the conversation…",
       "runningHint": "The agent is summarizing the conversation. Messages wait in the queue.",

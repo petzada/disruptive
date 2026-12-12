@@ -4,7 +4,7 @@
  * (`interrupted` and other markers, the error card of a turn). Every item and block has a stable
  * key (`messageId:partIndex`), so `<For keyed>` keeps the rows while the parts stream in.
  */
-import type { Message, Part, TurnUsage } from "@disruptive/contracts";
+import type { Message, Part, Thread, TurnUsage } from "@disruptive/contracts";
 
 import type { ToolCall } from "./tools.ts";
 
@@ -180,4 +180,24 @@ export function buildTimeline(messages: ReadonlyArray<Message>, liveTurnId: stri
     }
   }
   return items;
+}
+
+export type UserItem = Extract<TimelineItem, { kind: "user" }>;
+
+/**
+ * The first message held while the setup runs or after it failed (`Thread.setupPending`), drawn as a
+ * user message marked "aguardando o setup". Undefined when nothing is held.
+ */
+export function heldItem(thread: Pick<Thread, "id" | "createdAt" | "setupPending"> | undefined): UserItem | undefined {
+  const parts = thread?.setupPending;
+  if (thread === undefined || parts === undefined || parts.length === 0) return undefined;
+  const message: Message = {
+    id: `setup-pending:${thread.id}`,
+    threadId: thread.id,
+    role: "user",
+    parts,
+    createdAt: thread.createdAt,
+  };
+  const item = buildTimeline([message], undefined)[0];
+  return item?.kind === "user" ? item : undefined;
 }

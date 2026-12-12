@@ -21,6 +21,7 @@ import {
   emptyThreadState,
   lastUserMessage,
   resendableParts,
+  setThread as setThreadOf,
   type ThreadState,
 } from "./state.ts";
 
@@ -69,7 +70,15 @@ export interface ThreadController {
   readonly decide: (approvalId: string, decision: Decision) => Promise<Failure | undefined>;
   /** Changes the permission mode of the thread (`thread.setPermissionMode`). Resolves true when it changed. */
   readonly setPermissionMode: (mode: PermissionMode) => Promise<boolean>;
+  /** The setup action that runs now ("Tentar de novo" or "Continuar mesmo assim" of the setup block). */
+  readonly setupAction: Accessor<SetupAction | undefined>;
+  /** "Tentar de novo" of a failed setup (`thread.rerunSetup`). Resolves true when the server took it. */
+  readonly rerunSetup: () => Promise<boolean>;
+  /** "Continuar mesmo assim" (`thread.skipSetup`): the held message goes to the agent. */
+  readonly skipSetup: () => Promise<boolean>;
 }
+
+export type SetupAction = "rerunSetup" | "skipSetup";
 
 export interface Decision {
   readonly decision: "approve" | "deny";
@@ -230,9 +239,34 @@ export function createThreadController(client: RpcClient | undefined, threadId: 
     return true;
   };
 
+  const [setupAction, setSetupAction] = createSignal<SetupAction | undefined>(undefined);
+  const setupCall = async (action: SetupAction): Promise<boolean> => {
+    if (setupAction() !== undefined) return false;
+    setSetupAction(action);
+    try {
+      const thread = await call((rpc) =>
+        rpc.run((api) =>
+          action === "rerunSetup"
+            ? api["thread.rerunSetup"]({ id: threadId })
+            : api["thread.skipSetup"]({ id: threadId }),
+        ),
+      );
+      if (thread === undefined) return false;
+      setState((draft) => {
+        setThreadOf(draft, thread);
+      });
+      return true;
+    } finally {
+      setSetupAction(undefined);
+    }
+  };
+
   return {
     state,
     failure,
+    setupAction,
+    rerunSetup: () => setupCall("rerunSetup"),
+    skipSetup: () => setupCall("skipSetup"),
     decide,
     setPermissionMode,
     queue,

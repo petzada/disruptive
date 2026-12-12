@@ -23,6 +23,8 @@ import type {
   TurnUsage,
 } from "@disruptive/contracts";
 
+import { capOutput } from "../context/state.ts";
+
 /** The running turn, from `turn.started` until `turn.finished`. */
 export interface ActiveTurn {
   turnId: string;
@@ -56,6 +58,8 @@ export interface ThreadState {
   compacting: boolean;
   /** Why the last compaction failed, until the next one or the next turn. */
   compactError: string | undefined;
+  /** Output of the worktree setup (the last 64 KB), while it runs and after: the block in the timeline. */
+  setupOutput: string;
 }
 
 export function emptyThreadState(threadId: string): ThreadState {
@@ -74,7 +78,19 @@ export function emptyThreadState(threadId: string): ThreadState {
     sealed: {},
     compacting: false,
     compactError: undefined,
+    setupOutput: "",
   };
+}
+
+/**
+ * Takes a newer copy of the thread. A setup that started again ("Tentar de novo") starts an empty
+ * output: what streamed before belongs to the run that failed.
+ */
+export function setThread(draft: ThreadState, thread: Thread): void {
+  const before = draft.thread?.setup?.startedAt;
+  const after = thread.setup?.startedAt;
+  if (draft.thread !== undefined && after !== undefined && before !== after) draft.setupOutput = "";
+  draft.thread = thread;
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -98,7 +114,8 @@ function lastUsageOf(messages: ReadonlyArray<Message>): TurnUsage | undefined {
  * gets) a turn, so the stop button and the "working" line survive a reload.
  */
 export function applySnapshot(draft: ThreadState, detail: ThreadDetail, now: string = new Date().toISOString()): void {
-  draft.thread = detail.thread;
+  setThread(draft, detail.thread);
+  draft.setupOutput = capOutput(detail.setupOutput ?? "");
   draft.messages = detail.messages.map((message) => ({ ...message, parts: [...message.parts] }));
   draft.approvals = Object.fromEntries(detail.approvals.map((approval) => [approval.id, approval]));
   draft.queue = [...detail.queue];
@@ -267,7 +284,11 @@ export function applyThreadEvent(draft: ThreadState, event: AdeEvent): boolean {
   switch (event.type) {
     case "thread.created":
     case "thread.updated": {
-      if (isRecord(payload.thread)) draft.thread = payload.thread as unknown as Thread;
+      if (isRecord(payload.thread)) setThread(draft, payload.thread as unknown as Thread);
+      return true;
+    }
+    case "thread.setupOutput": {
+      if (typeof payload.data === "string") draft.setupOutput = capOutput(draft.setupOutput + payload.data);
       return true;
     }
     case "message.added": {

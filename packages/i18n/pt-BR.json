@@ -621,6 +621,11 @@
       "rejectedSize": "Não dá para anexar {name}: passa de 10 MB.",
       "rejectedCount": "Não dá para anexar {name}: são até {max} imagens por mensagem."
     },
+    "setup": {
+      "held": "Aguardando o setup",
+      "heldHint": "Esta mensagem vai para o agente quando o setup terminar.",
+      "heldFailed": "Esta mensagem vai para o agente quando o setup passar, ou se você continuar sem ele."
+    },
     "compaction": {
       "running": "Compactando a conversa…",
       "runningHint": "O agente está resumindo a conversa. As mensagens esperam na fila.",
