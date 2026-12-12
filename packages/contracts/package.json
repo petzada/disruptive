@@ -1,0 +1,15 @@
+{
+  "name": "@disruptive/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "echo \"@disruptive/contracts: dev ainda não configurado\"",
+    "build": "echo \"@disruptive/contracts: build ainda não configurado\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

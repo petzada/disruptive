@@ -1,0 +1,15 @@
+{
+  "name": "@disruptive/ui",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "echo \"@disruptive/ui: dev ainda não configurado\"",
+    "build": "echo \"@disruptive/ui: build ainda não configurado\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}
