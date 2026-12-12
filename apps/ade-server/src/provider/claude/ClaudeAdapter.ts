@@ -13,6 +13,7 @@
  *   permission rules keep working;
  * - `cwd` = the thread folder; `resume` = the saved session id; model and effort of the thread
  *   (`default` = Claude Code's default model); permission mode from `permissions.ts`;
+ * - Claude Code's system prompt, plus the summary of the last compaction when there is one (`append`);
  * - `includePartialMessages`: text streams as deltas.
  *
  * Steer (1.4.4): the message goes into the same input stream with `priority: "next"`, so Claude Code
@@ -317,7 +318,11 @@ export function openClaudeSession(config: ProviderSessionConfig, options: Claude
     cwd: config.cwd,
     ...(executable === undefined ? {} : { pathToClaudeCodeExecutable: executable }),
     env: runtimeEnv(options),
-    systemPrompt: { type: "preset", preset: "claude_code" },
+    systemPrompt: {
+      type: "preset",
+      preset: "claude_code",
+      ...(config.systemAppend === undefined || config.systemAppend === "" ? {} : { append: config.systemAppend }),
+    },
     settingSources: ["user", "project", "local"],
     includePartialMessages: true,
     ...(config.model === "default" || config.model === "" ? {} : { model: config.model }),

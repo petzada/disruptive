@@ -294,6 +294,8 @@ async function boot(dataDir: string, options: WorktreeSetupOptions = {}): Promis
       queuePause: () => Effect.die("not in these tests"),
       queueResume: () => Effect.die("not in these tests"),
       queueSendNow: () => Effect.die("not in these tests"),
+      compact: () => Effect.void,
+      isCompacting: () => false,
     }),
   );
   const fakeTitles = Layer.succeed(TitleGenerator, TitleGenerator.of({ generate: () => Effect.succeed("Título") }));

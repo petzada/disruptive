@@ -29,6 +29,11 @@ export interface ProviderSessionConfig {
   readonly permissionMode: ProviderPermissionMode;
   /** Provider session to resume (`Thread.providerSessionId`). */
   readonly resumeSessionId?: string;
+  /**
+   * Added to the provider's system prompt: after a compaction (spec m1/04 §Compactação), the summary
+   * the agent goes on from. Given to every session of the thread until the next compaction.
+   */
+  readonly systemAppend?: string;
 }
 
 export interface ProviderImage {

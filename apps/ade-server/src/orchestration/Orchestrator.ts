@@ -22,6 +22,17 @@
  *   an `interrupted` marker; its pending approvals become `denied` (their session is gone), and its
  *   queue pauses (`interrupted`). An idle thread with a queue that is not paused sends its next item.
  *
+ * - Compaction (1.4.5, spec m1/04 §Compactação): `compact` (manual) or, at the end of a successful turn,
+ *   the context use at the percentage of Ajustes (85% by default, when the switch is on). Always
+ *   between turns: asked during a turn, it runs when the turn ends; the queue waits for it (messages
+ *   sent meanwhile are queued, "Enviar agora" is `Busy`). The `CompactionSummarizer` writes the
+ *   summary; then the live session is closed, `providerSessionId` is cleared, and the next session
+ *   starts anew with the summary in its system prompt (`systemAppend`, taken from the last `compacted`
+ *   marker, for every session of the thread until the next compaction). A `system` message with the
+ *   `compacted` marker (summary, tokens before and after) goes to the timeline; the visible history
+ *   does not change. Events: `thread.compacting`, then `thread.compacted` or `thread.compactFailed`
+ *   (the session stays as it was). Without a summarizer (tests), there is no compaction.
+ *
  * Events (docs/contracts/ade-rpc.md §Eventos). Durable state goes to the `EventStore` in the same
  * transaction as its table: `message.added`, `message.partUpdated` (each part when it is complete or
  * changes state), `approval.requested`/`resolved`, `turn.started`/`finished`/`error`, `queue.updated`
@@ -58,6 +69,7 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -77,8 +89,16 @@ import {
   type ProviderTurnUsage,
   type ProviderUserInput,
 } from "../provider/ProviderAdapter.ts";
+import * as SettingsService from "../settings/Settings.ts";
 import { type ApprovalRow, type QueuedMessageRow, toApproval, toQueuedMessage } from "../thread/rows.ts";
 import { ThreadService } from "../thread/ThreadService.ts";
+import {
+  buildTranscript,
+  CompactionSummarizer,
+  lastSummary,
+  shouldAutoCompact,
+  summarySystemAppend,
+} from "./compaction.ts";
 
 /** After `turn.interrupt`, how long the provider has to end the turn before the session is closed. */
 export const DEFAULT_INTERRUPT_TIMEOUT_MS = 5000;
@@ -143,6 +163,13 @@ export interface OrchestratorShape {
     { readonly messageId: string; readonly steered: boolean },
     NotFound | ProviderNotInstalled | ProviderNotLoggedIn | Busy
   >;
+  /**
+   * Compacts the thread (`thread.compact`): now when it is between turns, else when the running turn
+   * ends. Nothing when there is no agent session yet or a compaction is running. `Busy` when archived.
+   */
+  readonly compact: (threadId: string) => Effect.Effect<void, NotFound | Busy>;
+  /** A compaction of the thread is running (`ThreadDetail.compacting`). */
+  readonly isCompacting: (threadId: string) => boolean;
 }
 
 export class Orchestrator extends Context.Service<Orchestrator, OrchestratorShape>()("disruptive/ade/Orchestrator") {}
@@ -230,10 +257,15 @@ export const make = (options: OrchestratorOptions = {}) =>
     const threads = yield* ThreadService;
     const adapter = yield* ProviderAdapter;
     const scope = yield* Effect.scope;
+    const summarizer = Option.getOrUndefined(yield* Effect.serviceOption(CompactionSummarizer));
+    const settings = yield* SettingsService.optional;
 
     const attachmentsDir = options.attachmentsDir ?? join(defaultDataDir(), "attachments");
     const interruptTimeoutMs = options.interruptTimeoutMs ?? DEFAULT_INTERRUPT_TIMEOUT_MS;
     const lives = new Map<string, Live>();
+    /** Threads with a compaction running, and threads with one asked for during a turn. */
+    const compacting = new Set<string>();
+    const pendingCompact = new Set<string>();
     const locks = new Map<string, Semaphore.Semaphore>();
 
     /** Everything that changes one thread runs one at a time. */
@@ -536,6 +568,12 @@ export const make = (options: OrchestratorOptions = {}) =>
               : approvalPending
                 ? "approval"
                 : null;
+        const manual = pendingCompact.delete(threadId);
+        if (!approvalPending && (manual || (outcome === "success" && autoCompactDue(live.context)))) {
+          if (pause !== null) yield* pauseQueue(threadId, pause);
+          yield* startCompaction(threadId, manual ? "manual" : "auto");
+          return;
+        }
         if (pause !== null) yield* pauseQueue(threadId, pause);
         else yield* dispatchNext(threadId);
       });
@@ -724,12 +762,14 @@ export const make = (options: OrchestratorOptions = {}) =>
     /** The live session of the thread, opened (or reopened with resume) for its current settings. */
     const ensureSession = (thread: Thread) =>
       Effect.gen(function* () {
+        const summary = yield* compactedSummary(thread.id);
         const config = {
           threadId: thread.id,
           cwd: thread.workspace.path,
           model: thread.model,
           ...(thread.effort === undefined ? {} : { effort: thread.effort }),
           permissionMode: thread.permissionMode,
+          ...(summary === undefined ? {} : { systemAppend: summarySystemAppend(summary) }),
         };
         const key = JSON.stringify(config);
         const existing = lives.get(thread.id);
@@ -831,7 +871,7 @@ export const make = (options: OrchestratorOptions = {}) =>
     /** With no turn running and the queue not paused, the first item goes as a new turn. Call under the lock. */
     const dispatchNext = (threadId: string): Effect.Effect<void> =>
       Effect.gen(function* () {
-        if (lives.get(threadId)?.turn != null) return;
+        if (lives.get(threadId)?.turn != null || compacting.has(threadId)) return;
         const state = yield* readQueue(threadId);
         const next = state.queue[0];
         if (state.paused || next === undefined) return;
@@ -840,6 +880,169 @@ export const make = (options: OrchestratorOptions = {}) =>
         yield* startQueued(found.success, next);
       });
 
+    /** The summary of the thread's last compaction, if any: every new session starts from it. */
+    const compactedSummary = (threadId: string) =>
+      Effect.gen(function* () {
+        const rows = yield* sql<{ readonly parts: string }>`
+          SELECT parts FROM messages
+          WHERE thread_id = ${threadId} AND role = 'system' AND parts LIKE '%"compacted"%'
+          ORDER BY created_at DESC, rowid DESC LIMIT 1
+        `.pipe(Effect.orDie);
+        const row = rows[0];
+        if (row === undefined) return undefined;
+        try {
+          const parts = JSON.parse(row.parts) as ReadonlyArray<Part>;
+          return lastSummary([{ id: "", threadId, role: "system", parts, createdAt: "" }]);
+        } catch {
+          return undefined;
+        }
+      });
+
+    /** The automatic compaction is due: Ajustes allow it and the context reached their percentage. */
+    const autoCompactDue = (context: Live["context"]) => {
+      if (summarizer === undefined) return false;
+      const current = settings?.current() ?? SettingsService.DEFAULT_SETTINGS;
+      return shouldAutoCompact(context, current);
+    };
+
+    /** Ends a compaction: the flag goes, and the queue goes on. Call under the lock. */
+    const endCompaction = (threadId: string) =>
+      Effect.gen(function* () {
+        compacting.delete(threadId);
+        yield* dispatchNext(threadId);
+      });
+
+    /**
+     * Starts a compaction between turns (call under the lock, with no turn running): tells the UI, and
+     * runs the summary in the background. Nothing without a summarizer or an agent session.
+     */
+    const startCompaction = (threadId: string, trigger: "auto" | "manual"): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const found = yield* Effect.result(threads.find(threadId));
+        const live = lives.get(threadId);
+        const sessionId = live?.sessionId ?? (found._tag === "Success" ? found.success.providerSessionId : undefined);
+        if (
+          summarizer === undefined ||
+          found._tag === "Failure" ||
+          found.success.status === "archived" ||
+          sessionId === undefined ||
+          compacting.has(threadId)
+        ) {
+          return yield* dispatchNext(threadId);
+        }
+        const thread = found.success;
+        const usedTokens = live?.context.usedTokens ?? thread.contextUsage?.usedTokens;
+        const windowTokens = live?.context.windowTokens ?? thread.contextUsage?.windowTokens;
+        compacting.add(threadId);
+        yield* emit(threadId, "thread.compacting", {
+          threadId,
+          trigger,
+          ...(usedTokens === undefined ? {} : { tokensBefore: usedTokens }),
+        });
+        const detail = yield* Effect.result(threads.get(threadId));
+        const messages = detail._tag === "Success" ? detail.success.messages : [];
+        const previousSummary = lastSummary(messages);
+        const request = {
+          threadId,
+          cwd: thread.workspace.path,
+          model: thread.model,
+          sessionId,
+          ...(previousSummary === undefined ? {} : { previousSummary }),
+          transcript: buildTranscript(messages),
+        };
+        yield* Effect.forkIn(scope)(
+          Effect.tryPromise({ try: () => summarizer.summarize(request), catch: (cause) => cause }).pipe(
+            Effect.result,
+            Effect.flatMap((result) =>
+              withLock(
+                threadId,
+                result._tag === "Success"
+                  ? finishCompaction(threadId, result.success, usedTokens, windowTokens)
+                  : failCompaction(threadId, result.failure),
+              ),
+            ),
+            Effect.catchCause((cause) =>
+              Effect.logError("orchestrator.compaction.failed").pipe(
+                Effect.annotateLogs({ threadId, cause: Cause.pretty(cause) }),
+                Effect.andThen(withLock(threadId, endCompaction(threadId))),
+              ),
+            ),
+          ),
+        );
+        yield* Effect.logInfo("orchestrator.compaction.started").pipe(Effect.annotateLogs({ threadId, trigger }));
+      });
+
+    /** The summary is ready: the agent starts over from it (a new session), and the marker goes in. */
+    const finishCompaction = (
+      threadId: string,
+      result: { readonly summary: string; readonly tokens: number; readonly via: "api" | "provider" },
+      tokensBefore: number | undefined,
+      windowTokens: number | undefined,
+    ) =>
+      Effect.gen(function* () {
+        const live = lives.get(threadId);
+        if (live !== undefined && live.turn === null) {
+          lives.delete(threadId);
+          live.session.close();
+        }
+        yield* threads
+          .updateRuntime(threadId, {
+            providerSessionId: null,
+            ...(windowTokens === undefined ? {} : { contextUsage: { usedTokens: result.tokens, windowTokens } }),
+          })
+          .pipe(Effect.catch(() => Effect.void));
+        const messageId = randomUUID();
+        yield* insertMessage({
+          id: messageId,
+          threadId,
+          role: "system",
+          parts: [
+            {
+              type: "marker",
+              kind: "compacted",
+              summary: result.summary,
+              ...(tokensBefore === undefined ? {} : { tokensBefore }),
+              tokensAfter: result.tokens,
+            },
+          ],
+          createdAt: yield* nowIso,
+        });
+        yield* emit(threadId, "thread.compacted", {
+          threadId,
+          messageId,
+          ...(tokensBefore === undefined ? {} : { tokensBefore }),
+          tokensAfter: result.tokens,
+        });
+        yield* Effect.logInfo("orchestrator.compaction.done").pipe(
+          Effect.annotateLogs({ threadId, via: result.via, tokensBefore, tokensAfter: result.tokens }),
+        );
+        yield* endCompaction(threadId);
+      });
+
+    /** The summary failed: the thread and its session stay as they were. */
+    const failCompaction = (threadId: string, cause: unknown) =>
+      Effect.gen(function* () {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        yield* Effect.logWarning("orchestrator.compaction.failed").pipe(Effect.annotateLogs({ threadId, message }));
+        yield* emit(threadId, "thread.compactFailed", { threadId, message });
+        yield* endCompaction(threadId);
+      });
+
+    const compact: OrchestratorShape["compact"] = (threadId) =>
+      withLock(
+        threadId,
+        Effect.gen(function* () {
+          const thread = yield* threads.find(threadId);
+          if (thread.status === "archived") return yield* Effect.fail(new Busy());
+          if (compacting.has(threadId)) return;
+          if (lives.get(threadId)?.turn != null) {
+            pendingCompact.add(threadId);
+            return;
+          }
+          yield* startCompaction(threadId, "manual");
+        }),
+      ).pipe(Effect.withSpan("Orchestrator.compact"));
+
     const send: OrchestratorShape["send"] = (input) =>
       withLock(
         input.threadId,
@@ -847,8 +1050,11 @@ export const make = (options: OrchestratorOptions = {}) =>
           const thread = yield* threads.find(input.threadId);
           if (thread.status === "archived") return yield* Effect.fail(new Busy());
           const live = lives.get(thread.id);
-          if (live !== undefined && live.turn !== null) {
+          const busy = live !== undefined && live.turn !== null;
+          if (busy || compacting.has(thread.id)) {
             if (input.delivery === "now") {
+              // During a compaction there is no turn to steer into.
+              if (!busy || live === undefined || live.turn === null) return yield* Effect.fail(new Busy());
               const steered = yield* steerInto(thread.id, live, live.turn, input.parts);
               return { messageId: steered.id, queued: false };
             }
@@ -938,6 +1144,7 @@ export const make = (options: OrchestratorOptions = {}) =>
       withLock(
         threadId,
         Effect.gen(function* () {
+          pendingCompact.delete(threadId);
           const live = lives.get(threadId);
           if (live === undefined) return;
           lives.delete(threadId);
@@ -1082,6 +1289,7 @@ export const make = (options: OrchestratorOptions = {}) =>
             yield* deleteQueued(thread.id, item.id);
             return { messageId: steered.id, steered: true };
           }
+          if (compacting.has(thread.id)) return yield* Effect.fail(new Busy());
           yield* checkProvider;
           const message = yield* startQueued(thread, item);
           return { messageId: message.id, steered: false };
@@ -1148,6 +1356,8 @@ export const make = (options: OrchestratorOptions = {}) =>
       queuePause,
       queueResume,
       queueSendNow,
+      compact,
+      isCompacting: (threadId) => compacting.has(threadId),
     });
   });
 

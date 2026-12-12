@@ -85,7 +85,8 @@ export const rpcHandlers = (info: ServerInfo) =>
         threads.get(id).pipe(
           Effect.map((detail) => {
             const live = setup.liveOutput(id);
-            return live === undefined ? detail : { ...detail, setupOutput: live };
+            const withSetup = live === undefined ? detail : { ...detail, setupOutput: live };
+            return orchestrator.isCompacting(id) ? { ...withSetup, compacting: true } : withSetup;
           }),
         ),
       "thread.rename": (input) => threads.rename(input),
@@ -97,6 +98,7 @@ export const rpcHandlers = (info: ServerInfo) =>
       "thread.unarchive": ({ id }) => lifecycle.unarchive({ id }).pipe(Effect.map((reopened) => reopened.thread)),
       "thread.keepWorktree": ({ id }) => lifecycle.keepWorktree(id),
       "thread.cleanup": () => lifecycle.sweep,
+      "thread.compact": ({ threadId }) => orchestrator.compact(threadId).pipe(Effect.as({})),
       "events.subscribe": ({ fromSeq }) => subscribeFrom(store, live, fromSeq),
       // The agent waits for the setup (spec m1/02 §Criação item 8). An archived thread is reopened first
       // (spec m1/02 §Ciclo de vida); while its setup runs, the message is held and goes after it.

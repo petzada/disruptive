@@ -22,10 +22,12 @@ import { defaultTokenStore, type TokenStore } from "./github/keyring.ts";
 import { layerRoutes } from "./http.ts";
 import * as GitHubIssues from "./issues/GitHubIssues.ts";
 import { layerLogging } from "./logging.ts";
+import type { CompactionSummarizer } from "./orchestration/compaction.ts";
 import * as Orchestrator from "./orchestration/Orchestrator.ts";
 import { layerPersistence } from "./persistence/index.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import * as ClaudeAdapter from "./provider/claude/ClaudeAdapter.ts";
+import * as ClaudeSummarizer from "./provider/claude/ClaudeSummarizer.ts";
 import type { ProviderAdapter } from "./provider/ProviderAdapter.ts";
 import * as PrWatcher from "./prWatch/PrWatcher.ts";
 import * as SettingsService from "./settings/Settings.ts";
@@ -55,6 +57,8 @@ export interface AppOptions {
   readonly provider?: Layer.Layer<ProviderAdapter>;
   /** Attachments folder, interrupt timeout... Defaults in `Orchestrator`. */
   readonly orchestrator?: Orchestrator.OrchestratorOptions;
+  /** Summary of a compaction. Default: Claude Haiku through the API key, else Claude Code itself. */
+  readonly summarizer?: Layer.Layer<CompactionSummarizer>;
   /** Time limit of the worktree setup, its environment, fake package managers... Defaults in `WorktreeSetup`. */
   readonly worktreeSetup?: WorktreeSetup.WorktreeSetupOptions;
   /** Git limits and generation wait of `git.*`. Defaults in `GitService`. */
@@ -119,7 +123,11 @@ export const layerServices = (options: AppOptions = {}) => {
     Layer.provideMerge(
       Layer.mergeAll(
         WorktreeSetup.layer(options.worktreeSetup).pipe(
-          Layer.provideMerge(Orchestrator.layer(options.orchestrator).pipe(Layer.provide(provider))),
+          Layer.provideMerge(
+            Orchestrator.layer(options.orchestrator).pipe(
+              Layer.provide(Layer.merge(provider, options.summarizer ?? ClaudeSummarizer.layer())),
+            ),
+          ),
         ),
         CommandsService.layer(options.commands).pipe(Layer.provide(provider)),
         git,
