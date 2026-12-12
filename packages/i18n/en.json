@@ -170,6 +170,13 @@
     "ProviderNotInstalled": "This agent is not installed.",
     "ProviderNotLoggedIn": "You are not signed in to this agent. Sign in and try again.",
     "WorktreeDirty": "The worktree has changes that are not saved yet.",
-    "Busy": "Still busy with another task. Try again in a moment."
+    "Busy": "Still busy with another task. Try again in a moment.",
+    "NoChanges": "There are no changes to send.",
+    "NoRemote": "This repository has no origin remote. Add a remote to send the changes.",
+    "PushNonFastForward": "The remote has commits this branch does not have yet. Pull or rebase, then push again.\n{stderr}",
+    "PushRejected": "The remote refused the push: {stderr}",
+    "HookFailed": "The {hook} hook failed:\n{output}",
+    "MergeConflict": "There are conflicts to resolve in: {files}",
+    "GitHubRateLimited": "GitHub rate-limited the API calls. Try again later. {resetAt}"
   }
 }

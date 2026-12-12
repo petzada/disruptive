@@ -6,7 +6,7 @@
  * - durable (`project.added`, `project.updated`, `project.removed`): `ProjectService` writes them to the
  *   `EventStore` in the same transaction as the `projects` row, then calls `publish` with the stored
  *   event, which already has its `seq`;
- * - ephemeral (`clone.progress`, `message.delta`, `terminal.output`...): not stored, `seq` is `null`, and
+ * - ephemeral (`clone.progress`, `message.delta`, `terminal.output`, `git.progress`...): not stored, `seq` is `null`, and
  *   a client that reconnects does not get them again. Publish them with `publishEphemeral(type, payload)`.
  *
  * To publish a durable event: append it with `EventStore.append` in the same transaction as the row
