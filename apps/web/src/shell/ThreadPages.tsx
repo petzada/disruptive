@@ -20,6 +20,7 @@ import { useAde } from "../lib/ade/context.ts";
 import type { AttachmentApi } from "../lib/composer/attachments.ts";
 import { useFilesHub } from "../lib/files/hub.ts";
 import { type Failure, failureOf, useProjects } from "../lib/projects/store.ts";
+import { settingsPath } from "../settings/sections.ts";
 import { Composer } from "../thread/Composer.tsx";
 import { ThreadView } from "../thread/ThreadView.tsx";
 
@@ -167,7 +168,7 @@ export function NewThreadPage(): JSX.Element {
                         {i18n.t(current().key as TranslationKey, current().vars)}
                       </span>
                       <Show when={current().kind === "auth"}>
-                        <Button size="sm" onClick={() => navigate("/settings")}>
+                        <Button size="sm" onClick={() => navigate(settingsPath("github"))}>
                           {i18n.t("issues.authAction")}
                         </Button>
                       </Show>

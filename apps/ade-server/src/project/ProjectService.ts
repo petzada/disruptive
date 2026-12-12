@@ -38,6 +38,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { type GitHubTokenSource, resolveGitHubToken } from "../github/auth.ts";
 import { EventStore } from "../persistence/EventStore.ts";
+import * as SettingsService from "../settings/Settings.ts";
 import { isNetworkFailure, parseCloneTarget } from "./cloneTarget.ts";
 import { DEFAULT_DETECT_DEPTH, DEFAULT_DETECT_TIMEOUT_MS, detectRepositories } from "./detect.ts";
 import { cloneRepository, type Env, type GitResult, gitHubAuthEnv, readGitInfo } from "./git.ts";
@@ -203,15 +204,20 @@ export const make = (options: ProjectServiceOptions = {}) =>
 
     const platform = options.platform ?? process.platform;
     const env = options.env ?? process.env;
+    const fallbackCloneDir = options.defaultCloneDir ?? defaultCloneDir(platform);
+    // Ajustes (1.8.2): clone folder, detect roots and the permission default of new projects.
+    const settings = yield* SettingsService.optional;
     const cloneUrl = options.cloneUrl ?? ((repo: string) => `https://github.com/${repo}.git`);
 
     /**
-     * The one place that decides the clone folder and the detect roots. When Ajustes gets a setting for
-     * them, read it here (falling back to these defaults); the dialogs ask `project.defaults`.
+     * The one place that decides the clone folder and the detect roots: the setting, else the option, else
+     * the defaults (Desktop, Documents and the current clone folder). The dialogs ask `project.defaults`.
      */
     const resolveDefaults: Effect.Effect<ProjectDefaults> = Effect.sync(() => {
-      const cloneDir = options.defaultCloneDir ?? defaultCloneDir(platform);
-      return { cloneDir, detectRoots: [...(options.detectRoots ?? defaultDetectRoots(cloneDir))] };
+      const current = settings?.current();
+      const cloneDir = current?.cloneDir ?? fallbackCloneDir;
+      const detectRoots = current?.detectRoots ?? options.detectRoots ?? defaultDetectRoots(cloneDir);
+      return { cloneDir, detectRoots: [...detectRoots] };
     });
 
     /** Clones running now, by the `repo` the UI sent, with the `pathKey` of their destination. */
@@ -320,7 +326,7 @@ export const make = (options: ProjectServiceOptions = {}) =>
           pinned_at: null,
           collapsed: 0,
           auto_collapsed_activity_at: null,
-          permission_mode_default: "auto",
+          permission_mode_default: settings?.current().defaultPermissionMode ?? "auto",
           last_activity_at: now,
           created_at: now,
         };

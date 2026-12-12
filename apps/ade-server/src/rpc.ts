@@ -26,8 +26,10 @@ import { EventStore } from "./persistence/EventStore.ts";
 import { ProjectEvents } from "./project/ProjectEvents.ts";
 import { ProjectService } from "./project/ProjectService.ts";
 import { PrWatcher } from "./prWatch/PrWatcher.ts";
+import { SettingsService } from "./settings/Settings.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
+import { shellArgsFor } from "./terminal/shell.ts";
 import { ThreadLifecycle } from "./thread/lifecycle.ts";
 import { messageParts, ThreadService } from "./thread/ThreadService.ts";
 import { WorkspaceSearch } from "./workspace/WorkspaceSearch.ts";
@@ -52,6 +54,7 @@ export const rpcHandlers = (info: ServerInfo) =>
     const workspace = yield* WorkspaceSearch;
     const terminal = yield* makeTerminalHandlers;
     const lifecycle = yield* ThreadLifecycle;
+    const settings = yield* SettingsService;
     const attachments = yield* AttachmentStore;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
@@ -119,6 +122,16 @@ export const rpcHandlers = (info: ServerInfo) =>
       "approval.decide": (input) => orchestrator.decide(input).pipe(Effect.as({})),
       "providers.status": ({ refresh }) => orchestrator.status(refresh ?? false),
       ...terminal,
+      // The shell of Ajustes (1.8.2), when one is set; else the manager's default.
+      "terminal.create": (input) => {
+        const shell = settings.current().terminalShell;
+        if (shell === null) return terminal["terminal.create"](input);
+        const withShell = { ...input, shell: { shell, args: shellArgsFor(shell) } };
+        return terminal["terminal.create"](withShell);
+      },
+      "settings.get": () => settings.get,
+      "settings.update": (patch) =>
+        settings.update(patch).pipe(Effect.tap((state) => live.publishEphemeral("settings.updated", state))),
       "git.status": ({ threadId }) => git.status(threadId),
       "git.prepareShip": ({ threadId }) => git.prepareShip(threadId),
       "git.commit": (input) => git.commit(input),

@@ -14,7 +14,7 @@ import { NewThreadPage, ThreadPage } from "./shell/ThreadPages.tsx";
 export const Router = createRouter({
   routes: [
     { path: "/", component: Home },
-    { path: "/settings", component: SettingsPage },
+    { path: "/settings/:section?", component: SettingsPage },
     { path: "/new/:projectId?", component: NewThreadPage },
     { path: "/thread/:threadId", component: ThreadPage },
     { path: "*", component: Home },

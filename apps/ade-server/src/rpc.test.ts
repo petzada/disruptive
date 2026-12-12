@@ -38,8 +38,8 @@ const fakeProvider = Layer.succeed(
   }),
 );
 
-const start = async (port: number, token = TOKEN) => {
-  const config = loadConfig(["--port", String(port), "--token", token, "--data-dir", dataDir], {
+const start = async (port: number, token = TOKEN, dir = dataDir) => {
+  const config = loadConfig(["--port", String(port), "--token", token, "--data-dir", dir], {
     NODE_ENV: "production",
   });
   const server = await startServer(config, { titleGenerator: fakeTitles, provider: fakeProvider });
@@ -285,4 +285,49 @@ describe("RPC over /ws", () => {
     expect(client.state.get()).toBe("closed");
     await expect(pending).rejects.toThrow();
   }, 20_000);
+
+  test("settings.* over the socket: validated, broadcast, applied to new projects and threads, kept", async () => {
+    const dir = join(dataDir, "settings-data");
+    const folder = join(dataDir, "workspace", "settings-app");
+    mkdirSync(folder, { recursive: true });
+    const first = await start(0, TOKEN, dir);
+    const client = track(createAdeClient({ endpoint: localEndpoint(first.port, TOKEN) }));
+
+    const initial = await client.run((rpc) => rpc["settings.get"]({}));
+    expect(initial.settings).toMatchObject({
+      claudeAiConnectors: false,
+      defaultModel: "default",
+      autoCompactPercent: 85,
+    });
+    expect(initial.defaults.worktreesDir).toBe(join(dir, "worktrees"));
+
+    const events = client.run((rpc) =>
+      Stream.runCollect(
+        Stream.take(
+          Stream.filter(rpc["events.subscribe"]({}), (event) => event.type === "settings.updated"),
+          1,
+        ),
+      ).pipe(Effect.map((collected) => Array.from(collected))),
+    );
+    await Bun.sleep(300);
+    const updated = await client.run((rpc) =>
+      rpc["settings.update"]({ defaultModel: "sonnet", defaultEffort: "high", defaultPermissionMode: "bypass" }),
+    );
+    expect(updated.settings).toMatchObject({ defaultModel: "sonnet", defaultEffort: "high" });
+    const [event] = await events;
+    expect(event).toMatchObject({ seq: null, type: "settings.updated", payload: { settings: updated.settings } });
+
+    const invalid = await client.run((rpc) => Effect.flip(rpc["settings.update"]({ cloneDir: "relativo" })));
+    expect(invalid).toMatchObject({ _tag: "InvalidSetting", key: "cloneDir" });
+
+    const project = await client.run((rpc) => rpc["project.addFolder"]({ path: folder }));
+    expect(project.permissionModeDefault).toBe("bypass");
+    const thread = await client.run((rpc) => rpc["thread.create"]({ projectId: project.id, mode: "folder" }));
+    expect(thread).toMatchObject({ model: "sonnet", effort: "high", permissionMode: "bypass" });
+
+    await stop(first);
+    const second = await start(0, TOKEN, dir);
+    client.setEndpoint(localEndpoint(second.port, TOKEN));
+    expect((await client.run((rpc) => rpc["settings.get"]({}))).settings).toEqual(updated.settings);
+  }, 30_000);
 });

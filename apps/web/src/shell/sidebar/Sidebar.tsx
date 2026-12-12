@@ -23,6 +23,7 @@ import {
   VISIBLE_THREADS,
 } from "../../lib/projects/state.ts";
 import { useProjects } from "../../lib/projects/store.ts";
+import { settingsPath } from "../../settings/sections.ts";
 import { PANEL_IDS } from "../TitleBar.tsx";
 import { AddProjectDialogs, AddProjectNotice, createAddProject, DropOverlay } from "./add/AddProjectDialogs.tsx";
 import { type ProjectNode, ProjectTree } from "./ProjectTree.tsx";
@@ -405,7 +406,7 @@ export function Sidebar(): JSX.Element {
           const project = issuesFor();
           if (project !== undefined) navigate(newThreadPath(project.id, issue.number));
         }}
-        onConnect={() => navigate("/settings")}
+        onConnect={() => navigate(settingsPath("github"))}
       />
 
       <Dialog

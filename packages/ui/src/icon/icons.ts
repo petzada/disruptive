@@ -2,6 +2,17 @@
 export type IconNode = readonly [tag: string, attrs: Readonly<Record<string, string>>];
 
 export const icons = {
+  adjustments: [
+    ["path", { d: "M4 10a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" }],
+    ["path", { d: "M6 4v4" }],
+    ["path", { d: "M6 12v8" }],
+    ["path", { d: "M10 16a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" }],
+    ["path", { d: "M12 4v10" }],
+    ["path", { d: "M12 18v2" }],
+    ["path", { d: "M16 7a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" }],
+    ["path", { d: "M18 4v1" }],
+    ["path", { d: "M18 9v11" }],
+  ],
   "alert-circle": [
     ["path", { d: "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" }],
     ["path", { d: "M12 8v4" }],
@@ -107,6 +118,12 @@ export const icons = {
       },
     ],
     ["path", { d: "M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1" }],
+  ],
+  "device-desktop": [
+    ["path", { d: "M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-10" }],
+    ["path", { d: "M7 20h10" }],
+    ["path", { d: "M9 16v4" }],
+    ["path", { d: "M15 16v4" }],
   ],
   dots: [
     ["path", { d: "M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" }],
@@ -237,6 +254,16 @@ export const icons = {
     ],
     ["path", { d: "M15 9h.01" }],
   ],
+  keyboard: [
+    ["path", { d: "M2 8a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2l0 -8" }],
+    ["path", { d: "M6 10l0 .01" }],
+    ["path", { d: "M10 10l0 .01" }],
+    ["path", { d: "M14 10l0 .01" }],
+    ["path", { d: "M18 10l0 .01" }],
+    ["path", { d: "M6 14l0 .01" }],
+    ["path", { d: "M18 14l0 .01" }],
+    ["path", { d: "M10 14l4 .01" }],
+  ],
   "layout-bottombar-collapse": [
     ["path", { d: "M20 6v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2" }],
     ["path", { d: "M20 15h-16" }],
@@ -335,6 +362,14 @@ export const icons = {
   ],
   "player-play": [["path", { d: "M7 4v16l13 -8l-13 -8" }]],
   "player-stop": [["path", { d: "M5 7a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -10" }]],
+  "plug-connected": [
+    ["path", { d: "M7 12l5 5l-1.5 1.5a3.536 3.536 0 1 1 -5 -5l1.5 -1.5" }],
+    ["path", { d: "M17 12l-5 -5l1.5 -1.5a3.536 3.536 0 1 1 5 5l-1.5 1.5" }],
+    ["path", { d: "M3 21l2.5 -2.5" }],
+    ["path", { d: "M18.5 5.5l2.5 -2.5" }],
+    ["path", { d: "M10 11l-2 2" }],
+    ["path", { d: "M13 14l-2 2" }],
+  ],
   "plug-x": [
     [
       "path",

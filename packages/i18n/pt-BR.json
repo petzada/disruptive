@@ -117,92 +117,6 @@
     "blankThread": "Thread em branco",
     "fromIssue": "A partir de uma issue"
   },
-  "addProject": {
-    "openFolder": {
-      "title": "Abrir pasta",
-      "description": "Cole o caminho de uma pasta deste computador. Com git, cada thread ganha a própria worktree; sem git, as threads rodam direto na pasta.",
-      "pathLabel": "Caminho da pasta",
-      "pathPlaceholder": "C:\\dev\\meu-projeto",
-      "required": "Informe o caminho da pasta.",
-      "pickerTitle": "Escolha a pasta do projeto",
-      "cancel": "Cancelar",
-      "confirm": "Adicionar projeto"
-    },
-    "added": "{name} entrou nos projetos.",
-    "addedNoGit": "{name} entrou nos projetos. Sem git: as threads rodam direto nesta pasta.",
-    "addedMany": {
-      "one": "{count} projeto entrou na lista.",
-      "other": "{count} projetos entraram na lista."
-    },
-    "dropTitle": "Solte para adicionar como projeto",
-    "dropText": "Cada pasta vira um projeto. Nada é copiado nem movido.",
-    "notFolders": {
-      "one": "{names} não é uma pasta e ficou de fora.",
-      "other": "{names} não são pastas e ficaram de fora."
-    },
-    "noServer": "O servidor local não está conectado. Tente de novo quando ele voltar.",
-    "clone": {
-      "title": "Clonar do GitHub",
-      "description": "Escolha um repositório de petzada ou marct-tecnologia, digite dono/ para ver os de outro dono, ou cole uma URL.",
-      "searchLabel": "Buscar repositório ou colar URL",
-      "searchPlaceholder": "Buscar, dono/ ou URL",
-      "listLabel": "Repositórios",
-      "loading": "Carregando repositórios",
-      "empty": "Nenhum repositório encontrado.",
-      "noResults": "Nenhum repositório para “{query}”.",
-      "direct": "Clonar {repo}",
-      "directMeta": "Endereço digitado",
-      "private": "Privado",
-      "destLabel": "Pasta de destino",
-      "destHelp": "O clone vai para {path}",
-      "destPickerTitle": "Escolha onde clonar",
-      "change": "Trocar",
-      "cancel": "Cancelar",
-      "confirm": "Clonar",
-      "cloning": "Clonando {repo}",
-      "progressLabel": "Progresso do clone",
-      "cancelClone": "Cancelar clone",
-      "phase": {
-        "starting": "Começando",
-        "counting": "Contando objetos",
-        "receiving": "Recebendo objetos",
-        "resolving": "Resolvendo deltas",
-        "checkout": "Extraindo arquivos",
-        "done": "Pronto",
-        "failed": "Falhou",
-        "cancelled": "Cancelado"
-      },
-      "failedTitle": "O clone não terminou",
-      "back": "Voltar",
-      "retry": "Tentar de novo",
-      "authTitle": "Conecte o GitHub",
-      "authText": "Para listar e clonar seus repositórios, entre com sua conta do GitHub em Ajustes. Uma URL fora do GitHub clona sem isso.",
-      "authAction": "Abrir Ajustes › GitHub",
-      "listFailed": "Não consegui carregar os repositórios.",
-      "keys": "↑↓ para escolher · Enter para clonar · Esc para fechar"
-    },
-    "detect": {
-      "title": "Detectar repositórios",
-      "description": "Procuro repositórios git em {roots}, até 3 níveis.",
-      "descriptionDefault": "Procuro repositórios git na Área de Trabalho, em Documentos e na pasta de clones, até 3 níveis.",
-      "scanning": "Procurando repositórios",
-      "empty": "Nenhum repositório novo. Os que encontrei já estão no disruptive.",
-      "listLabel": "Repositórios encontrados",
-      "selectAll": "Marcar todos",
-      "selectNone": "Desmarcar todos",
-      "selected": "Marcados: {count} de {total}",
-      "cancel": "Cancelar",
-      "close": "Fechar",
-      "confirm": {
-        "one": "Adicionar {count} projeto",
-        "other": "Adicionar {count} projetos"
-      },
-      "confirmNone": "Adicionar projetos",
-      "failed": "Não consegui procurar repositórios.",
-      "retry": "Procurar de novo",
-      "itemFailed": "Não entrou: {reason}"
-    }
-  },
   "thread": {
     "newTitle": "Nova thread",
     "newIn": "em {project}",
@@ -617,19 +531,6 @@
       "emptyFolder": "Nenhum arquivo nesta pasta.",
       "none": "Nenhum arquivo com \"{query}\"."
     },
-    "attach": {
-      "button": "Anexar imagem ou arquivo",
-      "chips": "Anexos",
-      "remove": "Remover {name}",
-      "image": "Imagem",
-      "uploading": "{name} · enviando",
-      "failed": "{name} · não enviou",
-      "waiting": "Esperando os anexos terminarem de subir",
-      "drop": "Solte para anexar",
-      "rejectedType": "Não dá para anexar {name}: imagens só em png, jpg, gif ou webp.",
-      "rejectedSize": "Não dá para anexar {name}: passa de 10 MB.",
-      "rejectedCount": "Não dá para anexar {name}: são até {max} imagens por mensagem."
-    },
     "queue": {
       "label": {
         "one": "Fila: {count} mensagem",
@@ -678,6 +579,19 @@
         "xhigh": "Muito alto",
         "max": "Máximo"
       }
+    },
+    "attach": {
+      "button": "Anexar imagem ou arquivo",
+      "chips": "Anexos",
+      "remove": "Remover {name}",
+      "image": "Imagem",
+      "uploading": "{name} · enviando",
+      "failed": "{name} · não enviou",
+      "waiting": "Esperando os anexos terminarem de subir",
+      "drop": "Solte para anexar",
+      "rejectedType": "Não dá para anexar {name}: imagens só em png, jpg, gif ou webp.",
+      "rejectedSize": "Não dá para anexar {name}: passa de 10 MB.",
+      "rejectedCount": "Não dá para anexar {name}: são até {max} imagens por mensagem."
     }
   },
   "issues": {
@@ -999,6 +913,273 @@
     "loadFailed": "Não foi possível carregar o terminal.",
     "hint": "Ctrl Shift C copia e Ctrl Shift V cola. O clique direito copia a seleção ou cola."
   },
+  "settings": {
+    "title": "Ajustes",
+    "back": "Voltar ao app (Esc)",
+    "savesNow": "Tudo aqui salva na hora.",
+    "unavailable": "Sem conexão com o servidor do app. Estes ajustes aparecem quando ele voltar.",
+    "loadFailed": "Não consegui ler os ajustes.",
+    "retry": "Tentar de novo",
+    "useDefault": "Usar o padrão",
+    "cancel": "Cancelar",
+    "nav": {
+      "label": "Seções dos ajustes",
+      "app": "App",
+      "agents": "Agentes",
+      "connections": "Conexões e segurança",
+      "more": "Mais",
+      "general": "Geral",
+      "shortcuts": "Atalhos",
+      "agentsAccounts": "Agentes e contas",
+      "keys": "Chaves",
+      "github": "GitHub",
+      "about": "Sobre",
+      "attention": "precisa de atenção"
+    },
+    "invalid": {
+      "path": "Use um caminho completo, como C:\\dev\\worktrees.",
+      "roots": "Use de 1 a 20 caminhos completos, um por linha.",
+      "shell": "Não encontrei esse shell. Use o caminho completo ou um comando do PATH."
+    },
+    "theme": {
+      "label": "Tema",
+      "help": "Sistema segue o Windows e troca sozinho.",
+      "system": "Sistema",
+      "light": "Claro",
+      "dark": "Escuro"
+    },
+    "language": {
+      "label": "Idioma",
+      "help": "Da interface. Os agentes respondem na língua em que você escreve.",
+      "system": "Idioma do sistema",
+      "ptBR": "Português (Brasil)",
+      "en": "English"
+    },
+    "general": {
+      "title": "Geral",
+      "start": "Começo",
+      "notifications": "Avisos do Windows",
+      "notify": {
+        "label": "Quando um agente termina ou espera você",
+        "help": "Aprovação, pergunta, turno que termina ou que falha.",
+        "always": "Sempre",
+        "unfocused": "Só fora do app",
+        "never": "Nunca"
+      },
+      "folders": "Pastas",
+      "worktrees": {
+        "label": "Pasta das worktrees",
+        "help": "Cada thread nova ganha uma cópia do repositório aqui. As que já existem ficam onde estão."
+      },
+      "clone": {
+        "label": "Pasta padrão de clone",
+        "help": "Onde \"Clonar do GitHub\" põe os repositórios."
+      },
+      "detect": {
+        "label": "Pastas para detectar repositórios",
+        "help": "Uma por linha. \"Detectar\" procura repositórios git dentro delas."
+      },
+      "terminal": "Terminal",
+      "shell": {
+        "label": "Shell padrão",
+        "help": "Caminho completo ou comando do PATH. Vale para os terminais que você abrir daqui em diante."
+      }
+    },
+    "agents": {
+      "title": "Agentes e contas",
+      "intro": "Os agentes de linha de comando que o app usa, cada um com a sua conta. O app não cobra nada à parte: o uso sai da conta de cada agente.",
+      "claude": {
+        "name": "Claude Code",
+        "cli": "Agente de linha de comando da Anthropic",
+        "version": "v{version}",
+        "ok": "conectado",
+        "checking": "verificando",
+        "missing": "não instalado",
+        "outdated": "desatualizado",
+        "signedOut": "não entrou",
+        "failed": "não verificado",
+        "missingHelp": "Não encontrei o Claude Code neste PC. Instale pela página oficial e verifique de novo.",
+        "outdatedHelp": "A versão {version} é antiga demais. Atualize para a {minVersion} ou mais nova e verifique de novo.",
+        "signedOutHelp": "Rode claude num terminal e entre na sua conta. Depois, verifique de novo.",
+        "failedHelp": "Não consegui verificar o Claude Code agora.",
+        "install": "Instalar",
+        "recheck": "Verificar de novo"
+      },
+      "defaults": "Threads novas",
+      "model": {
+        "label": "Modelo padrão",
+        "help": "As threads já abertas mantêm o modelo delas.",
+        "default": "Padrão do Claude Code",
+        "opus": "Opus",
+        "sonnet": "Sonnet",
+        "haiku": "Haiku"
+      },
+      "effort": {
+        "label": "Esforço padrão",
+        "help": "Quanto o modelo pensa antes de responder.",
+        "default": "Padrão do modelo",
+        "low": "Baixo",
+        "medium": "Médio",
+        "high": "Alto",
+        "xhigh": "Muito alto",
+        "max": "Máximo"
+      },
+      "permission": {
+        "label": "Permissão padrão",
+        "help": "Vale para os projetos que você adicionar daqui em diante. Cada projeto pode ter a sua."
+      },
+      "sessions": "Sessões do agente",
+      "compact": {
+        "label": "Compactação automática",
+        "help": "O Claude Code resume a conversa sozinho quando o contexto enche.",
+        "percentLabel": "Compactar a partir de",
+        "percent": "a {percent}% do contexto"
+      },
+      "connectors": {
+        "label": "Conectores do claude.ai",
+        "help": "Carrega nas sessões os conectores da sua conta claude.ai (Gmail, Drive e outros).",
+        "cost": "Ligados, os conectores somam centenas de milhares de tokens a cada turno. Ligue só se o agente precisar deles."
+      },
+      "nextSession": "Esses ajustes valem para as sessões que abrirem daqui em diante."
+    },
+    "keys": {
+      "title": "Chaves",
+      "intro": "Ficam no cofre do Windows (Credential Manager). Depois de salva, a chave não aparece de novo.",
+      "vaultSoon": "No M2, as chaves passam para o Vault da VPS.",
+      "desktopOnly": "O cofre só existe no app desktop. Abra o disruptive para guardar chaves.",
+      "anthropic": {
+        "section": "Anthropic",
+        "label": "Chave da API Anthropic (opcional)",
+        "help": "Usada no resumo da compactação e nos textos gerados, quando presente.",
+        "placeholder": "sk-ant-...",
+        "save": "Salvar chave",
+        "saved": "Chave salva",
+        "replace": "Trocar",
+        "remove": "Apagar",
+        "saveFailed": "Não consegui salvar a chave no cofre do sistema.",
+        "removeFailed": "Não consegui apagar a chave do cofre.",
+        "readFailed": "Não consegui ler o cofre do sistema."
+      }
+    },
+    "github": {
+      "title": "GitHub",
+      "intro": "O app usa o GitHub para clonar repositórios, listar issues e abrir PRs.",
+      "ok": "conectado",
+      "connectedAs": "Conectado como {login}",
+      "notConnected": "Não conectado",
+      "tokenRefused": "O GitHub recusou o token em uso",
+      "source": {
+        "env": "Token da variável de ambiente (GH_TOKEN ou GITHUB_TOKEN)",
+        "gh": "Token do GitHub CLI (gh auth token)",
+        "keyring": "Token colado aqui, no cofre do Windows"
+      },
+      "external": {
+        "env": "Esse token vem da variável de ambiente, que tem prioridade sobre um token colado aqui. Para trocar, mude GH_TOKEN ou GITHUB_TOKEN.",
+        "gh": "Esse token vem do GitHub CLI, que tem prioridade sobre um token colado aqui. Para trocar, rode gh auth login."
+      },
+      "scopes": "Escopos: {scopes}",
+      "replace": "Trocar",
+      "disconnect": "Desconectar",
+      "connect": "Conectar",
+      "connected": "Conectado como {login}.",
+      "disconnected": "Desconectado. O token saiu do cofre.",
+      "refusedToken": "O GitHub recusou esse token. Nada foi salvo.",
+      "statusFailed": "Não consegui falar com o GitHub.",
+      "token": {
+        "section": "Token",
+        "label": "Token do GitHub",
+        "help": "Um token clássico com o escopo repo, ou fine-grained com acesso aos repositórios. Ele é conferido no GitHub antes de ser salvo.",
+        "placeholder": "ghp_... ou github_pat_..."
+      }
+    },
+    "shortcuts": {
+      "title": "Atalhos",
+      "intro": "Só para consulta por enquanto: trocar atalhos chega numa próxima versão.",
+      "search": "Buscar ação ou tecla",
+      "empty": "Nenhum atalho para “{query}”.",
+      "to": "a",
+      "groups": {
+        "general": "Geral",
+        "tabs": "Sessões e abas",
+        "conversation": "Conversa",
+        "approvals": "Aprovações",
+        "review": "Revisão"
+      },
+      "actions": {
+        "search": "Buscar e ações",
+        "newSession": "Nova sessão",
+        "approvals": "Abrir Aprovações",
+        "settings": "Ajustes",
+        "sidebar": "Mostrar ou esconder a barra lateral",
+        "panel": "Mostrar ou esconder o painel",
+        "nextTab": "Próxima aba",
+        "previousTab": "Aba anterior",
+        "closeTab": "Fechar aba",
+        "goToTab": "Ir para a aba 1 a 9",
+        "send": "Mandar mensagem",
+        "newLine": "Nova linha",
+        "stop": "Parar o agente",
+        "switchModel": "Trocar modelo",
+        "mention": "Mencionar bot ou arquivo",
+        "approve": "Aprovar",
+        "deny": "Negar",
+        "nextPrevious": "Próximo e anterior",
+        "markSeen": "Marcar arquivo como visto",
+        "comment": "Comentar na linha",
+        "openPr": "Abrir PR"
+      }
+    },
+    "about": {
+      "title": "Sobre",
+      "appVersion": "Versão do app: {version}",
+      "serverVersion": "Versão do servidor: {version}",
+      "attribution": "Based on agentes.chat by AGENTESCHAT, LLC"
+    }
+  },
+  "ui": {
+    "close": "Fechar",
+    "loading": "Carregando",
+    "more": "Mais ações",
+    "toast": {
+      "region": "Notificações",
+      "dismiss": "Fechar aviso"
+    },
+    "splitPane": {
+      "resize": "Redimensionar painéis"
+    },
+    "select": {
+      "placeholder": "Escolha uma opção"
+    },
+    "field": {
+      "optional": "opcional"
+    }
+  },
+  "errors": {
+    "unknown": "Algo deu errado. Tente de novo.",
+    "NotFound": "Não encontrado.",
+    "NotAFolder": "Esse caminho não é uma pasta.",
+    "GitError": "O git falhou: {stderr}",
+    "GitHubAuthMissing": "Conecte sua conta do GitHub para continuar.",
+    "GitHubError": "O GitHub respondeu com erro {status}: {message}",
+    "ProviderNotInstalled": "Esse agente não está instalado.",
+    "ProviderNotLoggedIn": "Você não entrou nesse agente. Faça login e tente de novo.",
+    "WorktreeDirty": "A worktree tem mudanças que ainda não foram salvas.",
+    "Busy": "Ainda estou ocupado com outra tarefa. Tente de novo em instantes.",
+    "NoChanges": "Não há mudanças para enviar.",
+    "NoRemote": "Este repositório não tem o remoto origin. Adicione um remoto para enviar as mudanças.",
+    "PushNonFastForward": "O remoto tem commits que esta branch ainda não tem. Faça pull ou rebase e envie de novo.\n{stderr}",
+    "PushRejected": "O remoto recusou o push: {stderr}",
+    "HookFailed": "O hook {hook} falhou:\n{output}",
+    "MergeConflict": "Há conflitos para resolver em: {files}",
+    "GitHubRateLimited": "O GitHub limitou as chamadas à API. Tente de novo mais tarde. {resetAt}",
+    "InvalidSetting": "Valor inválido para este ajuste. Nada foi salvo.",
+    "InvalidPath": "Esse caminho fica fora da pasta da thread: {path}",
+    "FileConflict": "O arquivo mudou no disco desde que foi aberto.",
+    "AttachmentRejected": "Esse arquivo não pode ser anexado.",
+    "DestinationExists": "Já existe uma pasta com arquivos em {path}. Escolha outro destino.",
+    "NetworkError": "Não consegui falar com o servidor do repositório. Confira a conexão e tente de novo.",
+    "Cancelled": "Cancelado."
+  },
   "files": {
     "panel": {
       "tab": "Arquivos",
@@ -1112,68 +1293,90 @@
       "unfoldLine": "Abrir a linha"
     }
   },
-  "settings": {
-    "title": "Ajustes",
-    "theme": {
-      "label": "Tema",
-      "system": "Sistema",
-      "light": "Claro",
-      "dark": "Escuro"
+  "addProject": {
+    "openFolder": {
+      "title": "Abrir pasta",
+      "description": "Cole o caminho de uma pasta deste computador. Com git, cada thread ganha a própria worktree; sem git, as threads rodam direto na pasta.",
+      "pathLabel": "Caminho da pasta",
+      "pathPlaceholder": "C:\\dev\\meu-projeto",
+      "required": "Informe o caminho da pasta.",
+      "pickerTitle": "Escolha a pasta do projeto",
+      "cancel": "Cancelar",
+      "confirm": "Adicionar projeto"
     },
-    "language": {
-      "label": "Idioma",
-      "system": "Idioma do sistema",
-      "ptBR": "Português (Brasil)",
-      "en": "English"
+    "added": "{name} entrou nos projetos.",
+    "addedNoGit": "{name} entrou nos projetos. Sem git: as threads rodam direto nesta pasta.",
+    "addedMany": {
+      "one": "{count} projeto entrou na lista.",
+      "other": "{count} projetos entraram na lista."
     },
-    "about": {
-      "title": "Sobre",
-      "appVersion": "Versão do app: {version}",
-      "serverVersion": "Versão do servidor: {version}",
-      "attribution": "Based on agentes.chat by AGENTESCHAT, LLC"
+    "dropTitle": "Solte para adicionar como projeto",
+    "dropText": "Cada pasta vira um projeto. Nada é copiado nem movido.",
+    "notFolders": {
+      "one": "{names} não é uma pasta e ficou de fora.",
+      "other": "{names} não são pastas e ficaram de fora."
+    },
+    "noServer": "O servidor local não está conectado. Tente de novo quando ele voltar.",
+    "clone": {
+      "title": "Clonar do GitHub",
+      "description": "Escolha um repositório de petzada ou marct-tecnologia, digite dono/ para ver os de outro dono, ou cole uma URL.",
+      "searchLabel": "Buscar repositório ou colar URL",
+      "searchPlaceholder": "Buscar, dono/ ou URL",
+      "listLabel": "Repositórios",
+      "loading": "Carregando repositórios",
+      "empty": "Nenhum repositório encontrado.",
+      "noResults": "Nenhum repositório para “{query}”.",
+      "direct": "Clonar {repo}",
+      "directMeta": "Endereço digitado",
+      "private": "Privado",
+      "destLabel": "Pasta de destino",
+      "destHelp": "O clone vai para {path}",
+      "destPickerTitle": "Escolha onde clonar",
+      "change": "Trocar",
+      "cancel": "Cancelar",
+      "confirm": "Clonar",
+      "cloning": "Clonando {repo}",
+      "progressLabel": "Progresso do clone",
+      "cancelClone": "Cancelar clone",
+      "phase": {
+        "starting": "Começando",
+        "counting": "Contando objetos",
+        "receiving": "Recebendo objetos",
+        "resolving": "Resolvendo deltas",
+        "checkout": "Extraindo arquivos",
+        "done": "Pronto",
+        "failed": "Falhou",
+        "cancelled": "Cancelado"
+      },
+      "failedTitle": "O clone não terminou",
+      "back": "Voltar",
+      "retry": "Tentar de novo",
+      "authTitle": "Conecte o GitHub",
+      "authText": "Para listar e clonar seus repositórios, entre com sua conta do GitHub em Ajustes. Uma URL fora do GitHub clona sem isso.",
+      "authAction": "Abrir Ajustes › GitHub",
+      "listFailed": "Não consegui carregar os repositórios.",
+      "keys": "↑↓ para escolher · Enter para clonar · Esc para fechar"
+    },
+    "detect": {
+      "title": "Detectar repositórios",
+      "description": "Procuro repositórios git em {roots}, até 3 níveis.",
+      "descriptionDefault": "Procuro repositórios git na Área de Trabalho, em Documentos e na pasta de clones, até 3 níveis.",
+      "scanning": "Procurando repositórios",
+      "empty": "Nenhum repositório novo. Os que encontrei já estão no disruptive.",
+      "listLabel": "Repositórios encontrados",
+      "selectAll": "Marcar todos",
+      "selectNone": "Desmarcar todos",
+      "selected": "Marcados: {count} de {total}",
+      "cancel": "Cancelar",
+      "close": "Fechar",
+      "confirm": {
+        "one": "Adicionar {count} projeto",
+        "other": "Adicionar {count} projetos"
+      },
+      "confirmNone": "Adicionar projetos",
+      "failed": "Não consegui procurar repositórios.",
+      "retry": "Procurar de novo",
+      "itemFailed": "Não entrou: {reason}"
     }
-  },
-  "ui": {
-    "close": "Fechar",
-    "loading": "Carregando",
-    "more": "Mais ações",
-    "toast": {
-      "region": "Notificações",
-      "dismiss": "Fechar aviso"
-    },
-    "splitPane": {
-      "resize": "Redimensionar painéis"
-    },
-    "select": {
-      "placeholder": "Escolha uma opção"
-    },
-    "field": {
-      "optional": "opcional"
-    }
-  },
-  "errors": {
-    "unknown": "Algo deu errado. Tente de novo.",
-    "NotFound": "Não encontrado.",
-    "NotAFolder": "Esse caminho não é uma pasta.",
-    "GitError": "O git falhou: {stderr}",
-    "GitHubAuthMissing": "Conecte sua conta do GitHub para continuar.",
-    "GitHubError": "O GitHub respondeu com erro {status}: {message}",
-    "ProviderNotInstalled": "Esse agente não está instalado.",
-    "ProviderNotLoggedIn": "Você não entrou nesse agente. Faça login e tente de novo.",
-    "WorktreeDirty": "A worktree tem mudanças que ainda não foram salvas.",
-    "Busy": "Ainda estou ocupado com outra tarefa. Tente de novo em instantes.",
-    "NoChanges": "Não há mudanças para enviar.",
-    "NoRemote": "Este repositório não tem o remoto origin. Adicione um remoto para enviar as mudanças.",
-    "PushNonFastForward": "O remoto tem commits que esta branch ainda não tem. Faça pull ou rebase e envie de novo.\n{stderr}",
-    "PushRejected": "O remoto recusou o push: {stderr}",
-    "HookFailed": "O hook {hook} falhou:\n{output}",
-    "MergeConflict": "Há conflitos para resolver em: {files}",
-    "GitHubRateLimited": "O GitHub limitou as chamadas à API. Tente de novo mais tarde. {resetAt}",
-    "AttachmentRejected": "Esse arquivo não pode ser anexado.",
-    "InvalidPath": "Esse caminho fica fora da pasta da thread: {path}",
-    "FileConflict": "O arquivo mudou no disco desde que foi aberto.",
-    "DestinationExists": "Já existe uma pasta com arquivos em {path}. Escolha outro destino.",
-    "NetworkError": "Não consegui falar com o servidor do repositório. Confira a conexão e tente de novo.",
-    "Cancelled": "Cancelado."
   }
 }

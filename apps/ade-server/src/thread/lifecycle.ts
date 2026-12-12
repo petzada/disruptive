@@ -68,6 +68,7 @@ import {
 } from "../git/worktreeRemoval.ts";
 import { Orchestrator } from "../orchestration/Orchestrator.ts";
 import { ProjectEvents } from "../project/ProjectEvents.ts";
+import * as SettingsService from "../settings/Settings.ts";
 import { TerminalManager } from "../terminal/TerminalManager.ts";
 import { WorktreeSetup } from "../worktreeSetup/WorktreeSetup.ts";
 import { ThreadService } from "./ThreadService.ts";
@@ -159,6 +160,14 @@ export const make = (options: ThreadLifecycleOptions = {}) =>
     const scope = yield* Effect.scope;
 
     const worktreesDir = options.worktreesDir ?? join(defaultDataDir(), "worktrees");
+    // The worktrees folder can change in Ajustes (1.8.2): new worktrees go to the new one, and the ones
+    // already in the old (default) folder are still removed and swept from there.
+    const settings = yield* SettingsService.optional;
+    const worktreeRoots = (): ReadonlyArray<string> => {
+      const configured = settings?.current().worktreesDir;
+      return configured == null || samePath(configured, worktreesDir) ? [worktreesDir] : [configured, worktreesDir];
+    };
+    const rootOf = (path: string) => worktreeRoots().find((root) => isInside(root, path)) ?? worktreesDir;
     const gitCtx: GitContext = {
       env: options.env ?? process.env,
       ...(options.gitTimeoutMs === undefined ? {} : { timeoutMs: options.gitTimeoutMs }),
@@ -210,7 +219,13 @@ export const make = (options: ThreadLifecycleOptions = {}) =>
     /** Removes the worktree of a thread. `WorktreeDirty` when it has changes and `force` is off. */
     const removeThreadWorktree = (thread: Thread, root: string | null, force: boolean) =>
       Effect.tryPromise({
-        try: () => removeWorktree(gitCtx, { root, path: thread.workspace.path, force, allowedRoot: worktreesDir }),
+        try: () =>
+          removeWorktree(gitCtx, {
+            root,
+            path: thread.workspace.path,
+            force,
+            allowedRoot: rootOf(thread.workspace.path),
+          }),
         catch: (cause) =>
           cause instanceof WorktreeHasChanges ? new WorktreeDirty() : new GitError({ stderr: gitMessage(cause) }),
       });
@@ -423,7 +438,7 @@ export const make = (options: ThreadLifecycleOptions = {}) =>
 
     /** Orphan worktree folders: `<worktrees>/<repo>/<slug>` that no open thread uses. */
     const sweepOrphans = Effect.gen(function* () {
-      if (!existsSync(worktreesDir)) return 0;
+      if (!worktreeRoots().some((root) => existsSync(root))) return 0;
       const rows = yield* sql<{ readonly status: string; readonly workspace: string; readonly cleanup: string | null }>`
         SELECT status, workspace, cleanup FROM threads WHERE json_extract(workspace, '$.kind') = 'worktree'
       `.pipe(Effect.orDie);
@@ -445,7 +460,8 @@ export const make = (options: ThreadLifecycleOptions = {}) =>
           return [];
         }
       };
-      for (const repoDir of dirsOf(worktreesDir)) {
+      const repoDirs = worktreeRoots().flatMap((root) => (existsSync(root) ? dirsOf(root) : []));
+      for (const repoDir of repoDirs) {
         for (const path of dirsOf(repoDir)) {
           const owner = used.find((entry) => samePath(entry.path, path));
           if (owner?.keep === true) continue;
@@ -463,7 +479,7 @@ export const make = (options: ThreadLifecycleOptions = {}) =>
       let removed = 0;
       for (const path of candidates) {
         const result = yield* Effect.result(
-          git(() => removeWorktree(gitCtx, { root: null, path, force: false, allowedRoot: worktreesDir })),
+          git(() => removeWorktree(gitCtx, { root: null, path, force: false, allowedRoot: rootOf(path) })),
         );
         if (result._tag === "Success") {
           removed += 1;

@@ -7,7 +7,8 @@
  * - `pathToClaudeCodeExecutable`: the Claude Code installed on the PC (the compiled sidecar cannot
  *   find one by itself);
  * - `env`: the parent's without the inherited `ANTHROPIC_*`/`CLAUDE*` (except `CLAUDE_CONFIG_DIR`), and
- *   the claude.ai connectors off (`ENABLE_CLAUDEAI_MCP_SERVERS=false`) unless `claudeAiConnectors`;
+ *   the claude.ai connectors off (`ENABLE_CLAUDEAI_MCP_SERVERS=false`) unless `claudeAiConnectors`, and
+ *   the automatic compaction of Ajustes (`DISABLE_AUTO_COMPACT`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`);
  * - `settingSources: user, project, local`: the user's and the project's MCP servers, skills and
  *   permission rules keep working;
  * - `cwd` = the thread folder; `resume` = the saved session id; model and effort of the thread
@@ -44,8 +45,10 @@ import {
   type SDKUserMessage,
   query as sdkQuery,
 } from "@anthropic-ai/claude-agent-sdk";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import * as SettingsService from "../../settings/Settings.ts";
 import { claudeChildEnv, resolveClaudeExecutable } from "../../textGeneration/claudeExecutable.ts";
 import { AsyncQueue } from "../AsyncQueue.ts";
 import {
@@ -82,21 +85,47 @@ export interface ClaudeAdapterOptions {
    * tokens per turn (spike 0.5.3, finding 2); a switch in Ajustes (1.8.2) turns them back on.
    */
   readonly claudeAiConnectors?: boolean;
+  /**
+   * The Ajustes in force, read each time a session opens (so a change counts from the next session).
+   * When present, it wins over `claudeAiConnectors`. `layer()` takes it from the settings service.
+   */
+  readonly runtime?: () => ClaudeRuntimeSettings;
   /** Commands of `providers.status` (`--version`, `auth status`). Tests pass a fake. */
   readonly runCommand?: RunCommand;
   readonly resolveExecutable?: () => string | undefined;
 }
 
+/** What the Ajustes change in an agent session (1.8.2). */
+export interface ClaudeRuntimeSettings {
+  readonly claudeAiConnectors: boolean;
+  /** Off: `DISABLE_AUTO_COMPACT=1`. */
+  readonly autoCompact: boolean;
+  /** Context use (%) that triggers the compaction (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`). */
+  readonly autoCompactPercent?: number;
+}
+
 const EFFORT_LEVELS: ReadonlySet<string> = new Set(["low", "medium", "high", "xhigh", "max"]);
 const STDERR_TAIL_LINES = 20;
 
-/** Environment of the CLI child: cleaned, and with or without the claude.ai connectors. */
+/**
+ * Environment of the CLI child: cleaned, with or without the claude.ai connectors and, when
+ * `compaction` is given, with the automatic compaction of Ajustes.
+ */
 export function sessionEnv(
   base: Readonly<Record<string, string | undefined>>,
   claudeAiConnectors: boolean,
+  compaction?: Pick<ClaudeRuntimeSettings, "autoCompact" | "autoCompactPercent">,
 ): Record<string, string> {
   const env = claudeChildEnv(base);
   if (claudeAiConnectors) delete env.ENABLE_CLAUDEAI_MCP_SERVERS;
+  if (compaction !== undefined) {
+    delete env.DISABLE_AUTO_COMPACT;
+    delete env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE;
+    if (!compaction.autoCompact) env.DISABLE_AUTO_COMPACT = "1";
+    else if (compaction.autoCompactPercent !== undefined) {
+      env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = String(compaction.autoCompactPercent);
+    }
+  }
   return env;
 }
 
@@ -170,6 +199,14 @@ interface PendingRequest {
   readonly suggestions: ReadonlyArray<PermissionUpdate> | undefined;
   readonly toolUseID: string;
   readonly resolve: (result: PermissionResult) => void;
+}
+
+/** The child's environment with the Ajustes in force now (or just the static options). */
+function runtimeEnv(options: ClaudeAdapterOptions): Record<string, string> {
+  const base = options.env ?? process.env;
+  const runtime = options.runtime?.();
+  if (runtime === undefined) return sessionEnv(base, options.claudeAiConnectors ?? false);
+  return sessionEnv(base, runtime.claudeAiConnectors, runtime);
 }
 
 export function openClaudeSession(config: ProviderSessionConfig, options: ClaudeAdapterOptions = {}): ProviderSession {
@@ -278,7 +315,7 @@ export function openClaudeSession(config: ProviderSessionConfig, options: Claude
   const queryOptions: Options = {
     cwd: config.cwd,
     ...(executable === undefined ? {} : { pathToClaudeCodeExecutable: executable }),
-    env: sessionEnv(options.env ?? process.env, options.claudeAiConnectors ?? false),
+    env: runtimeEnv(options),
     systemPrompt: { type: "preset", preset: "claude_code" },
     settingSources: ["user", "project", "local"],
     includePartialMessages: true,
@@ -435,5 +472,27 @@ export const make = (options: ClaudeAdapterOptions = {}): ProviderAdapterShape =
   };
 };
 
+/**
+ * The adapter. With the settings service in the app (and no `runtime` given), each session reads the
+ * connectors switch and the automatic compaction from Ajustes when it opens.
+ */
 export const layer = (options: ClaudeAdapterOptions = {}): Layer.Layer<ProviderAdapter> =>
-  Layer.succeed(ProviderAdapter, ProviderAdapter.of(make(options)));
+  Layer.effect(
+    ProviderAdapter,
+    Effect.gen(function* () {
+      const settings = yield* SettingsService.optional;
+      const runtime =
+        options.runtime ??
+        (settings === undefined
+          ? undefined
+          : () => {
+              const current = settings.current();
+              return {
+                claudeAiConnectors: current.claudeAiConnectors,
+                autoCompact: current.autoCompact,
+                autoCompactPercent: current.autoCompactPercent,
+              };
+            });
+      return ProviderAdapter.of(make(runtime === undefined ? options : { ...options, runtime }));
+    }),
+  );

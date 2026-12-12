@@ -28,6 +28,7 @@ import { runCapturingLogs } from "../github/testing.ts";
 import { EventStore } from "../persistence/EventStore.ts";
 import { layerServices } from "../persistence/index.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import * as SettingsService from "../settings/Settings.ts";
 import { gitEnv } from "./git.ts";
 import { ProjectEvents } from "./ProjectEvents.ts";
 import { layer, ProjectService, type ProjectServiceOptions } from "./ProjectService.ts";
@@ -515,5 +516,25 @@ describe("project.defaults", () => {
       { defaultCloneDir: "D:\\code", detectRoots: ["D:\\a", "D:\\b"] },
     );
     expect(defaults).toEqual({ cloneDir: "D:\\code", detectRoots: ["D:\\a", "D:\\b"] });
+  });
+  test("the Ajustes clone folder wins, and the default roots follow it", async () => {
+    const settings = {
+      current: () => ({ ...SettingsService.DEFAULT_SETTINGS, cloneDir: "E:\\repos" }),
+    } as unknown as SettingsService.SettingsShape;
+    const exit = await Effect.runPromiseExit(
+      withProjects((projects) => projects.defaults).pipe(
+        Effect.provide(
+          layer({ env: testEnv, defaultCloneDir: "D:\\code" }).pipe(
+            Layer.provideMerge(layerServices),
+            Layer.provideMerge(Sqlite.layerMemory),
+            Layer.provide(Layer.succeed(SettingsService.SettingsService, settings)),
+          ),
+        ),
+        Effect.provideService(References.MinimumLogLevel, "Error"),
+      ),
+    );
+    if (Exit.isFailure(exit)) throw new Error(String(exit.cause));
+    expect(exit.value.cloneDir).toBe("E:\\repos");
+    expect(exit.value.detectRoots.at(-1)).toBe("E:\\repos");
   });
 });
