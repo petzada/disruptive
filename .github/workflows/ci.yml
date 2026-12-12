@@ -21,6 +21,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
+      # O runner Windows converte LF em CRLF no checkout, e o Biome reprova.
+      - name: Manter finais de linha LF
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v4
 
       - uses: oven-sh/setup-bun@v2
