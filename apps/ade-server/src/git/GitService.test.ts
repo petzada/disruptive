@@ -552,7 +552,8 @@ describe("git.prepareShip and git.status", () => {
     // The untracked file is in the diff given to the generator, and the real index was not touched.
     expect(commitCalls[0]?.patch).toContain("hello.txt");
     expect(prCalls[0]?.commits).toContain("feat(app): adiciona saudação");
-    expect(git(path, "status", "--porcelain").split("\n").sort()).toEqual([" M README.md", "?? hello.txt"]);
+    expect(git(path, "diff", "--cached", "--name-only")).toBe("");
+    expect(git(path, "ls-files", "--others", "--exclude-standard")).toBe("hello.txt");
   }, 90_000);
 
   test("NoChanges when there is nothing to commit nor to push", async () => {
