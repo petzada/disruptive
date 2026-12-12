@@ -6,12 +6,14 @@ import type * as RpcClient from "effect/rpc/RpcClient";
 import type * as RpcClientError from "effect/rpc/RpcClientError";
 
 import { ApprovalRpcs } from "./groups/approval.ts";
+import { EventsRpcs } from "./groups/events.ts";
 import { GitHubRpcs } from "./groups/github.ts";
 import { MessageRpcs } from "./groups/message.ts";
 import { ProjectRpcs } from "./groups/project.ts";
 import { ProvidersRpcs } from "./groups/providers.ts";
 import { QueueRpcs } from "./groups/queue.ts";
 import { ServerRpcs } from "./groups/server.ts";
+import { TerminalRpcs } from "./groups/terminal.ts";
 import { ThreadRpcs } from "./groups/thread.ts";
 
 /** WebSocket path of the RPC endpoint. The token goes in `?token=`. */
@@ -26,6 +28,8 @@ export const AdeRpcGroup = ServerRpcs.merge(
   QueueRpcs,
   ApprovalRpcs,
   ProvidersRpcs,
+  TerminalRpcs,
+  EventsRpcs,
 );
 export type AdeRpcGroup = typeof AdeRpcGroup;
 

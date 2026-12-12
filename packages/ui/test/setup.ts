@@ -9,6 +9,7 @@
  *   cached, so the plugin rewrites the import specifiers of the modules it loads (our `.tsx`,
  *   Kobalte, its primitives and Solid's own browser files) to the absolute browser paths.
  *
+ * The `.tsx` of `packages/ui` and of `apps/web` (its presentational components) are compiled.
  * The plugin only affects modules loaded after it is registered: tests call `setupDom()` and
  * then load components with `await import()`.
  */
@@ -27,10 +28,37 @@ function rewrite(code: string, targets: Record<string, string>): string {
   });
 }
 
+/**
+ * Network globals that stay Bun's own. `bun test` runs every file in one process, so a server test that
+ * runs after a DOM test would otherwise get happy-dom's `Response` (and `Bun.serve` rejects it).
+ */
+const NATIVE_GLOBALS = [
+  "fetch",
+  "Request",
+  "Response",
+  "Headers",
+  "FormData",
+  "Blob",
+  "File",
+  "URL",
+  "URLSearchParams",
+  "WebSocket",
+  "AbortController",
+  "AbortSignal",
+  "ReadableStream",
+  "WritableStream",
+  "TransformStream",
+  "TextEncoder",
+  "TextDecoder",
+] as const;
+
 export function setupDom(): void {
   if (ready) return;
   ready = true;
+  const g = globalThis as Record<string, unknown>;
+  const natives = NATIVE_GLOBALS.map((name) => [name, g[name]] as const);
   GlobalRegistrator.register({ url: "http://localhost/" });
+  for (const [name, value] of natives) g[name] = value;
 
   const solidDir = dirname(Bun.resolveSync("solid-js/package.json", import.meta.dir));
   const webDir = dirname(Bun.resolveSync("@solidjs/web/package.json", import.meta.dir));
@@ -42,7 +70,7 @@ export function setupDom(): void {
   plugin({
     name: "solid-test",
     setup(build) {
-      build.onLoad({ filter: /[\\/]packages[\\/]ui[\\/].*\.tsx$/ }, async (args) => {
+      build.onLoad({ filter: /[\\/](packages[\\/]ui|apps[\\/]web)[\\/].*\.tsx$/ }, async (args) => {
         const { transform } = await import("@solidjs/compiler");
         const source = await Bun.file(args.path).text();
         const result = transform(source, { filename: args.path, generate: "dom" });

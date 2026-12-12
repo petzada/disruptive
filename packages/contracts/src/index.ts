@@ -17,6 +17,7 @@ export {
   WorktreeDirty,
 } from "./errors.ts";
 export { ApprovalDecideRpc, ApprovalRpcs } from "./groups/approval.ts";
+export { AdeEvent, type AdeEventPayloads, EventsRpcs, EventsSubscribeRpc } from "./groups/events.ts";
 export {
   GitHubAuthSource,
   GitHubAuthStatus,
@@ -62,6 +63,19 @@ export {
   QueueState,
 } from "./groups/queue.ts";
 export { ServerInfo, ServerInfoRpc, ServerRpcs } from "./groups/server.ts";
+export {
+  Terminal,
+  TerminalCloseRpc,
+  TerminalCreateRpc,
+  TerminalEvent,
+  TerminalExitedEvent,
+  TerminalListRpc,
+  TerminalOutputEvent,
+  TerminalResizeRpc,
+  TerminalRpcs,
+  TerminalSubscribeRpc,
+  TerminalWriteRpc,
+} from "./groups/terminal.ts";
 export {
   Approval,
   ApprovalPart,

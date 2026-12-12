@@ -7,7 +7,7 @@ Base: o contrato do T3 (`T3/packages/contracts/src/{rpc,orchestrationV2}.ts`), p
 ## Transporte (0.4.3)
 - **Endpoint:** `ws://127.0.0.1:<port>/ws?token=<token>`. O token é conferido em tempo constante antes do upgrade (401 sem ele) e nunca vai para logs.
 - **Serialização:** JSON (`RpcSerialization.layerJson`). O heartbeat do servidor (`{"_tag":"Pong"}` a cada 20 s ocioso) e o ping do cliente já são texto JSON, o socket é só de loopback (o msgpack não economiza nada que importe) e os frames ficam legíveis no devtools.
-- **Código:** um arquivo por grupo em `packages/contracts/src/groups/` (hoje `server.ts`, `project.ts`, `github.ts`, `thread.ts`, `message.ts`, `queue.ts`, `approval.ts` e `providers.ts`), unidos em `AdeRpcGroup` (`src/rpc.ts`). Erros em `src/errors.ts`.
+- **Código:** um arquivo por grupo em `packages/contracts/src/groups/` (hoje `server.ts`, `project.ts`, `github.ts`, `thread.ts`, `message.ts`, `queue.ts`, `approval.ts`, `providers.ts`, `terminal.ts` e `events.ts`), unidos em `AdeRpcGroup` (`src/rpc.ts`). Erros em `src/errors.ts`.
 - **Cliente:** `@disruptive/contracts/client`, sem UI e sem framework: `createAdeClient({ endpoint: {url, token} | () => Promise<{url, token}> })` expõe o cliente RPC e o estado da conexão (`connecting | open | reconnecting | closed`) como um observável simples. Reconecta sozinho com backoff exponencial (250 ms, dobrando, teto de 5 s), relendo o endpoint a cada tentativa. A ligação com Solid (`useAde()`) e a origem de `{port, token}` (comando `ade_connection` e evento `ade-restarted` do Tauri, ou `VITE_ADE_URL` em dev web) ficam em `apps/web/src/lib/ade/`.
 
 ## Modelo
@@ -90,29 +90,40 @@ Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 | | `git.createPr` | `{threadId, title?, body?, draft?}` → `{number, url}` (título e corpo gerados se faltarem) |
 | | `git.shipIt` | `{threadId}` → `{sha, prUrl}` (commit, push e PR em sequência) |
 | | `pr.fixFailures` | `{threadId}` → `{}` (manda falhas do CI e reviews ao agente) |
-| terminal | `terminal.create` | `{cwd?, threadId?}` → `Terminal` |
-| | `terminal.write` | `{id, data}` → `{}` |
-| | `terminal.resize` | `{id, cols, rows}` → `{}` |
-| | `terminal.close` | `{id}` → `{}` |
+| terminal | `terminal.create` | `{cwd?, threadId?, cols?, rows?}` → `Terminal` (erro: `NotAFolder`; padrão 120x30; `threadId` ainda não resolve o `cwd`) |
+| | `terminal.write` | `{id, data}` → `{}` (erro: `NotFound`) |
+| | `terminal.resize` | `{id, cols, rows}` → `{}` (erro: `NotFound`) |
+| | `terminal.close` | `{id}` → `{}` (mata a árvore de processos; erro: `NotFound`) |
+| | `terminal.list` | `{}` → `Terminal[]` (os abertos, para a UI reencontrar as abas depois de recarregar) |
+| | `terminal.subscribe` | `{}` → stream de `terminal.output` / `terminal.exited` (ao vivo, sem `seq`) |
 | settings | `settings.get` / `settings.update` | `Settings` (ver spec m1/08) |
 | providers | `providers.status` | `{refresh?}` → `{claude: {installed, loggedIn, version?, path?, minVersion, outdated}, git: {installed, version?}}` (cache de 1 min, só da resposta positiva; o `gh` entra na 1.7.x) |
 
 ## Eventos (servidor → UI, assinatura `events.subscribe`)
 
-Ainda não implementado (M1): o stream precisa de uma cauda ao vivo sobre o `EventStore`, que hoje só lê por `seq`.
+`events.subscribe({fromSeq?})` é um stream RPC (`stream: true`, grupo `events`, 1.1.2). Cada item é `AdeEvent {seq: number | null, at, type, payload}`; o `payload` de cada tipo está abaixo (e em `AdeEventPayloads`, no código). No fio o `payload` é aberto (`unknown`), então um tipo novo não quebra clientes antigos: quem não conhece o tipo, ignora.
 
-Cada evento tem `{seq, at, type, ...}`. A UI guarda o último `seq` e, ao reconectar, pede `events.subscribe({fromSeq})`.
+- **Com `fromSeq`:** primeiro os eventos duráveis do log com `seq > fromSeq`, do mais antigo ao mais novo (lidos em páginas de 500), depois os ao vivo. `fromSeq: 0` repassa o log inteiro.
+- **Sem `fromSeq`:** só os ao vivo. A UI usa isso na primeira conexão, junto com o retrato (`project.list` e `thread.list`).
+- **Sem buraco nem duplicata na troca:** o servidor assina o canal ao vivo antes de ler o log; um evento ao vivo com `seq` até o último lido é descartado. Efêmeros (`seq: null`) nunca são descartados nem repassados.
+- **Falha ao ler o log:** o stream termina com defeito; o cliente assina de novo.
+- **Cliente (`apps/web/src/lib/ade/events.ts`, `followEvents`):** guarda o maior `seq` recebido. A cada conexão aberta, assina de novo: com cursor, pede `{fromSeq}` e não recarrega nada; sem cursor, assina só ao vivo, carrega o retrato e entrega depois dele, em ordem, os eventos que chegaram enquanto carregava. Durável com `seq` até o cursor é duplicata e cai fora.
+
+### Publicar um evento (servidor)
+O canal é o `ProjectEvents` (`apps/ade-server/src/project/ProjectEvents.ts`), um `PubSub` só. O `events.subscribe` (`apps/ade-server/src/events/EventFeed.ts`) lê dele e do `EventStore`.
+
+- **Durável** (vai para o log e é repassado ao reconectar): `EventStore.append([{type, aggregateId, payload}])` na mesma transação da linha que o evento descreve; depois do commit, `ProjectEvents.publish(stored)` com o que o `append` devolveu (já com `seq`).
+- **Efêmero** (só para quem está conectado agora, `seq: null`): `ProjectEvents.publishEphemeral(type, payload)`. O `clone.progress` usa `publishCloneProgress`, que é o mesmo com o tipo fixo.
 
 - `project.added` `{project}`; `project.updated` `{project}`; `project.removed` `{id}`: gravados no `EventStore` (com `seq`) na mesma transação da tabela `projects`
 - `clone.progress` `{repo, percent, phase}`: `percent` é o clone inteiro (0 a 100) e `phase` é `starting | counting | receiving | resolving | checkout | done | failed`. Efêmero: não é gravado, vem com `seq: null` e não é reenviado ao reconectar
 
-Hoje esses eventos já são publicados num `PubSub` (`apps/ade-server/src/project/ProjectEvents.ts`); o `events.subscribe` vai ler o log a partir de `fromSeq` e depois seguir esse `PubSub`.
 - `thread.created` `{thread}`; `thread.updated` `{thread}`: gravados no `EventStore` na mesma transação da tabela `threads` e publicados no mesmo `PubSub` dos projetos. `thread.updated` também chega quando o título gerado substitui o provisório
 - `message.added` `{threadId, message}`; `message.delta` `{threadId, messageId, partIndex, textDelta}`; `message.partUpdated` `{threadId, messageId, partIndex, part}`. `message.delta` é efêmero (`seq: null`); o `message.partUpdated` do fim da parte traz o texto inteiro, então quem reconecta não perde nada
 - `queue.updated` `QueueState` (`{threadId, queue, paused, pausedReason?}`): a fila inteira, na ordem, a cada mudança (entrada, edição, remoção, reordenação, pausa, retomada e despacho)
 - `approval.requested` `{threadId, approval}`; `approval.resolved` `{threadId, approvalId, status}`
 - `turn.started` `{threadId, turnId}`; `turn.finished` `{threadId, turnId, outcome: "success"|"interrupted"|"error", usage?}` (todo turno que começou termina com ele); `turn.error` `{threadId, turnId, kind, message, retryable, resetsAt?}` (vem antes do `turn.finished` de um turno com erro, ou sozinho quando o turno nem começou, como sem Claude Code instalado)
-- `terminal.output` `{id, data}`; `terminal.exited` `{id, exitCode}`
+- `terminal.output` `{id, data}`; `terminal.exited` `{id, exitCode}`: chegam pelo stream `terminal.subscribe`, e não pelo `events.subscribe`. Terminais não são persistidos e a saída tem volume alto, então não ganham `seq` nem replay. A saída vem agrupada a cada ~12 ms.
 - `git.changed` `{threadId}` (debounce de 500 ms, a partir de um watcher da worktree)
 - `pr.updated` `{threadId, pr}` (polling do GitHub a cada 60 s enquanto há PR aberta)
 - `notification` `{level, titleKey, bodyKey, vars, threadId?}`: a UI decide se vira notificação do sistema (só com a janela sem foco)
