@@ -11,6 +11,7 @@ pub mod sidecar;
 mod smoke;
 mod tray;
 mod updater;
+mod updater_private;
 pub mod vault;
 
 use std::sync::Arc;
@@ -73,6 +74,11 @@ pub fn run() -> i32 {
             tray::tray_set_labels,
             commands::ade_connection,
             updater::updater_enabled,
+            updater_private::updater_private,
+            updater_private::updater_check,
+            updater_private::updater_download,
+            updater_private::updater_install,
+            updater_private::updater_close,
         ])
         .on_page_load(move |webview, payload| {
             if smoke && payload.event() == PageLoadEvent::Finished {

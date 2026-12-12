@@ -8,11 +8,22 @@ import { type Accessor, createContext, createSignal, onCleanup, useContext } fro
 
 import desktopPackage from "../../../../desktop/package.json";
 import { isTauri } from "../ade/source.ts";
-import { createUpdater, type UpdaterController, type UpdaterPort, type UpdaterState } from "./machine.ts";
+import {
+  createUpdater,
+  type UpdateDownloadEvent,
+  type UpdaterController,
+  type UpdaterPort,
+  type UpdaterState,
+} from "./machine.ts";
+import { checkPrivate, privateUpdaterEnabled } from "./private.ts";
 
 export * from "./machine.ts";
 
-/** The plugin, imported only inside the desktop app. A check gives up after 30 s. */
+/**
+ * The plugin, imported only inside the desktop app. A check gives up after 30 s. With the private
+ * repository (the shell carries the read token), the check and the download go through the shell's
+ * own commands instead of the plugin's `check()`.
+ */
 export function tauriUpdaterPort(): UpdaterPort {
   return {
     async enabled() {
@@ -20,6 +31,14 @@ export function tauriUpdaterPort(): UpdaterPort {
       return (await invoke<boolean>(DesktopCommand.updaterEnabled)) === true;
     },
     async check() {
+      const { Channel, invoke } = await import("@tauri-apps/api/core");
+      if (await privateUpdaterEnabled(invoke)) {
+        return checkPrivate(invoke, (onMessage) => {
+          const channel = new Channel<UpdateDownloadEvent>();
+          channel.onmessage = onMessage;
+          return channel;
+        });
+      }
       const { check } = await import("@tauri-apps/plugin-updater");
       return check({ timeout: 30_000 });
     },
