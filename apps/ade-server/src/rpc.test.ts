@@ -205,6 +205,21 @@ describe("RPC over /ws", () => {
       Effect.flip(rpc["approval.decide"]({ approvalId: "nope", decision: "approve" })),
     );
     expect(decide._tag).toBe("NotFound");
+    expect(await client.run((rpc) => rpc["queue.list"]({ threadId: thread.id }))).toEqual({
+      threadId: thread.id,
+      queue: [],
+      paused: false,
+    });
+    expect(await client.run((rpc) => rpc["queue.pause"]({ threadId: thread.id }))).toEqual({});
+    expect(await client.run((rpc) => rpc["queue.resume"]({ threadId: thread.id }))).toEqual({});
+    const removeMissing = await client.run((rpc) =>
+      Effect.flip(rpc["queue.remove"]({ threadId: thread.id, queuedId: "nope" })),
+    );
+    expect(removeMissing._tag).toBe("NotFound");
+    const sendNowMissing = await client.run((rpc) =>
+      Effect.flip(rpc["queue.sendNow"]({ threadId: thread.id, queuedId: "nope" })),
+    );
+    expect(sendNowMissing._tag).toBe("NotFound");
     expect(await client.run((rpc) => rpc["providers.status"]({}))).toMatchObject({
       claude: { installed: false },
       git: { installed: true },

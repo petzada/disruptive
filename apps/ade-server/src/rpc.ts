@@ -70,6 +70,14 @@ export const rpcHandlers = (info: ServerInfo) =>
       // The agent waits for the setup (spec m1/02 §Criação item 8).
       "message.send": (input) => setup.guardSend(input.threadId).pipe(Effect.andThen(orchestrator.send(input))),
       "turn.interrupt": ({ threadId }) => orchestrator.interrupt(threadId).pipe(Effect.as({})),
+      "queue.list": ({ threadId }) => orchestrator.queueList(threadId),
+      "queue.edit": (input) => orchestrator.queueEdit(input).pipe(Effect.as({})),
+      "queue.remove": (input) => orchestrator.queueRemove(input).pipe(Effect.as({})),
+      "queue.reorder": (input) => orchestrator.queueReorder(input).pipe(Effect.as({})),
+      "queue.pause": ({ threadId }) => orchestrator.queuePause(threadId).pipe(Effect.as({})),
+      "queue.resume": ({ threadId }) => orchestrator.queueResume(threadId).pipe(Effect.as({})),
+      "queue.sendNow": (input) =>
+        setup.guardSend(input.threadId).pipe(Effect.andThen(orchestrator.queueSendNow(input))),
       "approval.decide": (input) => orchestrator.decide(input).pipe(Effect.as({})),
       "providers.status": ({ refresh }) => orchestrator.status(refresh ?? false),
       ...terminal,

@@ -2,7 +2,8 @@
  * `message` group: talking to the agent of a thread (spec m1/03 §Adaptador, m1/04 §Fila).
  *
  * The answer streams as events (docs/contracts/ade-rpc.md §Eventos): `message.added`, `message.delta`,
- * `message.partUpdated`, `turn.started`, `turn.finished`, `turn.error`, `approval.*`, `thread.updated`.
+ * `message.partUpdated`, `turn.started`, `turn.finished`, `turn.error`, `approval.*`, `thread.updated`,
+ * `queue.updated`.
  */
 
 import * as Rpc from "effect/rpc/Rpc";
@@ -13,8 +14,9 @@ import { Busy, NotFound, ProviderNotInstalled, ProviderNotLoggedIn } from "../er
 import { Part } from "./thread.ts";
 
 /**
- * `auto`: starts a turn when the thread is idle, else goes to the thread queue (`queued: true`).
- * `now`: steer into the running turn (1.4.4); until then, `Busy` while a turn runs.
+ * `auto`: starts a turn when the thread is idle, else goes to the thread queue (`queued: true`, see the
+ * `queue` group). `now` ("Enviar agora"): starts a turn when the thread is idle, else is steered into
+ * the running turn (`queued: false`); `Busy` when the provider does not take messages mid-turn.
  */
 export const MessageDelivery = Schema.Literals(["auto", "now"]);
 export type MessageDelivery = typeof MessageDelivery.Type;
