@@ -1,7 +1,7 @@
 /**
  * The Context tab bound to the ade-server: one controller per open thread (`thread.get`, `pr.status`
  * and the feed), the files it changed (`diff.get`, the same list as "Revisar"), the project name, and
- * where a file click goes: the Files tab when it is listening (spec m1/06), else the diff screen.
+ * where a file click goes: the Files tab (spec m1/06), or the diff screen when there is none.
  */
 import { useI18n } from "@disruptive/i18n";
 import { useNavigate } from "@solidjs/router";
@@ -12,9 +12,9 @@ import { useAde } from "../lib/ade/context.ts";
 import { followEvents } from "../lib/ade/events.ts";
 import { adeContextApi, createContextController } from "../lib/context/store.ts";
 import { adeDiffApi, createDiffController } from "../lib/diff/store.ts";
+import { useFilesHub } from "../lib/files/hub.ts";
 import { useProjectActions } from "../lib/projects/actions.ts";
 import { type Projects, useProjects } from "../lib/projects/store.ts";
-import { activateTerminalLink, hasFileLinkHandler } from "../lib/terminal/open.ts";
 import { ContextPanel } from "./ContextPanel.tsx";
 
 /** The projects store when there is one (the app); galleries may render without it. */
@@ -61,9 +61,10 @@ export function ContextTab(props: { readonly threadId: string }): JSX.Element {
     return projectId === undefined ? undefined : projects?.state.projects[projectId]?.name;
   });
   const openReview = () => navigate(`/thread/${encodeURIComponent(props.threadId)}?review=1`);
+  // The Files tab (1.6.3) opens the file in the editor; without it (dev pages), the review screen.
+  const filesHub = useFilesHub();
   const openFile = (path: string) => {
-    const cwd = controller.state.thread?.workspace.path;
-    if (cwd !== undefined && hasFileLinkHandler()) activateTerminalLink(path, cwd);
+    if (filesHub !== undefined) filesHub.open({ threadId: props.threadId, path });
     else openReview();
   };
 

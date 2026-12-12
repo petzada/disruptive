@@ -4,20 +4,25 @@
  * the message of that issue and the thread is made from it, spec m1/07 §Issue vira thread) and `/thread/:threadId` (the conversation,
  * spec m1/03).
  */
+import type { Part } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Button, Icon, IconButton, Spinner } from "@disruptive/ui";
 import { useLocation, useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
 
 import { DiffView } from "../diff/DiffView.tsx";
 import { ReviewButton } from "../diff/ReviewButton.tsx";
-import { createIssueDraft, threadCreateInput } from "../issues/issueDraft.tsx";
+import { FilesEditor } from "../files/FilesEditor.tsx";
+import { createIssueDraft } from "../issues/issueDraft.tsx";
 import { issueParam, newThreadPath } from "../issues/route.ts";
 import { useAde } from "../lib/ade/context.ts";
+import { useFilesHub } from "../lib/files/hub.ts";
 import { type Failure, failureOf, useProjects } from "../lib/projects/store.ts";
-import { MiniComposer } from "../thread/MiniComposer.tsx";
+import { Composer } from "../thread/Composer.tsx";
 import { ThreadView } from "../thread/ThreadView.tsx";
+
+const FOLDER_OPTION = "folder";
 
 export function NewThreadPage(): JSX.Element {
   const i18n = useI18n();
@@ -31,6 +36,11 @@ export function NewThreadPage(): JSX.Element {
   });
   const [failure, setFailure] = createSignal<Failure | undefined>(undefined);
   const noServer = () => ade.client === undefined;
+  const searchProject = async (projectId: string, query: string) => {
+    const client = ade.client;
+    if (client === undefined) return [];
+    return client.run((rpc) => rpc["workspace.searchFiles"]({ projectId, query }));
+  };
   const location = useLocation();
   const issueNumber = createMemo(() => issueParam(new URLSearchParams(location.search).get("issue") ?? undefined));
   const draft = createIssueDraft({
@@ -50,13 +60,21 @@ export function NewThreadPage(): JSX.Element {
     if (current !== undefined) navigate(newThreadPath(current.id));
   };
 
-  const create = async (text: string): Promise<boolean> => {
+  /** The first message creates the thread; "Trabalhar na pasta atual" creates it without a worktree. */
+  const create = async (parts: Part[], _delivery: unknown, option?: string): Promise<boolean> => {
     const current = project();
     const client = ade.client;
     if (current === undefined || client === undefined) return false;
     try {
       const issue = linked();
-      const thread = await client.run((rpc) => rpc["thread.create"](threadCreateInput(current.id, text, issue)));
+      const thread = await client.run((rpc) =>
+        rpc["thread.create"]({
+          projectId: current.id,
+          parts,
+          ...(option === FOLDER_OPTION ? { mode: "folder" as const } : {}),
+          ...(issue === undefined ? {} : { issueNumber: issue.number, issueTitle: issue.title }),
+        }),
+      );
       setFailure(undefined);
       navigate(`/thread/${thread.id}`);
       return true;
@@ -84,86 +102,135 @@ export function NewThreadPage(): JSX.Element {
           </Show>
         </div>
       </div>
-      <MiniComposer
-        placeholder={
-          noServer()
-            ? i18n.t("thread.composer.noServer")
-            : project() === undefined
-              ? i18n.t("thread.composer.noProject")
-              : i18n.t("thread.composer.placeholderNew")
-        }
-        disabled={noServer() || project() === undefined}
-        autofocus
-        onSend={create}
-        initialText={linked()?.message}
-        header={
-          <>
-            <Show when={draft.status === "loading"}>
-              <div class="issue-link" role="status">
-                <Spinner />
-                <span class="issue-link-text">{i18n.t("issues.composerLoading", { number: draft.number ?? 0 })}</span>
-              </div>
-            </Show>
-            <Show when={linked()}>
-              {(issue) => (
-                <div class="issue-link" data-issue-link={issue().number}>
-                  <Icon name="circle-dot" />
-                  <span class="issue-link-text">
-                    {i18n.t("issues.chip", { number: issue().number, title: issue().title })}
-                  </span>
-                  <Show when={issue().state === "closed"}>
-                    <span class="notice-text">{i18n.t("issues.closed", { number: issue().number })}</span>
-                  </Show>
-                  <IconButton size="sm" icon="x" label={i18n.t("issues.unlink")} onClick={unlink} />
-                </div>
-              )}
-            </Show>
-            <Show when={draft.status === "failed" ? draft.failure : undefined}>
-              {(current) => (
-                <div class="notice danger" role="alert">
-                  <Icon name={current().kind === "auth" ? "key" : "alert-circle"} />
-                  <span class="notice-text">
-                    {i18n.t("issues.issueFailed", { number: draft.number ?? 0 })}{" "}
-                    {i18n.t(current().key as TranslationKey, current().vars)}
-                  </span>
-                  <Show when={current().kind === "auth"}>
-                    <Button size="sm" onClick={() => navigate("/settings")}>
-                      {i18n.t("issues.authAction")}
-                    </Button>
-                  </Show>
-                </div>
-              )}
-            </Show>
-            <Show when={failure()}>
-              {(current) => (
-                <div class="notice danger" role="alert">
-                  <Icon name="alert-circle" />
-                  <span class="notice-text">{i18n.t(current().key as TranslationKey, current().vars)}</span>
-                </div>
-              )}
-            </Show>
-          </>
-        }
-      />
+      <Show when={project()?.id ?? "none"} keyed>
+        {(projectId) => (
+          <Composer
+            scope={{ newInProject: projectId }}
+            search={
+              ade.client === undefined || project() === undefined
+                ? undefined
+                : (query) => searchProject(projectId, query)
+            }
+            sendOptions={[{ id: FOLDER_OPTION, label: i18n.t("thread.composer.workInFolder"), icon: "folder" }]}
+            placeholder={
+              noServer()
+                ? i18n.t("thread.composer.noServer")
+                : project() === undefined
+                  ? i18n.t("thread.composer.noProject")
+                  : i18n.t("thread.composer.placeholderNew")
+            }
+            disabled={noServer() || project() === undefined}
+            autofocus
+            onSend={create}
+            initialText={linked()?.message}
+            header={
+              <>
+                <Show when={draft.status === "loading"}>
+                  <div class="issue-link" role="status">
+                    <Spinner />
+                    <span class="issue-link-text">
+                      {i18n.t("issues.composerLoading", { number: draft.number ?? 0 })}
+                    </span>
+                  </div>
+                </Show>
+                <Show when={linked()}>
+                  {(issue) => (
+                    <div class="issue-link" data-issue-link={issue().number}>
+                      <Icon name="circle-dot" />
+                      <span class="issue-link-text">
+                        {i18n.t("issues.chip", { number: issue().number, title: issue().title })}
+                      </span>
+                      <Show when={issue().state === "closed"}>
+                        <span class="notice-text">{i18n.t("issues.closed", { number: issue().number })}</span>
+                      </Show>
+                      <IconButton size="sm" icon="x" label={i18n.t("issues.unlink")} onClick={unlink} />
+                    </div>
+                  )}
+                </Show>
+                <Show when={draft.status === "failed" ? draft.failure : undefined}>
+                  {(current) => (
+                    <div class="notice danger" role="alert">
+                      <Icon name={current().kind === "auth" ? "key" : "alert-circle"} />
+                      <span class="notice-text">
+                        {i18n.t("issues.issueFailed", { number: draft.number ?? 0 })}{" "}
+                        {i18n.t(current().key as TranslationKey, current().vars)}
+                      </span>
+                      <Show when={current().kind === "auth"}>
+                        <Button size="sm" onClick={() => navigate("/settings")}>
+                          {i18n.t("issues.authAction")}
+                        </Button>
+                      </Show>
+                    </div>
+                  )}
+                </Show>
+                <Show when={failure()}>
+                  {(current) => (
+                    <div class="notice danger" role="alert">
+                      <Icon name="alert-circle" />
+                      <span class="notice-text">{i18n.t(current().key as TranslationKey, current().vars)}</span>
+                    </div>
+                  )}
+                </Show>
+              </>
+            }
+          />
+        )}
+      </Show>
     </div>
   );
 }
 
 /**
  * The conversation and, over it, the diff screen (`?review=1`, spec m1/05: "Revisar (N arquivos)" or
- * `Ctrl+Shift+D`). The conversation stays mounted while the diff is open, so going back keeps its
- * scroll and its subscription.
+ * `Ctrl+Shift+D`) or the Files screen (`?files=1`, spec m1/06: the right panel's tree, `Ctrl+P`, a
+ * terminal `path:line` link or "Abrir no editor" of the diff; `open`, `line` and `col` name the file
+ * to open and leave the URL once it is open). The conversation stays mounted while they are open, so
+ * going back keeps its scroll and its subscription.
  */
 function ThreadWithReview(props: { readonly threadId: string }): JSX.Element {
-  const [search, setSearch] = useSearchParams<{ review?: string }>();
+  const [search, setSearch] = useSearchParams<{
+    review?: string;
+    files?: string;
+    open?: string;
+    line?: string;
+    col?: string;
+  }>();
+  const hub = useFilesHub();
   const reviewing = () => search.review === "1";
-  const setReviewing = (open: boolean) => setSearch({ review: open ? "1" : undefined });
+  const editing = () => search.files === "1" && !reviewing();
+  const setReviewing = (open: boolean) => setSearch({ review: open ? "1" : undefined, files: undefined });
+  const setEditing = (open: boolean) => setSearch({ files: open ? "1" : undefined, review: undefined });
+  const [filterRequest, setFilterRequest] = createSignal(0);
+
+  // A file to open (`?open=`): into the editor of this thread, then out of the URL.
+  createEffect(
+    () => ({ path: search.open, line: search.line, col: search.col }),
+    (request) => {
+      if (request.path === undefined || request.path === "" || hub === undefined) return;
+      const line = Number(request.line);
+      const column = Number(request.col);
+      void hub
+        .forThread(props.threadId)
+        .editor.open(
+          request.path,
+          Number.isFinite(line) && line > 0
+            ? { line, ...(Number.isFinite(column) && column > 0 ? { column } : {}) }
+            : undefined,
+        );
+      queueMicrotask(() => setSearch({ open: undefined, line: undefined, col: undefined }, { replace: true }));
+    },
+  );
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented) return;
-    if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === "d") {
+    const mod = (event.ctrlKey || event.metaKey) && !event.altKey;
+    if (mod && event.shiftKey && event.key.toLowerCase() === "d") {
       event.preventDefault();
       setReviewing(!reviewing());
+    } else if (mod && !event.shiftKey && event.key.toLowerCase() === "p" && hub !== undefined) {
+      event.preventDefault();
+      if (!editing()) setEditing(true);
+      setFilterRequest((count) => count + 1);
     }
   };
   window.addEventListener("keydown", onKeyDown);
@@ -180,9 +247,12 @@ function ThreadWithReview(props: { readonly threadId: string }): JSX.Element {
   };
   onCleanup(() => observer?.disconnect());
 
+  const openInEditor = (path: string, line?: number) =>
+    hub?.open({ threadId: props.threadId, path, ...(line === undefined ? {} : { target: { line } }) });
+
   return (
     <>
-      <div class="thread-page" hidden={reviewing()}>
+      <div class="thread-page" hidden={reviewing() || editing()}>
         <ThreadView threadId={props.threadId} />
         {/* Until the thread header (M1-03/M1-07) takes the button, it sits at the header's right end. */}
         <div class="thread-review-entry" ref={measureEntry}>
@@ -190,7 +260,19 @@ function ThreadWithReview(props: { readonly threadId: string }): JSX.Element {
         </div>
       </div>
       <Show when={reviewing()}>
-        <DiffView threadId={props.threadId} onBack={() => setReviewing(false)} />
+        <DiffView
+          threadId={props.threadId}
+          onBack={() => setReviewing(false)}
+          {...(hub === undefined ? {} : { onOpenFile: openInEditor })}
+        />
+      </Show>
+      <Show when={editing() && hub !== undefined}>
+        <FilesEditor
+          threadId={props.threadId}
+          onBack={() => setEditing(false)}
+          onViewDiff={() => setReviewing(true)}
+          filterRequest={filterRequest()}
+        />
       </Show>
     </>
   );

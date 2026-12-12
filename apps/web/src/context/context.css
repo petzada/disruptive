@@ -3,24 +3,9 @@
  * design/components.css), reescrita com o prefixo .cx-. Só tokens de @disruptive/tokens.
  */
 
-.right-tabs {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-
-.right-tabs > .tabs {
-  flex: none;
-  padding: 0 var(--space-2);
-  border-bottom: 1px solid var(--color-divider);
-}
-
-.right-tabs > .tab-panel {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 var(--space-4);
+/* O corpo da aba (.panel-scroll do shell): as seções já têm o respiro de cima e de baixo. */
+.panel-scroll.cx-scroll {
+  padding-block: 0;
 }
 
 .cx-panel {
@@ -495,7 +480,7 @@
   color: var(--color-warn-text);
 }
 
-.right-tabs > .tab-panel > .panel-empty {
+.panel-scroll.cx-scroll > .panel-empty {
   margin-top: var(--space-4);
 }
 

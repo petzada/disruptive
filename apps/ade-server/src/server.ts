@@ -11,6 +11,7 @@ import * as Scope from "effect/Scope";
 
 import type { ServerConfig } from "./config.ts";
 import * as DiffService from "./diff/DiffService.ts";
+import * as FilesService from "./files/FilesService.ts";
 import * as GitService from "./git/GitService.ts";
 import { makeGitHubClient } from "./github/client.ts";
 import * as GitHubAuth from "./github/GitHubAuth.ts";
@@ -32,6 +33,7 @@ import type { ShipTextGenerator } from "./textGeneration/ShipTextGenerator.ts";
 import type { TitleGenerator } from "./textGeneration/TitleGenerator.ts";
 import * as ThreadLifecycle from "./thread/lifecycle.ts";
 import * as ThreadService from "./thread/ThreadService.ts";
+import * as WorkspaceSearch from "./workspace/WorkspaceSearch.ts";
 import * as WorktreeSetup from "./worktreeSetup/WorktreeSetup.ts";
 
 export interface AppOptions {
@@ -56,12 +58,16 @@ export interface AppOptions {
   readonly git?: GitService.GitServiceOptions;
   /** Git limits, debounce and patch limits of `diff.*`. Defaults in `DiffService`. */
   readonly diff?: DiffService.DiffServiceOptions;
+  /** Read limit and git limits of `files.*`. Defaults in `FilesService`. */
+  readonly files?: FilesService.FilesServiceOptions;
   /** Commit and PR texts. Default: Claude (`claude-haiku-5-5`) through the installed Claude Code. */
   readonly shipTextGenerator?: Layer.Layer<ShipTextGenerator>;
   /** Archiving and the cleanup after a merge (sweep period, cleanup on/off). Defaults in `ThreadLifecycle`. */
   readonly lifecycle?: ThreadLifecycle.ThreadLifecycleOptions;
   /** PR watch: interval, `onPrMerged` hook... Defaults in `PrWatcher`. */
   readonly prWatch?: PrWatcher.PrWatchOptions;
+  /** Engine and limits of `workspace.searchFiles`. Defaults in `WorkspaceSearch`. */
+  readonly workspaceSearch?: WorkspaceSearch.WorkspaceSearchOptions;
 }
 
 /**
@@ -94,7 +100,11 @@ export const layerServices = (options: AppOptions = {}) => {
     client: prWatchOptions.client ?? client,
     token: { keyring, ...(github.token ?? {}), ...(prWatchOptions.token ?? {}) },
   });
-  return prWatch.pipe(
+  const files = FilesService.layer({
+    ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
+    ...options.files,
+  });
+  return Layer.mergeAll(prWatch, files).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         WorktreeSetup.layer(options.worktreeSetup).pipe(
@@ -106,6 +116,10 @@ export const layerServices = (options: AppOptions = {}) => {
         DiffService.layer({
           ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
           ...options.diff,
+        }),
+        WorkspaceSearch.layer({
+          ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
+          ...options.workspaceSearch,
         }),
       ),
     ),

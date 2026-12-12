@@ -788,7 +788,7 @@ code.inline {
   margin-top: 14px;
 }
 
-/* Composer mínimo (a 1.4.1 troca) */
+/* Composer (1.4.1): caixa, fichas do @, lista de arquivos, fila e seletor de modelo */
 .composer-wrap {
   flex: none;
   padding: 0 var(--space-6) var(--space-5);
@@ -800,6 +800,7 @@ code.inline {
 }
 
 .composer {
+  position: relative;
   background: var(--color-surface-raised);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
@@ -821,7 +822,9 @@ code.inline {
   display: block;
   width: 100%;
   min-height: 44px;
-  max-height: calc(var(--leading-message) * 8 + 10px);
+  /* Cresce até 40% da altura (spec m1/04) e depois rola por dentro. */
+  max-height: 40vh;
+  overflow-y: auto;
   field-sizing: content;
   resize: none;
   border: 0;
@@ -854,24 +857,223 @@ code.inline {
   flex: 1;
 }
 
+/* Fichas @caminho acima do texto (design: .composer .atts, .chip.att) */
+.composer .atts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.chip.att {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  max-width: 240px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+  color: var(--color-text);
+  font-size: var(--text-small);
+}
+
+.chip.att .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip.att .x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.chip.att .x:hover {
+  background: var(--color-tint-hover);
+  color: var(--color-text);
+}
+
+.chip.att .x:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* Lista do @ (listbox do combobox), aberta acima da caixa */
+.mention-pop {
+  position: absolute;
+  left: var(--space-3);
+  right: var(--space-3);
+  bottom: calc(100% + var(--space-1));
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow);
+}
+
+.mention-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 8px 2px;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
+.mention-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.mention-opt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-md);
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+.mention-opt.active {
+  background: var(--color-tint-hover);
+}
+
+.mention-opt .mention-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text);
+}
+
+.mention-opt .mention-dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
+.mention-empty {
+  margin: 0;
+  padding: 8px;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+
+/* Seletor de modelo na barra (design: .picker) */
+.composer .bar .picker {
+  max-width: 200px;
+  color: var(--color-text);
+}
+
+.composer .bar .picker .ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Fila: faixa presa no topo do composer, nunca vermelha (design: .queue/.queued) */
+.queue {
+  display: flex;
+  flex-direction: column;
+  margin: 0 var(--space-3);
+}
+
+.queue-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .queued {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-height: var(--control-h-md);
-  padding: 0 var(--space-3);
-  margin-bottom: var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--color-fill-1);
+  padding: 4px 6px 4px var(--space-3);
+  border: 1px solid var(--color-border);
+  border-bottom: 0;
+  background: var(--color-surface);
   font-size: var(--text-small);
+  color: var(--color-text);
+}
+
+.queue .queue-head {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   color: var(--color-text-muted);
 }
 
-.queued span {
+.queue-items .queued {
+  border-top: 1px solid var(--color-divider);
+}
+
+.queued .n {
+  flex: none;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
+.queued .queue-title,
+.queued .queued-text {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.queue-edit {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.queue-edit-input {
+  flex: 1;
+  min-width: 0;
+  max-height: 120px;
+  field-sizing: content;
+  resize: none;
+  padding: 4px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.queue-edit-input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
 }
 
 .composer-foot {
