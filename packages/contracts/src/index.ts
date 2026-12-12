@@ -83,6 +83,18 @@ export {
   ProvidersStatusRpc,
   ToolStatus,
 } from "./groups/providers.ts";
+export {
+  QueueEditRpc,
+  QueueListRpc,
+  QueuePauseReason,
+  QueuePauseRpc,
+  QueueRemoveRpc,
+  QueueReorderRpc,
+  QueueResumeRpc,
+  QueueRpcs,
+  QueueSendNowRpc,
+  QueueState,
+} from "./groups/queue.ts";
 export { ServerInfo, ServerInfoRpc, ServerRpcs } from "./groups/server.ts";
 export {
   Terminal,

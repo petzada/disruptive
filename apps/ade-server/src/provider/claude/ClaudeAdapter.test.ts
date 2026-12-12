@@ -3,10 +3,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 
 import { AsyncQueue } from "../AsyncQueue.ts";
-import { sdkUserMessage, sessionEnv } from "./ClaudeAdapter.ts";
+import { addUsage, resultPromptUuids, sdkUserMessage, sessionEnv } from "./ClaudeAdapter.ts";
 import { cachedStatus, claudeStatus, compareVersions, parseLoggedIn, parseVersion } from "./claudeStatus.ts";
 import {
   addLocalAllowRules,
@@ -306,5 +306,33 @@ describe("session helpers", () => {
     queue.push(3);
     await done;
     expect(seen).toEqual([1, 2]);
+  });
+});
+
+describe("steer helpers", () => {
+  const resultWith = (fields: Record<string, unknown>) =>
+    ({ type: "result", ...fields }) as unknown as SDKResultMessage;
+
+  test("the prompts a result answered: the list, else the single uuid, else none", () => {
+    expect(resultPromptUuids(resultWith({ user_message_uuids: ["a", "b"], user_message_uuid: "b" }))).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(resultPromptUuids(resultWith({ user_message_uuid: "a" }))).toEqual(["a"]);
+    expect(resultPromptUuids(resultWith({}))).toEqual([]);
+  });
+
+  test("the usage of two segments adds up; the cost only when both are known", () => {
+    const base = { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, durationMs: 5 };
+    expect(addUsage({ ...base, costUsd: 0.1, model: "m1" }, { ...base, costUsd: 0.2 })).toEqual({
+      inputTokens: 2,
+      outputTokens: 4,
+      cacheReadTokens: 6,
+      cacheWriteTokens: 8,
+      durationMs: 10,
+      costUsd: expect.closeTo(0.3) as unknown as number,
+      model: "m1",
+    });
+    expect(addUsage(base, { ...base, costUsd: 0.2 }).costUsd).toBeUndefined();
   });
 });

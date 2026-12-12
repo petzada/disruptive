@@ -4,25 +4,35 @@
  * events.
  *
  * - `message.send`: idle thread → the user message is saved and a turn starts. Turn running (or an
- *   approval pending) → `delivery: "auto"` saves it to `queued_messages` and answers `queued: true`;
- *   running the queue is 1.4.4. `delivery: "now"` (steer) is also 1.4.4: until then it is `Busy`.
+ *   approval pending) → `delivery: "auto"` puts it in the thread queue (`queued: true`);
+ *   `delivery: "now"` steers it into the running turn (`ProviderSession.steer`), or is `Busy` when the
+ *   provider cannot. A steered message is saved in the turn, and the answer goes on in a new assistant
+ *   message below it.
+ * - Queue (1.4.4, spec m1/04 §Fila): `queued_messages` in `position` order. When a turn ends well and
+ *   the queue is not paused, its first item goes as a new turn (removed from the queue, saved as the
+ *   user message). A turn that ends with an error, interrupted, or with an approval still pending
+ *   pauses the queue (`threads.queue_paused`) until `queue.resume`; an empty queue is never paused.
+ *   Everything that changes a thread runs under its lock, so a thread has one dispatch and one turn
+ *   at a time, and a second end of the same turn finds no turn and does nothing.
  * - One provider session per thread, kept between turns. A change of model, effort, permission mode
  *   or folder opens a new session that resumes the saved `providerSessionId`.
  * - Thread state: `running` during a turn, `waiting` while an approval is pending, `idle` after it,
  *   `error` after a provider error (the next message clears it).
  * - On start, a thread left `running`/`waiting` by a server that went down goes back to `idle`, with
- *   an `interrupted` marker; its pending approvals become `denied` (their session is gone).
+ *   an `interrupted` marker; its pending approvals become `denied` (their session is gone), and its
+ *   queue pauses (`interrupted`). An idle thread with a queue that is not paused sends its next item.
  *
  * Events (docs/contracts/ade-rpc.md §Eventos). Durable state goes to the `EventStore` in the same
  * transaction as its table: `message.added`, `message.partUpdated` (each part when it is complete or
- * changes state), `approval.requested`/`resolved`, `turn.started`/`finished`/`error`, `queue.updated`,
- * and `thread.updated` (through `ThreadService`). Text and thinking deltas (`message.delta`) are only
+ * changes state), `approval.requested`/`resolved`, `turn.started`/`finished`/`error`, `queue.updated`
+ * (the whole `QueueState`), and `thread.updated` (through `ThreadService`). Text and thinking deltas (`message.delta`) are only
  * broadcast (`seq: null`): the `message.partUpdated` at the end of the part carries the whole text, so
  * a client that reconnects loses nothing.
  *
  * Port in slices of T3 Code (v0.1.15, apps/server/src/orchestration-v2/{Orchestrator,
- * ThreadMessageIntake,ProviderTurnControlService,ProviderRuntimeRecoveryService}.ts): intake (start or
- * queue), turn control (interrupt with a forced stop), and the recovery of turns cut by a restart.
+ * ThreadMessageIntake,ProviderTurnControlService,ProviderRuntimeRecoveryService,QueuedRunOrder}.ts):
+ * intake (start, queue or steer), turn control (interrupt with a forced stop), the queue and its
+ * order, and the recovery of turns cut by a restart.
  * Left out: the v1 importer, projections, relay and the rest.
  */
 import { randomUUID } from "node:crypto";
@@ -38,6 +48,8 @@ import {
   ProviderNotInstalled,
   ProviderNotLoggedIn,
   type ProvidersStatus,
+  type QueuePauseReason,
+  type QueueState,
   type Thread,
   type TurnUsage,
 } from "@disruptive/contracts";
@@ -64,7 +76,7 @@ import {
   type ProviderTurnUsage,
   type ProviderUserInput,
 } from "../provider/ProviderAdapter.ts";
-import { type ApprovalRow, toApproval, toQueuedMessage } from "../thread/rows.ts";
+import { type ApprovalRow, type QueuedMessageRow, toApproval, toQueuedMessage } from "../thread/rows.ts";
 import { ThreadService } from "../thread/ThreadService.ts";
 
 /** After `turn.interrupt`, how long the provider has to end the turn before the session is closed. */
@@ -80,6 +92,11 @@ export interface SendInput {
   readonly threadId: string;
   readonly parts: ReadonlyArray<Part>;
   readonly delivery: "auto" | "now";
+}
+
+export interface QueueItemInput {
+  readonly threadId: string;
+  readonly queuedId: string;
 }
 
 export interface DecideInput {
@@ -104,18 +121,47 @@ export interface OrchestratorShape {
   readonly interrupt: (threadId: string) => Effect.Effect<void, NotFound>;
   readonly decide: (input: DecideInput) => Effect.Effect<void, NotFound>;
   readonly status: (refresh?: boolean) => Effect.Effect<ProvidersStatus>;
+  readonly queueList: (threadId: string) => Effect.Effect<QueueState, NotFound>;
+  readonly queueEdit: (
+    input: QueueItemInput & { readonly parts: ReadonlyArray<Part> },
+  ) => Effect.Effect<void, NotFound>;
+  readonly queueRemove: (input: QueueItemInput) => Effect.Effect<void, NotFound>;
+  readonly queueReorder: (input: QueueItemInput & { readonly toIndex: number }) => Effect.Effect<void, NotFound>;
+  readonly queuePause: (threadId: string) => Effect.Effect<void, NotFound>;
+  readonly queueResume: (threadId: string) => Effect.Effect<void, NotFound>;
+  /** "Enviar agora" of a queue item: steered into the running turn, or a new turn when idle. */
+  readonly queueSendNow: (
+    input: QueueItemInput,
+  ) => Effect.Effect<
+    { readonly messageId: string; readonly steered: boolean },
+    NotFound | ProviderNotInstalled | ProviderNotLoggedIn | Busy
+  >;
 }
 
 export class Orchestrator extends Context.Service<Orchestrator, OrchestratorShape>()("disruptive/ade/Orchestrator") {}
 
+interface AssistantMessage {
+  readonly id: string;
+  readonly parts: Array<Part>;
+}
+
+/** Where a part lives: its assistant message (a steer starts a new one) and its index there. */
+interface PartRef {
+  readonly message: AssistantMessage;
+  readonly index: number;
+}
+
 interface Turn {
   readonly id: string;
   readonly startedAt: number;
-  assistant: { readonly id: string; readonly parts: Array<Part> } | null;
-  /** Text/thinking item → part index. */
-  readonly items: Map<string, number>;
-  /** Tool call → part index and start time. */
-  readonly tools: Map<string, { readonly index: number; readonly startedAt: number }>;
+  /** The assistant message new parts go to; `null` before the first part and after a steer. */
+  assistant: AssistantMessage | null;
+  /** The last assistant message of the turn: it gets the usage. */
+  lastAssistant: AssistantMessage | null;
+  /** Text/thinking item → its part. */
+  readonly items: Map<string, PartRef>;
+  /** Tool call → its part and start time. */
+  readonly tools: Map<string, PartRef & { readonly startedAt: number }>;
   /** Provider request → approval, while pending. */
   readonly approvals: Map<string, string>;
   interrupting: boolean;
@@ -250,7 +296,7 @@ export const make = (options: OrchestratorOptions = {}) =>
     const setStatus = (threadId: string, status: Thread["status"]) =>
       threads.updateRuntime(threadId, { status }).pipe(Effect.catch(() => Effect.void));
 
-    /** Appends a part to the turn's assistant message (created with its first part). Returns its index. */
+    /** Appends a part to the turn's current assistant message (created with its first part). */
     const appendPart = (threadId: string, turn: Turn, part: Part) =>
       Effect.gen(function* () {
         if (turn.assistant === null) {
@@ -262,21 +308,23 @@ export const make = (options: OrchestratorOptions = {}) =>
             createdAt: yield* nowIso,
             turnId: turn.id,
           };
-          turn.assistant = { id: message.id, parts: [part] };
+          const assistant: AssistantMessage = { id: message.id, parts: [part] };
+          turn.assistant = assistant;
+          turn.lastAssistant = assistant;
           yield* insertMessage(message);
-          return 0;
+          return { message: assistant, index: 0 } satisfies PartRef;
         }
-        turn.assistant.parts.push(part);
-        const index = turn.assistant.parts.length - 1;
-        yield* saveParts(threadId, turn.assistant.id, turn.assistant.parts, index);
-        return index;
+        const assistant = turn.assistant;
+        assistant.parts.push(part);
+        const index = assistant.parts.length - 1;
+        yield* saveParts(threadId, assistant.id, assistant.parts, index);
+        return { message: assistant, index } satisfies PartRef;
       });
 
-    const replacePart = (threadId: string, turn: Turn, index: number, part: Part) =>
+    const replacePart = (threadId: string, ref: PartRef, part: Part) =>
       Effect.gen(function* () {
-        if (turn.assistant === null) return;
-        turn.assistant.parts[index] = part;
-        yield* saveParts(threadId, turn.assistant.id, turn.assistant.parts, index);
+        ref.message.parts[ref.index] = part;
+        yield* saveParts(threadId, ref.message.id, ref.message.parts, ref.index);
       });
 
     const resolveApproval = (
@@ -300,6 +348,68 @@ export const make = (options: OrchestratorOptions = {}) =>
               ? []
               : [{ type: "approval.resolved", aggregateId: threadId, payload: { threadId, approvalId, status } }],
         );
+      });
+
+    /** The queue of a thread, in order. An empty queue is never paused. */
+    const readQueue = (threadId: string) =>
+      Effect.gen(function* () {
+        const rows = yield* sql<QueuedMessageRow>`
+          SELECT * FROM queued_messages WHERE thread_id = ${threadId} ORDER BY position ASC, created_at ASC, rowid ASC
+        `;
+        const thread = yield* sql<{ readonly queue_paused: QueuePauseReason | null }>`
+          SELECT queue_paused FROM threads WHERE id = ${threadId}
+        `;
+        const reason = rows.length === 0 ? null : (thread[0]?.queue_paused ?? null);
+        const state: QueueState = {
+          threadId,
+          queue: rows.map(toQueuedMessage),
+          paused: reason !== null,
+          ...(reason === null ? {} : { pausedReason: reason }),
+        };
+        return state;
+      }).pipe(Effect.orDie);
+
+    /** Runs `write` on the queue, then saves and broadcasts the new state (`queue.updated`) with it. */
+    const changeQueue = <A>(threadId: string, write: Effect.Effect<A>) =>
+      commit(
+        Effect.gen(function* () {
+          const result = yield* write;
+          yield* sql`
+            UPDATE threads SET queue_paused = NULL
+            WHERE id = ${threadId} AND NOT EXISTS (SELECT 1 FROM queued_messages WHERE thread_id = ${threadId})
+          `.pipe(Effect.orDie);
+          return { result, state: yield* readQueue(threadId) };
+        }),
+        ({ state }) => [{ type: "queue.updated", aggregateId: threadId, payload: state }],
+      ).pipe(Effect.map(({ result }) => result));
+
+    /** Pauses a queue that has items (an empty one stays as it is). */
+    const pauseQueue = (threadId: string, reason: QueuePauseReason) =>
+      Effect.gen(function* () {
+        const state = yield* readQueue(threadId);
+        if (state.queue.length === 0 || state.pausedReason === reason) return;
+        yield* changeQueue(
+          threadId,
+          sql`UPDATE threads SET queue_paused = ${reason} WHERE id = ${threadId}`.pipe(Effect.orDie, Effect.asVoid),
+        );
+      });
+
+    const deleteQueued = (threadId: string, queuedId: string) =>
+      changeQueue(
+        threadId,
+        sql`DELETE FROM queued_messages WHERE id = ${queuedId} AND thread_id = ${threadId}`.pipe(
+          Effect.orDie,
+          Effect.asVoid,
+        ),
+      );
+
+    /** The queue item, or `NotFound` (also for an unknown thread). */
+    const findQueued = (threadId: string, queuedId: string) =>
+      Effect.gen(function* () {
+        yield* threads.find(threadId);
+        const item = (yield* readQueue(threadId)).queue.find((queued) => queued.id === queuedId);
+        if (item === undefined) return yield* Effect.fail(new NotFound());
+        return item;
       });
 
     const providerStatus = Effect.promise(() => adapter.status());
@@ -343,6 +453,7 @@ export const make = (options: OrchestratorOptions = {}) =>
         });
         yield* setStatus(threadId, "error");
         yield* emit(threadId, "turn.error", { threadId, turnId, ...error });
+        yield* pauseQueue(threadId, "error");
       });
 
     /** Ends the running turn of `live`: closes what is still open, saves usage and state, and tells. */
@@ -357,22 +468,17 @@ export const make = (options: OrchestratorOptions = {}) =>
         const turn = live.turn;
         if (turn === null) return;
         live.turn = null;
+        const approvalPending = turn.approvals.size > 0;
         const now = yield* Clock.currentTimeMillis;
-        if (turn.assistant !== null) {
-          for (const [, tool] of turn.tools) {
-            const part = turn.assistant.parts[tool.index];
-            if (part?.type !== "toolCall" || part.status !== "running") continue;
-            yield* replacePart(threadId, turn, tool.index, {
-              ...part,
-              status: "error",
-              durationMs: now - tool.startedAt,
-            });
-          }
-          if (usage !== undefined) {
-            yield* sql`UPDATE messages SET usage = ${JSON.stringify(toUsage(usage))} WHERE id = ${turn.assistant.id}`.pipe(
-              Effect.orDie,
-            );
-          }
+        for (const [, tool] of turn.tools) {
+          const part = tool.message.parts[tool.index];
+          if (part?.type !== "toolCall" || part.status !== "running") continue;
+          yield* replacePart(threadId, tool, { ...part, status: "error", durationMs: now - tool.startedAt });
+        }
+        if (turn.lastAssistant !== null && usage !== undefined) {
+          yield* sql`UPDATE messages SET usage = ${JSON.stringify(toUsage(usage))} WHERE id = ${turn.lastAssistant.id}`.pipe(
+            Effect.orDie,
+          );
         }
         for (const [requestId, approvalId] of turn.approvals) {
           live.requests.delete(approvalId);
@@ -408,6 +514,16 @@ export const make = (options: OrchestratorOptions = {}) =>
           outcome,
           ...(usage === undefined ? {} : { usage: toUsage(usage) }),
         });
+        const pause: QueuePauseReason | null =
+          outcome === "error"
+            ? "error"
+            : outcome === "interrupted"
+              ? "interrupted"
+              : approvalPending
+                ? "approval"
+                : null;
+        if (pause !== null) yield* pauseQueue(threadId, pause);
+        else yield* dispatchNext(threadId);
       });
 
     const openRequest = (threadId: string, live: Live, turn: Turn, request: ProviderRequest) =>
@@ -465,60 +581,60 @@ export const make = (options: OrchestratorOptions = {}) =>
           }
           case "content.started": {
             if (turn === null) return;
-            const index = yield* appendPart(threadId, turn, { type: event.kind, text: "" });
-            turn.items.set(event.itemId, index);
+            const ref = yield* appendPart(threadId, turn, { type: event.kind, text: "" });
+            turn.items.set(event.itemId, ref);
             return;
           }
           case "content.delta": {
-            const index = turn?.items.get(event.itemId);
-            if (turn === null || turn.assistant === null || index === undefined) return;
-            const part = turn.assistant.parts[index];
+            const ref = turn?.items.get(event.itemId);
+            if (ref === undefined) return;
+            const part = ref.message.parts[ref.index];
             if (part?.type !== "text" && part?.type !== "thinking") return;
-            turn.assistant.parts[index] = { ...part, text: part.text + event.text };
+            ref.message.parts[ref.index] = { ...part, text: part.text + event.text };
             yield* bus.publishEphemeral("message.delta", {
               threadId,
-              messageId: turn.assistant.id,
-              partIndex: index,
+              messageId: ref.message.id,
+              partIndex: ref.index,
               textDelta: event.text,
             });
             return;
           }
           case "content.completed": {
-            const index = turn?.items.get(event.itemId);
-            if (turn === null || turn.assistant === null || index === undefined) return;
-            const part = turn.assistant.parts[index];
+            const ref = turn?.items.get(event.itemId);
+            if (ref === undefined) return;
+            const part = ref.message.parts[ref.index];
             if (part?.type !== "text" && part?.type !== "thinking") return;
-            yield* replacePart(threadId, turn, index, { ...part, text: event.text });
+            yield* replacePart(threadId, ref, { ...part, text: event.text });
             return;
           }
           case "tool.started": {
             if (turn === null || turn.tools.has(event.callId)) return;
             const startedAt = yield* Clock.currentTimeMillis;
-            const index = yield* appendPart(threadId, turn, {
+            const ref = yield* appendPart(threadId, turn, {
               type: "toolCall",
               callId: event.callId,
               name: event.name,
               input: event.input,
               status: "running",
             });
-            turn.tools.set(event.callId, { index, startedAt });
+            turn.tools.set(event.callId, { ...ref, startedAt });
             return;
           }
           case "tool.input": {
             const tool = turn?.tools.get(event.callId);
-            if (turn === null || turn.assistant === null || tool === undefined) return;
-            const part = turn.assistant.parts[tool.index];
+            if (tool === undefined) return;
+            const part = tool.message.parts[tool.index];
             if (part?.type !== "toolCall") return;
-            yield* replacePart(threadId, turn, tool.index, { ...part, input: event.input });
+            yield* replacePart(threadId, tool, { ...part, input: event.input });
             return;
           }
           case "tool.completed": {
             const tool = turn?.tools.get(event.callId);
-            if (turn === null || turn.assistant === null || tool === undefined) return;
-            const part = turn.assistant.parts[tool.index];
+            if (tool === undefined) return;
+            const part = tool.message.parts[tool.index];
             if (part?.type !== "toolCall") return;
             const now = yield* Clock.currentTimeMillis;
-            yield* replacePart(threadId, turn, tool.index, {
+            yield* replacePart(threadId, tool, {
               ...part,
               status: event.isError ? "error" : "done",
               output: event.output,
@@ -639,6 +755,7 @@ export const make = (options: OrchestratorOptions = {}) =>
           id: turnId,
           startedAt: yield* Clock.currentTimeMillis,
           assistant: null,
+          lastAssistant: null,
           items: new Map(),
           tools: new Map(),
           approvals: new Map(),
@@ -664,37 +781,70 @@ export const make = (options: OrchestratorOptions = {}) =>
         return message;
       });
 
+    /**
+     * Steer: the message goes into the running turn. Saved in the turn after the provider took it; the
+     * answer goes on in a new assistant message below it. `Busy` when the provider cannot steer now.
+     */
+    const steerInto = (threadId: string, live: Live, turn: Turn, parts: ReadonlyArray<Part>) =>
+      Effect.gen(function* () {
+        const steer = live.session.steer;
+        if (steer === undefined || turn.interrupting) return yield* Effect.fail(new Busy());
+        const input = yield* resolveInput(threadId, parts);
+        if (!steer(input)) return yield* Effect.fail(new Busy());
+        const message = yield* saveUserMessage(threadId, turn.id, parts);
+        turn.assistant = null;
+        return message;
+      });
+
+    /** Starts a turn with a queue item: it leaves the queue and becomes the user message. */
+    const startQueued = (thread: Thread, item: { readonly id: string; readonly parts: ReadonlyArray<Part> }) =>
+      Effect.gen(function* () {
+        const check = yield* Effect.result(checkProvider);
+        yield* deleteQueued(thread.id, item.id);
+        const turnId = randomUUID();
+        const message = yield* saveUserMessage(thread.id, turnId, item.parts);
+        if (check._tag === "Failure") {
+          yield* failTurn(
+            thread.id,
+            turnId,
+            check.failure._tag === "ProviderNotLoggedIn" ? NOT_LOGGED_IN : NOT_INSTALLED,
+          );
+        } else yield* startTurn(thread, turnId, item.parts);
+        return message;
+      });
+
+    /** With no turn running and the queue not paused, the first item goes as a new turn. Call under the lock. */
+    const dispatchNext = (threadId: string): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        if (lives.get(threadId)?.turn != null) return;
+        const state = yield* readQueue(threadId);
+        const next = state.queue[0];
+        if (state.paused || next === undefined) return;
+        const found = yield* Effect.result(threads.find(threadId));
+        if (found._tag === "Failure" || found.success.status === "archived") return;
+        yield* startQueued(found.success, next);
+      });
+
     const send: OrchestratorShape["send"] = (input) =>
       withLock(
         input.threadId,
         Effect.gen(function* () {
           const thread = yield* threads.find(input.threadId);
           if (thread.status === "archived") return yield* Effect.fail(new Busy());
-          if (lives.get(thread.id)?.turn != null) {
-            if (input.delivery === "now") return yield* Effect.fail(new Busy());
+          const live = lives.get(thread.id);
+          if (live !== undefined && live.turn !== null) {
+            if (input.delivery === "now") {
+              const steered = yield* steerInto(thread.id, live, live.turn, input.parts);
+              return { messageId: steered.id, queued: false };
+            }
             const queued = { id: randomUUID(), threadId: thread.id, parts: [...input.parts], createdAt: yield* nowIso };
-            yield* commit(
+            yield* changeQueue(
+              thread.id,
               sql`
-                INSERT INTO queued_messages (id, thread_id, parts, created_at)
-                VALUES (${queued.id}, ${queued.threadId}, ${JSON.stringify(queued.parts)}, ${queued.createdAt})
-              `.pipe(
-                Effect.andThen(
-                  sql<{
-                    readonly id: string;
-                    readonly thread_id: string;
-                    readonly parts: string;
-                    readonly created_at: string;
-                  }>`SELECT * FROM queued_messages WHERE thread_id = ${thread.id} ORDER BY created_at ASC, rowid ASC`,
-                ),
-                Effect.orDie,
-              ),
-              (rows) => [
-                {
-                  type: "queue.updated",
-                  aggregateId: thread.id,
-                  payload: { threadId: thread.id, queue: rows.map(toQueuedMessage) },
-                },
-              ],
+                INSERT INTO queued_messages (id, thread_id, parts, created_at, position)
+                VALUES (${queued.id}, ${queued.threadId}, ${JSON.stringify(queued.parts)}, ${queued.createdAt},
+                  COALESCE((SELECT MAX(position) FROM queued_messages WHERE thread_id = ${queued.threadId}), 0) + 1)
+              `.pipe(Effect.orDie, Effect.asVoid),
             );
             return { messageId: queued.id, queued: true };
           }
@@ -813,6 +963,100 @@ export const make = (options: OrchestratorOptions = {}) =>
 
     const status: OrchestratorShape["status"] = (refresh = false) => Effect.promise(() => adapter.status({ refresh }));
 
+    const queueList: OrchestratorShape["queueList"] = (threadId) =>
+      Effect.gen(function* () {
+        yield* threads.find(threadId);
+        return yield* readQueue(threadId);
+      });
+
+    const queueEdit: OrchestratorShape["queueEdit"] = (input) =>
+      withLock(
+        input.threadId,
+        Effect.gen(function* () {
+          yield* findQueued(input.threadId, input.queuedId);
+          yield* changeQueue(
+            input.threadId,
+            sql`UPDATE queued_messages SET parts = ${JSON.stringify(input.parts)} WHERE id = ${input.queuedId}`.pipe(
+              Effect.orDie,
+              Effect.asVoid,
+            ),
+          );
+        }),
+      ).pipe(Effect.withSpan("Orchestrator.queueEdit"));
+
+    const queueRemove: OrchestratorShape["queueRemove"] = (input) =>
+      withLock(
+        input.threadId,
+        Effect.gen(function* () {
+          yield* findQueued(input.threadId, input.queuedId);
+          yield* deleteQueued(input.threadId, input.queuedId);
+        }),
+      ).pipe(Effect.withSpan("Orchestrator.queueRemove"));
+
+    const queueReorder: OrchestratorShape["queueReorder"] = (input) =>
+      withLock(
+        input.threadId,
+        Effect.gen(function* () {
+          yield* findQueued(input.threadId, input.queuedId);
+          const ids = (yield* readQueue(input.threadId)).queue.map((item) => item.id);
+          ids.splice(ids.indexOf(input.queuedId), 1);
+          const toIndex = Number.isFinite(input.toIndex) ? Math.trunc(input.toIndex) : ids.length;
+          ids.splice(Math.min(Math.max(toIndex, 0), ids.length), 0, input.queuedId);
+          yield* changeQueue(
+            input.threadId,
+            Effect.forEach(
+              ids,
+              (id, index) =>
+                sql`UPDATE queued_messages SET position = ${index + 1} WHERE id = ${id}`.pipe(Effect.orDie),
+              { discard: true },
+            ),
+          );
+        }),
+      ).pipe(Effect.withSpan("Orchestrator.queueReorder"));
+
+    const queuePause: OrchestratorShape["queuePause"] = (threadId) =>
+      withLock(
+        threadId,
+        Effect.gen(function* () {
+          yield* threads.find(threadId);
+          yield* pauseQueue(threadId, "user");
+        }),
+      ).pipe(Effect.withSpan("Orchestrator.queuePause"));
+
+    const queueResume: OrchestratorShape["queueResume"] = (threadId) =>
+      withLock(
+        threadId,
+        Effect.gen(function* () {
+          yield* threads.find(threadId);
+          if ((yield* readQueue(threadId)).paused) {
+            yield* changeQueue(
+              threadId,
+              sql`UPDATE threads SET queue_paused = NULL WHERE id = ${threadId}`.pipe(Effect.orDie, Effect.asVoid),
+            );
+          }
+          yield* dispatchNext(threadId);
+        }),
+      ).pipe(Effect.withSpan("Orchestrator.queueResume"));
+
+    const queueSendNow: OrchestratorShape["queueSendNow"] = (input) =>
+      withLock(
+        input.threadId,
+        Effect.gen(function* () {
+          const item = yield* findQueued(input.threadId, input.queuedId);
+          const thread = yield* threads.find(input.threadId);
+          if (thread.status === "archived") return yield* Effect.fail(new Busy());
+          const live = lives.get(thread.id);
+          if (live !== undefined && live.turn !== null) {
+            const steered = yield* steerInto(thread.id, live, live.turn, item.parts);
+            yield* deleteQueued(thread.id, item.id);
+            return { messageId: steered.id, steered: true };
+          }
+          yield* checkProvider;
+          const message = yield* startQueued(thread, item);
+          return { messageId: message.id, steered: false };
+        }),
+      ).pipe(Effect.withSpan("Orchestrator.queueSendNow"));
+
     // Recovery: turns cut by a restart. Their sessions are gone; the thread can resume with a new message.
     const orphanApprovals = yield* sql<{ readonly id: string; readonly thread_id: string }>`
       SELECT id, thread_id FROM approvals WHERE status = 'pending'
@@ -824,9 +1068,32 @@ export const make = (options: OrchestratorOptions = {}) =>
     for (const { id } of stuck) {
       yield* systemMessage(id, undefined, { type: "marker", kind: "interrupted" });
       yield* setStatus(id, "idle");
+      yield* pauseQueue(id, "interrupted");
     }
     if (stuck.length > 0) {
       yield* Effect.logInfo("orchestrator.recovered").pipe(Effect.annotateLogs({ threads: stuck.length }));
+    }
+    // A queue left running by a server that went down between two turns goes on.
+    const waiting = yield* sql<{ readonly id: string }>`
+      SELECT id FROM threads
+      WHERE status NOT IN ('archived', 'running', 'waiting') AND queue_paused IS NULL
+        AND EXISTS (SELECT 1 FROM queued_messages WHERE thread_id = threads.id)
+    `.pipe(Effect.orDie);
+    if (waiting.length > 0) {
+      yield* Effect.forkIn(scope)(
+        Effect.forEach(
+          waiting,
+          ({ id }) =>
+            withLock(id, dispatchNext(id)).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logError("orchestrator.queue.resume.failed").pipe(
+                  Effect.annotateLogs({ threadId: id, cause: Cause.pretty(cause) }),
+                ),
+              ),
+            ),
+          { discard: true },
+        ),
+      );
     }
 
     yield* Effect.addFinalizer(() =>
@@ -836,7 +1103,20 @@ export const make = (options: OrchestratorOptions = {}) =>
       }),
     );
 
-    return Orchestrator.of({ send, sendInitial, interrupt, decide, status });
+    return Orchestrator.of({
+      send,
+      sendInitial,
+      interrupt,
+      decide,
+      status,
+      queueList,
+      queueEdit,
+      queueRemove,
+      queueReorder,
+      queuePause,
+      queueResume,
+      queueSendNow,
+    });
   });
 
 /** `Orchestrator` over the database, the event bus, the threads and a `ProviderAdapter`. */
