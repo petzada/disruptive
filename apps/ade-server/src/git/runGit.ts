@@ -20,6 +20,8 @@ export interface GitRunOptions {
   readonly cwd: string;
   /** Base environment (usually `process.env`); repository overrides are dropped (`gitEnv`). */
   readonly env: Env;
+  /** Set after the cleanup, e.g. `gitHubAuthEnv(token)` (never logged, never in a config file). */
+  readonly extraEnv?: Env;
   /** Time limit. Default 60 s. */
   readonly timeoutMs?: number;
 }
@@ -38,7 +40,7 @@ export function runGit(args: ReadonlyArray<string>, options: GitRunOptions): Pro
     let timedOut = false;
     const child = spawn("git", [...args], {
       cwd: options.cwd,
-      env: gitEnv(options.env),
+      env: gitEnv(options.env, options.extraEnv),
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });

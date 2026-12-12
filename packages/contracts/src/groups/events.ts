@@ -11,6 +11,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
+import type { GitShipProgress } from "./git.ts";
 import type { CloneProgress, Project } from "./project.ts";
 import type { Thread } from "./thread.ts";
 
@@ -37,6 +38,7 @@ export interface AdeEventPayloads {
   readonly "thread.created": { readonly thread: Thread };
   readonly "thread.updated": { readonly thread: Thread };
   readonly "clone.progress": CloneProgress;
+  readonly "git.progress": GitShipProgress;
 }
 
 export const EventsSubscribeRpc = Rpc.make("events.subscribe", {

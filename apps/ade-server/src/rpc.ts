@@ -12,6 +12,7 @@ import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 
 import { subscribeFrom } from "./events/EventFeed.ts";
+import { GitService } from "./git/GitService.ts";
 import { GitHubAuth } from "./github/GitHubAuth.ts";
 import { GitHubRepos } from "./github/GitHubRepos.ts";
 import { Orchestrator } from "./orchestration/Orchestrator.ts";
@@ -31,6 +32,7 @@ export const rpcHandlers = (info: ServerInfo) =>
     const threads = yield* ThreadService;
     const store = yield* EventStore;
     const live = yield* ProjectEvents;
+    const git = yield* GitService;
     const orchestrator = yield* Orchestrator;
     const terminal = yield* makeTerminalHandlers;
     return yield* AdeRpcGroup.toHandlers({
@@ -59,6 +61,12 @@ export const rpcHandlers = (info: ServerInfo) =>
       "approval.decide": (input) => orchestrator.decide(input).pipe(Effect.as({})),
       "providers.status": ({ refresh }) => orchestrator.status(refresh ?? false),
       ...terminal,
+      "git.status": ({ threadId }) => git.status(threadId),
+      "git.prepareShip": ({ threadId }) => git.prepareShip(threadId),
+      "git.commit": (input) => git.commit(input),
+      "git.push": ({ threadId }) => git.push(threadId).pipe(Effect.as({})),
+      "git.createPr": (input) => git.createPr(input),
+      "git.shipIt": (input) => git.shipIt(input),
     });
   });
 

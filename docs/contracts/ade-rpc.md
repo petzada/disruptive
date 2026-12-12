@@ -7,7 +7,7 @@ Base: o contrato do T3 (`T3/packages/contracts/src/{rpc,orchestrationV2}.ts`), p
 ## Transporte (0.4.3)
 - **Endpoint:** `ws://127.0.0.1:<port>/ws?token=<token>`. O token é conferido em tempo constante antes do upgrade (401 sem ele) e nunca vai para logs.
 - **Serialização:** JSON (`RpcSerialization.layerJson`). O heartbeat do servidor (`{"_tag":"Pong"}` a cada 20 s ocioso) e o ping do cliente já são texto JSON, o socket é só de loopback (o msgpack não economiza nada que importe) e os frames ficam legíveis no devtools.
-- **Código:** um arquivo por grupo em `packages/contracts/src/groups/` (hoje `server.ts`, `project.ts`, `github.ts`, `thread.ts`, `message.ts`, `approval.ts`, `providers.ts`, `terminal.ts` e `events.ts`), unidos em `AdeRpcGroup` (`src/rpc.ts`). Erros em `src/errors.ts`.
+- **Código:** um arquivo por grupo em `packages/contracts/src/groups/` (hoje `server.ts`, `project.ts`, `github.ts`, `thread.ts`, `message.ts`, `approval.ts`, `providers.ts`, `terminal.ts`, `events.ts` e `git.ts`), unidos em `AdeRpcGroup` (`src/rpc.ts`). Erros em `src/errors.ts`.
 - **Cliente:** `@disruptive/contracts/client`, sem UI e sem framework: `createAdeClient({ endpoint: {url, token} | () => Promise<{url, token}> })` expõe o cliente RPC e o estado da conexão (`connecting | open | reconnecting | closed`) como um observável simples. Reconecta sozinho com backoff exponencial (250 ms, dobrando, teto de 5 s), relendo o endpoint a cada tentativa. A ligação com Solid (`useAde()`) e a origem de `{port, token}` (comando `ade_connection` e evento `ade-restarted` do Tauri, ou `VITE_ADE_URL` em dev web) ficam em `apps/web/src/lib/ade/`.
 
 ## Modelo
@@ -77,11 +77,12 @@ Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 | | `files.write` | `{threadId, path, content}` → `{}` |
 | diff | `diff.get` | `{threadId, base?: "merge-base"|"head"}` → `{files: {path, status, additions, deletions, patch}[]}` |
 | | `diff.discardFile` | `{threadId, path}` → `{}` |
-| git | `git.status` | `{threadId}` → `{branch, ahead, behind, dirty, files}` |
-| | `git.commit` | `{threadId, message?}` → `{sha, message}` (sem mensagem, ela é gerada) |
-| | `git.push` | `{threadId}` → `{}` |
-| | `git.createPr` | `{threadId, title?, body?, draft?}` → `{number, url}` (título e corpo gerados se faltarem) |
-| | `git.shipIt` | `{threadId}` → `{sha, prUrl}` (commit, push e PR em sequência) |
+| git | `git.status` | `{threadId}` → `{branch, ahead, behind, dirty, files: {path, status, from?}[], hasUpstream, hasRemote, pr?}` (erros: `NotFound`, `GitError`). Ver [Git (1.7.2)](#git-172) |
+| | `git.prepareShip` | `{threadId}` → `{branch, baseBranch, hasChanges, commitMessage?, prTitle, prBody, pr?, generated}`: os textos sugeridos para o popover, sem efeito colateral (erros: `NotFound`, `GitError`, `NoChanges`, `MergeConflict`) |
+| | `git.commit` | `{threadId, message?}` → `{sha, message}` (sem mensagem, ela é gerada; erros: `NotFound`, `GitError`, `NoChanges`, `HookFailed`, `MergeConflict`) |
+| | `git.push` | `{threadId}` → `{}` (erros: `NotFound`, `GitError`, `NoRemote`, `PushNonFastForward`, `PushRejected`, `HookFailed`) |
+| | `git.createPr` | `{threadId, title?, body?, draft?}` → `{number, url, created}` (título e corpo gerados se faltarem; atualiza a PR aberta da branch, se houver; erros: `NotFound`, `GitError`, `NoRemote`, `GitHubAuthMissing`, `GitHubError`, `GitHubRateLimited`) |
+| | `git.shipIt` | `{threadId, commitMessage?, prTitle?, prBody?, draft?}` → `{sha, committed, prNumber, prUrl, prCreated}` (commit, push e PR em sequência, com os textos editados; os que faltarem são gerados; erros: todos os de `git.commit`, `git.push` e `git.createPr`) |
 | | `pr.fixFailures` | `{threadId}` → `{}` (manda falhas do CI e reviews ao agente) |
 | terminal | `terminal.create` | `{cwd?, threadId?, cols?, rows?}` → `Terminal` (erro: `NotAFolder`; padrão 120x30; `threadId` ainda não resolve o `cwd`) |
 | | `terminal.write` | `{id, data}` → `{}` (erro: `NotFound`) |
@@ -118,6 +119,7 @@ O canal é o `ProjectEvents` (`apps/ade-server/src/project/ProjectEvents.ts`), u
 - `turn.started` `{threadId, turnId}`; `turn.finished` `{threadId, turnId, outcome: "success"|"interrupted"|"error", usage?}` (todo turno que começou termina com ele); `turn.error` `{threadId, turnId, kind, message, retryable, resetsAt?}` (vem antes do `turn.finished` de um turno com erro, ou sozinho quando o turno nem começou, como sem Claude Code instalado)
 - `terminal.output` `{id, data}`; `terminal.exited` `{id, exitCode}`: chegam pelo stream `terminal.subscribe`, e não pelo `events.subscribe`. Terminais não são persistidos e a saída tem volume alto, então não ganham `seq` nem replay. A saída vem agrupada a cada ~12 ms.
 - `git.changed` `{threadId}` (debounce de 500 ms, a partir de um watcher da worktree)
+- `git.progress` `{threadId, step: "staging"|"committing"|"pushing"|"pullRequest"|"done"|"failed"}`: passos do `git.shipIt`. Efêmero, como o `clone.progress` (`seq: null`)
 - `pr.updated` `{threadId, pr}` (polling do GitHub a cada 60 s enquanto há PR aberta)
 - `notification` `{level, titleKey, bodyKey, vars, threadId?}`: a UI decide se vira notificação do sistema (só com a janela sem foco)
 
@@ -138,7 +140,7 @@ Spec M1-03 §Adaptador e ADR 0003 §Agentes e §Permissão. Código: `apps/ade-s
 - **Política de eventos:** o que é estado durável vai ao `EventStore` na mesma transação da tabela; os deltas de streaming só vão ao canal ao vivo (`ProjectEvents`). O `events.subscribe` ainda não existe.
 
 ## Erros
-Erros tipados com `_tag`: `NotFound`, `NotAFolder`, `GitError {stderr}`, `GitHubAuthMissing`, `GitHubError {status, message}`, `ProviderNotInstalled`, `ProviderNotLoggedIn`, `WorktreeDirty`, `Busy`. Cada um tem uma chave i18n `errors.<tag>`, e os campos são as variáveis da mensagem (`errorMessageKey(error)` devolve `{key, vars}`). Os schemas já existem (0.4.3); cada RPC declara os que pode devolver.
+Erros tipados com `_tag`: `NotFound`, `NotAFolder`, `GitError {stderr}`, `GitHubAuthMissing`, `GitHubError {status, message}`, `ProviderNotInstalled`, `ProviderNotLoggedIn`, `WorktreeDirty`, `Busy` e, do envio de alterações (1.7.2), `NoChanges`, `NoRemote`, `PushNonFastForward {stderr}`, `PushRejected {stderr}`, `HookFailed {hook, output}`, `MergeConflict {files}` (na mensagem, `files` vem unido por vírgulas, com `count`) e `GitHubRateLimited {resetAt}` (ISO 8601, ou `""`). Cada um tem uma chave i18n `errors.<tag>`, e os campos são as variáveis da mensagem (`errorMessageKey(error)` devolve `{key, vars}`). Os schemas já existem (0.4.3); cada RPC declara os que pode devolver.
 
 ## Projetos (1.1.1)
 - **Git:** `defaultBranch` é `origin/HEAD`, senão `main`, senão `master`, senão a branch atual. `remoteUrl` é o `origin`, sempre sem usuário nem token.
@@ -167,6 +169,19 @@ Erros tipados com `_tag`: `NotFound`, `NotAFolder`, `GitError {stderr}`, `GitHub
 - **Por que no servidor, e não no Rust:** o token não volta ao webview, não passa por linha de comando nem por variável de ambiente, e o `setToken` valida antes de gravar. O caminho alternativo (o Rust entregar o segredo ao sidecar) pediria um canal privado a cada troca de token.
 - **Cliente:** `apps/ade-server/src/github/client.ts`, `fetch` para `api.github.com` (REST e GraphQL em `/graphql`). Token só no header `Authorization` e só para a origem da API (uma página `Link` em outra origem é recusada). `User-Agent: disruptive`, `X-GitHub-Api-Version: 2022-11-28`. Paginação por `Link: rel="next"` (até 50 páginas). Rate limit (429; 403 com `x-ratelimit-remaining: 0` ou que cite o limite; GraphQL `RATE_LIMITED`) vira `GitHubError` com o horário de liberação na mensagem e não é repetido. Só 5xx e falhas de rede/timeout são repetidos (2 vezes, 500 ms e 1 s). Timeout de 30 s por tentativa.
 - **Redação:** mensagens de erro passam por `redactToken` antes de sair; os logs de nova tentativa levam só o caminho (sem query), o status e a tentativa.
+
+## Git (1.7.2)
+- **Onde:** `apps/ade-server/src/git/GitService.ts` (e `shipGit.ts`, `pullRequests.ts`, `status.ts`). Só threads com worktree enviam; `git.status` também lê uma thread de pasta com git.
+- **`git.status`:** `git status --porcelain=v2 --branch -z --untracked-files=all`. Antes do primeiro push (sem upstream), `ahead` conta os commits sobre o `baseRef` da thread e `behind` é 0. `pr` é o que a thread guarda (sem chamar o GitHub).
+- **`git.prepareShip`:** o diff sai de um índice temporário (`GIT_INDEX_FILE`, lido de `HEAD`, com `git add -A`), então nada muda na worktree nem no índice real. A mensagem de commit usa o diff contra `HEAD`; o texto da PR, os commits e o diff desde o merge-base com `origin/<padrão>`. Sem mudanças e sem commits sobre a base: `NoChanges`.
+- **Texto gerado:** `ShipTextGenerator` (`textGeneration/ShipTextGenerator.ts`), com `claude-haiku-5-5` pelo Claude Agent SDK (como o título: sem ferramentas, sem arquivos de configuração e com os conectores do claude.ai desligados, numa pasta neutra). Commit em Conventional Commits em pt-BR (`tipo(escopo): resumo`, até 72 caracteres, corpo curto); PR com título no mesmo padrão e corpo em pt-BR com "O que mudou", "Por quê" e "Como testar". Com `issue`, o corpo termina em `Closes #N` (o servidor acrescenta se faltar). O diff vai cortado (40 mil caracteres de patch, 6 mil de stat, 12 mil de commits). Falha ou demora acima de 60 s: textos simples (`chore: atualiza N arquivos`, a lista de commits) e `generated: false`.
+- **`git.shipIt`**, numa fila por thread (um segundo clique espera o primeiro):
+  1. antes de qualquer efeito: conflitos (`MergeConflict`), `origin` no GitHub (`NoRemote`; outro host é `GitHubError {status: 0}`), algo a enviar (`NoChanges`) e o token (`GitHubAuthMissing`);
+  2. `git add -A` e `git commit -m <mensagem>` (a editada, ou a gerada). Falha com hook de commit presente: `HookFailed` com o fim da saída;
+  3. `git push -u origin dsr/<slug>`. O token vai só no ambiente desse processo (`GIT_CONFIG_KEY_0=http.https://github.com/.extraHeader`), nunca na URL, nos argumentos, no `.git/config` ou em logs, e toda saída passa por uma limpeza do token (e da forma Basic). `[rejected] (non-fast-forward | fetch first)`: `PushNonFastForward` (sugerir pull ou rebase); outro `[rejected]`/`[remote rejected]`: `PushRejected`; falha com `pre-push` presente: `HookFailed`;
+  4. procura a PR aberta da branch (`GET /repos/{o}/{r}/pulls?head=o:dsr/<slug>&state=open`). Existe: atualiza só o título e o corpo enviados (`PATCH`; sem textos, fica como está). Não existe: cria (`POST`) com `base` = branch padrão do projeto (senão a do `baseRef`), `draft` opcional e os textos editados ou gerados;
+  5. grava `pr = {number, url, state, checks}` na thread (`thread.updated`). Rate limit do GitHub vira `GitHubRateLimited`.
+- `git.commit`, `git.push` e `git.createPr` são os passos 2, 3 e 4 sozinhos (para o menu ▾).
 
 ## Persistência (SQLite)
 - `events(seq INTEGER PK, at, type, aggregate_id, payload JSON)`: só inserção, base do `events.subscribe`.
