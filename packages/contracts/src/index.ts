@@ -41,4 +41,33 @@ export {
   ProjectUpdateRpc,
 } from "./groups/project.ts";
 export { ServerInfo, ServerInfoRpc, ServerRpcs } from "./groups/server.ts";
+export {
+  Approval,
+  ApprovalPart,
+  ContextUsage,
+  FileRefPart,
+  FolderWorkspace,
+  ImagePart,
+  MarkerPart,
+  Message,
+  Part,
+  QueuedMessage,
+  TextPart,
+  ThinkingPart,
+  Thread,
+  ThreadCreateRpc,
+  ThreadDetail,
+  ThreadGetRpc,
+  ThreadIssue,
+  ThreadListRpc,
+  ThreadPr,
+  ThreadRenameRpc,
+  ThreadRpcs,
+  ThreadSetModelRpc,
+  ThreadSetPermissionModeRpc,
+  ThreadStatus,
+  ThreadWorkspace,
+  ToolCallPart,
+  WorktreeWorkspace,
+} from "./groups/thread.ts";
 export { ADE_RPC_PATH, type AdeRpcClient, AdeRpcGroup } from "./rpc.ts";

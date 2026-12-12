@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import * as Context from "effect/Context";
@@ -18,6 +18,9 @@ import { layerRoutes } from "./http.ts";
 import { layerLogging } from "./logging.ts";
 import { layerPersistence } from "./persistence/index.ts";
 import * as ProjectService from "./project/ProjectService.ts";
+import * as ClaudeTitleGenerator from "./textGeneration/ClaudeTitleGenerator.ts";
+import type { TitleGenerator } from "./textGeneration/TitleGenerator.ts";
+import * as ThreadService from "./thread/ThreadService.ts";
 
 export interface AppOptions {
   readonly now?: () => Date;
@@ -27,12 +30,16 @@ export interface AppOptions {
   readonly github?: GitHubRepos.GitHubReposOptions;
   /** Keyring with the pasted GitHub token. Default: the Credential Manager on Windows. */
   readonly keyring?: TokenStore;
+  /** Worktrees folder, git limits, title wait... Defaults in `ThreadService`. */
+  readonly threads?: ThreadService.ThreadServiceOptions;
+  /** Thread titles. Default: Claude (`claude-haiku-5-5`) through the installed Claude Code. */
+  readonly titleGenerator?: Layer.Layer<TitleGenerator>;
 }
 
 /**
- * Domain services over the database: projects (and their live events) and GitHub. One GitHub client
- * and one keyring are shared, so a token saved by `github.setToken` is seen by `github.listRepos`
- * and `project.clone` at once.
+ * Domain services over the database: projects (and their live events), threads and GitHub. One
+ * GitHub client and one keyring are shared, so a token saved by `github.setToken` is seen by
+ * `github.listRepos` and `project.clone` at once.
  */
 export const layerServices = (options: AppOptions = {}) => {
   const keyring = options.keyring ?? defaultTokenStore();
@@ -44,10 +51,15 @@ export const layerServices = (options: AppOptions = {}) => {
       ...(github.fetch === undefined ? {} : { fetch: github.fetch }),
     });
   const projects = options.projects ?? {};
-  return Layer.mergeAll(
-    ProjectService.layer({ ...projects, token: { keyring, ...(projects.token ?? {}) } }),
-    GitHubRepos.layer({ ...github, client, token: { keyring, ...(github.token ?? {}) } }),
-    GitHubAuth.layer({ client, keyring, ...(github.token === undefined ? {} : { token: github.token }) }),
+  return ThreadService.layer(options.threads).pipe(
+    Layer.provide(options.titleGenerator ?? ClaudeTitleGenerator.layer()),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        ProjectService.layer({ ...projects, token: { keyring, ...(projects.token ?? {}) } }),
+        GitHubRepos.layer({ ...github, client, token: { keyring, ...(github.token ?? {}) } }),
+        GitHubAuth.layer({ client, keyring, ...(github.token === undefined ? {} : { token: github.token }) }),
+      ),
+    ),
   );
 };
 
@@ -106,7 +118,12 @@ export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
   });
   return layerLifecycleLog(config).pipe(
     Layer.provideMerge(layerServer(config)),
-    Layer.provideMerge(layerServices(options)),
+    Layer.provideMerge(
+      layerServices({
+        ...options,
+        threads: { worktreesDir: join(config.dataDir, "worktrees"), ...options.threads },
+      }),
+    ),
     Layer.provideMerge(layerPersistence(config.dataDir)),
     Layer.provideMerge(logging),
   );

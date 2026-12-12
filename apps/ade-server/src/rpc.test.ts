@@ -5,9 +5,11 @@ import { join, resolve } from "node:path";
 
 import { type AdeClient, type ConnectionState, createAdeClient, localEndpoint } from "@disruptive/contracts/client";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 
 import { loadConfig, SERVER_VERSION } from "./config.ts";
 import { type RunningServer, startServer } from "./server.ts";
+import { TitleGenerator } from "./textGeneration/TitleGenerator.ts";
 
 const TOKEN = "ab".repeat(32);
 const OTHER_TOKEN = "cd".repeat(32);
@@ -16,11 +18,14 @@ let dataDir: string;
 const servers: RunningServer[] = [];
 const clients: AdeClient[] = [];
 
+/** Thread titles in these tests: fixed, never a real model. */
+const fakeTitles = Layer.succeed(TitleGenerator, TitleGenerator.of({ generate: () => Effect.succeed("Título fixo") }));
+
 const start = async (port: number, token = TOKEN) => {
   const config = loadConfig(["--port", String(port), "--token", token, "--data-dir", dataDir], {
     NODE_ENV: "production",
   });
-  const server = await startServer(config);
+  const server = await startServer(config, { titleGenerator: fakeTitles });
   servers.push(server);
   return server;
 };
@@ -143,6 +148,40 @@ describe("RPC over /ws", () => {
     const listed = await client.run((rpc) => rpc["project.list"]({}));
     expect(listed.find((project) => project.id === added.id)).toEqual(pinned);
     expect(await client.run((rpc) => rpc["project.remove"]({ id: added.id }))).toEqual({});
+  }, 30_000);
+
+  test("thread.* over the socket", async () => {
+    const folder = join(dataDir, "workspace", "threads-app");
+    mkdirSync(folder, { recursive: true });
+    const server = await start(0);
+    const client = track(createAdeClient({ endpoint: localEndpoint(server.port, TOKEN) }));
+    const project = await client.run((rpc) => rpc["project.addFolder"]({ path: folder }));
+    const thread = await client.run((rpc) => rpc["thread.create"]({ projectId: project.id, text: "conserta o login" }));
+    expect(thread).toMatchObject({
+      projectId: project.id,
+      title: "Título fixo",
+      slug: "titulo-fixo",
+      status: "idle",
+      // The project path is canonical (on the Windows runner the temp dir is an 8.3 short path).
+      workspace: { kind: "folder", path: project.path },
+    });
+    const renamed = await client.run((rpc) => rpc["thread.rename"]({ id: thread.id, title: "Login" }));
+    expect(renamed.title).toBe("Login");
+    const mode = await client.run((rpc) => rpc["thread.setPermissionMode"]({ id: thread.id, mode: "bypass" }));
+    expect(mode.permissionMode).toBe("bypass");
+    const model = await client.run((rpc) => rpc["thread.setModel"]({ id: thread.id, model: "claude-opus-5-5" }));
+    expect(model.model).toBe("claude-opus-5-5");
+    expect(await client.run((rpc) => rpc["thread.list"]({ projectId: project.id }))).toEqual([model]);
+    expect(await client.run((rpc) => rpc["thread.get"]({ id: thread.id }))).toEqual({
+      thread: model,
+      messages: [],
+      queue: [],
+      approvals: [],
+    });
+    const missing = await client.run((rpc) => Effect.flip(rpc["thread.get"]({ id: "nope" })));
+    expect(missing._tag).toBe("NotFound");
+    const noProject = await client.run((rpc) => Effect.flip(rpc["thread.create"]({ projectId: "nope", text: "x" })));
+    expect(noProject._tag).toBe("NotFound");
   }, 30_000);
 
   test("close stops reconnecting and fails pending calls", async () => {

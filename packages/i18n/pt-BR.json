@@ -20,6 +20,38 @@
       "maximize": "Maximizar",
       "restore": "Restaurar",
       "close": "Fechar"
+    },
+    "navigation": "Navegação",
+    "noProjects": "Nenhum projeto ainda.",
+    "settings": "Ajustes",
+    "back": "Voltar",
+    "center": {
+      "title": "Comece por um projeto",
+      "text": "Abra uma pasta com repositório git. Cada conversa com um agente ganha a própria worktree."
+    },
+    "rightPanel": {
+      "title": "Contexto",
+      "empty": "O uso dos planos, o contexto da conversa e os arquivos da sessão aparecem aqui."
+    },
+    "bottomPanel": {
+      "title": "Terminal",
+      "empty": "Os terminais aparecem aqui. Cada um abre na pasta da sessão ativa."
+    },
+    "shortcut": "{action} ({keys})",
+    "connection": {
+      "label": "Servidor local: {state}",
+      "connecting": "conectando",
+      "open": "conectado",
+      "reconnecting": "reconectando",
+      "closed": "desconectado",
+      "unavailable": "não configurado",
+      "failed": "O servidor do app parou.",
+      "reason": "Motivo: {reason}",
+      "retry": "Tentar de novo"
+    },
+    "tray": {
+      "open": "Abrir",
+      "quit": "Sair"
     }
   },
   "settings": {
