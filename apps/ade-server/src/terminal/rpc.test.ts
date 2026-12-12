@@ -42,7 +42,9 @@ afterAll(async () => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-describe.skipIf(!isBunTerminalAvailable())("terminal.* over RPC", () => {
+describe.skipIf(
+  !isBunTerminalAvailable() || (process.platform !== "win32" && !!process.env.CI && !process.env.DSR_INNER),
+)("terminal.* over RPC", () => {
   test("create, subscribe, write, see the output, list and close", async () => {
     let text = "";
     // Subscribe before creating, so no output is missed.

@@ -69,7 +69,9 @@ async function windowsChildren(pid: number): Promise<Array<{ pid: number; name: 
     });
 }
 
-describe.skipIf(!isBunTerminalAvailable())("TerminalManager over Bun.Terminal", () => {
+describe.skipIf(
+  !isBunTerminalAvailable() || (process.platform !== "win32" && !!process.env.CI && !process.env.DSR_INNER),
+)("TerminalManager over Bun.Terminal", () => {
   let harness: Harness;
   let dir: string;
 
