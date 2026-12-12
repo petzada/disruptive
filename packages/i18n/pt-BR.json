@@ -460,6 +460,27 @@
       "lastTurn": "Último turno: {usage}"
     }
   },
+  "terminal": {
+    "tabs": "Terminais",
+    "new": "Novo terminal",
+    "open": "Abrir terminal",
+    "close": "Fechar {title}",
+    "renameHint": "Clique duas vezes ou F2 para renomear",
+    "renameLabel": "Nome do terminal",
+    "stop": "Parar o processo",
+    "running": "rodando",
+    "exited": "terminou · código {code}",
+    "exitedNotice": "O processo terminou com o código {code}.",
+    "reopen": "Reabrir",
+    "emptyTitle": "Nenhum terminal aberto",
+    "emptyText": "O terminal abre na pasta da thread ativa. Os terminais não pertencem à thread: trocar de thread não fecha nenhum.",
+    "noServer": "Sem o servidor local, não dá para abrir terminais.",
+    "region": "Terminal {title}",
+    "input": "Entrada do terminal {title}",
+    "scrollback": "Histórico do terminal {title}",
+    "loadFailed": "Não foi possível carregar o terminal.",
+    "hint": "Ctrl Shift C copia e Ctrl Shift V cola. O clique direito copia a seleção ou cola."
+  },
   "settings": {
     "title": "Ajustes",
     "theme": {

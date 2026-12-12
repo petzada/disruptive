@@ -6,6 +6,8 @@ import { onCleanup } from "solid-js";
 
 import { usePrefs } from "../lib/prefs/context.ts";
 import { PANEL_SIZE_KEYS, PANEL_SIZES, panelForShortcut } from "../lib/prefs/layout.ts";
+import { TerminalsProvider } from "../lib/terminal/store.ts";
+import { TerminalPanel } from "../terminal/TerminalPanel.tsx";
 import { ConnectionBanner } from "./ConnectionStatus.tsx";
 import { Sidebar } from "./sidebar/Sidebar.tsx";
 import { PANEL_IDS, TitleBar } from "./TitleBar.tsx";
@@ -26,18 +28,11 @@ function RightPanel(): JSX.Element {
   );
 }
 
+/** The terminals (spec m1/06): global tabs, so they live here, above the routes. */
 function BottomPanel(): JSX.Element {
-  const i18n = useI18n();
   return (
     <section id={PANEL_IDS.bottom} class="bottom-panel" aria-labelledby="shell-bottom-title">
-      <div class="panel-head">
-        <h2 id="shell-bottom-title" class="panel-title">
-          {i18n.t("shell.bottomPanel.title")}
-        </h2>
-      </div>
-      <div class="panel-scroll">
-        <p class="panel-empty">{i18n.t("shell.bottomPanel.empty")}</p>
-      </div>
+      <TerminalPanel headingId="shell-bottom-title" />
     </section>
   );
 }
@@ -71,47 +66,49 @@ export function Shell(props: { readonly children?: JSX.Element }): JSX.Element {
   const resizeLabel = () => i18n.t("ui.splitPane.resize");
 
   return (
-    <div class="shell">
-      <TitleBar />
-      <ConnectionBanner />
-      <div class="shell-body">
-        <SplitPane
-          class={["shell-split", { "is-collapsed": !prefs.panels.sidebar }]}
-          sized="start"
-          storageKey={PANEL_SIZE_KEYS.sidebar}
-          defaultSize={PANEL_SIZES.sidebar.size}
-          min={PANEL_SIZES.sidebar.min}
-          max={PANEL_SIZES.sidebar.max}
-          label={resizeLabel()}
-          start={<Sidebar />}
-          end={
-            <SplitPane
-              class={["shell-split", { "is-collapsed": !prefs.panels.right }]}
-              sized="end"
-              storageKey={PANEL_SIZE_KEYS.right}
-              defaultSize={PANEL_SIZES.right.size}
-              min={PANEL_SIZES.right.min}
-              max={PANEL_SIZES.right.max}
-              label={resizeLabel()}
-              start={
-                <SplitPane
-                  orientation="vertical"
-                  class={["shell-split", { "is-collapsed": !prefs.panels.bottom }]}
-                  sized="end"
-                  storageKey={PANEL_SIZE_KEYS.bottom}
-                  defaultSize={PANEL_SIZES.bottom.size}
-                  min={PANEL_SIZES.bottom.min}
-                  max={PANEL_SIZES.bottom.max}
-                  label={resizeLabel()}
-                  start={<main class="main">{props.children}</main>}
-                  end={<BottomPanel />}
-                />
-              }
-              end={<RightPanel />}
-            />
-          }
-        />
+    <TerminalsProvider>
+      <div class="shell">
+        <TitleBar />
+        <ConnectionBanner />
+        <div class="shell-body">
+          <SplitPane
+            class={["shell-split", { "is-collapsed": !prefs.panels.sidebar }]}
+            sized="start"
+            storageKey={PANEL_SIZE_KEYS.sidebar}
+            defaultSize={PANEL_SIZES.sidebar.size}
+            min={PANEL_SIZES.sidebar.min}
+            max={PANEL_SIZES.sidebar.max}
+            label={resizeLabel()}
+            start={<Sidebar />}
+            end={
+              <SplitPane
+                class={["shell-split", { "is-collapsed": !prefs.panels.right }]}
+                sized="end"
+                storageKey={PANEL_SIZE_KEYS.right}
+                defaultSize={PANEL_SIZES.right.size}
+                min={PANEL_SIZES.right.min}
+                max={PANEL_SIZES.right.max}
+                label={resizeLabel()}
+                start={
+                  <SplitPane
+                    orientation="vertical"
+                    class={["shell-split", { "is-collapsed": !prefs.panels.bottom }]}
+                    sized="end"
+                    storageKey={PANEL_SIZE_KEYS.bottom}
+                    defaultSize={PANEL_SIZES.bottom.size}
+                    min={PANEL_SIZES.bottom.min}
+                    max={PANEL_SIZES.bottom.max}
+                    label={resizeLabel()}
+                    start={<main class="main">{props.children}</main>}
+                    end={<BottomPanel />}
+                  />
+                }
+                end={<RightPanel />}
+              />
+            }
+          />
+        </div>
       </div>
-    </div>
+    </TerminalsProvider>
   );
 }
