@@ -20,6 +20,38 @@
       "maximize": "Maximize",
       "restore": "Restore",
       "close": "Close"
+    },
+    "navigation": "Navigation",
+    "noProjects": "No projects yet.",
+    "settings": "Settings",
+    "back": "Back",
+    "center": {
+      "title": "Start with a project",
+      "text": "Open a folder with a git repository. Each conversation with an agent gets its own worktree."
+    },
+    "rightPanel": {
+      "title": "Context",
+      "empty": "Plan usage, conversation context and the session's files show up here."
+    },
+    "bottomPanel": {
+      "title": "Terminal",
+      "empty": "Terminals show up here. Each one opens in the active session's folder."
+    },
+    "shortcut": "{action} ({keys})",
+    "connection": {
+      "label": "Local server: {state}",
+      "connecting": "connecting",
+      "open": "connected",
+      "reconnecting": "reconnecting",
+      "closed": "disconnected",
+      "unavailable": "not configured",
+      "failed": "The app's server stopped.",
+      "reason": "Reason: {reason}",
+      "retry": "Try again"
+    },
+    "tray": {
+      "open": "Open",
+      "quit": "Quit"
     }
   },
   "settings": {

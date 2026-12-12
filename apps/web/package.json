@@ -8,13 +8,15 @@
     "dev": "bun --bun vite --port 5173 --strictPort",
     "build": "bun --bun vite build",
     "preview": "bun --bun vite preview --port 5173",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {
     "@disruptive/contracts": "workspace:*",
+    "@disruptive/desktop": "workspace:*",
     "@disruptive/i18n": "workspace:*",
     "@disruptive/tokens": "workspace:*",
     "@disruptive/ui": "workspace:*",
+    "@solidjs/router": "^2.0.1",
     "@solidjs/web": "^2.0.5",
     "@tauri-apps/api": "^2.9.0",
     "solid-js": "^2.0.5"
