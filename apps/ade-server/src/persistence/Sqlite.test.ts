@@ -41,6 +41,7 @@ describe("migrations on an empty database", () => {
         "events",
         "messages",
         "outbox",
+        "pr_watch",
         "projects",
         "queued_messages",
         MIGRATIONS_TABLE,

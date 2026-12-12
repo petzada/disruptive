@@ -23,6 +23,7 @@ import { layerPersistence } from "./persistence/index.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import * as ClaudeAdapter from "./provider/claude/ClaudeAdapter.ts";
 import type { ProviderAdapter } from "./provider/ProviderAdapter.ts";
+import * as PrWatcher from "./prWatch/PrWatcher.ts";
 import { layerTerminalManagerBun } from "./terminal/index.ts";
 import * as ClaudeShipTextGenerator from "./textGeneration/ClaudeShipTextGenerator.ts";
 import * as ClaudeTitleGenerator from "./textGeneration/ClaudeTitleGenerator.ts";
@@ -55,6 +56,8 @@ export interface AppOptions {
   readonly diff?: DiffService.DiffServiceOptions;
   /** Commit and PR texts. Default: Claude (`claude-haiku-5-5`) through the installed Claude Code. */
   readonly shipTextGenerator?: Layer.Layer<ShipTextGenerator>;
+  /** PR watch: interval, `onPrMerged` hook... Defaults in `PrWatcher`. */
+  readonly prWatch?: PrWatcher.PrWatchOptions;
 }
 
 /**
@@ -81,18 +84,27 @@ export const layerServices = (options: AppOptions = {}) => {
     client: gitOptions.client ?? client,
     token: { keyring, ...(github.token ?? {}), ...(gitOptions.token ?? {}) },
   }).pipe(Layer.provide(options.shipTextGenerator ?? ClaudeShipTextGenerator.layer()));
-  return Layer.mergeAll(
-    WorktreeSetup.layer(options.worktreeSetup).pipe(
-      Layer.provideMerge(
-        Orchestrator.layer(options.orchestrator).pipe(Layer.provide(options.provider ?? ClaudeAdapter.layer())),
+  const prWatchOptions = options.prWatch ?? {};
+  const prWatch = PrWatcher.layer({
+    ...prWatchOptions,
+    client: prWatchOptions.client ?? client,
+    token: { keyring, ...(github.token ?? {}), ...(prWatchOptions.token ?? {}) },
+  });
+  return prWatch.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        WorktreeSetup.layer(options.worktreeSetup).pipe(
+          Layer.provideMerge(
+            Orchestrator.layer(options.orchestrator).pipe(Layer.provide(options.provider ?? ClaudeAdapter.layer())),
+          ),
+        ),
+        git,
+        DiffService.layer({
+          ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
+          ...options.diff,
+        }),
       ),
     ),
-    git,
-    DiffService.layer({
-      ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
-      ...options.diff,
-    }),
-  ).pipe(
     Layer.provideMerge(
       ThreadService.layer(options.threads).pipe(Layer.provide(options.titleGenerator ?? ClaudeTitleGenerator.layer())),
     ),
