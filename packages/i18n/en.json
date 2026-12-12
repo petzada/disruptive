@@ -111,7 +111,10 @@
     "loading": "Loading projects",
     "loadFailed": "I couldn't load the projects.",
     "retry": "Try again",
-    "dismiss": "Dismiss notice"
+    "dismiss": "Dismiss notice",
+    "newThreadMenu": "More new thread options",
+    "blankThread": "Blank thread",
+    "fromIssue": "From an issue"
   },
   "thread": {
     "newTitle": "New thread",
@@ -509,6 +512,36 @@
         "confirm": "Skip permissions"
       }
     }
+  },
+  "issues": {
+    "pickerTitle": "New thread from an issue",
+    "pickerIn": "Open issues of {project}. The thread starts with the issue's title, body and comments, and you can edit the message before sending.",
+    "searchLabel": "Search issues",
+    "searchPlaceholder": "Search by text or #number",
+    "listLabel": "Open issues",
+    "loading": "Loading issues…",
+    "empty": "No open issues in this repository.",
+    "noResults": "No open issues for “{query}”.",
+    "loadMore": "Load more",
+    "cancel": "Cancel",
+    "retry": "Try again",
+    "failed": "I couldn't list the issues.",
+    "meta": "#{number} · {author}",
+    "comments": {
+      "one": "{count} comment",
+      "other": "{count} comments"
+    },
+    "authTitle": "Connect GitHub",
+    "authText": "To read issues, the app needs a GitHub token: GH_TOKEN, gh auth login or a token pasted in Settings › GitHub.",
+    "authAction": "Open Settings",
+    "noRemoteTitle": "Project without GitHub",
+    "noRemoteText": "This project has no origin remote on GitHub, so there are no issues to list.",
+    "keys": "↑↓ move · Enter choose · Esc close",
+    "composerLoading": "Fetching issue #{number}…",
+    "chip": "Issue #{number}: {title}",
+    "unlink": "Unlink the issue",
+    "issueFailed": "I couldn't fetch issue #{number}.",
+    "closed": "Issue #{number} is closed."
   },
   "diff": {
     "title": "Review changes",

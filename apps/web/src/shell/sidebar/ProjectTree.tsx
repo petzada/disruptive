@@ -54,6 +54,8 @@ export interface ProjectTreeHandlers {
   readonly revealFolder?: ((project: Project) => void) | undefined;
   /** Asks for confirmation (the dialog lives with the caller). */
   readonly remove: (project: Project) => void;
+  /** "A partir de uma issue". Undefined: the item is not shown. */
+  readonly newFromIssue?: ((project: Project) => void) | undefined;
   /** A row got the focus (the "active project" of `Ctrl+N`). */
   readonly focusProject?: (projectId: string) => void;
 }
@@ -252,6 +254,8 @@ export function ProjectTree(props: ProjectTreeProps): JSX.Element {
                 data-row-id={rowId()}
                 tabindex={tabStop() === rowId() ? 0 : -1}
                 onClick={(event) => {
+                  // Clicks inside the menu (a portal) bubble here through the component tree: not the row.
+                  if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
                   if (event.target instanceof Element && event.target.closest(".tree-menu") !== null) return;
                   props.handlers.setCollapsed(projectId(), node().expanded);
                 }}
@@ -295,6 +299,22 @@ export function ProjectTree(props: ProjectTreeProps): JSX.Element {
                     aria-label={props.t("sidebar.projectMenu", { name: node().project.name })}
                   />
                   <MenuContent>
+                    <Show when={props.handlers.newFromIssue}>
+                      {(newFromIssue) => (
+                        <>
+                          <MenuItem
+                            icon="circle-dot"
+                            onSelect={() => {
+                              setMenuFor(undefined);
+                              newFromIssue()(node().project);
+                            }}
+                          >
+                            {props.t("sidebar.fromIssue")}
+                          </MenuItem>
+                          <MenuSeparator />
+                        </>
+                      )}
+                    </Show>
                     <MenuItem
                       icon={node().project.pinned ? "pinned-off" : "pin"}
                       onSelect={() => props.handlers.setPinned(projectId(), !node().project.pinned)}
