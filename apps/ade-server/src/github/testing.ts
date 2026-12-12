@@ -12,7 +12,13 @@ export interface FakeCall {
 }
 
 export type FakeAnswer =
-  | { readonly status: number; readonly body?: unknown; readonly headers?: Record<string, string> }
+  | {
+      readonly status: number;
+      readonly body?: unknown;
+      /** Raw text body instead of JSON (log downloads). */
+      readonly text?: string;
+      readonly headers?: Record<string, string>;
+    }
   | { readonly throws: Error }
   | { readonly hang: true };
 
@@ -42,8 +48,13 @@ export function fakeFetch(routes: Record<string, FakeAnswer | ReadonlyArray<Fake
         init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
       });
     }
-    const text = answer.body === undefined ? "" : JSON.stringify(answer.body);
-    return new Response(text, { status: answer.status, ...(answer.headers ? { headers: answer.headers } : {}) });
+    const text = answer.text ?? (answer.body === undefined ? "" : JSON.stringify(answer.body));
+    // A Response with a null-body status (304) cannot carry a body.
+    const nullBody = answer.status === 204 || answer.status === 304;
+    return new Response(nullBody ? null : text, {
+      status: answer.status,
+      ...(answer.headers ? { headers: answer.headers } : {}),
+    });
   };
   return { fetch, calls };
 }

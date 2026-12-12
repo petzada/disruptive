@@ -19,6 +19,7 @@ import { Orchestrator } from "./orchestration/Orchestrator.ts";
 import { EventStore } from "./persistence/EventStore.ts";
 import { ProjectEvents } from "./project/ProjectEvents.ts";
 import { ProjectService } from "./project/ProjectService.ts";
+import { PrWatcher } from "./prWatch/PrWatcher.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
 import { messageParts, ThreadService } from "./thread/ThreadService.ts";
@@ -34,6 +35,7 @@ export const rpcHandlers = (info: ServerInfo) =>
     const live = yield* ProjectEvents;
     const git = yield* GitService;
     const orchestrator = yield* Orchestrator;
+    const prWatch = yield* PrWatcher;
     const terminal = yield* makeTerminalHandlers;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
@@ -74,6 +76,8 @@ export const rpcHandlers = (info: ServerInfo) =>
       "git.push": ({ threadId }) => git.push(threadId).pipe(Effect.as({})),
       "git.createPr": (input) => git.createPr(input),
       "git.shipIt": (input) => git.shipIt(input),
+      "pr.status": ({ threadId }) => prWatch.status(threadId),
+      "pr.fixFailures": ({ threadId }) => prWatch.fixFailures(threadId),
     });
   });
 
