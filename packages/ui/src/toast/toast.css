@@ -1,0 +1,96 @@
+/*
+ * Toast (design/guide-avisos.html; .toast e .toasts de design/components.css): no pé da janela,
+ * centralizado; escuro no tema claro e claro no escuro; sombra forte, a única coisa que flutua.
+ */
+.toaster {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-6);
+  transform: translateX(-50%);
+  z-index: 30;
+  pointer-events: none;
+}
+
+.toasts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.toast {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  background: var(--color-text);
+  color: var(--color-canvas);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-strong);
+  padding: 8px 8px 8px 14px;
+  font-size: var(--text-small);
+  pointer-events: auto;
+  transition:
+    opacity var(--duration-fast) var(--ease-exit),
+    transform var(--duration-fast) var(--ease-exit);
+}
+
+.toast .btn {
+  background: transparent;
+  color: var(--color-canvas);
+  border-color: color-mix(in srgb, var(--color-canvas) 45%, transparent);
+}
+
+.toast .btn:hover,
+.toast .btn.is-hover {
+  background: color-mix(in srgb, var(--color-canvas) 14%, transparent);
+  border-color: color-mix(in srgb, var(--color-canvas) 45%, transparent);
+}
+
+.toast .btn:focus-visible,
+.toast .btn.is-focus {
+  outline: 2px solid var(--color-canvas);
+  outline-offset: 2px;
+}
+
+.toast .btn-icon {
+  border-color: transparent;
+}
+
+.toast .btn.is-loading::after {
+  border-color: var(--color-canvas);
+  border-right-color: transparent;
+}
+
+.toast .t {
+  font-variant-numeric: tabular-nums;
+}
+
+.toast.danger {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  border: 1px solid color-mix(in srgb, var(--color-danger) 40%, transparent);
+}
+
+.toast.danger .btn {
+  color: inherit;
+  border-color: color-mix(in srgb, var(--color-danger) 45%, transparent);
+}
+
+.toast.danger .btn-icon {
+  border-color: transparent;
+}
+
+.toast.danger .btn:focus-visible {
+  outline-color: var(--color-focus);
+}
+
+.toast.leaving {
+  opacity: 0.4;
+  transform: translateY(6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    transition: none;
+  }
+}

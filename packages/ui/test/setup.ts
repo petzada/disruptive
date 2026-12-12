@@ -1,0 +1,60 @@
+/**
+ * Harness for Solid components under `bun test`.
+ *
+ * - registers happy-dom as the global DOM;
+ * - compiles `.tsx` with Solid's own compiler (`@solidjs/compiler`) instead of Bun's React-style JSX;
+ * - points `solid-js` and `@solidjs/web` at their browser builds. Bun resolves them with the
+ *   `node` condition, which is Solid's server build (no reactivity, no DOM). A runtime plugin
+ *   can't redirect bare specifiers, and other test files may already have the server build
+ *   cached, so the plugin rewrites the import specifiers of the modules it loads (our `.tsx`,
+ *   Kobalte, its primitives and Solid's own browser files) to the absolute browser paths.
+ *
+ * The plugin only affects modules loaded after it is registered: tests call `setupDom()` and
+ * then load components with `await import()`.
+ */
+import { dirname, join } from "node:path";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { plugin } from "bun";
+
+let ready = false;
+
+const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(solid-js|@solidjs\/web)\2/g;
+
+function rewrite(code: string, targets: Record<string, string>): string {
+  return code.replace(SPECIFIER, (match, lead: string, quote: string, name: string) => {
+    const target = targets[name];
+    return target === undefined ? match : `${lead}${quote}${target.replaceAll("\\", "/")}${quote}`;
+  });
+}
+
+export function setupDom(): void {
+  if (ready) return;
+  ready = true;
+  GlobalRegistrator.register({ url: "http://localhost/" });
+
+  const solidDir = dirname(Bun.resolveSync("solid-js/package.json", import.meta.dir));
+  const webDir = dirname(Bun.resolveSync("@solidjs/web/package.json", import.meta.dir));
+  const targets: Record<string, string> = {
+    "solid-js": join(solidDir, "dist", "solid.js"),
+    "@solidjs/web": join(webDir, "dist", "web.js"),
+  };
+
+  plugin({
+    name: "solid-test",
+    setup(build) {
+      build.onLoad({ filter: /[\\/]packages[\\/]ui[\\/].*\.tsx$/ }, async (args) => {
+        const { transform } = await import("@solidjs/compiler");
+        const source = await Bun.file(args.path).text();
+        const result = transform(source, { filename: args.path, generate: "dom" });
+        return { contents: rewrite(result.code, targets), loader: "ts" };
+      });
+      build.onLoad(
+        {
+          filter:
+            /[\\/]node_modules[\\/].*(@kobalte|@solid-primitives|@solidjs[\\/]web[\\/]dist[\\/]web|solid-js[\\/]dist[\\/]solid).*\.js$/,
+        },
+        async (args) => ({ contents: rewrite(await Bun.file(args.path).text(), targets), loader: "js" }),
+      );
+    },
+  });
+}

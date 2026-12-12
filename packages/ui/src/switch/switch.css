@@ -1,0 +1,69 @@
+/*
+ * Chave liga/desliga. Sem guia próprio no design: trilho com borda neutra quando desligada,
+ * anil quando ligada (o anil é a seleção). Só o botão desliza, rápido; parado com "reduzir movimento".
+ * Rótulo e descrição: .choice-* em checkbox.css.
+ */
+.switch-control {
+  flex: none;
+  position: relative;
+  width: 28px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: var(--radius-full);
+  background: var(--color-fill-1);
+  box-shadow: inset 0 0 0 1px var(--color-border-hover);
+  transition: background var(--duration-quick) var(--ease-standard);
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-text-muted);
+  transition:
+    transform var(--duration-quick) var(--ease-standard),
+    background var(--duration-quick) var(--ease-standard);
+}
+
+.switch:hover .switch-control {
+  box-shadow: inset 0 0 0 1px var(--color-text-muted);
+}
+
+.switch-control[data-checked] {
+  background: var(--color-primary);
+  box-shadow: none;
+}
+
+.switch:hover .switch-control[data-checked] {
+  background: var(--color-primary-hover);
+  box-shadow: none;
+}
+
+.switch-thumb[data-checked] {
+  transform: translateX(12px);
+  background: var(--color-on-primary);
+}
+
+.switch-input:focus-visible + .switch-control {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.switch-control[data-disabled] {
+  background: var(--color-fill-1);
+  box-shadow: none;
+}
+
+.switch-thumb[data-disabled] {
+  background: var(--color-text-disabled);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch-control,
+  .switch-thumb {
+    transition: none;
+  }
+}
