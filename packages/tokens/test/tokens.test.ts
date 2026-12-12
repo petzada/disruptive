@@ -31,6 +31,33 @@ describe("tokens.css", () => {
   });
 });
 
+describe("fontes empacotadas", () => {
+  const fontsCss = Bun.file(new URL("../fonts.css", import.meta.url)).text();
+
+  /** Famílias registradas pelo @font-face de um pacote de fonte. */
+  const registeredFamilies = async (pkg: string): Promise<string[]> => {
+    const source = await Bun.file(Bun.resolveSync(pkg, import.meta.dir)).text();
+    return [...new Set([...source.matchAll(/font-family:\s*['"]([^'"]+)['"]/g)].map((m) => m[1] as string))];
+  };
+
+  /** Primeira família de um token de fonte (ex.: `--font-sans`). */
+  const firstFamily = (token: string): string | undefined => css.match(new RegExp(`${token}:\\s*"([^"]+)"`))?.[1];
+
+  test("tokens.css e fonts.css não buscam nada na rede", async () => {
+    for (const source of [css, await fontsCss]) expect(source).not.toMatch(/https?:\/\//);
+  });
+
+  test("fonts.css importa Geist e Geist Mono", async () => {
+    expect(await fontsCss).toContain('@import "@fontsource-variable/geist";');
+    expect(await fontsCss).toContain('@import "@fontsource-variable/geist-mono";');
+  });
+
+  test("--font-sans e --font-mono começam pelas famílias que os pacotes registram", async () => {
+    expect(await registeredFamilies("@fontsource-variable/geist")).toEqual([firstFamily("--font-sans") ?? ""]);
+    expect(await registeredFamilies("@fontsource-variable/geist-mono")).toEqual([firstFamily("--font-mono") ?? ""]);
+  });
+});
+
 describe("tokens.ts", () => {
   test("está em dia com tokens.css (rode `bun run --filter @disruptive/tokens gen`)", async () => {
     const saved = await Bun.file(TOKENS_TS_PATH).text();

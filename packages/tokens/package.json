@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./tokens.css": "./tokens.css"
+    "./tokens.css": "./tokens.css",
+    "./fonts.css": "./fonts.css"
   },
   "sideEffects": [
     "*.css"
@@ -16,5 +17,9 @@
     "build": "echo \"@disruptive/tokens: build ainda não configurado\"",
     "gen": "bun ../../scripts/gen-tokens.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1"
   }
 }

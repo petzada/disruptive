@@ -2,8 +2,8 @@
  * Fonte dos tokens do disruptive (ADR 0009). Copiado de design/tokens.css no M0;
  * a partir daqui, mudanças nos tokens são feitas AQUI, e design/ aponta para este arquivo.
  * Depois de editar, rode `bun run --filter @disruptive/tokens gen` para atualizar src/tokens.ts.
+ * As fontes (Geist e Geist Mono) vêm empacotadas em fonts.css, sem rede: importe "@disruptive/tokens/fonts.css" junto.
  */
-@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap");
 
 :root,
 [data-theme="light"] {
@@ -151,8 +151,8 @@
 }
 
 :root {
-  --font-sans: "Geist", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Geist Mono", "Cascadia Code", Consolas, monospace;
+  --font-sans: "Geist Variable", "Geist", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", "Cascadia Code", Consolas, monospace;
 
   --text-caption: 12px;
   --leading-caption: 16px;
