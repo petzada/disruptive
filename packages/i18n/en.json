@@ -43,6 +43,24 @@
       "attribution": "Based on agentes.chat by AGENTESCHAT, LLC"
     }
   },
+  "ui": {
+    "close": "Close",
+    "loading": "Loading",
+    "more": "More actions",
+    "toast": {
+      "region": "Notifications",
+      "dismiss": "Dismiss notification"
+    },
+    "splitPane": {
+      "resize": "Resize panels"
+    },
+    "select": {
+      "placeholder": "Choose an option"
+    },
+    "field": {
+      "optional": "optional"
+    }
+  },
   "errors": {
     "unknown": "Something went wrong. Try again.",
     "NotFound": "Not found.",
