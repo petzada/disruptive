@@ -25,6 +25,17 @@ export const Terminal = Schema.Struct({
 });
 export type Terminal = typeof Terminal.Type;
 
+/**
+ * Recent output of a terminal (up to the last 256 KiB, cut at a line break when possible), sent once
+ * per open terminal at the start of `terminal.subscribe`, before any live event. The UI writes it into
+ * a fresh (or reset) surface to bring a reloaded tab back.
+ */
+export const TerminalSnapshotEvent = Schema.Struct({
+  type: Schema.Literal("terminal.snapshot"),
+  id: Schema.String,
+  data: Schema.String,
+});
+
 export const TerminalOutputEvent = Schema.Struct({
   type: Schema.Literal("terminal.output"),
   id: Schema.String,
@@ -38,20 +49,24 @@ export const TerminalExitedEvent = Schema.Struct({
   exitCode: Schema.Int,
 });
 
-export const TerminalEvent = Schema.Union([TerminalOutputEvent, TerminalExitedEvent]);
+export const TerminalEvent = Schema.Union([TerminalSnapshotEvent, TerminalOutputEvent, TerminalExitedEvent]);
 export type TerminalEvent = typeof TerminalEvent.Type;
 
 export const TerminalCreateRpc = Rpc.make("terminal.create", {
   payload: {
-    /** Defaults to the user's home folder (the thread worktree and project folder come in M1). */
+    /** Working folder. Wins over `threadId`. */
     cwd: Schema.optionalKey(Schema.String),
+    /**
+     * Without `cwd`: the terminal opens in this thread's workspace (its worktree, or the project
+     * folder). `NotFound` when the thread does not exist. Without either, the user's home folder.
+     */
     threadId: Schema.optionalKey(Schema.String),
     /** Initial size; defaults to 120x30. */
     cols: Schema.optionalKey(Dimension),
     rows: Schema.optionalKey(Dimension),
   },
   success: Terminal,
-  error: NotAFolder,
+  error: Schema.Union([NotAFolder, NotFound]),
 });
 
 export const TerminalWriteRpc = Rpc.make("terminal.write", {
@@ -79,8 +94,10 @@ export const TerminalListRpc = Rpc.make("terminal.list", {
 });
 
 /**
- * Live output and exits of every terminal, from the moment of the call. Not part of the persisted
- * `events.subscribe` (no `seq`, no replay): terminal output is high-volume and never stored.
+ * First one `terminal.snapshot` per open terminal (its recent output, from memory), then the live
+ * output and exits of every terminal. Snapshot and live part are taken together: nothing is lost or
+ * repeated between them. Not part of the persisted `events.subscribe` (no `seq`): terminal output is
+ * high-volume and never stored on disk.
  */
 export const TerminalSubscribeRpc = Rpc.make("terminal.subscribe", {
   payload: Schema.Struct({}),

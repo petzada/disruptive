@@ -18,6 +18,7 @@ import * as GitHubAuth from "./github/GitHubAuth.ts";
 import * as GitHubRepos from "./github/GitHubRepos.ts";
 import { defaultTokenStore, type TokenStore } from "./github/keyring.ts";
 import { layerRoutes } from "./http.ts";
+import * as GitHubIssues from "./issues/GitHubIssues.ts";
 import { layerLogging } from "./logging.ts";
 import * as Orchestrator from "./orchestration/Orchestrator.ts";
 import { layerPersistence } from "./persistence/index.ts";
@@ -123,6 +124,7 @@ export const layerServices = (options: AppOptions = {}) => {
         ProjectService.layer({ ...projects, token: { keyring, ...(projects.token ?? {}) } }),
         GitHubRepos.layer({ ...github, client, token: { keyring, ...(github.token ?? {}) } }),
         GitHubAuth.layer({ client, keyring, ...(github.token === undefined ? {} : { token: github.token }) }),
+        GitHubIssues.layer({ client, token: { keyring, ...(github.token ?? {}) } }),
       ),
     ),
   );

@@ -8,6 +8,9 @@ import { Button, Dialog, Icon, IconButton, Kbd, Menu, MenuContent, MenuItem, Men
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { IssuePicker } from "../../issues/IssuePicker.tsx";
+import { newThreadPath } from "../../issues/route.ts";
+import { useAde } from "../../lib/ade/context.ts";
 import { usePrefs } from "../../lib/prefs/context.ts";
 import { useProjectActions } from "../../lib/projects/actions.ts";
 import {
@@ -98,7 +101,23 @@ export function Sidebar(): JSX.Element {
 
   const newThread = () => {
     const project = activeProject();
-    navigate(project === undefined ? "/new" : `/new/${encodeURIComponent(project.id)}`);
+    navigate(project === undefined ? "/new" : newThreadPath(project.id));
+  };
+
+  // "A partir de uma issue" (spec m1/07): from the project menu or "Nova thread ▾".
+  const ade = useAde();
+  const [issuesFor, setIssuesFor] = createSignal<Project | undefined>(undefined);
+  /** After the menu that asked for it has closed (and given focus back), so the dialog keeps the focus. */
+  const openIssues = (project: Project | undefined) => {
+    if (project !== undefined) setTimeout(() => setIssuesFor(project), 0);
+  };
+  const loadIssues = (query: string, page: number) => {
+    const project = issuesFor();
+    const client = ade.client;
+    if (project === undefined || client === undefined) return Promise.resolve({ issues: [] });
+    return client.run((rpc) =>
+      rpc["github.listIssues"]({ projectId: project.id, page, ...(query === "" ? {} : { query }) }),
+    );
   };
 
   const openSearch = () => {
@@ -164,13 +183,37 @@ export function Sidebar(): JSX.Element {
     <nav id={PANEL_IDS.sidebar} class="sidebar" aria-label={i18n.t("shell.navigation")}>
       <div class="sb-scroll">
         <div class="nav">
-          <button type="button" class="nav-item" onClick={newThread}>
-            <Icon name="square-rounded-plus" />
-            {i18n.t("sidebar.newThread")}
-            <span class="count">
-              <Kbd>Ctrl N</Kbd>
-            </span>
-          </button>
+          <div class="nav-split">
+            <button type="button" class="nav-item" onClick={newThread}>
+              <Icon name="square-rounded-plus" />
+              {i18n.t("sidebar.newThread")}
+              <span class="count">
+                <Kbd>Ctrl N</Kbd>
+              </span>
+            </button>
+            <Menu placement="bottom-end">
+              <MenuTrigger
+                variant="ghost"
+                size="sm"
+                icon="chevron-down"
+                class="btn-icon"
+                aria-label={i18n.t("sidebar.newThreadMenu")}
+                title={i18n.t("sidebar.newThreadMenu")}
+              />
+              <MenuContent>
+                <MenuItem icon="square-rounded-plus" shortcut="Ctrl N" onSelect={newThread}>
+                  {i18n.t("sidebar.blankThread")}
+                </MenuItem>
+                <MenuItem
+                  icon="circle-dot"
+                  disabled={activeProject() === undefined}
+                  onSelect={() => openIssues(activeProject())}
+                >
+                  {i18n.t("sidebar.fromIssue")}
+                </MenuItem>
+              </MenuContent>
+            </Menu>
+          </div>
           <Show
             when={query() !== undefined}
             fallback={
@@ -293,6 +336,7 @@ export function Sidebar(): JSX.Element {
                   revealFolder:
                     actions.revealFolder === undefined ? undefined : (project) => actions.revealFolder?.(project.path),
                   remove: (project) => setRemoving(project),
+                  newFromIssue: (project) => openIssues(project),
                   focusProject: (projectId) => setActiveProjectId(projectId),
                 }}
               />
@@ -309,6 +353,20 @@ export function Sidebar(): JSX.Element {
           onClick={() => navigate("/settings")}
         />
       </div>
+
+      <IssuePicker
+        open={issuesFor() !== undefined}
+        onOpenChange={(open) => {
+          if (!open) setIssuesFor(undefined);
+        }}
+        projectName={issuesFor()?.name ?? ""}
+        load={loadIssues}
+        onPick={(issue) => {
+          const project = issuesFor();
+          if (project !== undefined) navigate(newThreadPath(project.id, issue.number));
+        }}
+        onConnect={() => navigate("/settings")}
+      />
 
       <Dialog
         open={removing() !== undefined}

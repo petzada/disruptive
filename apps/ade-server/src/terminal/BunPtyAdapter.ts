@@ -10,7 +10,21 @@
  * - The terminal's own `exit` callback only fires after `close()`: the end of the shell is
  *   observed through `proc.exited`.
  * - `bun-types` 1.4.5 says `terminal` is POSIX only. It works on Windows; keep Bun pinned.
+ * - Ctrl+C on Windows (issue #126): ConPTY does turn `\x03` into a `CTRL_C_EVENT` for the console's
+ *   processes, but a process whose "ignore Ctrl+C" flag is set never sees it. That flag
+ *   (`CONSOLE_IGNORE_CTRL_C` in the process parameters) is inherited by every child, and the server
+ *   often starts with it set: whatever launched it (`CREATE_NEW_PROCESS_GROUP`, a sidecar launcher, a
+ *   dev runner) disabled Ctrl+C for its group. The shell and its `ping -t` then inherit it and ignore
+ *   the event. Before the first spawn the server clears the flag on itself with
+ *   `SetConsoleCtrlHandler(NULL, FALSE)` (through `bun:ffi`), so the shells start with Ctrl+C enabled.
+ * - Ctrl+C on Linux: `Bun.spawn({ terminal })` does not make the pty the shell's controlling terminal
+ *   ("bash: no job control in this shell"), so the line discipline has no foreground process group
+ *   to send `SIGINT` to. The shell is started through util-linux `setsid -w -c` (new session, the pty
+ *   on stdin becomes its controlling terminal, `-w` keeps the exit code). Where that `setsid` is
+ *   missing (macOS), the shell starts as before.
  */
+import { dlopen, FFIType } from "bun:ffi";
+
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -95,9 +109,58 @@ async function killTreePosix(pid: number): Promise<void> {
 export const killProcessTree = (pid: number): Promise<void> =>
   process.platform === "win32" ? killTreeWindows(pid) : killTreePosix(pid);
 
+let ctrlCEnabled = false;
+let setsidPath: string | null | undefined;
+
+/** util-linux `setsid` with `--ctty` (Linux only), or `null`. Probed once. */
+function setsidWithCtty(): string | null {
+  if (setsidPath !== undefined) return setsidPath;
+  setsidPath = null;
+  if (process.platform !== "linux") return setsidPath;
+  const path = Bun.which("setsid");
+  if (path === null) return setsidPath;
+  try {
+    const help = Bun.spawnSync([path, "--help"], { stdout: "pipe", stderr: "pipe" });
+    const text = `${help.stdout.toString()}${help.stderr.toString()}`;
+    if (text.includes("--ctty") && text.includes("--wait")) setsidPath = path;
+  } catch {
+    // No usable setsid: the shell starts without a controlling terminal.
+  }
+  return setsidPath;
+}
+
+/** The argv of the shell: on Linux behind `setsid -w -c`, so Ctrl+C reaches the foreground job. */
+export function shellArgv(shell: string, args: ReadonlyArray<string>): string[] {
+  const setsid = setsidWithCtty();
+  return setsid === null ? [shell, ...args] : [setsid, "-w", "-c", shell, ...args];
+}
+
+/**
+ * Windows: lets the children of this process receive Ctrl+C again (see the header). Runs once, before
+ * the first shell; a failure (no `kernel32`, FFI unavailable) only leaves the old behavior. The server
+ * itself keeps its own Ctrl+C handlers: this only drops the inherited "ignore" flag.
+ */
+export function enableCtrlCForChildren(): void {
+  if (ctrlCEnabled || process.platform !== "win32") return;
+  ctrlCEnabled = true;
+  try {
+    const kernel32 = dlopen("kernel32.dll", {
+      SetConsoleCtrlHandler: { args: [FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
+    });
+    try {
+      kernel32.symbols.SetConsoleCtrlHandler(null, 0);
+    } finally {
+      kernel32.close();
+    }
+  } catch {
+    // Without FFI the shells keep whatever the server inherited.
+  }
+}
+
 const spawn = (input: PtySpawnInput): Effect.Effect<PtyProcess, PtySpawnError> =>
   Effect.try({
     try: (): PtyProcess => {
+      enableCtrlCForChildren();
       const dataListeners = new Set<(data: string) => void>();
       const exitListeners = new Set<(event: PtyExitEvent) => void>();
       const decoder = new TextDecoder();
@@ -116,7 +179,7 @@ const spawn = (input: PtySpawnInput): Effect.Effect<PtyProcess, PtySpawnError> =
 
       let proc: Bun.Subprocess;
       try {
-        proc = Bun.spawn([input.shell, ...(input.args ?? [])], {
+        proc = Bun.spawn(shellArgv(input.shell, input.args ?? []), {
           cwd: input.cwd,
           env: { ...input.env },
           terminal,

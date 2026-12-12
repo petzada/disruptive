@@ -1,10 +1,11 @@
 /**
  * The wire side of the terminal panel, without UI (docs/contracts/ade-rpc.md §Terminal).
  *
- * - `followTerminals`: on every connection it subscribes to `terminal.subscribe` (live only: no
- *   `seq`, no replay) and then reads `terminal.list`, so a reloaded page or a dropped socket finds
- *   its tabs again. Output that arrives while the list loads is delivered as it comes (the router
- *   buffers it until a surface attaches).
+ * - `followTerminals`: on every connection it subscribes to `terminal.subscribe` (a
+ *   `terminal.snapshot` with the recent output of each terminal, then the live stream) and then
+ *   reads `terminal.list`, so a reloaded page or a dropped socket finds its tabs, and their output,
+ *   again. Output that arrives while the list loads is delivered as it comes (the router buffers it
+ *   until a surface attaches).
  * - `createOutputRouter`: output is high-volume, so it never goes through the Solid store. Each
  *   mounted terminal surface attaches a sink; output for a terminal without one waits in a capped
  *   buffer until it attaches.
@@ -94,6 +95,11 @@ export type OutputSink = (data: string) => void;
 export interface OutputRouter {
   /** Hands `data` to the terminal's sink, or buffers it until one attaches. */
   readonly deliver: (id: string, data: string) => void;
+  /**
+   * The server's recent output of a terminal (`terminal.snapshot`): it replaces what was buffered,
+   * and a mounted surface is reset first (`ESC c`) so a reconnection does not show it twice.
+   */
+  readonly snapshot: (id: string, data: string) => void;
   /** Attaches the sink of a mounted terminal; buffered output is flushed into it first. Returns the detach. */
   readonly attach: (id: string, sink: OutputSink) => () => void;
   /** Drops the buffer and the sink of a closed terminal. */
@@ -102,6 +108,9 @@ export interface OutputRouter {
 
 /** Most output kept for a terminal that has no surface yet (characters). */
 export const OUTPUT_BUFFER_LIMIT = 1_000_000;
+
+/** RIS (full reset): clears the screen and the scrollback before a snapshot is written again. */
+export const TERMINAL_RESET = "\x1bc";
 
 export function createOutputRouter(limit = OUTPUT_BUFFER_LIMIT): OutputRouter {
   const sinks = new Map<string, OutputSink>();
@@ -115,6 +124,14 @@ export function createOutputRouter(limit = OUTPUT_BUFFER_LIMIT): OutputRouter {
       }
       const next = (buffers.get(id) ?? "") + data;
       buffers.set(id, next.length > limit ? next.slice(next.length - limit) : next);
+    },
+    snapshot: (id, data) => {
+      const sink = sinks.get(id);
+      if (sink !== undefined) {
+        sink(TERMINAL_RESET + data);
+        return;
+      }
+      buffers.set(id, data.length > limit ? data.slice(data.length - limit) : data);
     },
     attach: (id, sink) => {
       sinks.set(id, sink);
