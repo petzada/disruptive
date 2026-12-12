@@ -10,6 +10,7 @@ import * as Scope from "effect/Scope";
 import type { ServerConfig } from "./config.ts";
 import { layerRoutes } from "./http.ts";
 import { layerLogging } from "./logging.ts";
+import { layerPersistence } from "./persistence/index.ts";
 
 /** TCP port of a listening address, if it has one. */
 export const portOf = (address: NetAddress.SocketAddress): number | undefined =>
@@ -47,7 +48,10 @@ const layerLifecycleLog = (config: ServerConfig) =>
     }),
   );
 
-/** The whole app: server, lifecycle log and the daily JSON logger. */
+/**
+ * The whole app: database (opened and migrated first), server, lifecycle log and the daily JSON logger.
+ * If the database cannot be opened, the server does not start.
+ */
 export const layerApp = (config: ServerConfig, options: { readonly now?: () => Date } = {}) => {
   const logging = layerLogging({
     logDir: config.logDir,
@@ -55,7 +59,11 @@ export const layerApp = (config: ServerConfig, options: { readonly now?: () => D
     console: !config.production,
     ...(options.now === undefined ? {} : { now: options.now }),
   });
-  return layerLifecycleLog(config).pipe(Layer.provideMerge(layerServer(config)), Layer.provideMerge(logging));
+  return layerLifecycleLog(config).pipe(
+    Layer.provideMerge(layerServer(config)),
+    Layer.provideMerge(layerPersistence(config.dataDir)),
+    Layer.provideMerge(logging),
+  );
 };
 
 export interface RunningServer {

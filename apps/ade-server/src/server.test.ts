@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,7 +16,8 @@ beforeAll(async () => {
   // Port 0: the OS picks a free port.
   const config = loadConfig(["--port", "0", "--token", TOKEN, "--data-dir", dataDir], { NODE_ENV: "production" });
   server = await startServer(config);
-});
+  // Startup now also creates and migrates the database file, which a slow disk or antivirus can delay.
+}, 20_000);
 
 afterAll(async () => {
   await server?.close();
@@ -38,6 +39,10 @@ describe("ade-server", () => {
   test("listens on loopback on a free port", () => {
     expect(server.port).toBeGreaterThan(0);
     expect(server.url).toBe(`http://127.0.0.1:${server.port}`);
+  });
+
+  test("opens the database in the data directory on startup", () => {
+    expect(existsSync(join(dataDir, "ade.sqlite"))).toBe(true);
   });
 
   test("GET /health answers without auth", async () => {
