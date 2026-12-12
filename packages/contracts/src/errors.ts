@@ -59,6 +59,14 @@ export class GitHubRateLimited extends Schema.TaggedError<GitHubRateLimited>()("
   resetAt: Schema.String,
 }) {}
 
+/**
+ * `attachment.upload`: the bytes are not an accepted image (`type`: png, jpg, gif, webp, checked by
+ * their content) or go over the limit (`size`: 10 MB).
+ */
+export class AttachmentRejected extends Schema.TaggedError<AttachmentRejected>()("AttachmentRejected", {
+  reason: Schema.Literals(["type", "size"]),
+}) {}
+
 /** Every typed error of the contract. RPCs declare the subset they can fail with. */
 export const AdeError = Schema.Union([
   NotFound,
@@ -77,6 +85,7 @@ export const AdeError = Schema.Union([
   HookFailed,
   MergeConflict,
   GitHubRateLimited,
+  AttachmentRejected,
 ]);
 export type AdeError = typeof AdeError.Type;
 export type AdeErrorTag = AdeError["_tag"];
@@ -98,6 +107,7 @@ export const adeErrorTags: ReadonlyArray<AdeErrorTag> = [
   "HookFailed",
   "MergeConflict",
   "GitHubRateLimited",
+  "AttachmentRejected",
 ];
 
 /** i18n key and variables for an error: `t(key, vars)`. */

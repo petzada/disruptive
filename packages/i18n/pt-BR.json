@@ -156,7 +156,9 @@
       "showAll": "Mostrar tudo",
       "showLess": "Recolher",
       "file": "Arquivo citado: {path}",
-      "image": "Imagem anexada"
+      "image": "Imagem anexada",
+      "openImage": "Ampliar a imagem",
+      "imageMissing": "Esta imagem não está mais disponível."
     },
     "thinking": {
       "done": "Pensou",
@@ -520,6 +522,19 @@
       "emptyFolder": "Nenhum arquivo nesta pasta.",
       "none": "Nenhum arquivo com \"{query}\"."
     },
+    "attach": {
+      "button": "Anexar imagem ou arquivo",
+      "chips": "Anexos",
+      "remove": "Remover {name}",
+      "image": "Imagem",
+      "uploading": "{name} · enviando",
+      "failed": "{name} · não enviou",
+      "waiting": "Esperando os anexos terminarem de subir",
+      "drop": "Solte para anexar",
+      "rejectedType": "Não dá para anexar {name}: imagens só em png, jpg, gif ou webp.",
+      "rejectedSize": "Não dá para anexar {name}: passa de 10 MB.",
+      "rejectedCount": "Não dá para anexar {name}: são até {max} imagens por mensagem."
+    },
     "queue": {
       "label": {
         "one": "Fila: {count} mensagem",
@@ -542,7 +557,11 @@
       "remove": "Remover da fila",
       "editLabel": "Editar a mensagem da fila",
       "cancel": "Cancelar",
-      "save": "Salvar"
+      "save": "Salvar",
+      "images": {
+        "one": "1 imagem",
+        "other": "{count} imagens"
+      }
     },
     "model": {
       "default": "Padrão do Claude Code",
@@ -780,6 +799,7 @@
     "PushRejected": "O remoto recusou o push: {stderr}",
     "HookFailed": "O hook {hook} falhou:\n{output}",
     "MergeConflict": "Há conflitos para resolver em: {files}",
-    "GitHubRateLimited": "O GitHub limitou as chamadas à API. Tente de novo mais tarde. {resetAt}"
+    "GitHubRateLimited": "O GitHub limitou as chamadas à API. Tente de novo mais tarde. {resetAt}",
+    "AttachmentRejected": "Esse arquivo não pode ser anexado."
   }
 }

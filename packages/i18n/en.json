@@ -156,7 +156,9 @@
       "showAll": "Show all",
       "showLess": "Collapse",
       "file": "Referenced file: {path}",
-      "image": "Attached image"
+      "image": "Attached image",
+      "openImage": "Enlarge image",
+      "imageMissing": "This image is no longer available."
     },
     "thinking": {
       "done": "Thought",
@@ -520,6 +522,19 @@
       "emptyFolder": "No files in this folder.",
       "none": "No files with \"{query}\"."
     },
+    "attach": {
+      "button": "Attach image or file",
+      "chips": "Attachments",
+      "remove": "Remove {name}",
+      "image": "Image",
+      "uploading": "{name} · uploading",
+      "failed": "{name} · not sent",
+      "waiting": "Waiting for the attachments to finish uploading",
+      "drop": "Drop to attach",
+      "rejectedType": "Can't attach {name}: images must be png, jpg, gif or webp.",
+      "rejectedSize": "Can't attach {name}: it's over 10 MB.",
+      "rejectedCount": "Can't attach {name}: up to {max} images per message."
+    },
     "queue": {
       "label": {
         "one": "Queue: {count} message",
@@ -542,7 +557,11 @@
       "remove": "Remove from queue",
       "editLabel": "Edit the queued message",
       "cancel": "Cancel",
-      "save": "Save"
+      "save": "Save",
+      "images": {
+        "one": "1 image",
+        "other": "{count} images"
+      }
     },
     "model": {
       "default": "Claude Code default",
@@ -780,6 +799,7 @@
     "PushRejected": "The remote refused the push: {stderr}",
     "HookFailed": "The {hook} hook failed:\n{output}",
     "MergeConflict": "There are conflicts to resolve in: {files}",
-    "GitHubRateLimited": "GitHub rate-limited the API calls. Try again later. {resetAt}"
+    "GitHubRateLimited": "GitHub rate-limited the API calls. Try again later. {resetAt}",
+    "AttachmentRejected": "This file can't be attached."
   }
 }
