@@ -4,7 +4,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
-import { Busy, GitError, NotFound } from "../errors.ts";
+import { Busy, GitError, NotFound, WorktreeDirty } from "../errors.ts";
 import { PermissionMode } from "./project.ts";
 
 export const ThreadStatus = Schema.Literals(["idle", "running", "waiting", "error", "archived"]);
@@ -111,6 +111,13 @@ export const Thread = Schema.Struct({
   updatedAt: Schema.String,
   /** ISO 8601 UTC. */
   archivedAt: Schema.optionalKey(Schema.String),
+  /**
+   * Automatic cleanup after a merge (1.2.3). `notified`: the PR was merged but there are local changes;
+   * the thread shows the card "PR mergeada; há mudanças locais" with "Remover" (`thread.archive` with
+   * `removeWorktree` and `force`) and "Manter" (`thread.keepWorktree`). `kept`: the user chose "Manter"
+   * (or archived keeping the worktree); the cleanup leaves the worktree alone.
+   */
+  cleanup: Schema.optionalKey(Schema.Literals(["notified", "kept"])),
 });
 export type Thread = typeof Thread.Type;
 
@@ -139,6 +146,7 @@ export const ApprovalPart = Schema.Struct({ type: Schema.Literal("approval"), ap
 /**
  * A line in the timeline. `interrupted`: the turn was stopped (`turn.interrupt`) or the server went
  * down in the middle of it (on the next start, a `running` thread goes back to `idle` with this marker).
+ * `worktree-removed`: archiving (or the cleanup after a merge) removed the worktree.
  */
 export const MarkerPart = Schema.Struct({
   type: Schema.Literal("marker"),
@@ -327,6 +335,57 @@ export const ThreadSkipSetupRpc = Rpc.make("thread.skipSetup", {
   error: Schema.Union([NotFound, Busy]),
 });
 
+/**
+ * Archives the thread (menu of the thread): stops its turn, its setup and its terminals, and with
+ * `removeWorktree` removes the worktree (the branch stays). The worktree is removed only with
+ * `git status` clean; otherwise `WorktreeDirty`, and the UI offers "Remover mesmo assim" (`force`).
+ * A thread in the project folder (`folder`) is archived without touching the folder.
+ */
+export const ThreadArchiveRpc = Rpc.make("thread.archive", {
+  payload: Schema.Struct({
+    id: Schema.String,
+    removeWorktree: Schema.Boolean,
+    /** Removes the worktree even with uncommitted changes (destructive; the UI confirms first). */
+    force: Schema.optionalKey(Schema.Boolean),
+  }),
+  success: Schema.Struct({}),
+  error: Schema.Union([NotFound, WorktreeDirty, GitError]),
+});
+
+/**
+ * Reopens an archived thread: recreates the worktree from `dsr/<slug>` (local, else `origin`) and runs
+ * its setup; the agent session resumes (`providerSessionId`) on the next message. `GitError` when the
+ * branch no longer exists anywhere. An open thread comes back as it is.
+ */
+export const ThreadUnarchiveRpc = Rpc.make("thread.unarchive", {
+  payload: Schema.Struct({ id: Schema.String }),
+  success: Thread,
+  error: Schema.Union([NotFound, GitError]),
+});
+
+/** "Manter" on the card (`cleanup: "notified"`): the automatic cleanup leaves this worktree alone. */
+export const ThreadKeepWorktreeRpc = Rpc.make("thread.keepWorktree", {
+  payload: Schema.Struct({ id: Schema.String }),
+  success: Thread,
+  error: NotFound,
+});
+
+/**
+ * Runs the automatic cleanup now (the UI calls it when the window gains focus; the server also runs it
+ * every 10 minutes): threads whose PR was merged, and orphan worktrees.
+ */
+export const ThreadCleanupRpc = Rpc.make("thread.cleanup", {
+  payload: Schema.Struct({}),
+  success: Schema.Struct({
+    /** Threads archived with their worktree and branch removed. */
+    archived: Schema.Number,
+    /** Threads that got the card (`cleanup: "notified"`). */
+    notified: Schema.Number,
+    /** Orphan worktree folders removed. */
+    orphans: Schema.Number,
+  }),
+});
+
 export const ThreadRpcs = RpcGroup.make(
   ThreadListRpc,
   ThreadCreateRpc,
@@ -336,4 +395,8 @@ export const ThreadRpcs = RpcGroup.make(
   ThreadSetModelRpc,
   ThreadRerunSetupRpc,
   ThreadSkipSetupRpc,
+  ThreadArchiveRpc,
+  ThreadUnarchiveRpc,
+  ThreadKeepWorktreeRpc,
+  ThreadCleanupRpc,
 );
