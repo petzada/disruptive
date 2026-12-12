@@ -307,6 +307,12 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
               onRetry={() => void retry()}
               retrying={retrying()}
               onStop={() => void controller.interrupt()}
+              setup={{
+                busy: controller.setupAction(),
+                onRetry: () => void controller.rerunSetup(),
+                onSkip: () => void controller.skipSetup(),
+                offline: offlineOrNoServer(),
+              }}
               controls={(controls) => {
                 timeline = controls;
               }}

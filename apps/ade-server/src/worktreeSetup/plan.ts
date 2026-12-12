@@ -34,6 +34,11 @@ export interface DetectOptions {
    * The `label` stays the real one.
    */
   readonly installCommands?: Partial<Record<PackageManager, ReadonlyArray<string>>>;
+  /**
+   * The server's own executable (`process.execPath`). In the desktop it is the compiled sidecar, which is
+   * Bun inside: it is never used as the `bun` of a setup (issue #145), only a `bun` found on the PATH.
+   */
+  readonly execPath?: string;
 }
 
 /** Lockfile → manager and arguments, in the order of the spec. */
@@ -50,7 +55,33 @@ export const LOCKFILES: ReadonlyArray<{
 export const SETUP_PS1 = ".disruptive/setup.ps1";
 export const SETUP_SH = ".disruptive/setup.sh";
 
-const defaultWhich: Which = (command) => Bun.which(command);
+const defaultWhich =
+  (env: Env): Which =>
+  (command) =>
+    env.PATH === undefined && env.Path === undefined
+      ? Bun.which(command)
+      : Bun.which(command, { PATH: env.PATH ?? env.Path ?? "" });
+
+const samePath = (a: string, b: string, platform: NodeJS.Platform) =>
+  platform === "win32" ? win32.resolve(a).toLowerCase() === win32.resolve(b).toLowerCase() : a === b;
+
+/**
+ * `bun` for an install: the one on the PATH, never the server's own executable (the compiled sidecar
+ * runs Bun inside, but it is not a full `bun` for installs). Then `~/.bun/bin`, then the bare name.
+ */
+export function findBun(platform: NodeJS.Platform, env: Env, which: Which, execPath: string): string {
+  const found = which("bun");
+  if (found !== null && !samePath(found, execPath, platform)) return found;
+  const path = platform === "win32" ? win32 : { join };
+  const exe = platform === "win32" ? "bun.exe" : "bun";
+  const home = env.USERPROFILE ?? env.HOME;
+  for (const dir of [env.BUN_INSTALL && path.join(env.BUN_INSTALL, "bin"), home && path.join(home, ".bun", "bin")]) {
+    if (!dir) continue;
+    const candidate = path.join(dir, exe);
+    if (!samePath(candidate, execPath, platform) && existsSync(candidate)) return candidate;
+  }
+  return "bun";
+}
 
 /** PowerShell for a script: `pwsh` if on the PATH, else Windows PowerShell (Windows) or `null`. */
 function powerShell(platform: NodeJS.Platform, env: Env, which: Which): string | null {
@@ -91,8 +122,10 @@ function managerArgv(
   args: ReadonlyArray<string>,
   platform: NodeJS.Platform,
   which: Which,
+  env: Env,
+  execPath: string,
 ): ReadonlyArray<string> {
-  const resolved = which(manager) ?? manager;
+  const resolved = manager === "bun" ? findBun(platform, env, which, execPath) : (which(manager) ?? manager);
   if (platform === "win32" && /\.(cmd|bat)$/i.test(resolved)) return ["cmd.exe", "/d", "/c", resolved, ...args];
   return [resolved, ...args];
 }
@@ -101,7 +134,8 @@ function managerArgv(
 export function detectSetup(dir: string, options: DetectOptions = {}): SetupPlan | null {
   const platform = options.platform ?? process.platform;
   const env = options.env ?? process.env;
-  const which = options.which ?? defaultWhich;
+  const which = options.which ?? defaultWhich(env);
+  const execPath = options.execPath ?? process.execPath;
 
   const ps1 = join(dir, SETUP_PS1);
   const sh = join(dir, SETUP_SH);
@@ -130,7 +164,7 @@ export function detectSetup(dir: string, options: DetectOptions = {}): SetupPlan
     return {
       kind: "install",
       label: [lock.manager, ...lock.args].join(" "),
-      argv: override ?? managerArgv(lock.manager, lock.args, platform, which),
+      argv: override ?? managerArgv(lock.manager, lock.args, platform, which, env, execPath),
     };
   }
   return null;

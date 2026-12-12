@@ -8,6 +8,8 @@
  *   `thread.setupOutput {threadId, data}`, and the first message is held (`setup_pending`). The agent
  *   only starts after the setup (item 8): `message.send` is `Busy` meanwhile (`guardSend`);
  * - success: `succeeded`, then the held message goes to the agent;
+ * - an install (not a script) that exits with an error runs once more, after "Tentando de novo…" in the
+ *   output (issue #145);
  * - failure (exit code, time limit, could not start, cancelled): `failed`, the thread is `error`, the
  *   worktree stays. `rerun` ("Tentar de novo") runs it again; `skip` ("Continuar mesmo assim") marks it
  *   `skipped` and sends the held message. `message.send` stays `Busy` until one of them;
@@ -68,17 +70,35 @@ export class WorktreeSetup extends Context.Service<WorktreeSetup, WorktreeSetupS
   "disruptive/ade/WorktreeSetup",
 ) {}
 
-/** The server's own variables (`ADE_TOKEN`...) never reach a setup script. */
+/** `BUN_*` the user may set for installs (install folder, cache, registry): these stay. */
+const KEPT_BUN = /^BUN_(INSTALL(_.+)?|CONFIG_.+)$/;
+/** What `bun run`/`npm run` put in the environment of a script (dev server): not the user's. */
+const SCRIPT_RUNNER = /^(NPM_(LIFECYCLE_.+|PACKAGE_.+|EXECPATH|NODE_EXECPATH|COMMAND|CONFIG_USER_AGENT)|INIT_CWD)$/;
+
+/**
+ * The environment of a setup is the user's, not the server's (issue #145):
+ * - the server's own variables (`ADE_TOKEN`, `DISRUPTIVE_ADE_TOKEN`...) never reach a script;
+ * - `NODE_ENV` goes: the desktop starts the sidecar with `NODE_ENV=production`, and `npm ci` then
+ *   skips the devDependencies;
+ * - `BUN_*` of the Bun runtime inside the compiled sidecar go (`BUN_BE_BUN`...), except the user's
+ *   install settings (`BUN_INSTALL*`, `BUN_CONFIG_*`);
+ * - the variables of the script runner that started a dev server (`npm_lifecycle_*`...) go.
+ */
 export function setupEnv(base: Env): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(base)) {
     if (value === undefined) continue;
     const upper = key.toUpperCase();
     if (upper.startsWith("ADE_") || upper.startsWith("DISRUPTIVE_")) continue;
+    if (upper === "NODE_ENV" || SCRIPT_RUNNER.test(upper)) continue;
+    if (upper.startsWith("BUN_") && !KEPT_BUN.test(upper)) continue;
     env[key] = value;
   }
   return env;
 }
+
+/** Written in the output before the second try of a failed install. */
+export const SETUP_RETRY_LINE = "Tentando de novo…";
 
 const keepTail = (text: string) => (text.length > SETUP_OUTPUT_LIMIT ? text.slice(-SETUP_OUTPUT_LIMIT) : text);
 
@@ -86,6 +106,8 @@ interface Run {
   readonly controller: AbortController;
   output: string;
   cancelled: boolean;
+  /** Exit code of a first try of an install that failed and ran again. */
+  retriedAfter: number | undefined;
   /** Settles when the process is gone (even if the fiber was interrupted). */
   done: Promise<void>;
   /** The fiber that saves the result. */
@@ -138,12 +160,13 @@ export const make = (options: WorktreeSetupOptions = {}) =>
     const launch = (id: string, cwd: string, plan: SetupPlan, setup: ThreadSetup) =>
       Effect.gen(function* () {
         yield* Effect.logInfo("thread.setup.started").pipe(
-          Effect.annotateLogs({ threadId: id, kind: plan.kind, command: plan.label }),
+          Effect.annotateLogs({ threadId: id, kind: plan.kind, command: plan.label, argv: plan.argv.join(" ") }),
         );
         const run: Run = {
           controller: new AbortController(),
           output: "",
           cancelled: false,
+          retriedAfter: undefined,
           done: Promise.resolve(),
           fiber: null,
         };
@@ -152,7 +175,21 @@ export const make = (options: WorktreeSetupOptions = {}) =>
           Effect.runSync(events.publishEphemeral("thread.setupOutput", { threadId: id, data }));
         };
         // Started here, not in the fiber: shutting down interrupts the fiber, never the process wait.
-        const exited = runner({ argv: plan.argv, cwd, env, timeoutMs, onOutput, signal: run.controller.signal });
+        const once = () => runner({ argv: plan.argv, cwd, env, timeoutMs, onOutput, signal: run.controller.signal });
+        // An install that failed tries once more (issue #145: a first `bun install` failed, the second
+        // passed). Only an exit code: a time limit, a cancel or a process that never started do not.
+        const exited = once().then((first) => {
+          const retry =
+            plan.kind === "install" &&
+            first.outcome === "exited" &&
+            first.exitCode !== 0 &&
+            !run.controller.signal.aborted &&
+            !closing;
+          if (!retry) return first;
+          run.retriedAfter = first.exitCode;
+          onOutput(`\n${SETUP_RETRY_LINE}\n`);
+          return once();
+        });
         run.done = exited.then(() => undefined);
         runs.set(id, run);
 
@@ -160,6 +197,11 @@ export const make = (options: WorktreeSetupOptions = {}) =>
           const result = yield* Effect.promise(() => exited);
           // Shutting down: the next start marks it `interrupted`.
           if (closing && !run.cancelled) return;
+          if (run.retriedAfter !== undefined) {
+            yield* Effect.logInfo("thread.setup.retried").pipe(
+              Effect.annotateLogs({ threadId: id, firstExitCode: run.retriedAfter }),
+            );
+          }
           if (result.outcome === "spawn") onOutput(`${result.message}\n`);
           const final = finalState(setup, result, yield* nowIso);
           yield* Effect.logInfo("thread.setup.finished").pipe(

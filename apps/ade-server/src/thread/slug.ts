@@ -100,9 +100,41 @@ export function provisionalTitle(text: string): string {
 export const MAX_TITLE_WORDS = 6;
 const MAX_TITLE_LENGTH = 80;
 
+/** Pairs that wrap a whole title. */
+const QUOTE_PAIRS: Record<string, string> = { '"': '"', "'": "'", "“": "”", "”": "”", "‘": "’", "«": "»", "`": "`" };
 /**
- * Cleans what the model returned: first non-empty line, without quotes, Markdown marks, a
- * `Title:` label or trailing punctuation, at most 6 words. `null` when nothing is left.
+ * A label the model may put before the title (issue #145): `Título:`, `Título em pt-BR:`, `Title:`,
+ * `Suggested title:`, `Título sugerido:`, with Markdown marks around. Up to 3 words before and 4 after.
+ */
+const TITLE_LABEL =
+  /^[*_]*(?:[\p{L}-]+\s+){0,3}?(?:t[íi]tulo|title)(?:\s+[\p{L}\p{N}-]+){0,4}?\s*[*_]*\s*:\s*[*_]*\s*/iu;
+
+/** Takes off quotes around the whole title (never the ones inside: `Corrigir "Revisar"` stays). */
+function unwrap(text: string): string {
+  let current = text.trim();
+  for (;;) {
+    const before = current;
+    current = current.replace(/^[*_]+|[*_]+$/g, "").trim();
+    const first = current.charAt(0);
+    const close = QUOTE_PAIRS[first];
+    const inner = current.slice(1, -1);
+    // Only a pair around everything: in `"Corrigir" o "Revisar"` the quotes belong to the words.
+    if (
+      close !== undefined &&
+      current.length >= 2 &&
+      current.endsWith(close) &&
+      !inner.includes(first) &&
+      !inner.includes(close)
+    ) {
+      current = inner.trim();
+    }
+    if (current === before) return current;
+  }
+}
+
+/**
+ * Cleans what the model returned: first non-empty line, without a label (`Título em pt-BR:`), quotes
+ * around it, Markdown marks or trailing punctuation, at most 6 words. `null` when nothing is left.
  */
 export function sanitizeGeneratedTitle(raw: string): string | null {
   const line = raw
@@ -110,13 +142,13 @@ export function sanitizeGeneratedTitle(raw: string): string | null {
     .map((part) => part.trim())
     .find((part) => part.length > 0);
   if (line === undefined) return null;
-  const cleaned = squash(
-    line
-      .replace(/^#+\s*/, "")
-      .replace(/^(?:t[íi]tulo|title)\s*:\s*/i, "")
-      .replace(/^[*_`"'“”‘’«»]+|[*_`"'“”‘’«»]+$/g, "")
-      .replace(/[.!?:;,…]+$/u, ""),
-  );
+  let text = unwrap(line.replace(/^#+\s*/, ""));
+  for (;;) {
+    const next = unwrap(text.replace(TITLE_LABEL, ""));
+    if (next === text) break;
+    text = next;
+  }
+  const cleaned = squash(unwrap(text.replace(/[.!?:;,…]+$/u, "")).replace(/[.!?:;,…]+$/u, ""));
   if (cleaned === "") return null;
   const words = cleaned.split(" ").slice(0, MAX_TITLE_WORDS).join(" ");
   const short = Array.from(words).slice(0, MAX_TITLE_LENGTH).join("").trim();

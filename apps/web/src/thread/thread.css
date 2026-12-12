@@ -1532,3 +1532,42 @@ svg.thumb {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* Setup da worktree na conversa (m1/02 §Setup, #145): a mesma peça da aba Contexto, num cartão. */
+.setup-card {
+  margin: 0 0 var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+}
+
+.setup-card .cx-output {
+  max-height: 320px;
+}
+
+/* A primeira mensagem, retida até o setup terminar. */
+.held {
+  margin-bottom: var(--space-6);
+}
+
+.held .bubble {
+  border: 1px dashed var(--color-border);
+}
+
+.held-note {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-muted);
+  text-align: right;
+}
+
+.held-note strong {
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}

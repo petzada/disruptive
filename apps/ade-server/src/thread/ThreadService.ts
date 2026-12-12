@@ -232,6 +232,9 @@ const toThread = (row: ThreadRow): Thread => ({
   ...(row.pr === null ? {} : { pr: JSON.parse(row.pr) }),
   ...(row.issue === null ? {} : { issue: JSON.parse(row.issue) }),
   ...(row.setup === null ? {} : { setup: JSON.parse(row.setup) as ThreadSetup }),
+  ...(row.setup_pending === null || row.setup_pending === undefined
+    ? {}
+    : { setupPending: JSON.parse(row.setup_pending) as ReadonlyArray<Part> }),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   ...(row.archived_at === null ? {} : { archivedAt: row.archived_at }),

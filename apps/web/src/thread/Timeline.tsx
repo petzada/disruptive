@@ -17,7 +17,7 @@ import { useI18n } from "@disruptive/i18n";
 import { Button, Icon } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
-
+import { SetupBlock, type SetupBlockAction } from "../context/SetupBlock.tsx";
 import {
   type FollowState,
   onScroll as followScroll,
@@ -26,7 +26,7 @@ import {
   unseenCount,
 } from "../lib/thread/follow.ts";
 import { isBusy, type ThreadState } from "../lib/thread/state.ts";
-import { buildTimeline, type TimelineItem } from "../lib/thread/timeline.ts";
+import { buildTimeline, heldItem, type TimelineItem } from "../lib/thread/timeline.ts";
 import { type ToolKind, toolKind, toolTarget } from "../lib/thread/tools.ts";
 import { AgentMessage, CompactedMarker, ERROR_TITLE, ErrorCard, MarkerLine, UserMessage } from "./Messages.tsx";
 import { useDuration } from "./ToolRun.tsx";
@@ -36,7 +36,9 @@ export const SLOW_AFTER_MS = 20_000;
 
 export interface TimelineProps {
   readonly state: Pick<ThreadState, "thread" | "messages" | "approvals" | "turn"> &
-    Partial<Pick<ThreadState, "compacting">>;
+    Partial<Pick<ThreadState, "compacting" | "setupOutput">>;
+  /** "Tentar de novo"/"Continuar mesmo assim" of the setup block. Absent: the block has no buttons. */
+  readonly setup?: TimelineSetupActions | undefined;
   /** "Tentar de novo" of the last error card. */
   readonly onRetry?: (() => void) | undefined;
   readonly retrying?: boolean | undefined;
@@ -46,6 +48,13 @@ export interface TimelineProps {
   readonly now?: number | undefined;
   /** Receives the controls of the timeline (the composer jumps to the end after sending). */
   readonly controls?: ((controls: TimelineControls) => void) | undefined;
+}
+
+export interface TimelineSetupActions {
+  readonly busy: SetupBlockAction | undefined;
+  readonly onRetry: () => void;
+  readonly onSkip: () => void;
+  readonly offline: boolean;
 }
 
 export interface TimelineControls {
@@ -77,6 +86,9 @@ export function Timeline(props: TimelineProps): JSX.Element {
   const i18n = useI18n();
   const duration = useDuration();
   const items = createMemo(() => buildTimeline(props.state.messages, props.state.turn?.turnId));
+  // The worktree setup and the first message it holds (spec m1/02 §Setup, issue #145).
+  const setup = () => props.state.thread?.setup;
+  const held = createMemo(() => heldItem(props.state.thread));
   const busy = createMemo(() => isBusy(props.state));
   const waiting = createMemo(() => props.state.thread?.status === "waiting");
   // Compacting between turns (no turn): the "working" line says so, without Parar.
@@ -217,8 +229,39 @@ export function Timeline(props: TimelineProps): JSX.Element {
             content = element;
           }}
         >
-          <Show when={items().length === 0 && !busy()}>
+          <Show when={items().length === 0 && !busy() && setup() === undefined && held() === undefined}>
             <p class="cap">{i18n.t("thread.empty")}</p>
+          </Show>
+          <Show when={setup()}>
+            {(current) => (
+              <section class="cx-panel setup-card" aria-label={i18n.t("context.setup.title")}>
+                <SetupBlock
+                  setup={current()}
+                  output={props.state.setupOutput ?? ""}
+                  busy={props.setup?.busy}
+                  onRetry={() => props.setup?.onRetry()}
+                  onSkip={() => props.setup?.onSkip()}
+                  archived={props.state.thread?.status === "archived" || props.setup === undefined}
+                  offline={props.setup?.offline === true}
+                  openWhileRunning
+                />
+              </section>
+            )}
+          </Show>
+          <Show when={held()}>
+            {(item) => (
+              <div class="held">
+                <UserMessage item={item()} />
+                <p class="held-note">
+                  <Icon name="clock-hour-4" />
+                  <span>
+                    <strong>{i18n.t("thread.setup.held")}</strong>
+                    {" · "}
+                    {setup()?.status === "failed" ? i18n.t("thread.setup.heldFailed") : i18n.t("thread.setup.heldHint")}
+                  </span>
+                </p>
+              </div>
+            )}
           </Show>
           <ol class="timeline-list" aria-busy={busy() ? "true" : "false"}>
             <For each={items()} keyed={(item) => item.key}>
