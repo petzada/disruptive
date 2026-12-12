@@ -12,11 +12,17 @@ import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
+import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
+import type { TerminalManager } from "./terminal/TerminalManager.ts";
 
 /** Handlers of every RPC in `AdeRpcGroup`. */
 export const rpcHandlers = (info: ServerInfo) =>
-  AdeRpcGroup.toHandlers({
-    "server.info": () => Effect.succeed(info),
+  Effect.gen(function* () {
+    const terminal = yield* makeTerminalHandlers;
+    return yield* AdeRpcGroup.toHandlers({
+      "server.info": () => Effect.succeed(info),
+      ...terminal,
+    });
   });
 
 const RPC_SERVER_OPTIONS = {
@@ -31,7 +37,7 @@ const RPC_SERVER_OPTIONS = {
  */
 export const serveRpcConnection = (
   info: ServerInfo,
-): Effect.Effect<HttpServerResponse.HttpServerResponse, never, HttpServerRequest.HttpServerRequest> =>
+): Effect.Effect<HttpServerResponse.HttpServerResponse, never, HttpServerRequest.HttpServerRequest | TerminalManager> =>
   Effect.scoped(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;

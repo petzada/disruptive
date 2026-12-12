@@ -6,12 +6,13 @@ import type * as RpcClient from "effect/rpc/RpcClient";
 import type * as RpcClientError from "effect/rpc/RpcClientError";
 
 import { ServerRpcs } from "./groups/server.ts";
+import { TerminalRpcs } from "./groups/terminal.ts";
 
 /** WebSocket path of the RPC endpoint. The token goes in `?token=`. */
 export const ADE_RPC_PATH = "/ws";
 
 /** Every RPC the ade-server serves. New groups are merged here (`ServerRpcs.merge(ProjectRpcs, ...)`). */
-export const AdeRpcGroup = ServerRpcs;
+export const AdeRpcGroup = ServerRpcs.merge(TerminalRpcs);
 export type AdeRpcGroup = typeof AdeRpcGroup;
 
 /** Typed client of the whole group: `client["server.info"]({})`. */

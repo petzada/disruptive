@@ -7,7 +7,7 @@ Base: o contrato do T3 (`T3/packages/contracts/src/{rpc,orchestrationV2}.ts`), p
 ## Transporte (0.4.3)
 - **Endpoint:** `ws://127.0.0.1:<port>/ws?token=<token>`. O token é conferido em tempo constante antes do upgrade (401 sem ele) e nunca vai para logs.
 - **Serialização:** JSON (`RpcSerialization.layerJson`). O heartbeat do servidor (`{"_tag":"Pong"}` a cada 20 s ocioso) e o ping do cliente já são texto JSON, o socket é só de loopback (o msgpack não economiza nada que importe) e os frames ficam legíveis no devtools.
-- **Código:** um arquivo por grupo em `packages/contracts/src/groups/` (hoje só `server.ts`), unidos em `AdeRpcGroup` (`src/rpc.ts`). Erros em `src/errors.ts`.
+- **Código:** um arquivo por grupo em `packages/contracts/src/groups/` (hoje `server.ts` e `terminal.ts`), unidos em `AdeRpcGroup` (`src/rpc.ts`). Erros em `src/errors.ts`.
 - **Cliente:** `@disruptive/contracts/client`, sem UI e sem framework: `createAdeClient({ endpoint: {url, token} | () => Promise<{url, token}> })` expõe o cliente RPC e o estado da conexão (`connecting | open | reconnecting | closed`) como um observável simples. Reconecta sozinho com backoff exponencial (250 ms, dobrando, teto de 5 s), relendo o endpoint a cada tentativa. A ligação com Solid (`useAde()`) e a origem de `{port, token}` (comando `ade_connection` e evento `ade-restarted` do Tauri, ou `VITE_ADE_URL` em dev web) ficam em `apps/web/src/lib/ade/`.
 
 ## Modelo
@@ -71,10 +71,12 @@ Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 | | `git.createPr` | `{threadId, title?, body?, draft?}` → `{number, url}` (título e corpo gerados se faltarem) |
 | | `git.shipIt` | `{threadId}` → `{sha, prUrl}` (commit, push e PR em sequência) |
 | | `pr.fixFailures` | `{threadId}` → `{}` (manda falhas do CI e reviews ao agente) |
-| terminal | `terminal.create` | `{cwd?, threadId?}` → `Terminal` |
-| | `terminal.write` | `{id, data}` → `{}` |
-| | `terminal.resize` | `{id, cols, rows}` → `{}` |
-| | `terminal.close` | `{id}` → `{}` |
+| terminal | `terminal.create` | `{cwd?, threadId?, cols?, rows?}` → `Terminal` (erro: `NotAFolder`; padrão 120x30; `threadId` ainda não resolve o `cwd`) |
+| | `terminal.write` | `{id, data}` → `{}` (erro: `NotFound`) |
+| | `terminal.resize` | `{id, cols, rows}` → `{}` (erro: `NotFound`) |
+| | `terminal.close` | `{id}` → `{}` (mata a árvore de processos; erro: `NotFound`) |
+| | `terminal.list` | `{}` → `Terminal[]` (os abertos, para a UI reencontrar as abas depois de recarregar) |
+| | `terminal.subscribe` | `{}` → stream de `terminal.output` / `terminal.exited` (ao vivo, sem `seq`) |
 | settings | `settings.get` / `settings.update` | `Settings` (ver spec m1/08) |
 | providers | `providers.status` | `{}` → `{claude: {installed, loggedIn, version?}, git: {...}, gh: {...}}` |
 
@@ -90,7 +92,7 @@ Cada evento tem `{seq, at, type, ...}`. A UI guarda o último `seq` e, ao recone
 - `queue.updated` `{threadId, queue}`
 - `approval.requested` `{approval}`; `approval.resolved` `{approvalId, status}`
 - `turn.started` / `turn.finished` `{threadId, turnId, usage?}`; `turn.error` `{threadId, message, retryable}`
-- `terminal.output` `{id, data}`; `terminal.exited` `{id, exitCode}`
+- `terminal.output` `{id, data}`; `terminal.exited` `{id, exitCode}`: chegam pelo stream `terminal.subscribe`, e não pelo `events.subscribe`. Terminais não são persistidos e a saída tem volume alto, então não ganham `seq` nem replay. A saída vem agrupada a cada ~12 ms.
 - `git.changed` `{threadId}` (debounce de 500 ms, a partir de um watcher da worktree)
 - `pr.updated` `{threadId, pr}` (polling do GitHub a cada 60 s enquanto há PR aberta)
 - `notification` `{level, titleKey, bodyKey, vars, threadId?}`: a UI decide se vira notificação do sistema (só com a janela sem foco)
