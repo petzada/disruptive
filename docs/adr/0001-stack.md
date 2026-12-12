@@ -58,6 +58,7 @@ Cada item fecha uma issue do M0. Se a verificação falhar, o plano B já está 
 - **`@ff-labs/fff-node` no Bun:** **plano B:** busca com ripgrep (`rg`) embarcado.
 - **Effect 4 com `@effect/platform-bun`** e `bun:sqlite`: **plano B:** adaptar o `nodeSqliteClient` do T3 para `bun:sqlite`.
 - **Sidecar no Tauri 2 em Windows** (start, stop e restart com o app): obrigatório, sem plano B.
+- **Claude Agent SDK no Bun compilado** (verificado no spike 0.5.3): funciona, desde que o sidecar passe `pathToClaudeCodeExecutable` com o Claude Code instalado. **Plano B:** embarcar o `claude.exe` do SDK ao lado do sidecar (ADR 0003).
 - **Cofre do Windows pelo Tauri** (plugin `keyring` ou `stronghold`): usar `keyring`, que é o Credential Manager do Windows.
 
 ## Consequências
