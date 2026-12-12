@@ -6,7 +6,8 @@
  * - "Tentar de novo" / "Continuar mesmo assim" of a failed setup (`thread.rerunSetup`/`skipSetup`);
  * - "Arquivar" (`thread.archive`): with uncommitted changes the server answers `WorktreeDirty` and
  *   the UI confirms "Remover mesmo assim", which sends the same call again with `force`;
- * - "Manter" of the card "PR mergeada com mudanças locais" (`thread.keepWorktree`).
+ * - "Manter" of the card "PR mergeada com mudanças locais" (`thread.keepWorktree`);
+ * - "Compactar agora" (`thread.compact`): the state follows `thread.compacting`/`compacted`/`compactFailed`.
  *
  * Wire the feed with `handleEvent` and call `load` once (and on every reconnection).
  */
@@ -26,6 +27,7 @@ export interface ContextApi {
   readonly skipSetup: (threadId: string) => Promise<Thread>;
   readonly archive: (payload: { id: string; removeWorktree: boolean; force?: boolean }) => Promise<void>;
   readonly keepWorktree: (threadId: string) => Promise<Thread>;
+  readonly compact: (threadId: string) => Promise<void>;
 }
 
 export function adeContextApi(client: Pick<AdeClient, "run">): ContextApi {
@@ -39,11 +41,14 @@ export function adeContextApi(client: Pick<AdeClient, "run">): ContextApi {
       await client.run((rpc) => rpc["thread.archive"](payload));
     },
     keepWorktree: (id) => client.run((rpc) => rpc["thread.keepWorktree"]({ id })),
+    compact: async (threadId) => {
+      await client.run((rpc) => rpc["thread.compact"]({ threadId }));
+    },
   };
 }
 
 /** An action of the tab that is running (its button shows the spinner; the others wait). */
-export type ContextAction = "fix" | "rerunSetup" | "skipSetup" | "archive" | "keep";
+export type ContextAction = "fix" | "rerunSetup" | "skipSetup" | "archive" | "keep" | "compact";
 
 /**
  * How an archive ended: done, `dirty` (the worktree has changes: confirm "Remover mesmo assim" and
@@ -70,6 +75,8 @@ export interface ContextController {
   readonly skipSetup: () => Promise<boolean>;
   readonly archive: (options: { removeWorktree: boolean; force?: boolean }) => Promise<ArchiveOutcome>;
   readonly keepWorktree: () => Promise<boolean>;
+  /** "Compactar agora". Resolves true when the server took it (it runs after the turn, if one runs). */
+  readonly compact: () => Promise<boolean>;
 }
 
 const tagOf = (error: unknown): string | undefined =>
@@ -208,6 +215,13 @@ export function createContextController(api: ContextApi | undefined, threadId: s
     rerunSetup: async () => takeThread(await run("rerunSetup", (server) => server.rerunSetup(threadId))),
     skipSetup: async () => takeThread(await run("skipSetup", (server) => server.skipSetup(threadId))),
     keepWorktree: async () => takeThread(await run("keep", (server) => server.keepWorktree(threadId))),
+    compact: async () => {
+      const done = await run("compact", async (server) => {
+        await server.compact(threadId);
+        return true;
+      });
+      return done === true;
+    },
     archive: async (options) => {
       if (api === undefined) {
         setFailure({ key: "errors.unknown", vars: {} });

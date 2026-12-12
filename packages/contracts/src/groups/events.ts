@@ -54,6 +54,21 @@ export interface AdeEventPayloads {
     readonly vars: Readonly<Record<string, string | number>>;
     readonly threadId?: string;
   };
+  /** Durable: a compaction started (spec m1/04 §Compactação). Messages sent meanwhile go to the queue. */
+  readonly "thread.compacting": {
+    readonly threadId: string;
+    readonly trigger: "auto" | "manual";
+    readonly tokensBefore?: number;
+  };
+  /** Durable: the compaction ended; the `compacted` marker is the message `messageId`. */
+  readonly "thread.compacted": {
+    readonly threadId: string;
+    readonly messageId: string;
+    readonly tokensBefore?: number;
+    readonly tokensAfter: number;
+  };
+  /** Durable: the compaction failed; the thread and its session stay as they were. */
+  readonly "thread.compactFailed": { readonly threadId: string; readonly message: string };
   /** Ephemeral: output of the worktree setup as it comes. */
   readonly "thread.setupOutput": { readonly threadId: string; readonly data: string };
   readonly "clone.progress": CloneProgress;

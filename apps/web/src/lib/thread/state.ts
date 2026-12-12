@@ -52,6 +52,10 @@ export interface ThreadState {
   pendingParts: Record<string, Record<number, Part>>;
   /** Text parts whose final text arrived, by `messageId:partIndex`. */
   sealed: Record<string, true>;
+  /** A compaction runs (`thread.compacting` until `thread.compacted`/`thread.compactFailed`). */
+  compacting: boolean;
+  /** Why the last compaction failed, until the next one or the next turn. */
+  compactError: string | undefined;
 }
 
 export function emptyThreadState(threadId: string): ThreadState {
@@ -68,6 +72,8 @@ export function emptyThreadState(threadId: string): ThreadState {
     pendingDeltas: {},
     pendingParts: {},
     sealed: {},
+    compacting: false,
+    compactError: undefined,
   };
 }
 
@@ -100,6 +106,7 @@ export function applySnapshot(draft: ThreadState, detail: ThreadDetail, now: str
   draft.pendingParts = {};
   draft.sealed = {};
   draft.lastUsage = lastUsageOf(detail.messages);
+  draft.compacting = detail.compacting === true;
   const busy = detail.thread.status === "running" || detail.thread.status === "waiting";
   if (!busy) draft.turn = undefined;
   else if (draft.turn === undefined) {
@@ -284,7 +291,19 @@ export function applyThreadEvent(draft: ThreadState, event: AdeEvent): boolean {
       }
       return true;
     }
+    case "thread.compacting":
+      draft.compacting = true;
+      draft.compactError = undefined;
+      return true;
+    case "thread.compacted":
+      draft.compacting = false;
+      return true;
+    case "thread.compactFailed":
+      draft.compacting = false;
+      draft.compactError = typeof payload.message === "string" ? payload.message : "";
+      return true;
     case "turn.started": {
+      draft.compactError = undefined;
       if (typeof payload.turnId === "string") {
         draft.turn = { turnId: payload.turnId, startedAt: event.at, lastEventAt: event.at };
       }
@@ -335,8 +354,13 @@ export function applyQueuePause(draft: ThreadState, queue: Partial<QueueState>):
   draft.queuePaused = queue.paused ? (queue.pausedReason ?? "user") : undefined;
 }
 
-/** True while the agent works on this thread (or waits for an answer in the middle of a turn). */
-export function isBusy(state: Pick<ThreadState, "thread" | "turn">): boolean {
+/**
+ * True while the agent works on this thread (or waits for an answer in the middle of a turn), or while
+ * it compacts the conversation: what is sent meanwhile goes to the queue.
+ */
+export function isBusy(
+  state: Pick<ThreadState, "thread" | "turn"> & Partial<Pick<ThreadState, "compacting">>,
+): boolean {
   const status = state.thread?.status;
-  return state.turn !== undefined || status === "running" || status === "waiting";
+  return state.turn !== undefined || status === "running" || status === "waiting" || state.compacting === true;
 }

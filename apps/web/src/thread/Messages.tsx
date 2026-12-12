@@ -8,10 +8,10 @@ import type { Approval } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Avatar, Button, Icon, type IconName, Lightbox, Spinner } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
 
 import { modelLabel, totalTokens } from "../lib/thread/format.ts";
-import type { Block, ErrorPart, MarkerKind, TimelineItem } from "../lib/thread/timeline.ts";
+import type { Block, Compaction, ErrorPart, MarkerKind, TimelineItem } from "../lib/thread/timeline.ts";
 import { AttachmentThumb } from "./AttachmentThumb.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { type ApprovalSlotProps, useTimelineSlots } from "./slots.ts";
@@ -296,6 +296,53 @@ export function MarkerLine(props: { readonly marker: MarkerKind; readonly at: st
         {text()}
       </div>
     </Show>
+  );
+}
+
+/**
+ * The `compacted` marker (spec m1/04 §Compactação, design/guide-avisos.html `.marker`): a line across
+ * the timeline, "Contexto compactado de 41 mil para 3 mil tokens · Ver resumo", with the summary the
+ * agent goes on from folded below it. The summary is the model's text: rendered as Markdown, never HTML.
+ */
+export function CompactedMarker(props: { readonly compaction: Compaction; readonly at: string }): JSX.Element {
+  const i18n = useI18n();
+  const [open, setOpen] = createSignal(false);
+  const id = `compaction-${createUniqueId()}`;
+  const tokens = (value: number) => i18n.format.number(value, { notation: "compact", maximumFractionDigits: 1 });
+  const text = () => {
+    const { tokensBefore, tokensAfter } = props.compaction;
+    if (tokensBefore !== undefined && tokensAfter !== undefined) {
+      return i18n.t("thread.marker.compactedTokens", { before: tokens(tokensBefore), after: tokens(tokensAfter) });
+    }
+    if (tokensAfter !== undefined) return i18n.t("thread.marker.compactedAfter", { after: tokens(tokensAfter) });
+    return i18n.t("thread.marker.compacted", { time: i18n.format.time(new Date(props.at)) });
+  };
+  return (
+    <div class="compacted">
+      <div class="marker" title={i18n.format.time(new Date(props.at))}>
+        <Icon name="arrows-minimize" />
+        <span>{text()}</span>
+        <Show when={props.compaction.summary !== undefined && props.compaction.summary !== ""}>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            class="marker-link"
+            aria-expanded={open() ? "true" : "false"}
+            aria-controls={id}
+            onClick={() => setOpen(!open())}
+          >
+            {open() ? i18n.t("thread.marker.hideSummary") : i18n.t("thread.marker.showSummary")}
+          </button>
+        </Show>
+      </div>
+      <Show when={open() ? props.compaction.summary : undefined}>
+        {(summary) => (
+          <section id={id} class="compacted-summary" aria-label={i18n.t("thread.marker.summaryLabel")}>
+            <Markdown text={summary()} />
+          </section>
+        )}
+      </Show>
+    </div>
   );
 }
 

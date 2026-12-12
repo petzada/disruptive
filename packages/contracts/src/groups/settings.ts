@@ -38,6 +38,11 @@ export const Settings = Schema.Struct({
    * hundreds of thousands of tokens per turn (spike 0.5.3).
    */
   claudeAiConnectors: Schema.Boolean,
+  /**
+   * When the first run (spec m1/08 §Primeira abertura) was finished or skipped, ISO 8601 UTC.
+   * `null`: never; the app shows it while there is no project.
+   */
+  onboardingCompletedAt: Schema.NullOr(Schema.String),
 });
 export type Settings = typeof Settings.Type;
 
@@ -68,6 +73,7 @@ export const SettingsPatch = Schema.Struct({
   autoCompact: Schema.optionalKey(Settings.fields.autoCompact),
   autoCompactPercent: Schema.optionalKey(Settings.fields.autoCompactPercent),
   claudeAiConnectors: Schema.optionalKey(Settings.fields.claudeAiConnectors),
+  onboardingCompletedAt: Schema.optionalKey(Settings.fields.onboardingCompletedAt),
 });
 export type SettingsPatch = typeof SettingsPatch.Type;
 

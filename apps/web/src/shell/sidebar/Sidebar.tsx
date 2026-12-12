@@ -23,6 +23,7 @@ import {
   VISIBLE_THREADS,
 } from "../../lib/projects/state.ts";
 import { useProjects } from "../../lib/projects/store.ts";
+import { SetupStrip } from "../../onboarding/SetupStrip.tsx";
 import { settingsPath } from "../../settings/sections.ts";
 import { PANEL_IDS } from "../TitleBar.tsx";
 import { AddProjectDialogs, AddProjectNotice, createAddProject, DropOverlay } from "./add/AddProjectDialogs.tsx";
@@ -376,6 +377,7 @@ export function Sidebar(): JSX.Element {
           </Switch>
         </section>
       </div>
+      <SetupStrip />
       <div class="sb-foot">
         <span class="sb-foot-spacer" />
         <IconButton

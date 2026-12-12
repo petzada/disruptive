@@ -23,6 +23,8 @@ export interface ContextState {
   /** `pr.status` of the thread: not asked (no PR), asking, answered, or failed with `prFailure`. */
   prLoad: "idle" | "loading" | "ready" | "error";
   prFailure: Failure | undefined;
+  /** A compaction runs (`ThreadDetail.compacting`, `thread.compacting` … `compacted`/`compactFailed`). */
+  compacting: boolean;
 }
 
 export function emptyContextState(threadId: string): ContextState {
@@ -34,6 +36,7 @@ export function emptyContextState(threadId: string): ContextState {
     pr: undefined,
     prLoad: "idle",
     prFailure: undefined,
+    compacting: false,
   };
 }
 
@@ -65,6 +68,7 @@ function setThread(draft: ContextState, thread: Thread): void {
 export function applyContextSnapshot(draft: ContextState, detail: ThreadDetail): void {
   setThread(draft, detail.thread);
   draft.setupOutput = capOutput(detail.setupOutput ?? "");
+  draft.compacting = detail.compacting === true;
   draft.status = "ready";
 }
 
@@ -93,6 +97,13 @@ export function applyContextEvent(draft: ContextState, event: AdeEvent): boolean
       if (typeof payload.data === "string") draft.setupOutput = capOutput(draft.setupOutput + payload.data);
       return true;
     }
+    case "thread.compacting":
+      draft.compacting = true;
+      return true;
+    case "thread.compacted":
+    case "thread.compactFailed":
+      draft.compacting = false;
+      return true;
     case "pr.updated": {
       if (isRecord(payload.pr) && typeof payload.pr.number === "number") {
         draft.pr = payload.pr as unknown as PrStatus;

@@ -127,6 +127,12 @@ Fonte dos valores: `design/tokens.css`. Guia: `design/guide-foundations.html`. A
   - No painel do bot, Rotinas vem logo depois da Fila. Ligada ou pausada aparece como texto, sem interruptor, para não criar uma peça nova agora.
   - A troca feita numa sessão aparece na conversa do bot com o marcador "Da sessão '…' · Abrir sessão".
   - O campo de instruções cresce até 16 linhas e depois rola.
+- 2026-12-12: **Tela 05 · Primeira abertura no M1 (1.8.1)**, ajustada à spec m1/08 (decisões tomadas sem perguntar):
+  - Três passos em vez dos quatro da tela 05: Boas-vindas (idioma e tema), Ferramentas (git, Claude Code e GitHub nas linhas `.arow`) e Primeiro projeto (o estado "projeto" da tela 05). Cofre e primeiro bot ficam para o M2.
+  - A tela cobre o corpo da casca, sob a barra de título (como Ajustes); a faixa do topo mostra "Passo n de 3" e "Pular por agora".
+  - Um passo com a meta já cumprida aparece com ✓ mesmo à frente; Ferramentas deixada com algo faltando aparece como "pulado".
+  - "Entrar" abre um terminal pequeno dentro do cartão com o comando já digitado; a linha fica verde sozinha quando o login passa.
+  - Faixa "Deixe tudo pronto (n de 4)" nova, acima do rodapé da sidebar: botão fantasma com ícone, texto e contagem, e uma barrinha de progresso de 4px. Abre um menu com git, Claude Code, GitHub e "VPS · em breve"; um item pendente abre a primeira abertura em Ferramentas. Some quando os três disponíveis estão prontos.
 
 ## Questões em aberto
 - **Marca:** antes da nuvem paga, um advogado de marcas faz a busca formal de "Disruptive" (risco conhecido: pedido 99569806 da Disruptive Technologies Research AS nas classes 9 e 42).

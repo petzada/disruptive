@@ -39,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoCompact: true,
   autoCompactPercent: 85,
   claudeAiConnectors: false,
+  onboardingCompletedAt: null,
 };
 
 export const SETTING_KEYS = Object.keys(DEFAULT_SETTINGS) as ReadonlyArray<keyof Settings>;
@@ -50,6 +51,8 @@ export const AUTO_COMPACT_MAX = 95;
 export const MAX_DETECT_ROOTS = 20;
 const MAX_PATH = 1024;
 const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,99}$/;
+/** `YYYY-MM-DDTHH:MM:SS(.sss)Z`, as `Date.prototype.toISOString` writes it. */
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const EFFORTS: ReadonlySet<unknown> = new Set(["low", "medium", "high", "xhigh", "max"]);
 
 export interface SettingsShape {
@@ -100,6 +103,10 @@ export function isValidSetting(key: keyof Settings, value: unknown, which: Which
     case "autoCompact":
     case "claudeAiConnectors":
       return typeof value === "boolean";
+    case "onboardingCompletedAt":
+      return (
+        value === null || (typeof value === "string" && ISO_INSTANT.test(value) && !Number.isNaN(Date.parse(value)))
+      );
     case "autoCompactPercent":
       return (
         typeof value === "number" && Number.isInteger(value) && value >= AUTO_COMPACT_MIN && value <= AUTO_COMPACT_MAX
