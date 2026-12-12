@@ -24,6 +24,16 @@ export {
   WorktreeDirty,
 } from "./errors.ts";
 export { ApprovalDecideRpc, ApprovalRpcs } from "./groups/approval.ts";
+export {
+  DiffBase,
+  DiffDiscardFileRpc,
+  DiffFile,
+  DiffFileStatus,
+  DiffGetRpc,
+  DiffResult,
+  DiffRpcs,
+  GitChanged,
+} from "./groups/diff.ts";
 export { AdeEvent, type AdeEventPayloads, EventsRpcs, EventsSubscribeRpc } from "./groups/events.ts";
 export {
   GitCommitRpc,
@@ -52,6 +62,20 @@ export {
   GitHubSetTokenRpc,
 } from "./groups/github.ts";
 export { MessageDelivery, MessageRpcs, MessageSendRpc, TurnInterruptRpc } from "./groups/message.ts";
+export {
+  PrCheck,
+  PrChecksState,
+  PrFixFailuresRpc,
+  PrNotify,
+  PrReview,
+  PrReviewComment,
+  PrReviewState,
+  PrRpcs,
+  PrState,
+  PrStatus,
+  PrStatusRpc,
+  PrUpdated,
+} from "./groups/pr.ts";
 export {
   ClonePhase,
   CloneProgress,

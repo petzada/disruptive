@@ -10,6 +10,7 @@ import type { NetAddress } from "effect/net";
 import * as Scope from "effect/Scope";
 
 import type { ServerConfig } from "./config.ts";
+import * as DiffService from "./diff/DiffService.ts";
 import * as GitService from "./git/GitService.ts";
 import { makeGitHubClient } from "./github/client.ts";
 import * as GitHubAuth from "./github/GitHubAuth.ts";
@@ -22,6 +23,7 @@ import { layerPersistence } from "./persistence/index.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import * as ClaudeAdapter from "./provider/claude/ClaudeAdapter.ts";
 import type { ProviderAdapter } from "./provider/ProviderAdapter.ts";
+import * as PrWatcher from "./prWatch/PrWatcher.ts";
 import { layerTerminalManagerBun } from "./terminal/index.ts";
 import * as ClaudeShipTextGenerator from "./textGeneration/ClaudeShipTextGenerator.ts";
 import * as ClaudeTitleGenerator from "./textGeneration/ClaudeTitleGenerator.ts";
@@ -51,10 +53,14 @@ export interface AppOptions {
   readonly worktreeSetup?: WorktreeSetup.WorktreeSetupOptions;
   /** Git limits and generation wait of `git.*`. Defaults in `GitService`. */
   readonly git?: GitService.GitServiceOptions;
+  /** Git limits, debounce and patch limits of `diff.*`. Defaults in `DiffService`. */
+  readonly diff?: DiffService.DiffServiceOptions;
   /** Commit and PR texts. Default: Claude (`claude-haiku-5-5`) through the installed Claude Code. */
   readonly shipTextGenerator?: Layer.Layer<ShipTextGenerator>;
   /** Archiving and the cleanup after a merge (sweep period, cleanup on/off). Defaults in `ThreadLifecycle`. */
   readonly lifecycle?: ThreadLifecycle.ThreadLifecycleOptions;
+  /** PR watch: interval, `onPrMerged` hook... Defaults in `PrWatcher`. */
+  readonly prWatch?: PrWatcher.PrWatchOptions;
 }
 
 /**
@@ -81,14 +87,27 @@ export const layerServices = (options: AppOptions = {}) => {
     client: gitOptions.client ?? client,
     token: { keyring, ...(github.token ?? {}), ...(gitOptions.token ?? {}) },
   }).pipe(Layer.provide(options.shipTextGenerator ?? ClaudeShipTextGenerator.layer()));
-  return Layer.mergeAll(
-    WorktreeSetup.layer(options.worktreeSetup).pipe(
-      Layer.provideMerge(
-        Orchestrator.layer(options.orchestrator).pipe(Layer.provide(options.provider ?? ClaudeAdapter.layer())),
+  const prWatchOptions = options.prWatch ?? {};
+  const prWatch = PrWatcher.layer({
+    ...prWatchOptions,
+    client: prWatchOptions.client ?? client,
+    token: { keyring, ...(github.token ?? {}), ...(prWatchOptions.token ?? {}) },
+  });
+  return prWatch.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        WorktreeSetup.layer(options.worktreeSetup).pipe(
+          Layer.provideMerge(
+            Orchestrator.layer(options.orchestrator).pipe(Layer.provide(options.provider ?? ClaudeAdapter.layer())),
+          ),
+        ),
+        git,
+        DiffService.layer({
+          ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
+          ...options.diff,
+        }),
       ),
     ),
-    git,
-  ).pipe(
     Layer.provideMerge(
       ThreadService.layer(options.threads).pipe(Layer.provide(options.titleGenerator ?? ClaudeTitleGenerator.layer())),
     ),
@@ -157,8 +176,19 @@ export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
     ...(options.now === undefined ? {} : { now: options.now }),
   });
   const threads = { worktreesDir: join(config.dataDir, "worktrees"), ...options.threads };
+  // A merged PR (PR watch) runs the worktree cleanup of the life cycle, plus any hook of the caller.
+  const merged = ThreadLifecycle.onPrMergedHook();
+  const callerHook = options.prWatch?.onPrMerged;
+  const prWatch: PrWatcher.PrWatchOptions = {
+    ...options.prWatch,
+    onPrMerged: async (threadId) => {
+      await merged.onPrMerged(threadId);
+      if (callerHook !== undefined) await callerHook(threadId);
+    },
+  };
   return layerLifecycleLog(config).pipe(
     Layer.provideMerge(layerServer(config)),
+    Layer.provideMerge(merged.bind),
     Layer.provideMerge(
       ThreadLifecycle.layer({
         worktreesDir: threads.worktreesDir,
@@ -171,6 +201,7 @@ export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
       layerServices({
         ...options,
         threads,
+        prWatch,
         orchestrator: { attachmentsDir: join(config.dataDir, "attachments"), ...options.orchestrator },
       }),
     ),

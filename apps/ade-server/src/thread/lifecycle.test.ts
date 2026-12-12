@@ -26,7 +26,10 @@ import * as PubSub from "effect/PubSub";
 import * as References from "effect/References";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
 
+import { makeGitHubClient } from "../github/client.ts";
+import { type FakeAnswer, fakeFetch } from "../github/testing.ts";
 import { Orchestrator } from "../orchestration/Orchestrator.ts";
 import { layerServices as layerPersistenceServices } from "../persistence/index.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
@@ -35,11 +38,13 @@ import { type LiveEvent, ProjectEvents } from "../project/ProjectEvents.ts";
 import { ProjectService } from "../project/ProjectService.ts";
 import { AsyncQueue } from "../provider/AsyncQueue.ts";
 import { ProviderAdapter, type ProviderEvent, type ProviderSessionConfig } from "../provider/ProviderAdapter.ts";
+import { PrWatcher } from "../prWatch/PrWatcher.ts";
 import { layerServices } from "../server.ts";
 import { type Terminal, TerminalManager } from "../terminal/TerminalManager.ts";
 import { TitleGenerator } from "../textGeneration/TitleGenerator.ts";
 import {
   layer as layerLifecycle,
+  onPrMergedHook,
   ThreadLifecycle,
   type ThreadLifecycleOptions,
   type ThreadLifecycleShape,
@@ -175,7 +180,7 @@ const fakeTerminals = (open: Array<Terminal>, closed: Array<string>) =>
 
 // --- the app ----------------------------------------------------------------------------------------
 
-type Services = ThreadLifecycle | ThreadService | ProjectService | Orchestrator;
+type Services = ThreadLifecycle | ThreadService | ProjectService | Orchestrator | PrWatcher | SqlClient.SqlClient;
 
 interface App {
   readonly run: <A, E>(effect: Effect.Effect<A, E, Services>) => Promise<A>;
@@ -196,7 +201,10 @@ afterEach(async () => {
 const quiet = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(Effect.provideService(References.MinimumLogLevel, process.env.LC_DEBUG ? "Info" : "Error"));
 
-async function boot(options: ThreadLifecycleOptions = {}): Promise<App> {
+/** A simulated GitHub API for the PR watch (no network): URL → answers. Read at call time. */
+type Routes = Record<string, FakeAnswer | ReadonlyArray<FakeAnswer>>;
+
+async function boot(options: ThreadLifecycleOptions = {}, github: Routes = {}): Promise<App> {
   const dataDir = freshDir("data");
   const worktreesDir = join(dataDir, "worktrees");
   const scope = Effect.runSync(Scope.make());
@@ -204,7 +212,15 @@ async function boot(options: ThreadLifecycleOptions = {}): Promise<App> {
   const terminals: Array<Terminal> = [];
   const closedTerminals: Array<string> = [];
   const fakeTitles = Layer.succeed(TitleGenerator, TitleGenerator.of({ generate: () => Effect.succeed("Título") }));
+  // Wired as in `server.ts`: the PR watch calls the life cycle when a PR is merged.
+  const merged = onPrMergedHook();
   const services = layerServices({
+    prWatch: {
+      client: makeGitHubClient({ fetch: fakeFetch(github).fetch, retries: 0 }),
+      token: { env: { GH_TOKEN: "ghp_test_not_a_real_token_0000000000" }, ghToken: async () => null },
+      autoStart: false,
+      onPrMerged: merged.onPrMerged,
+    },
     titleGenerator: fakeTitles,
     provider: provider.layer,
     projects: { env: testEnv },
@@ -213,14 +229,17 @@ async function boot(options: ThreadLifecycleOptions = {}): Promise<App> {
     // No setup in these repositories: nothing is detected.
     worktreeSetup: { detect: { which: () => null } },
   });
-  const app = layerLifecycle({
-    worktreesDir,
-    env: testEnv,
-    sweepOnStart: false,
-    sweepIntervalMs: 0,
-    orphanMinAgeMs: 0,
-    ...options,
-  }).pipe(
+  const app = merged.bind.pipe(
+    Layer.provideMerge(
+      layerLifecycle({
+        worktreesDir,
+        env: testEnv,
+        sweepOnStart: false,
+        sweepIntervalMs: 0,
+        orphanMinAgeMs: 0,
+        ...options,
+      }),
+    ),
     Layer.provideMerge(fakeTerminals(terminals, closedTerminals)),
     Layer.provideMerge(services),
     Layer.provideMerge(layerPersistenceServices),
@@ -567,6 +586,64 @@ describe("onPrMerged", () => {
     const base = git(project, "rev-parse", "origin/main");
     expect(await ok(app, (l) => l.onPrMerged(thread.id, { headSha: base }))).toBe("kept");
     expect(await ok(app, (l) => l.onPrMerged(thread.id, { headSha: head }))).toBe("archived");
+    expect(existsSync(workspace.path)).toBe(false);
+    expect(hasBranch(project, workspace.branch)).toBe(false);
+  });
+
+  test("wired to the PR watch: a PR merged on GitHub archives the thread", async () => {
+    const { project } = makeRemoteSetup();
+    const api = "https://api.github.com/repos/acme/app";
+    const github: Routes = {};
+    const app = await boot({}, github);
+    const thread = await createThread(app, project);
+    const workspace = worktreeOf(thread);
+    commitFile(workspace.path, "feature.txt", "done\n", "feat: done");
+    git(workspace.path, "push", "-q", "-u", "origin", workspace.branch);
+    const head = git(workspace.path, "rev-parse", "HEAD");
+    // The project as if `origin` were on GitHub (the real remote is the bare folder).
+    await app.run(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE projects SET remote_url = 'https://github.com/acme/app.git' WHERE id = ${thread.projectId}`;
+      }),
+    );
+    await withThreads(app, (t) =>
+      t.setPr({
+        id: thread.id,
+        pr: { number: 7, url: "https://github.com/acme/app/pull/7", state: "open", checks: "none" },
+      }),
+    );
+    github[`${api}/pulls/7`] = {
+      status: 200,
+      body: {
+        number: 7,
+        html_url: "https://github.com/acme/app/pull/7",
+        state: "closed",
+        merged: true,
+        merged_at: "2026-12-12T10:01:00Z",
+        draft: false,
+        mergeable: null,
+        head: { sha: head },
+      },
+    };
+    github[`${api}/commits/${head}/check-runs?per_page=100`] = {
+      status: 200,
+      body: { total_count: 0, check_runs: [] },
+    };
+    github[`${api}/commits/${head}/status?per_page=100`] = { status: 200, body: { state: "success", statuses: [] } };
+    github[`${api}/pulls/7/reviews?per_page=100`] = { status: 200, body: [] };
+    github[`${api}/pulls/7/comments?per_page=100`] = { status: 200, body: [] };
+
+    await app.run(
+      Effect.gen(function* () {
+        yield* (yield* PrWatcher).sweep;
+      }),
+    );
+    const after = await waitFor(async () => {
+      const current = await find(app, thread.id);
+      return current.status === "archived" ? current : undefined;
+    });
+    expect(after.pr?.state).toBe("merged");
     expect(existsSync(workspace.path)).toBe(false);
     expect(hasBranch(project, workspace.branch)).toBe(false);
   });

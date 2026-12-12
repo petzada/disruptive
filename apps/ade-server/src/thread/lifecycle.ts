@@ -27,7 +27,9 @@
  *   its worktree before its row). Never anything outside the worktrees folder, never with changes.
  *
  * Contract for the PR watcher (1.7.3): `onPrMerged(threadId, { headSha })` from this module, through
- * the `ThreadLifecycle` service. `headSha` is the head commit of the merged PR (GitHub `head.sha`).
+ * the `ThreadLifecycle` service; `server.ts` hands it to `PrWatcher` as its `onPrMerged` hook
+ * (`onPrMergedHook`). `headSha` is the head commit of the merged PR (GitHub `head.sha`); without it,
+ * the one saved by the PR watch (`pr_watch.status.headSha`) is used.
  * Port: T3 Code (v0.1.15) `vcs/worktreeRemoval.ts` and the idea of `ThreadSettlementService.ts`.
  */
 import { existsSync, lstatSync, readdirSync, statSync } from "node:fs";
@@ -289,6 +291,15 @@ export const make = (options: ThreadLifecycleOptions = {}) =>
         }),
       );
 
+    /** `headSha` of the PR as the PR watch last read it, if any. */
+    const watchedHeadSha = (threadId: string) =>
+      sql<{ readonly head: string | null }>`
+        SELECT json_extract(status, '$.headSha') AS head FROM pr_watch WHERE thread_id = ${threadId}
+      `.pipe(
+        Effect.map((rows) => rows[0]?.head ?? undefined),
+        Effect.catch(() => Effect.succeed(undefined)),
+      );
+
     /** The cleanup of one merged thread, under its lock. */
     const settleMerged = (threadId: string, headSha: string | undefined) =>
       Effect.gen(function* () {
@@ -306,10 +317,12 @@ export const make = (options: ThreadLifecycleOptions = {}) =>
         const root = yield* repoRootOf(thread);
         if (root === null) return "skipped" as const;
 
+        // Without the head from the caller, the last one the PR watch read (1.7.3, `pr_watch.status`).
+        const head = headSha ?? (yield* watchedHeadSha(threadId));
         const exists = existsSync(workspace.path);
         const clean = exists ? yield* git(() => isWorktreeClean(gitCtx, workspace.path)) : true;
         const hasBranch = yield* git(() => branchExists(gitCtx, root, workspace.branch));
-        const onlyLocal = hasBranch ? yield* git(() => commitsOnlyLocal(gitCtx, root, workspace.branch, headSha)) : 0;
+        const onlyLocal = hasBranch ? yield* git(() => commitsOnlyLocal(gitCtx, root, workspace.branch, head)) : 0;
 
         if (clean && onlyLocal === 0) {
           yield* stopThread(thread);
@@ -509,6 +522,32 @@ export const make = (options: ThreadLifecycleOptions = {}) =>
 
     return ThreadLifecycle.of({ archive, unarchive, keepWorktree, onPrMerged, sweep });
   });
+
+/**
+ * A late-bound hook for `PrWatchOptions.onPrMerged`: the PR watch is built before the life cycle (which
+ * needs the terminals), so `server.ts` passes `hook.onPrMerged` to it and `bind` plugs the service in
+ * once it exists. Before that (and after the app stops), a merge is left to the next sweep.
+ */
+export function onPrMergedHook() {
+  let target: ((threadId: string) => Promise<unknown>) | undefined;
+  return {
+    onPrMerged: async (threadId: string): Promise<void> => {
+      if (target !== undefined) await target(threadId);
+    },
+    bind: Layer.effectDiscard(
+      Effect.gen(function* () {
+        const lifecycle = yield* ThreadLifecycle;
+        const context = yield* Effect.context<never>();
+        target = (threadId) => Effect.runPromiseWith(context)(lifecycle.onPrMerged(threadId));
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            target = undefined;
+          }),
+        );
+      }),
+    ),
+  };
+}
 
 /** `ThreadLifecycle` over the threads, the orchestrator, the setup and the terminals. */
 export const layer = (options: ThreadLifecycleOptions = {}) => Layer.effect(ThreadLifecycle, make(options));

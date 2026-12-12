@@ -3,6 +3,7 @@ import "@disruptive/tokens/fonts.css";
 import "@disruptive/ui/styles.css";
 import "./shell/shell.css";
 import "./shell/sidebar/sidebar.css";
+import "./thread/thread.css";
 import { createI18n, I18nProvider } from "@disruptive/i18n";
 import { render } from "@solidjs/web";
 
@@ -15,9 +16,12 @@ const root = document.getElementById("root");
 if (root === null) throw new Error("#root is missing from index.html");
 
 // The gallery (#/dev/gallery) only exists in dev: `import.meta.env.DEV` is false in the build,
-// so the import is dropped and the gallery never reaches apps/web/dist.
+// so the import is dropped and the gallery never reaches apps/web/dist. Same for the timeline
+// states page (#/dev/timeline).
 if (import.meta.env.DEV && location.hash.startsWith("#/dev/gallery")) {
   void import("./dev/gallery.tsx").then((gallery) => gallery.mount(root));
+} else if (import.meta.env.DEV && location.hash.startsWith("#/dev/timeline")) {
+  void import("./dev/timeline.tsx").then((page) => page.mount(root));
 } else {
   // Before the first render, so the page never shows the wrong theme or language.
   applyInitialTheme();
