@@ -16,7 +16,9 @@ export {
   ProviderNotLoggedIn,
   WorktreeDirty,
 } from "./errors.ts";
+export { ApprovalDecideRpc, ApprovalRpcs } from "./groups/approval.ts";
 export { GitHubListReposRpc, GitHubRepo, GitHubRpcs } from "./groups/github.ts";
+export { MessageDelivery, MessageRpcs, MessageSendRpc, TurnInterruptRpc } from "./groups/message.ts";
 export {
   ClonePhase,
   CloneProgress,
@@ -31,11 +33,20 @@ export {
   ProjectRpcs,
   ProjectUpdateRpc,
 } from "./groups/project.ts";
+export {
+  ClaudeStatus,
+  ProvidersRpcs,
+  ProvidersStatus,
+  ProvidersStatusRpc,
+  ToolStatus,
+} from "./groups/providers.ts";
 export { ServerInfo, ServerInfoRpc, ServerRpcs } from "./groups/server.ts";
 export {
   Approval,
   ApprovalPart,
+  ApprovalQuestion,
   ContextUsage,
+  ErrorPart,
   FileRefPart,
   FolderWorkspace,
   ImagePart,
@@ -59,6 +70,8 @@ export {
   ThreadStatus,
   ThreadWorkspace,
   ToolCallPart,
+  TurnErrorKind,
+  TurnUsage,
   WorktreeWorkspace,
 } from "./groups/thread.ts";
 export { ADE_RPC_PATH, type AdeRpcClient, AdeRpcGroup } from "./rpc.ts";

@@ -7,7 +7,7 @@ Base: o contrato do T3 (`T3/packages/contracts/src/{rpc,orchestrationV2}.ts`), p
 ## Transporte (0.4.3)
 - **Endpoint:** `ws://127.0.0.1:<port>/ws?token=<token>`. O token é conferido em tempo constante antes do upgrade (401 sem ele) e nunca vai para logs.
 - **Serialização:** JSON (`RpcSerialization.layerJson`). O heartbeat do servidor (`{"_tag":"Pong"}` a cada 20 s ocioso) e o ping do cliente já são texto JSON, o socket é só de loopback (o msgpack não economiza nada que importe) e os frames ficam legíveis no devtools.
-- **Código:** um arquivo por grupo em `packages/contracts/src/groups/` (hoje `server.ts`, `project.ts`, `github.ts` e `thread.ts`), unidos em `AdeRpcGroup` (`src/rpc.ts`). Erros em `src/errors.ts`.
+- **Código:** um arquivo por grupo em `packages/contracts/src/groups/` (hoje `server.ts`, `project.ts`, `github.ts`, `thread.ts`, `message.ts`, `approval.ts` e `providers.ts`), unidos em `AdeRpcGroup` (`src/rpc.ts`). Erros em `src/errors.ts`.
 - **Cliente:** `@disruptive/contracts/client`, sem UI e sem framework: `createAdeClient({ endpoint: {url, token} | () => Promise<{url, token}> })` expõe o cliente RPC e o estado da conexão (`connecting | open | reconnecting | closed`) como um observável simples. Reconecta sozinho com backoff exponencial (250 ms, dobrando, teto de 5 s), relendo o endpoint a cada tentativa. A ligação com Solid (`useAde()`) e a origem de `{port, token}` (comando `ade_connection` e evento `ade-restarted` do Tauri, ou `VITE_ADE_URL` em dev web) ficam em `apps/web/src/lib/ade/`.
 
 ## Modelo
@@ -21,15 +21,22 @@ Thread    { id, projectId, title, slug, status: "idle"|"running"|"waiting"|"erro
             providerSessionId?, contextUsage?: { usedTokens, windowTokens },
             pr?: { number, url, state, checks: "pending"|"passing"|"failing"|"none" },
             issue?: { number, url, title }, createdAt, updatedAt, archivedAt? }
-Message   { id, threadId, role: "user"|"assistant"|"system", parts: Part[], createdAt, turnId? }
+Message   { id, threadId, role: "user"|"assistant"|"system", parts: Part[], createdAt, turnId?,
+            usage?: TurnUsage }   // usage: na mensagem do assistente de um turno terminado
 Part      = Text { text } | Image { attachmentId, mime } | FileRef { path, range? }
           | ToolCall { callId, name, input, status, output?, durationMs? }
-          | Thinking { text } | Approval { approvalId } | Marker { kind: "compacted"|"agent-switched"|"worktree-removed" }
+          | Thinking { text } | Approval { approvalId }
+          | Marker { kind: "compacted"|"agent-switched"|"worktree-removed"|"interrupted" }
+          | Error { kind: TurnErrorKind, message, retryable, resetsAt? }
           // No fio, cada parte leva o discriminador `type`: "text" | "image" | "fileRef" | "toolCall"
-          // | "thinking" | "approval" | "marker". ToolCall.status: "running" | "done" | "error".
+          // | "thinking" | "approval" | "marker" | "error". ToolCall.status: "running" | "done" | "error".
+TurnUsage { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd?, durationMs, model? }
+TurnErrorKind = "rate_limit" | "auth" | "overloaded" | "not_installed" | "other"
 QueuedMessage { id, threadId, parts, createdAt }
-Approval  { id, threadId, kind: "tool"|"command"|"file-write"|"other", summary, detail,
-            status: "pending"|"approved"|"denied", decidedAt? }
+Approval  { id, threadId, kind: "tool"|"command"|"file-write"|"other"|"question", summary, detail,
+            status: "pending"|"approved"|"denied", decidedAt?, turnId?, toolName?, input?,
+            questions?: { question, header, options: { label, description }[], multiSelect }[],
+            answers?: Record<question, string>, canRemember? }
 Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 ```
 
@@ -48,16 +55,16 @@ Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 | | `github.listIssues` | `{projectId, query?}` → `{number, title, url, labels}[]` |
 | thread | `thread.list` | `{projectId, includeArchived?}` → `Thread[]`, do `updatedAt` mais recente ao mais antigo |
 | | `thread.create` | `{projectId, text?, parts?, mode?: "worktree"|"folder", issueNumber?, issueTitle?}` → `Thread` (erros: `NotFound`, `GitError`). Ver [Threads (1.2.1)](#threads-121) |
-| | `thread.get` | `{id}` → `{thread, messages: Message[], queue: QueuedMessage[], approvals: Approval[]}` (erro: `NotFound`; até a 1.3.1, `messages`, `queue` e `approvals` vêm vazios) |
+| | `thread.get` | `{id}` → `{thread, messages: Message[], queue: QueuedMessage[], approvals: Approval[]}` (erro: `NotFound`; tudo do mais antigo ao mais novo) |
 | | `thread.rename` | `{id, title}` → `Thread` (erro: `NotFound`; o slug e a branch não mudam; título vazio não muda nada) |
 | | `thread.archive` | `{id, removeWorktree: boolean}` → `{}` |
 | | `thread.setPermissionMode` | `{id, mode}` → `Thread` (erro: `NotFound`) |
 | | `thread.setModel` | `{id, model, effort?}` → `Thread` (erro: `NotFound`; sem `effort`, o esforço é limpo) |
-| message | `message.send` | `{threadId, parts, delivery: "auto"|"now"}` → `{messageId, queued: boolean}` |
+| message | `message.send` | `{threadId, parts, delivery: "auto"|"now"}` → `{messageId, queued: boolean}` (erros: `NotFound`, `ProviderNotInstalled`, `ProviderNotLoggedIn`, `Busy`). Ver [Agente (1.3.1)](#agente-131) |
 | | `queue.remove` | `{threadId, queuedId}` → `{}` |
 | | `queue.edit` | `{threadId, queuedId, parts}` → `{}` |
-| | `turn.interrupt` | `{threadId}` → `{}` |
-| | `approval.decide` | `{approvalId, decision: "approve"|"deny", remember?: boolean}` → `{}` |
+| | `turn.interrupt` | `{threadId}` → `{}` (erro: `NotFound`; sem turno rodando, não faz nada) |
+| approval | `approval.decide` | `{approvalId, decision: "approve"|"deny", remember?: boolean, answers?: Record<question, string>}` → `{}` (erro: `NotFound` se o id não existe ou o pedido já não está pendente) |
 | | `thread.compact` | `{threadId}` → `{}` |
 | composer | `workspace.searchFiles` | `{threadId, query, limit?}` → `{path, kind}[]` |
 | | `attachment.upload` | `{threadId, mime, bytesBase64}` → `{attachmentId}` (máx. 10 MB) |
@@ -78,7 +85,7 @@ Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 | | `terminal.resize` | `{id, cols, rows}` → `{}` |
 | | `terminal.close` | `{id}` → `{}` |
 | settings | `settings.get` / `settings.update` | `Settings` (ver spec m1/08) |
-| providers | `providers.status` | `{}` → `{claude: {installed, loggedIn, version?}, git: {...}, gh: {...}}` |
+| providers | `providers.status` | `{refresh?}` → `{claude: {installed, loggedIn, version?, path?, minVersion, outdated}, git: {installed, version?}}` (cache de 1 min, só da resposta positiva; o `gh` entra na 1.7.x) |
 
 ## Eventos (servidor → UI, assinatura `events.subscribe`)
 
@@ -91,14 +98,30 @@ Cada evento tem `{seq, at, type, ...}`. A UI guarda o último `seq` e, ao recone
 
 Hoje esses eventos já são publicados num `PubSub` (`apps/ade-server/src/project/ProjectEvents.ts`); o `events.subscribe` vai ler o log a partir de `fromSeq` e depois seguir esse `PubSub`.
 - `thread.created` `{thread}`; `thread.updated` `{thread}`: gravados no `EventStore` na mesma transação da tabela `threads` e publicados no mesmo `PubSub` dos projetos. `thread.updated` também chega quando o título gerado substitui o provisório
-- `message.added` `{message}`; `message.delta` `{messageId, partIndex, textDelta}`; `message.partUpdated` `{messageId, partIndex, part}`
+- `message.added` `{threadId, message}`; `message.delta` `{threadId, messageId, partIndex, textDelta}`; `message.partUpdated` `{threadId, messageId, partIndex, part}`. `message.delta` é efêmero (`seq: null`); o `message.partUpdated` do fim da parte traz o texto inteiro, então quem reconecta não perde nada
 - `queue.updated` `{threadId, queue}`
-- `approval.requested` `{approval}`; `approval.resolved` `{approvalId, status}`
-- `turn.started` / `turn.finished` `{threadId, turnId, usage?}`; `turn.error` `{threadId, message, retryable}`
+- `approval.requested` `{threadId, approval}`; `approval.resolved` `{threadId, approvalId, status}`
+- `turn.started` `{threadId, turnId}`; `turn.finished` `{threadId, turnId, outcome: "success"|"interrupted"|"error", usage?}` (todo turno que começou termina com ele); `turn.error` `{threadId, turnId, kind, message, retryable, resetsAt?}` (vem antes do `turn.finished` de um turno com erro, ou sozinho quando o turno nem começou, como sem Claude Code instalado)
 - `terminal.output` `{id, data}`; `terminal.exited` `{id, exitCode}`
 - `git.changed` `{threadId}` (debounce de 500 ms, a partir de um watcher da worktree)
 - `pr.updated` `{threadId, pr}` (polling do GitHub a cada 60 s enquanto há PR aberta)
 - `notification` `{level, titleKey, bodyKey, vars, threadId?}`: a UI decide se vira notificação do sistema (só com a janela sem foco)
+
+## Agente (1.3.1)
+Spec M1-03 §Adaptador e ADR 0003 §Agentes e §Permissão. Código: `apps/ade-server/src/provider/` (adaptador) e `apps/ade-server/src/orchestration/Orchestrator.ts`.
+- **Adaptador** (`ProviderAdapter`): uma sessão por thread, mantida entre os turnos, com as mensagens do usuário como iterável assíncrono (streaming de entrada, pronto para o steer da 1.4.4). Devolve eventos normalizados (texto e pensamento em deltas, ferramentas, pedidos, uso, fim do turno), que o orquestrador vira `Message`/`Part`.
+- **Claude Code** pelo Agent SDK: `pathToClaudeCodeExecutable` = o Claude Code instalado; ambiente do filho sem `ANTHROPIC_*`/`CLAUDE*` herdadas (menos `CLAUDE_CONFIG_DIR`); conectores do claude.ai desligados (`ENABLE_CLAUDEAI_MCP_SERVERS=false`, opção `claudeAiConnectors` para a chave de Ajustes da 1.8.2); `settingSources: user, project, local`; prompt de sistema do Claude Code; `cwd` = pasta da thread; `resume` = `providerSessionId`; modelo `default` = sem `model` (o padrão do Claude Code); `effort` quando é um nível válido.
+- **Permissão:** `auto` → modo `auto` do SDK; `bypass` → `bypassPermissions`. O `canUseTool` fica instalado nos dois modos (como no T3): no `auto` ele recebe o que o classificador manda ao usuário, e em qualquer modo recebe as perguntas (`AskUserQuestion`) e as regras `ask` do próprio usuário. Cada pedido vira um `Approval` (com a parte `approval` na mensagem do assistente) e a thread fica `waiting`. `remember: true` grava a regra sugerida pelo SDK (ou o nome da ferramenta) em `permissions.allow` do `<pasta da thread>/.claude/settings.local.json` e a aplica já na sessão. `canRemember: false` quando o SDK proíbe o "sempre".
+- **Perguntas** (`AskUserQuestion`): `Approval` do tipo `question`, com `questions`; `approval.decide` com `decision: "approve"` e `answers` devolve as respostas ao agente.
+- **Estados:** `running` no turno, `waiting` com aprovação pendente, `idle` depois, `error` depois de um erro do provedor (a próxima mensagem limpa). Mudar modelo, esforço, modo de permissão ou pasta abre uma sessão nova que retoma a anterior.
+- **Fila:** com um turno rodando (ou aprovação pendente), `delivery: "auto"` grava em `queued_messages`, publica `queue.updated` e responde `queued: true`. **O processamento da fila é a 1.4.4**: por ora os itens ficam lá. `delivery: "now"` (steer) também é da 1.4.4; até lá, `Busy` com turno rodando.
+- **Primeira mensagem:** `thread.create` grava a mensagem do usuário e manda ao agente em segundo plano. Sem Claude Code (ou sem login), o turno falha com `turn.error` (`not_installed` ou `auth`), uma parte `error` numa mensagem `system` e a thread em `error`. O `message.send` checa antes e falha com `ProviderNotInstalled` ou `ProviderNotLoggedIn`, sem gravar nada. Uma versão abaixo da mínima (2.1.326) conta como não instalado (`outdated: true` no `providers.status`).
+- **Interromper:** `turn.interrupt` pede ao SDK; os pedidos pendentes viram `denied`; o turno termina com `turn.finished {outcome: "interrupted"}` e uma mensagem `system` com o marcador `interrupted`. Se o provedor não encerrar em 5 s, a sessão é fechada e o turno termina do mesmo jeito.
+- **Erros do provedor:** `turn.error` com `kind` (`rate_limit` com `resetsAt` quando o SDK manda o `rate_limit_event`; `auth` não é `retryable`), e uma parte `error` numa mensagem `system`. Se o processo do CLI cai, o turno termina com erro; se a sessão salva não pôde ser retomada, o `providerSessionId` é limpo e a próxima mensagem começa uma sessão nova.
+- **Uso:** `turn.finished.usage` e `Message.usage` (tokens do turno, custo estimado = diferença do total da sessão; sem custo no primeiro turno de uma sessão retomada); `Thread.contextUsage` com os tokens da última chamada e a janela do modelo.
+- **Recuperação:** ao subir, threads `running` ou `waiting` voltam a `idle` com o marcador `interrupted`, e as aprovações pendentes viram `denied` (a sessão delas acabou). A sessão continua retomável.
+- **Subagentes:** as mensagens dos subagentes (`parent_tool_use_id`) ficam de fora da timeline; a chamada da ferramenta `Agent`/`Task` traz o relatório final como saída.
+- **Política de eventos:** o que é estado durável vai ao `EventStore` na mesma transação da tabela; os deltas de streaming só vão ao canal ao vivo (`ProjectEvents`). O `events.subscribe` ainda não existe.
 
 ## Erros
 Erros tipados com `_tag`: `NotFound`, `NotAFolder`, `GitError {stderr}`, `GitHubAuthMissing`, `GitHubError {status, message}`, `ProviderNotInstalled`, `ProviderNotLoggedIn`, `WorktreeDirty`, `Busy`. Cada um tem uma chave i18n `errors.<tag>`, e os campos são as variáveis da mensagem (`errorMessageKey(error)` devolve `{key, vars}`). Os schemas já existem (0.4.3); cada RPC declara os que pode devolver.

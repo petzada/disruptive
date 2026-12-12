@@ -9,6 +9,7 @@ import * as Migrator from "effect/sql/Migrator";
 import Migration0001 from "./migrations/0001_init.ts";
 import Migration0002 from "./migrations/0002_projects_state.ts";
 import Migration0003 from "./migrations/0003_threads_slug.ts";
+import Migration0004 from "./migrations/0004_agent_turns.ts";
 
 /** Control table of the applied migrations. */
 export const MIGRATIONS_TABLE = "schema_migrations";
@@ -18,6 +19,7 @@ export const migrations = {
   "1_init": Migration0001,
   "2_projects_state": Migration0002,
   "3_threads_slug": Migration0003,
+  "4_agent_turns": Migration0004,
 };
 
 const migrator = Migrator.make({});

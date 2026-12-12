@@ -13,8 +13,11 @@ import type { ServerConfig } from "./config.ts";
 import * as GitHubRepos from "./github/GitHubRepos.ts";
 import { layerRoutes } from "./http.ts";
 import { layerLogging } from "./logging.ts";
+import * as Orchestrator from "./orchestration/Orchestrator.ts";
 import { layerPersistence } from "./persistence/index.ts";
 import * as ProjectService from "./project/ProjectService.ts";
+import * as ClaudeAdapter from "./provider/claude/ClaudeAdapter.ts";
+import type { ProviderAdapter } from "./provider/ProviderAdapter.ts";
 import * as ClaudeTitleGenerator from "./textGeneration/ClaudeTitleGenerator.ts";
 import type { TitleGenerator } from "./textGeneration/TitleGenerator.ts";
 import * as ThreadService from "./thread/ThreadService.ts";
@@ -29,12 +32,22 @@ export interface AppOptions {
   readonly threads?: ThreadService.ThreadServiceOptions;
   /** Thread titles. Default: Claude (`claude-haiku-5-5`) through the installed Claude Code. */
   readonly titleGenerator?: Layer.Layer<TitleGenerator>;
+  /** The agent. Default: Claude Code through the Agent SDK, claude.ai connectors off. */
+  readonly provider?: Layer.Layer<ProviderAdapter>;
+  /** Attachments folder, interrupt timeout... Defaults in `Orchestrator`. */
+  readonly orchestrator?: Orchestrator.OrchestratorOptions;
 }
 
-/** Domain services over the database: projects (and their live events), threads and GitHub. */
+/**
+ * Domain services over the database: projects (and their live events), threads, GitHub, and the
+ * orchestrator of the agent turns. Building it recovers turns a previous run left `running`.
+ */
 export const layerServices = (options: AppOptions = {}) =>
-  ThreadService.layer(options.threads).pipe(
-    Layer.provide(options.titleGenerator ?? ClaudeTitleGenerator.layer()),
+  Orchestrator.layer(options.orchestrator).pipe(
+    Layer.provide(options.provider ?? ClaudeAdapter.layer()),
+    Layer.provideMerge(
+      ThreadService.layer(options.threads).pipe(Layer.provide(options.titleGenerator ?? ClaudeTitleGenerator.layer())),
+    ),
     Layer.provideMerge(Layer.mergeAll(ProjectService.layer(options.projects), GitHubRepos.layer(options.github))),
   );
 
@@ -97,6 +110,7 @@ export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
       layerServices({
         ...options,
         threads: { worktreesDir: join(config.dataDir, "worktrees"), ...options.threads },
+        orchestrator: { attachmentsDir: join(config.dataDir, "attachments"), ...options.orchestrator },
       }),
     ),
     Layer.provideMerge(layerPersistence(config.dataDir)),
