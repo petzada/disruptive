@@ -66,6 +66,8 @@ export interface MenuItemProps {
   /** Text used for type-ahead when the label is not plain text. */
   readonly textValue?: string;
   readonly onSelect?: () => void;
+  /** Extra classes of the item (`warn-item`: amber icon, for a risky choice like "Pular permissões"). */
+  readonly class?: JSX.ClassValue;
   readonly children: JSX.Element;
 }
 
@@ -81,9 +83,9 @@ function ItemContent(props: Omit<MenuItemProps, "onSelect" | "disabled" | "textV
 }
 
 export function MenuItem(props: MenuItemProps): JSX.Element {
-  const rest = omit(props, "icon", "detail", "shortcut", "destructive", "children");
+  const rest = omit(props, "icon", "detail", "shortcut", "destructive", "children", "class");
   return (
-    <KMenu.Item {...rest} class={["nav-item", { "danger-item": props.destructive === true }]}>
+    <KMenu.Item {...rest} class={["nav-item", { "danger-item": props.destructive === true }, props.class]}>
       <ItemContent icon={props.icon} detail={props.detail} shortcut={props.shortcut}>
         {props.children}
       </ItemContent>
@@ -94,13 +96,15 @@ export function MenuItem(props: MenuItemProps): JSX.Element {
 export interface MenuCheckboxItemProps extends Omit<MenuItemProps, "onSelect" | "destructive"> {
   readonly checked: boolean;
   readonly onChange?: (checked: boolean) => void;
+  /** Close the menu after picking (a choice among options, like a mode). Default: stays open. */
+  readonly closeOnSelect?: boolean;
 }
 
 /** Item with a ✓ at the end when chosen (role="menuitemcheckbox"). */
 export function MenuCheckboxItem(props: MenuCheckboxItemProps): JSX.Element {
-  const rest = omit(props, "icon", "detail", "shortcut", "children");
+  const rest = omit(props, "icon", "detail", "shortcut", "children", "class");
   return (
-    <KMenu.CheckboxItem {...rest} class="nav-item">
+    <KMenu.CheckboxItem {...rest} class={["nav-item", props.class]}>
       <ItemContent icon={props.icon} detail={props.detail} shortcut={props.shortcut}>
         {props.children}
       </ItemContent>
