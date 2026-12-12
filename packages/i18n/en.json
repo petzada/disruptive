@@ -393,7 +393,12 @@
       "interrupted": "Stopped by you at {time}",
       "compacted": "Conversation compacted at {time}",
       "agentSwitched": "Agent switched at {time}",
-      "worktreeRemoved": "Worktree removed at {time}"
+      "worktreeRemoved": "Worktree removed at {time}",
+      "compactedTokens": "Context compacted from {before} to {after} tokens",
+      "compactedAfter": "Context compacted to {after} tokens",
+      "showSummary": "Show summary",
+      "hideSummary": "Hide summary",
+      "summaryLabel": "Summary the agent goes on from"
     },
     "error": {
       "rate_limit": "Claude hit its usage limit.",
@@ -481,7 +486,8 @@
       "stopHint": "Stop (Esc twice or Ctrl+.)",
       "queueHint": "Queue (Enter) · Send now (Ctrl+Enter)",
       "sendOptions": "Other ways to send",
-      "workInFolder": "Work in the current folder"
+      "workInFolder": "Work in the current folder",
+      "placeholderCompacting": "Compacting the conversation. What you send goes to the queue."
     },
     "footer": {
       "label": "Thread status",
@@ -613,6 +619,12 @@
       "rejectedType": "Can't attach {name}: images must be png, jpg, gif or webp.",
       "rejectedSize": "Can't attach {name}: it's over 10 MB.",
       "rejectedCount": "Can't attach {name}: up to {max} images per message."
+    },
+    "compaction": {
+      "running": "Compacting the conversation…",
+      "runningHint": "The agent is summarizing the conversation. Messages wait in the queue.",
+      "failed": "Couldn't compact the conversation: {message}. Nothing was lost.",
+      "done": "Conversation compacted."
     }
   },
   "issues": {
@@ -765,7 +777,10 @@
       "none": "Shows up after the agent's first answer.",
       "label": "Context used: {percent}%",
       "warn": "Over 70% of the window in use.",
-      "danger": "Over 85% of the window in use. The agent may compact the conversation."
+      "danger": "Over 85% of the window in use. The agent may compact the conversation.",
+      "compact": "Compact now",
+      "compacting": "Compacting…",
+      "compactHint": "Summarizes the conversation; the agent goes on from the summary. The history stays visible."
     },
     "agent": {
       "title": "Agent",

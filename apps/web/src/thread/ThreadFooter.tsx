@@ -21,6 +21,11 @@ export interface ThreadFooterProps {
 export function ThreadFooter(props: ThreadFooterProps): JSX.Element {
   const i18n = useI18n();
   const percent = createMemo(() => contextPercent(props.thread?.contextUsage));
+  // 0% is a value (a fresh or just compacted conversation), not "no data".
+  const meter = createMemo(() => {
+    const value = percent();
+    return value === undefined ? undefined : { value };
+  });
   const compact = (value: number) => i18n.format.number(value, { notation: "compact", maximumFractionDigits: 1 });
   const lastTurn = createMemo(() => {
     const usage = props.lastUsage;
@@ -60,20 +65,20 @@ export function ThreadFooter(props: ThreadFooterProps): JSX.Element {
       <Show when={lastTurn()}>
         {(text) => <span class="foot-item">{i18n.t("thread.footer.lastTurn", { usage: text() })}</span>}
       </Show>
-      <Show when={percent()}>
-        {(value) => (
+      <Show when={meter()}>
+        {(current) => (
           <span
-            class={["ctx", contextLevel(value())]}
-            style={{ "--p": String(value()) }}
+            class={["ctx", contextLevel(current().value)]}
+            style={{ "--p": String(current().value) }}
             role="img"
-            aria-label={i18n.t("thread.footer.context", { percent: value() })}
+            aria-label={i18n.t("thread.footer.context", { percent: current().value })}
             title={i18n.t("thread.footer.contextTitle", {
               used: compact(props.thread?.contextUsage?.usedTokens ?? 0),
               window: compact(props.thread?.contextUsage?.windowTokens ?? 0),
             })}
           >
             <span class="ctx-ring" aria-hidden="true" />
-            {value()}%
+            {current().value}%
           </span>
         )}
       </Show>

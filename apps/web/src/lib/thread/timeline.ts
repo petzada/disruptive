@@ -9,7 +9,21 @@ import type { Message, Part, TurnUsage } from "@disruptive/contracts";
 import type { ToolCall } from "./tools.ts";
 
 export type ErrorPart = Extract<Part, { type: "error" }>;
-export type MarkerKind = Extract<Part, { type: "marker" }>["kind"];
+export type MarkerPart = Extract<Part, { type: "marker" }>;
+export type MarkerKind = MarkerPart["kind"];
+
+/** What a `compacted` marker tells: the summary and the tokens before and after. */
+export interface Compaction {
+  readonly summary: string | undefined;
+  readonly tokensBefore: number | undefined;
+  readonly tokensAfter: number | undefined;
+}
+
+/** The compaction of a `compacted` marker; undefined for the other markers. */
+export function compactionOf(part: MarkerPart): Compaction | undefined {
+  if (part.kind !== "compacted") return undefined;
+  return { summary: part.summary, tokensBefore: part.tokensBefore, tokensAfter: part.tokensAfter };
+}
 
 export type Block =
   | { readonly kind: "text"; readonly key: string; readonly text: string; readonly streaming: boolean }
@@ -43,6 +57,8 @@ export type TimelineItem =
       readonly key: string;
       readonly marker: MarkerKind;
       readonly at: string;
+      /** `compacted`: the summary and the tokens (the line "Contexto compactado de X para Y tokens"). */
+      readonly compaction?: Compaction | undefined;
     }
   | {
       readonly kind: "error";
@@ -147,8 +163,9 @@ export function buildTimeline(messages: ReadonlyArray<Message>, liveTurnId: stri
     }
     message.parts.forEach((part, index) => {
       const key = `${message.id}:${index}`;
-      if (part.type === "marker") items.push({ kind: "marker", key, marker: part.kind, at: message.createdAt });
-      else if (part.type === "error") {
+      if (part.type === "marker") {
+        items.push({ kind: "marker", key, marker: part.kind, at: message.createdAt, compaction: compactionOf(part) });
+      } else if (part.type === "error") {
         lastError = items.length;
         items.push({ kind: "error", key, error: part, at: message.createdAt, latest: false });
       }

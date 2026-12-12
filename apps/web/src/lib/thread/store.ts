@@ -50,6 +50,13 @@ export interface ThreadController {
   readonly setModel: (model: string, effort: string | undefined) => Promise<boolean>;
   /** `workspace.searchFiles` in the thread's worktree. Rejects when the server fails. */
   readonly searchFiles: (query: string) => Promise<ReadonlyArray<WorkspaceEntry>>;
+  /**
+   * Compacts the conversation (`thread.compact`, `/compact`): the server summarizes it now, or when the
+   * running turn ends. Resolves true when the server took it.
+   */
+  readonly compact: () => Promise<boolean>;
+  /** Hides the notice of a failed compaction. */
+  readonly dismissCompactError: () => void;
   /** Stops the running turn (`turn.interrupt`). */
   readonly interrupt: () => Promise<void>;
   /** Sends the last message of the user again (error card). */
@@ -243,6 +250,11 @@ export function createThreadController(client: RpcClient | undefined, threadId: 
       }
     },
     send,
+    compact: () => ok((rpc) => rpc.run((api) => api["thread.compact"]({ threadId }))),
+    dismissCompactError: () =>
+      setState((draft) => {
+        draft.compactError = undefined;
+      }),
     interrupt: async () => {
       await call((rpc) => rpc.run((api) => api["turn.interrupt"]({ threadId })));
     },

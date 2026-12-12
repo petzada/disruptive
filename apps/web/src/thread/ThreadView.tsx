@@ -11,8 +11,10 @@
  *
  * Commands (`/`, 1.4.3): the composer lists `commands.list` of the thread. The built-ins run here:
  * `/review` opens the diff (`onReview`), `/model` and `/permissions` open their menus, `/clear` opens a
- * new thread in the project (`onNewThread`) and `/compact` asks Claude Code to compact (its own
- * `/compact`, until `thread.compact`).
+ * new thread in the project (`onNewThread`) and `/compact` compacts the conversation (`thread.compact`).
+ *
+ * Compaction (1.4.5): while it runs, the composer says so and what you send goes to the queue (there
+ * is no turn to stop); a failure shows a notice above the composer.
  */
 import type { BuiltinCommand, MessageDelivery, Part } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
@@ -103,6 +105,8 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
   const controller = createThreadController(ade.client, props.threadId);
   const state = controller.state;
   const busy = createMemo(() => isBusy(state));
+  /** Compacting between turns: nothing to stop. */
+  const compactingNow = createMemo(() => state.compacting && state.turn === undefined);
   const [retrying, setRetrying] = createSignal(false);
   let timeline: TimelineControls | undefined;
   let root: HTMLDivElement | undefined;
@@ -168,7 +172,7 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
     const actions: Partial<Record<BuiltinCommand, () => void>> = {
       model: () => setModelOpen(true),
       permissions: () => setPermissionOpen(true),
-      compact: () => void send([{ type: "text", text: "/compact" }], "auto"),
+      compact: () => void controller.compact(),
     };
     const review = props.onReview;
     if (review !== undefined) actions.review = review;
@@ -196,6 +200,7 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
   const offline = () => ade.state() !== "open";
   const placeholder = () => {
     if (ade.client === undefined || offline()) return i18n.t("thread.composer.noServer");
+    if (compactingNow()) return i18n.t("thread.composer.placeholderCompacting");
     return busy() ? i18n.t("thread.composer.placeholderBusy") : i18n.t("thread.composer.placeholder");
   };
 
@@ -316,7 +321,7 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
         busy={busy()}
         autofocus
         onSend={send}
-        onStop={() => void controller.interrupt()}
+        onStop={compactingNow() ? undefined : () => void controller.interrupt()}
         search={controller.searchFiles}
         commands={ade.client === undefined ? undefined : listCommands}
         builtinActions={builtinActions()}
@@ -344,6 +349,15 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
                   <Icon name="alert-circle" />
                   <span class="notice-text">{i18n.t(failure().key as TranslationKey, failure().vars)}</span>
                   <IconButton size="sm" icon="x" label={i18n.t("ui.close")} onClick={controller.dismissFailure} />
+                </div>
+              )}
+            </Show>
+            <Show when={state.compactError}>
+              {(message) => (
+                <div class="notice danger" role="alert">
+                  <Icon name="alert-circle" />
+                  <span class="notice-text">{i18n.t("thread.compaction.failed", { message: message() })}</span>
+                  <IconButton size="sm" icon="x" label={i18n.t("ui.close")} onClick={controller.dismissCompactError} />
                 </div>
               )}
             </Show>

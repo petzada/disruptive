@@ -393,7 +393,12 @@
       "interrupted": "Parada por você às {time}",
       "compacted": "Conversa compactada às {time}",
       "agentSwitched": "Agente trocado às {time}",
-      "worktreeRemoved": "Worktree removida às {time}"
+      "worktreeRemoved": "Worktree removida às {time}",
+      "compactedTokens": "Contexto compactado de {before} para {after} tokens",
+      "compactedAfter": "Contexto compactado para {after} tokens",
+      "showSummary": "Ver resumo",
+      "hideSummary": "Esconder resumo",
+      "summaryLabel": "Resumo que o agente usa daqui em diante"
     },
     "error": {
       "rate_limit": "O Claude atingiu o limite de uso.",
@@ -481,7 +486,8 @@
       "stopHint": "Parar (Esc duas vezes ou Ctrl+.)",
       "queueHint": "Pôr na fila (Enter) · Enviar agora (Ctrl+Enter)",
       "sendOptions": "Outras formas de enviar",
-      "workInFolder": "Trabalhar na pasta atual"
+      "workInFolder": "Trabalhar na pasta atual",
+      "placeholderCompacting": "Compactando a conversa. O que você enviar entra na fila."
     },
     "footer": {
       "label": "Estado da thread",
@@ -613,6 +619,12 @@
       "rejectedType": "Não dá para anexar {name}: imagens só em png, jpg, gif ou webp.",
       "rejectedSize": "Não dá para anexar {name}: passa de 10 MB.",
       "rejectedCount": "Não dá para anexar {name}: são até {max} imagens por mensagem."
+    },
+    "compaction": {
+      "running": "Compactando a conversa…",
+      "runningHint": "O agente está resumindo a conversa. As mensagens esperam na fila.",
+      "failed": "Não consegui compactar a conversa: {message}. Nada foi perdido.",
+      "done": "Conversa compactada."
     }
   },
   "issues": {
@@ -765,7 +777,10 @@
       "none": "Aparece depois da primeira resposta do agente.",
       "label": "Contexto usado: {percent}%",
       "warn": "Mais de 70% da janela em uso.",
-      "danger": "Mais de 85% da janela em uso. O agente pode compactar a conversa."
+      "danger": "Mais de 85% da janela em uso. O agente pode compactar a conversa.",
+      "compact": "Compactar agora",
+      "compacting": "Compactando…",
+      "compactHint": "Resume a conversa e o agente continua a partir do resumo. O histórico continua visível."
     },
     "agent": {
       "title": "Agente",
