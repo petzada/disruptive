@@ -189,16 +189,18 @@ describe("the bun of an install (issue #145)", () => {
   test("never the server's own executable (the compiled sidecar), even when it is what the PATH finds", () => {
     const dir = freshDir("bun-exec");
     writeFiles(dir, { "bun.lock": "" });
-    const sidecar = "C:\\Apps\\disruptive\\disruptive-ade.exe";
+    // The fallback looks at real files: the platform of the runner.
+    const exe = isWindows ? "bun.exe" : "bun";
+    const sidecar = isWindows ? "C:\\Apps\\disruptive\\disruptive-ade.exe" : "/opt/disruptive/disruptive-ade";
     const home = freshDir("home");
-    writeFiles(home, { ".bun/bin/bun.exe": "" });
+    writeFiles(home, { [`.bun/bin/${exe}`]: "" });
     const plan = detectSetup(dir, {
-      platform: "win32",
-      env: { USERPROFILE: home },
+      platform: process.platform,
+      env: { USERPROFILE: home, HOME: home },
       which: which({ bun: sidecar }),
       execPath: sidecar,
     });
-    expect(plan?.argv).toEqual([join(home, ".bun", "bin", "bun.exe"), "install"]);
+    expect(plan?.argv).toEqual([join(home, ".bun", "bin", exe), "install"]);
     expect(plan?.argv[0]).not.toBe(sidecar);
   });
 
