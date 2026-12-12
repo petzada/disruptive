@@ -7,19 +7,30 @@
  *   calls `resync()` to load a snapshot (`project.list`, `thread.list`...). Events that arrive while
  *   the snapshot loads are held and delivered after it, in order, so nothing is lost in between.
  * - A durable event at or below the cursor is a duplicate and is dropped.
+ * - `resyncOnReconnect`: every connection loads the snapshot again (live only, no `fromSeq`). For a
+ *   view whose snapshot is cheap and whose live feed is not all durable (the timeline of a thread:
+ *   `message.delta` is never replayed), so what was missed while offline comes back with it.
  */
 import type { AdeEvent } from "@disruptive/contracts";
 import type { AdeClient } from "@disruptive/contracts/client";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
+/** How an event reached `onEvent`. */
+export interface EventDelivery {
+  /** True when it arrived while the snapshot was loading and was held until it was in. */
+  readonly held: boolean;
+}
+
 export interface FollowEventsOptions {
   /** Called with every event, in order. */
-  readonly onEvent: (event: AdeEvent) => void;
+  readonly onEvent: (event: AdeEvent, delivery: EventDelivery) => void;
   /** Loads the snapshot when there is no cursor to replay from. A rejection retries the subscription. */
   readonly resync: () => Promise<void>;
   /** Wait before subscribing again after the stream ended while the socket is still open. Default 1 s. */
   readonly retryMs?: number;
+  /** Load the snapshot on every connection instead of replaying from the cursor. Default false. */
+  readonly resyncOnReconnect?: boolean;
 }
 
 export interface EventFollower {
@@ -37,25 +48,25 @@ export function followEvents(client: Subscribable, options: FollowEventsOptions)
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   const retryMs = options.retryMs ?? 1000;
 
-  const deliver = (event: AdeEvent) => {
+  const deliver = (event: AdeEvent, held: boolean) => {
     if (event.seq !== null) {
       if (lastSeq !== undefined && event.seq <= lastSeq) return;
       lastSeq = event.seq;
     }
-    options.onEvent(event);
+    options.onEvent(event, { held });
   };
 
   const start = () => {
     if (stopped || running !== undefined) return;
     const abort = new AbortController();
     running = abort;
-    const fromSeq = lastSeq;
+    const fromSeq = options.resyncOnReconnect === true ? undefined : lastSeq;
     // Without a cursor, hold the events until the snapshot is in.
     let held: AdeEvent[] | undefined = fromSeq === undefined ? [] : undefined;
     const receive = (event: AdeEvent) => {
       if (abort.signal.aborted) return;
       if (held !== undefined) held.push(event);
-      else deliver(event);
+      else deliver(event, false);
     };
 
     const subscription = Effect.flatMap(client.client, (rpc) =>
@@ -74,7 +85,7 @@ export function followEvents(client: Subscribable, options: FollowEventsOptions)
             if (abort.signal.aborted) return;
             const pending = held ?? [];
             held = undefined;
-            for (const event of pending) deliver(event);
+            for (const event of pending) deliver(event, true);
           },
           () => abort.abort(),
         );

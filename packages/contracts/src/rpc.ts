@@ -6,6 +6,7 @@ import type * as RpcClient from "effect/rpc/RpcClient";
 import type * as RpcClientError from "effect/rpc/RpcClientError";
 
 import { ApprovalRpcs } from "./groups/approval.ts";
+import { DiffRpcs } from "./groups/diff.ts";
 import { EventsRpcs } from "./groups/events.ts";
 import { GitRpcs } from "./groups/git.ts";
 import { GitHubRpcs } from "./groups/github.ts";
@@ -34,6 +35,7 @@ export const AdeRpcGroup = ServerRpcs.merge(
   EventsRpcs,
   GitRpcs,
   PrRpcs,
+  DiffRpcs,
 );
 export type AdeRpcGroup = typeof AdeRpcGroup;
 
