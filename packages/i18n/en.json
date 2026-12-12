@@ -1131,9 +1131,57 @@
     },
     "about": {
       "title": "About",
-      "appVersion": "App version: {version}",
-      "serverVersion": "Server version: {version}",
-      "attribution": "Based on agentes.chat by AGENTESCHAT, LLC"
+      "versionSection": "Version",
+      "app": "disruptive",
+      "appVersion": "Version {version}",
+      "server": "Local server",
+      "serverVersion": "Version {version}",
+      "serverPending": "Waiting for the server to answer.",
+      "update": {
+        "check": "Check for updates",
+        "restart": "Restart and update",
+        "retry": "Try again",
+        "idle": "Checks on its own at startup and every 6 h.",
+        "checking": "Checking for updates…",
+        "upToDate": "You are on the latest version.",
+        "available": "Version {version} is available. Downloading…",
+        "downloading": "Downloading version {version}…",
+        "downloadingPercent": "Downloading version {version}: {percent}%",
+        "progress": "Update download",
+        "ready": "Version {version} is ready to install.",
+        "waiting": {
+          "one": "Version {version} installs when {count} turn finishes.",
+          "other": "Version {version} installs when {count} turns finish."
+        },
+        "installing": "Installing version {version}. The app closes and opens again.",
+        "error": {
+          "check": "Could not check for updates.",
+          "download": "Could not download the update.",
+          "install": "Could not install the update."
+        },
+        "errorDetail": "Detail: {message}",
+        "noKey": "Automatic updates are unavailable in this build.",
+        "noKeyDetail": "This build has no updater signing key. Install new versions with the release installer.",
+        "browser": "In the browser, updates come through the desktop app.",
+        "notes": "What's new in {version}",
+        "notice": "Version {version} of disruptive is ready.",
+        "noticeLater": "Later"
+      },
+      "legalSection": "License and source",
+      "license": "License",
+      "licenseCaption": "disruptive is free software, under the GNU Affero General Public License, version 3 (AGPL-3.0-only). It comes with no warranty.",
+      "licenseView": "View license",
+      "licenseOnline": "Open on gnu.org",
+      "source": "Source code",
+      "sourceCaption": "The AGPL gives you the source code of this version, with its changes.",
+      "sourceOpen": "Open the repository",
+      "notices": "Third-party notices",
+      "noticesCaption": "Where the parts of disruptive come from, and the license of each one.",
+      "noticesView": "View notices",
+      "docLoading": "Loading the text…",
+      "docFailed": "Could not open the text.",
+      "close": "Close",
+      "newWindow": "(opens outside the app)"
     }
   },
   "ui": {

@@ -14,11 +14,11 @@ describe("t()", () => {
 
   test("interpolates {name} and keeps unknown placeholders", () => {
     const i18n = createI18n({ locale: "pt-BR" });
-    expect(i18n.t("settings.about.serverVersion", { version: "0.1.0" })).toBe("Versão do servidor: 0.1.0");
+    expect(i18n.t("settings.about.serverVersion", { version: "0.1.0" })).toBe("Versão 0.1.0");
     expect(i18n.t("errors.GitHubError", { status: 404, message: "Not Found" })).toBe(
       "O GitHub respondeu com erro 404: Not Found",
     );
-    expect(i18n.t("settings.about.serverVersion")).toBe("Versão do servidor: {version}");
+    expect(i18n.t("settings.about.serverVersion")).toBe("Versão {version}");
   });
 
   test("plural in pt-BR (0 and 1 are singular)", () => {

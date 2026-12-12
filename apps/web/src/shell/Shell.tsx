@@ -14,6 +14,7 @@ import { usePrefs } from "../lib/prefs/context.ts";
 import { PANEL_SIZE_KEYS, PANEL_SIZES, panelForShortcut } from "../lib/prefs/layout.ts";
 import { useProjects } from "../lib/projects/store.ts";
 import { TerminalsProvider } from "../lib/terminal/store.ts";
+import { UpdateNotice } from "../settings/about/UpdateNotice.tsx";
 import { TerminalPanel } from "../terminal/TerminalPanel.tsx";
 import { ConnectionBanner } from "./ConnectionStatus.tsx";
 import { Sidebar, threadIdFromPath } from "./sidebar/Sidebar.tsx";
@@ -115,6 +116,7 @@ export function Shell(props: { readonly children?: JSX.Element }): JSX.Element {
         <div class="shell">
           <TitleBar />
           <ConnectionBanner />
+          <UpdateNotice />
           <div class="shell-body">
             <SplitPane
               class={["shell-split", { "is-collapsed": !prefs.panels.sidebar }]}

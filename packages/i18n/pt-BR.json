@@ -1131,9 +1131,57 @@
     },
     "about": {
       "title": "Sobre",
-      "appVersion": "Versão do app: {version}",
-      "serverVersion": "Versão do servidor: {version}",
-      "attribution": "Based on agentes.chat by AGENTESCHAT, LLC"
+      "versionSection": "Versão",
+      "app": "disruptive",
+      "appVersion": "Versão {version}",
+      "server": "Servidor local",
+      "serverVersion": "Versão {version}",
+      "serverPending": "Esperando o servidor responder.",
+      "update": {
+        "check": "Procurar atualizações",
+        "restart": "Reiniciar e atualizar",
+        "retry": "Tentar de novo",
+        "idle": "Procura sozinho ao abrir e a cada 6 h.",
+        "checking": "Procurando atualizações…",
+        "upToDate": "Você está na versão mais recente.",
+        "available": "A versão {version} está disponível. Baixando…",
+        "downloading": "Baixando a versão {version}…",
+        "downloadingPercent": "Baixando a versão {version}: {percent}%",
+        "progress": "Download da atualização",
+        "ready": "A versão {version} está pronta para instalar.",
+        "waiting": {
+          "one": "A versão {version} instala quando {count} turno terminar.",
+          "other": "A versão {version} instala quando {count} turnos terminarem."
+        },
+        "installing": "Instalando a versão {version}. O app fecha e abre de novo.",
+        "error": {
+          "check": "Não deu para procurar atualizações.",
+          "download": "Não deu para baixar a atualização.",
+          "install": "Não deu para instalar a atualização."
+        },
+        "errorDetail": "Detalhe: {message}",
+        "noKey": "Atualização automática indisponível nesta build.",
+        "noKeyDetail": "Esta build não tem a chave de assinatura do updater. Instale versões novas pelo instalador do release.",
+        "browser": "No navegador, a atualização vem pelo app desktop.",
+        "notes": "Novidades da versão {version}",
+        "notice": "A versão {version} do disruptive está pronta.",
+        "noticeLater": "Depois"
+      },
+      "legalSection": "Licença e código",
+      "license": "Licença",
+      "licenseCaption": "O disruptive é software livre, sob a GNU Affero General Public License, versão 3 (AGPL-3.0-only). Ele vem sem garantia nenhuma.",
+      "licenseView": "Ver licença",
+      "licenseOnline": "Abrir em gnu.org",
+      "source": "Código-fonte",
+      "sourceCaption": "A AGPL garante a você o código-fonte desta versão, com as mudanças.",
+      "sourceOpen": "Abrir o repositório",
+      "notices": "Avisos de terceiros",
+      "noticesCaption": "De onde vêm as partes do disruptive e as licenças de cada uma.",
+      "noticesView": "Ver avisos",
+      "docLoading": "Carregando o texto…",
+      "docFailed": "Não consegui abrir o texto.",
+      "close": "Fechar",
+      "newWindow": "(abre fora do app)"
     }
   },
   "ui": {
