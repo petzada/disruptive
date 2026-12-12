@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { DiffFile } from "@disruptive/contracts";
-import { createI18n } from "@disruptive/i18n";
-
+import { setupDom } from "../../../packages/ui/test/setup.ts";
 import { commentLabels, type DiffComment, formatCommentsMessage, selectionOf } from "../src/lib/diff/comments.ts";
 import { parsePatch, splitRows, unifiedRows } from "../src/lib/diff/patch.ts";
 import { stepFile, treeOrder, treeRows } from "../src/lib/diff/tree.ts";
+
+// Every test file shares one process: loading the i18n package (and its Solid context) before
+// setupDom() would cache Solid's server build and break the DOM tests that run later.
+setupDom();
+const { createI18n } = await import("@disruptive/i18n");
 
 const PATCH = [
   "diff --git a/src/tax.ts b/src/tax.ts",
