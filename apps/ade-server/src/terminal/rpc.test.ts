@@ -13,15 +13,6 @@ import { type RunningServer, startServer } from "../server.ts";
 import { isBunTerminalAvailable } from "./BunPtyAdapter.ts";
 import { stripAnsi } from "./testing.ts";
 
-// DIAGNÓSTICO TEMPORÁRIO (CI Linux): remover antes do merge.
-if (process.env.CI && process.platform !== "win32") {
-  console.error(`[diag] loaded ${import.meta.path} at ${new Date().toISOString()}`);
-  setTimeout(() => {
-    console.error(`[diag] watchdog fired in ${import.meta.path}`);
-    process.exit(3);
-  }, 240_000).unref();
-}
-
 const TOKEN = "ef".repeat(32);
 const windows = process.platform === "win32";
 
@@ -42,9 +33,7 @@ afterAll(async () => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-describe.skipIf(
-  !isBunTerminalAvailable() || (process.platform !== "win32" && !!process.env.CI && !process.env.DSR_INNER),
-)("terminal.* over RPC", () => {
+describe.skipIf(!isBunTerminalAvailable())("terminal.* over RPC", () => {
   test("create, subscribe, write, see the output, list and close", async () => {
     let text = "";
     // Subscribe before creating, so no output is missed.

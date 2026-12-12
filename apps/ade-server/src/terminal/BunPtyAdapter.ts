@@ -6,7 +6,7 @@
  * What the verification taught, and this adapter handles:
  * - `proc.kill()` only kills the shell. A foreground child (e.g. `ping -t`) survives while the
  *   pseudo-console exists, so `kill()` ends the whole tree first (`taskkill /T /F` on Windows,
- *   SIGHUP then SIGKILL to the descendants on POSIX) and only then closes the terminal.
+ *   SIGKILL to the shell and its descendants on POSIX) and only then closes the terminal.
  * - The terminal's own `exit` callback only fires after `close()`: the end of the shell is
  *   observed through `proc.exited`.
  * - `bun-types` 1.4.5 says `terminal` is POSIX only. It works on Windows; keep Bun pinned.
@@ -18,15 +18,8 @@ import { PtyAdapter, type PtyExitEvent, type PtyProcess, PtySpawnError, type Pty
 
 const ADAPTER = "Bun.Terminal";
 
-// DIAGNÓSTICO TEMPORÁRIO (CI Linux): remover antes do merge.
-const dbg = (...args: unknown[]) => {
-  if (process.env.CI && process.platform !== "win32") console.error(`[pty ${new Date().toISOString()}]`, ...args);
-};
-
 /** How long `kill()` waits for the shell to go away before giving up on it. */
 const KILL_WAIT_MS = 3_000;
-/** POSIX: grace between SIGHUP and SIGKILL. */
-const POSIX_HANGUP_GRACE_MS = 500;
 /** After the shell ends on its own, how long the last output gets before the terminal is closed. */
 const EXIT_DRAIN_MS = 250;
 
@@ -86,16 +79,11 @@ async function killTreeWindows(pid: number): Promise<void> {
   }
 }
 
-async function killTreePosix(pid: number, exited: Promise<unknown>): Promise<void> {
+async function killTreePosix(pid: number): Promise<void> {
   const descendants = await posixDescendants(pid);
-  dbg("descendants", pid, descendants);
-  // An interactive shell forwards SIGHUP to its jobs, which live in their own process groups.
-  signal(pid, "SIGHUP");
-  for (const child of descendants) signal(child, "SIGHUP");
-  if (await within(exited, POSIX_HANGUP_GRACE_MS)) {
-    for (const child of descendants) signal(child, "SIGKILL");
-    return;
-  }
+  // SIGKILL only. No SIGHUP: the shell may share the server's process group (Bun does not always give
+  // it a session of its own), and bash answers SIGHUP by sending SIGHUP to its "jobs", which then
+  // means the server itself. The shell goes first, so it cannot start anything new.
   signal(pid, "SIGKILL");
   for (const child of descendants) signal(child, "SIGKILL");
 }
@@ -145,24 +133,17 @@ const spawn = (input: PtySpawnInput): Effect.Effect<PtyProcess, PtySpawnError> =
           if (!terminal.closed) terminal.close();
         }, EXIT_DRAIN_MS);
       });
-
-      dbg("spawned", proc.pid, input.shell, input.args);
       let killing: Promise<void> | undefined;
       const kill = () => {
         killing ??= (async () => {
-          dbg("kill start", proc.pid, exitEvent);
           if (exitEvent === undefined) {
             if (process.platform === "win32") await killTreeWindows(proc.pid);
-            else await killTreePosix(proc.pid, exited);
-            dbg("tree signalled", proc.pid);
+            else await killTreePosix(proc.pid);
             if (!(await within(exited, KILL_WAIT_MS))) proc.kill("SIGKILL");
-            dbg("after wait", proc.pid, exitEvent);
           }
           // Closing the pseudo-console ends any console client still attached to it.
           if (!terminal.closed) terminal.close();
-          dbg("closed", proc.pid);
           await within(exited, KILL_WAIT_MS);
-          dbg("kill done", proc.pid, exitEvent);
         })();
         return killing;
       };
