@@ -158,9 +158,13 @@ export function PrefsProvider(props: PrefsProviderProps): SolidElement {
     () => i18n.locale(),
     (current) => applyLocale(root, current),
   );
-  // The tray menu speaks the UI language: at start and on every change.
+  // The tray menu (and its "still running" notice) speaks the UI language: at start and on every change.
   createEffect(
-    () => ({ open: i18n.t("shell.tray.open"), quit: i18n.t("shell.tray.quit") }),
+    () => ({
+      open: i18n.t("shell.tray.open"),
+      quit: i18n.t("shell.tray.quit"),
+      hidden: i18n.t("shell.tray.hidden"),
+    }),
     (labels) => {
       setTrayLabels(labels).catch(() => {
         // An old shell without the command, or the tray is gone: the labels stay as they were.

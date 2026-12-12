@@ -32,6 +32,15 @@ export class ConfigError extends Error {
 const TOKEN_PATTERN = /^[0-9a-f]{32,}$/i;
 
 /**
+ * Env var the desktop shell passes the token in. Not a CLI flag: the command line of a process is
+ * visible to every other process of the same user, the environment block is not.
+ */
+export const TOKEN_ENV = "DISRUPTIVE_ADE_TOKEN";
+
+/** Env vars that may carry the token. Removed from `process.env` right after reading (`takeConfig`). */
+export const TOKEN_ENV_VARS: ReadonlyArray<string> = [TOKEN_ENV, "ADE_TOKEN"];
+
+/**
  * Default data directory.
  * - Windows: `%LOCALAPPDATA%\disruptive`
  * - macOS: `~/Library/Application Support/disruptive`
@@ -51,6 +60,10 @@ export function defaultDataDir(
   return join(env.XDG_DATA_HOME ?? join(home, ".local", "share"), "disruptive");
 }
 
+function nonEmpty(value: string | undefined): string | undefined {
+  return value === undefined || value === "" ? undefined : value;
+}
+
 function parsePort(raw: string): number {
   const port = Number(raw);
   if (!/^\d+$/.test(raw) || !Number.isInteger(port) || port < 0 || port > 65535) {
@@ -61,7 +74,8 @@ function parsePort(raw: string): number {
 
 /**
  * Reads the configuration from CLI flags, falling back to environment variables:
- * `--port`/`ADE_PORT`, `--token`/`ADE_TOKEN`, `--data-dir`/`ADE_DATA_DIR`.
+ * `--port`/`ADE_PORT`, `--data-dir`/`ADE_DATA_DIR`. The token comes first from `DISRUPTIVE_ADE_TOKEN`
+ * (how the desktop shell passes it), then `--token` and `ADE_TOKEN` (dev fallbacks).
  *
  * In production a token is required. In dev, a missing token is generated.
  */
@@ -84,11 +98,11 @@ export function loadConfig(
   const rawPort = values.port ?? env.ADE_PORT;
   const port = rawPort === undefined || rawPort === "" ? 0 : parsePort(rawPort);
 
-  const givenToken = values.token ?? env.ADE_TOKEN;
+  const givenToken = nonEmpty(env[TOKEN_ENV]) ?? nonEmpty(values.token) ?? nonEmpty(env.ADE_TOKEN);
   let token: string;
   let tokenGenerated = false;
   if (givenToken === undefined || givenToken === "") {
-    if (production) throw new ConfigError("missing --token (required in production)");
+    if (production) throw new ConfigError(`missing token: set ${TOKEN_ENV} (required in production)`);
     token = randomBytes(32).toString("hex");
     tokenGenerated = true;
   } else {
@@ -111,4 +125,24 @@ export function loadConfig(
     version: SERVER_VERSION,
     production,
   };
+}
+
+/** Deletes the token env vars, so no child process (agents, terminals, git) inherits the token. */
+export function scrubTokenEnv(env: Record<string, string | undefined> = process.env): void {
+  for (const name of TOKEN_ENV_VARS) delete env[name];
+}
+
+/**
+ * `loadConfig` on the real process, then `scrubTokenEnv`, even when the configuration is invalid.
+ * Call it once, before anything spawns a child process.
+ */
+export function takeConfig(
+  argv: ReadonlyArray<string> = process.argv.slice(2),
+  env: Record<string, string | undefined> = process.env,
+): ServerConfig {
+  try {
+    return loadConfig(argv, env);
+  } finally {
+    scrubTokenEnv(env);
+  }
 }

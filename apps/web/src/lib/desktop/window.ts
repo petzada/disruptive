@@ -44,11 +44,17 @@ export function windowControls(): WindowControls | undefined {
 export interface TrayLabels {
   readonly open: string;
   readonly quit: string;
+  /** Body of the notification shown the first time closing the window hides it in the tray. */
+  readonly hidden: string;
 }
 
-/** Sends the translated tray menu labels to the shell (`tray_set_labels`). No-op outside Tauri. */
+/** Sends the translated tray texts to the shell (`tray_set_labels`). No-op outside Tauri. */
 export async function setTrayLabels(labels: TrayLabels): Promise<void> {
   if (!isTauri()) return;
   const tauri = await loadTauriBridge();
-  await tauri.invoke<void>(DesktopCommand.traySetLabels, { open: labels.open, quit: labels.quit });
+  await tauri.invoke<void>(DesktopCommand.traySetLabels, {
+    open: labels.open,
+    quit: labels.quit,
+    hidden: labels.hidden,
+  });
 }

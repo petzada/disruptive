@@ -54,7 +54,11 @@ const signal = (pid: number, sig: NodeJS.Signals) => {
 /** Every descendant of `root`, from `ps` (POSIX only). Deepest first is not needed: all get the signal. */
 async function posixDescendants(root: number): Promise<number[]> {
   try {
-    const ps = Bun.spawn(["ps", "-A", "-o", "pid=,ppid="], { stdout: "pipe", stderr: "ignore" });
+    const ps = Bun.spawn(["ps", "-A", "-o", "pid=,ppid="], {
+      env: process.env,
+      stdout: "pipe",
+      stderr: "ignore",
+    });
     const out = await new Response(ps.stdout).text();
     await ps.exited;
     const children = new Map<number, number[]>();
@@ -83,6 +87,7 @@ async function posixDescendants(root: number): Promise<number[]> {
 async function killTreeWindows(pid: number): Promise<void> {
   try {
     const taskkill = Bun.spawn(["taskkill", "/PID", String(pid), "/T", "/F"], {
+      env: process.env,
       stdout: "ignore",
       stderr: "ignore",
       windowsHide: true,
@@ -120,7 +125,7 @@ function setsidWithCtty(): string | null {
   const path = Bun.which("setsid");
   if (path === null) return setsidPath;
   try {
-    const help = Bun.spawnSync([path, "--help"], { stdout: "pipe", stderr: "pipe" });
+    const help = Bun.spawnSync([path, "--help"], { env: process.env, stdout: "pipe", stderr: "pipe" });
     const text = `${help.stdout.toString()}${help.stderr.toString()}`;
     if (text.includes("--ctty") && text.includes("--wait")) setsidPath = path;
   } catch {

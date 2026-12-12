@@ -27,8 +27,8 @@ O `build` do workspace **não** roda o `tauri build`: o CI de PR builda só a we
 ## O que a casca entrega à web
 
 - **Janela `main`, sem moldura**, título "disruptive". Tamanho, posição e maximizado ficam lembrados (`tauri-plugin-window-state`). A barra de título e os botões de janela são da web: as permissões `minimize`, `maximize`, `unmaximize`, `toggle-maximize`, `is-maximized`, `close` e `start-dragging` estão liberadas (e `data-tauri-drag-region` funciona).
-- **Fechar a janela encerra o app.** O ícone da bandeja não segura o app aberto.
-- **Bandeja** com "Abrir" e "Sair" (clique esquerdo também abre). Os rótulos nascem em pt-BR; a web manda os traduzidos com `invoke("tray_set_labels", { open, quit })`.
+- **Fechar a janela esconde na bandeja.** O app, o sidecar e os turnos seguem rodando; "Sair" na bandeja encerra de verdade. Na primeira vez (por instalação), uma notificação avisa que o app continua na bandeja.
+- **Bandeja** com "Abrir" e "Sair" (clique esquerdo também abre). Os rótulos e o texto do aviso nascem em pt-BR; a web manda os traduzidos com `invoke("tray_set_labels", { open, quit, hidden })`.
 - **Deep link `disruptive://`**. Com o app aberto, uma segunda abertura passa o link à instância aberta (`tauri-plugin-single-instance`), que vem para a frente e emite o evento `deep-link` com `{ urls: string[] }`. O link que abriu o app a web lê com `getCurrent()` de `@tauri-apps/plugin-deep-link`. Em dev, o esquema é registrado em `HKCU` apontando para o binário de dev; no app instalado, quem registra é o instalador.
 - **Notificações:** `@tauri-apps/plugin-notification` (permissão `notification:default`).
 - **Cofre** (Credential Manager, serviço fixo `disruptive`, persistência local): `vault_set`, `vault_has` e `vault_delete`, todos assíncronos. O valor **não volta** ao webview (ADR 0001); quem lê é o Rust (`vault::get`), para entregar ao sidecar a partir da 0.3.2. Limite de 1280 caracteres UTF-16 por valor.
@@ -43,7 +43,7 @@ O `apps/ade-server` é compilado com `bun build --compile` para `apps/ade-server
 
 1. escolhe uma porta livre (bind em `127.0.0.1:0` e solta);
 2. gera um token de 32 bytes aleatórios do sistema, em hex;
-3. inicia `disruptive-ade.exe --port <p> --token <t>` com `NODE_ENV=production` (o servidor exige o token e não imprime a URL de conexão), sem janela de console, stdout descartado e stderr repassado ao stderr do app com o token trocado por `<oculto>`;
+3. inicia `disruptive-ade.exe --port <p>` com o token só no ambiente do filho (`DISRUPTIVE_ADE_TOKEN`, nunca na linha de comando; o servidor apaga a variável logo depois de ler) e `NODE_ENV=production` (o servidor exige o token e não imprime a URL de conexão), sem janela de console, stdout descartado e stderr repassado ao stderr do app com o token trocado por `<oculto>`;
 4. faz polling de `GET /health` a cada 100 ms, por até 15 s;
 5. guarda `{ port, token }` e emite `ade-ready` com eles.
 
@@ -57,7 +57,7 @@ Usamos `std::process::Command` com o caminho ao lado do executável, e não o `t
 
 **Quedas e reinício.** Se o processo sai, o supervisor reinicia com porta e token novos, com backoff de 500 ms, 1 s e 2 s. Depois de 3 reinícios seguidos sem sucesso, desiste e emite `ade-failed`. Uma partida que não responde o `/health` em 15 s, ou que sai antes, também conta como falha. **O contador zera** quando o sidecar fica pronto e de pé por 60 s: uma queda depois disso conta como a primeira de novo.
 
-**Ao fechar.** No `RunEvent::Exit`, o app encerra o sidecar. Cada partida do sidecar fica num Job Object do Windows com `KILL_ON_JOB_CLOSE`: quando o handle fecha (ao encerrar, quando o processo cai, ou quando o próprio app morre de repente), o Windows mata a árvore inteira. Nada fica órfão.
+**Ao sair** ("Sair" na bandeja). No `RunEvent::Exit`, o app encerra o sidecar. Cada partida do sidecar fica num Job Object do Windows com `KILL_ON_JOB_CLOSE`: quando o handle fecha (ao encerrar, quando o processo cai, ou quando o próprio app morre de repente), o Windows mata a árvore inteira. Nada fica órfão.
 
 **Dados.** Sem `--data-dir`, o servidor usa `%LOCALAPPDATA%\disruptive`.
 

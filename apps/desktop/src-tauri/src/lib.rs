@@ -17,7 +17,7 @@ pub mod vault;
 use std::sync::Arc;
 
 use tauri::webview::PageLoadEvent;
-use tauri::{Emitter, Manager, RunEvent};
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_window_state::StateFlags;
 
 use crate::sidecar::{Sidecar, SidecarEvent};
@@ -80,6 +80,16 @@ pub fn run() -> i32 {
             updater_private::updater_install,
             updater_private::updater_close,
         ])
+        // Fechar a janela principal só a esconde na bandeja; "Sair" encerra. Nos testes de
+        // fumaça, não: lá o app sai pelo `app.exit`, e nada deve ficar escondido.
+        .on_window_event(move |window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == main_window::LABEL && !smoke && !smoke_sidecar {
+                    api.prevent_close();
+                    main_window::hide_to_tray(window.app_handle());
+                }
+            }
+        })
         .on_page_load(move |webview, payload| {
             if smoke && payload.event() == PageLoadEvent::Finished {
                 smoke::page_loaded(webview, payload.url());
@@ -102,8 +112,8 @@ pub fn run() -> i32 {
         .build(tauri::generate_context!())
         .expect("falha ao montar o app Tauri");
 
-    // Fechar a janela principal encerra o app (o padrão do Tauri quando a última
-    // janela fecha). Esconder na bandeja fica para depois, se o produto pedir.
+    // O app só sai por "Sair" na bandeja (`app.exit`), pelos testes de fumaça ou pelo
+    // instalador da atualização (que encerra o sidecar antes, em `updater_private`).
     let code = app.run_return(|app, event| {
         if let RunEvent::Exit = event {
             if let Some(sidecar) = app.try_state::<Sidecar>() {

@@ -52,7 +52,8 @@
     },
     "tray": {
       "open": "Open",
-      "quit": "Quit"
+      "quit": "Quit",
+      "hidden": "disruptive is still running in the tray"
     }
   },
   "sidebar": {

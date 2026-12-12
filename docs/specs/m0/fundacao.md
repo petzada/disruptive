@@ -62,6 +62,7 @@ ADRs: 0001, 0002, 0008, 0009. Cada seção é um épico, e cada item numerado é
 **0.3.1 `apps/desktop`**
 - Tauri 2 carregando `apps/web` (dev server em dev e `dist` no build).
 - Janela sem moldura, com o tamanho e a posição lembrados. Bandeja com "Abrir" e "Sair".
+- **Fechar esconde na bandeja (1.8.5):** fechar a janela principal (o X ou `Alt+F4`) só a esconde; o app, o sidecar e os turnos seguem rodando. "Abrir" e o clique esquerdo no ícone da bandeja trazem a janela de volta e dão foco. "Sair" encerra de verdade (para o sidecar e a árvore dele). Na primeira vez que a janela se esconde (uma vez por instalação, marcada em `%LOCALAPPDATA%\dev.disruptive.app\tray-hint-shown`), uma notificação do sistema avisa "O disruptive continua rodando na bandeja"; o texto vem da web, no idioma da interface, por `tray_set_labels {open, quit, hidden}`. O instalador de uma atualização fecha o app de verdade e para o sidecar antes.
 - Deep link `disruptive://`. Notificações. Plugin keyring.
 - **Aceite:** `bun run dev` na raiz abre o app nativo com a casca.
 
@@ -69,11 +70,12 @@ ADRs: 0001, 0002, 0008, 0009. Cada seção é um épico, e cada item numerado é
 - `apps/ade-server` compilado com `bun build --compile` para `disruptive-ade-x86_64-pc-windows-msvc.exe` e declarado em `externalBin`.
 - Ao abrir, o Rust:
   - escolhe uma porta livre e gera um token aleatório de 32 bytes;
-  - inicia o sidecar com `--port` e `--token`;
+  - inicia o sidecar com `--port` e o token na variável de ambiente `DISRUPTIVE_ADE_TOKEN` (ver abaixo);
   - espera `GET /health` responder;
   - entrega `{port, token}` à UI por um comando Tauri.
 - Ao fechar, encerra o sidecar. Se o sidecar cair, reinicia até 3 vezes e depois mostra um erro na UI.
 - **Aceite:** matar o processo do sidecar faz ele voltar sozinho, e a UI reconecta.
+- **Token por ambiente, não por argumento (mudança de segurança, 1.8.5):** a linha de comando de um processo é visível para os outros processos do mesmo usuário; por isso o token não vai mais em `--token`. O Rust o põe só no ambiente do processo filho (`DISRUPTIVE_ADE_TOKEN`). O ade-server lê primeiro essa variável e a apaga do `process.env` logo depois (`takeConfig` em `apps/ade-server/src/config.ts`, antes de qualquer processo filho), para que agentes, terminais e git não a herdem. `--token` e `ADE_TOKEN` ficam só como fallback de desenvolvimento. Como o `Bun.spawn` sem `env` herda o ambiente do início do processo (e não o `process.env` atual), todo `Bun.spawn` do servidor passa `env` explicitamente (um teste confere).
 
 **0.3.3 Release por tag**
 - `.github/workflows/release.yml` em tag `v*`: build no `windows-latest`, `tauri build` (`.msi` e `.exe` NSIS), o manifesto do updater (`latest.json`) e a assinatura do updater (chave nos secrets do repositório), publicados num GitHub Release.
