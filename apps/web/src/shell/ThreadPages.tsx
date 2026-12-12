@@ -47,6 +47,11 @@ export function NewThreadPage(): JSX.Element {
       load: (attachmentId) => client.run((rpc) => rpc["attachment.get"]({ attachmentId })),
     };
   };
+  const listCommands = (projectId: string) => {
+    const client = ade.client;
+    if (client === undefined) return Promise.reject(new Error("no server"));
+    return client.run((rpc) => rpc["commands.list"]({ projectId }));
+  };
   const searchProject = async (projectId: string, query: string) => {
     const client = ade.client;
     if (client === undefined) return [];
@@ -123,6 +128,7 @@ export function NewThreadPage(): JSX.Element {
                 : (query) => searchProject(projectId, query)
             }
             attachments={project() === undefined ? undefined : attachmentsFor(projectId)}
+            commands={ade.client === undefined || project() === undefined ? undefined : () => listCommands(projectId)}
             sendOptions={[{ id: FOLDER_OPTION, label: i18n.t("thread.composer.workInFolder"), icon: "folder" }]}
             placeholder={
               noServer()
@@ -208,6 +214,7 @@ function ThreadWithReview(props: { readonly threadId: string }): JSX.Element {
     col?: string;
   }>();
   const hub = useFilesHub();
+  const navigate = useNavigate();
   const reviewing = () => search.review === "1";
   const editing = () => search.files === "1" && !reviewing();
   const setReviewing = (open: boolean) => setSearch({ review: open ? "1" : undefined, files: undefined });
@@ -265,7 +272,11 @@ function ThreadWithReview(props: { readonly threadId: string }): JSX.Element {
   return (
     <>
       <div class="thread-page" hidden={reviewing() || editing()}>
-        <ThreadView threadId={props.threadId} />
+        <ThreadView
+          threadId={props.threadId}
+          onReview={() => setReviewing(true)}
+          onNewThread={(projectId) => navigate(newThreadPath(projectId))}
+        />
         {/* Until the thread header (M1-03/M1-07) takes the button, it sits at the header's right end. */}
         <div class="thread-review-entry" ref={measureEntry}>
           <ReviewButton threadId={props.threadId} onOpen={() => setReviewing(true)} />

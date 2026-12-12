@@ -61,6 +61,7 @@ import {
   type ProviderTurnUsage,
   type ProviderUserInput,
 } from "../ProviderAdapter.ts";
+import { createProbeCache, LIVE_TIMEOUT_MS, probeCommands, toProviderCommand, withTimeout } from "./claudeCommands.ts";
 import { cachedStatus, claudeStatus, gitStatus, type RunCommand } from "./claudeStatus.ts";
 import {
   addLocalAllowRules,
@@ -446,6 +447,11 @@ export function openClaudeSession(config: ProviderSessionConfig, options: Claude
     },
     respond,
     close,
+    commands: async () => {
+      if (closed) throw new Error("The session was closed.");
+      const commands = await withTimeout(run.supportedCommands(), LIVE_TIMEOUT_MS);
+      return commands.map(toProviderCommand);
+    },
   };
 }
 
@@ -465,10 +471,48 @@ export const make = (options: ClaudeAdapterOptions = {}): ProviderAdapterShape =
     ]);
     return { claude, git };
   });
+  // The live session of each thread, to ask for its commands (the orchestrator owns their life).
+  const live = new Map<string, { readonly cwd: string; readonly session: ProviderSession }>();
+  const probes = createProbeCache((cwd) => {
+    const executable =
+      options.resolveExecutable?.() ??
+      resolveClaudeExecutable(options.claudePath === undefined ? {} : { configuredPath: options.claudePath });
+    if (executable === undefined) return Promise.resolve([]);
+    return probeCommands(options.query ?? sdkQuery, {
+      cwd,
+      pathToClaudeCodeExecutable: executable,
+      env: sessionEnv(options.env ?? process.env, options.claudeAiConnectors ?? false),
+      settingSources: ["user", "project", "local"],
+    });
+  });
   return {
     provider: "claude",
     status: (statusOptions) => status(statusOptions?.refresh ?? false),
-    open: (config) => openClaudeSession(config, options),
+    open: (config) => {
+      const session = openClaudeSession(config, options);
+      const entry = { cwd: config.cwd, session };
+      live.set(config.threadId, entry);
+      return {
+        ...session,
+        close: () => {
+          if (live.get(config.threadId) === entry) live.delete(config.threadId);
+          session.close();
+        },
+      };
+    },
+    commands: async ({ threadId, cwd }) => {
+      const entry = threadId === undefined ? undefined : live.get(threadId);
+      if (entry?.session.commands !== undefined) {
+        try {
+          const commands = await entry.session.commands();
+          probes.put(entry.cwd, commands);
+          return commands;
+        } catch {
+          // The session is gone or busy: fall back to a probe.
+        }
+      }
+      return probes.get(cwd);
+    },
   };
 };
 

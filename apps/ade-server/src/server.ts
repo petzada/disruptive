@@ -10,6 +10,7 @@ import type { NetAddress } from "effect/net";
 import * as Scope from "effect/Scope";
 
 import * as AttachmentStore from "./attachments/AttachmentStore.ts";
+import * as CommandsService from "./commands/CommandsService.ts";
 import type { ServerConfig } from "./config.ts";
 import * as DiffService from "./diff/DiffService.ts";
 import * as FilesService from "./files/FilesService.ts";
@@ -74,6 +75,8 @@ export interface AppOptions {
   readonly workspaceSearch?: WorkspaceSearch.WorkspaceSearchOptions;
   /** Attachments folder of `attachment.*`. Defaults in `AttachmentStore` (`layerApp`: `<dataDir>/attachments`). */
   readonly attachments?: AttachmentStore.AttachmentStoreOptions;
+  /** The user's Claude folder of `commands.list`. Defaults in `CommandsService`. */
+  readonly commands?: CommandsService.CommandsServiceOptions;
 }
 
 /**
@@ -106,6 +109,8 @@ export const layerServices = (options: AppOptions = {}) => {
     client: prWatchOptions.client ?? client,
     token: { keyring, ...(github.token ?? {}), ...(prWatchOptions.token ?? {}) },
   });
+  // One adapter for the orchestrator (sessions) and `commands.list` (it asks the live sessions).
+  const provider = options.provider ?? ClaudeAdapter.layer();
   const files = FilesService.layer({
     ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
     ...options.files,
@@ -114,10 +119,9 @@ export const layerServices = (options: AppOptions = {}) => {
     Layer.provideMerge(
       Layer.mergeAll(
         WorktreeSetup.layer(options.worktreeSetup).pipe(
-          Layer.provideMerge(
-            Orchestrator.layer(options.orchestrator).pipe(Layer.provide(options.provider ?? ClaudeAdapter.layer())),
-          ),
+          Layer.provideMerge(Orchestrator.layer(options.orchestrator).pipe(Layer.provide(provider))),
         ),
+        CommandsService.layer(options.commands).pipe(Layer.provide(provider)),
         git,
         DiffService.layer({
           ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),

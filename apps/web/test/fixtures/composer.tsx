@@ -1,4 +1,12 @@
-import type { MessageDelivery, Part, QueuedMessage, QueuePauseReason, WorkspaceEntry } from "@disruptive/contracts";
+import type {
+  BuiltinCommand,
+  MessageDelivery,
+  Part,
+  QueuedMessage,
+  QueuePauseReason,
+  SlashCommand,
+  WorkspaceEntry,
+} from "@disruptive/contracts";
 import { I18nProvider } from "@disruptive/i18n";
 import { createSignal } from "solid-js";
 
@@ -23,9 +31,26 @@ export function mountComposer(options: {
   files?: ReadonlyArray<WorkspaceEntry>;
   accept?: boolean;
   attachments?: AttachmentApi;
+  /** The `/` list (`commands.list`); a function to control when (or whether) it answers. */
+  commands?: ReadonlyArray<SlashCommand> | (() => Promise<ReadonlyArray<SlashCommand>>);
+  /** Built-ins with an action here (each records its name in `ran`). Default: all but `clear`. */
+  builtins?: ReadonlyArray<BuiltinCommand>;
 }) {
   const sent: Sent[] = [];
   const searches: string[] = [];
+  const ran: string[] = [];
+  let commandLoads = 0;
+  const commandsOption = options.commands;
+  const commands =
+    commandsOption === undefined
+      ? undefined
+      : () => {
+          commandLoads++;
+          return typeof commandsOption === "function" ? commandsOption() : Promise.resolve(commandsOption);
+        };
+  const builtinActions: Partial<Record<BuiltinCommand, () => void>> = {};
+  for (const name of options.builtins ?? (["compact", "model", "permissions", "review"] as const))
+    builtinActions[name] = () => ran.push(name);
   const [busy, setBusy] = createSignal(options.busy ?? false);
   const files = options.files ?? [];
   const search = async (query: string) => {
@@ -41,6 +66,8 @@ export function mountComposer(options: {
         busy={busy()}
         search={search}
         attachments={options.attachments}
+        commands={commands}
+        builtinActions={builtinActions}
         onStop={() => {}}
         sendOptions={[{ id: "folder", label: "Trabalhar na pasta atual" }]}
         onSend={async (parts, delivery, option) => {
@@ -51,7 +78,7 @@ export function mountComposer(options: {
     </I18nProvider>
   ));
   const input = mounted.root.querySelector("textarea") as HTMLTextAreaElement;
-  return { ...mounted, input, sent, searches, setBusy };
+  return { ...mounted, input, sent, searches, setBusy, ran, commandLoads: () => commandLoads };
 }
 
 export interface QueueCall {
