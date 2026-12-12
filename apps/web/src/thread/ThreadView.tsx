@@ -20,8 +20,10 @@ import { Button, Icon, IconButton } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 
+import { CiChip } from "../context/CiChip.tsx";
 import { useAde } from "../lib/ade/context.ts";
 import type { AttachmentApi } from "../lib/composer/attachments.ts";
+import { type Prefs, usePrefs } from "../lib/prefs/context.ts";
 import { type Projects, useProjects } from "../lib/projects/store.ts";
 import { isGoToApprovalShortcut, waitingApprovals } from "../lib/thread/approvals.ts";
 import { isBusy } from "../lib/thread/state.ts";
@@ -39,6 +41,15 @@ import { Timeline, type TimelineControls } from "./Timeline.tsx";
 function maybeProjects(): Projects | undefined {
   try {
     return useProjects();
+  } catch {
+    return undefined;
+  }
+}
+
+/** The preferences when there are some (the app); galleries render without them. */
+function maybePrefs(): Prefs | undefined {
+  try {
+    return usePrefs();
   } catch {
     return undefined;
   }
@@ -96,6 +107,7 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
   let timeline: TimelineControls | undefined;
   let root: HTMLDivElement | undefined;
   const projects = maybeProjects();
+  const prefs = maybePrefs();
   const projectDefault = () => {
     const projectId = state.thread?.projectId;
     return projectId === undefined ? undefined : projects?.state.projects[projectId]?.permissionModeDefault;
@@ -234,6 +246,7 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
             </span>
           )}
         </Show>
+        <CiChip pr={state.thread?.pr} onOpen={() => prefs?.setPanel("right", true)} />
         <span class="head-spacer" />
         <Show when={waiting().length > 0}>
           <button

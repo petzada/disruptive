@@ -33,6 +33,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { type GitHubTokenSource, resolveGitHubToken } from "../github/auth.ts";
 import { EventStore } from "../persistence/EventStore.ts";
+import * as SettingsService from "../settings/Settings.ts";
 import { DEFAULT_DETECT_DEPTH, detectRepositories } from "./detect.ts";
 import { cloneRepository, type Env, gitHubAuthEnv, readGitInfo } from "./git.ts";
 import { applyAutoCollapse, compareProjects } from "./ordering.ts";
@@ -159,7 +160,17 @@ export const make = (options: ProjectServiceOptions = {}) =>
     const env = options.env ?? process.env;
     const cloneDir = options.defaultCloneDir ?? defaultCloneDir(platform);
     const detectRoots = options.detectRoots ?? defaultDetectRoots(cloneDir);
+    // Ajustes (1.8.2): clone folder, detect roots and the permission default of new projects.
+    const settings = yield* SettingsService.optional;
     const cloneUrl = options.cloneUrl ?? ((repo: string) => `https://github.com/${repo}.git`);
+
+    /** Detect roots: the setting, else the option, else Desktop, Documents and the (current) clone folder. */
+    const configuredRoots = (): ReadonlyArray<string> => {
+      const current = settings?.current();
+      if (current?.detectRoots != null) return current.detectRoots;
+      if (options.detectRoots !== undefined || current?.cloneDir == null) return detectRoots;
+      return defaultDetectRoots(current.cloneDir);
+    };
 
     const nowIso = Effect.map(Clock.currentTimeMillis, (ms) => new Date(ms).toISOString());
 
@@ -264,7 +275,7 @@ export const make = (options: ProjectServiceOptions = {}) =>
           pinned_at: null,
           collapsed: 0,
           auto_collapsed_activity_at: null,
-          permission_mode_default: "auto",
+          permission_mode_default: settings?.current().defaultPermissionMode ?? "auto",
           last_activity_at: now,
           created_at: now,
         };
@@ -300,7 +311,7 @@ export const make = (options: ProjectServiceOptions = {}) =>
         if (!name || name === "." || name === "..") {
           return yield* Effect.fail(new GitError({ stderr: `invalid repository: ${input.repo}` }));
         }
-        const parent = absolutePath(input.parentDir ?? cloneDir, platform);
+        const parent = absolutePath(input.parentDir ?? settings?.current().cloneDir ?? cloneDir, platform);
         const dest = join(parent, name);
 
         // Already cloned there: just add it.
@@ -347,7 +358,7 @@ export const make = (options: ProjectServiceOptions = {}) =>
         const rows = yield* selectAll;
         const exclude = new Set(rows.map((row) => row.path_key ?? pathKey(row.path, platform)));
         const found = yield* Effect.promise(() =>
-          detectRepositories(input.roots ?? detectRoots, {
+          detectRepositories(input.roots ?? configuredRoots(), {
             exclude,
             platform,
             maxDepth: options.detectDepth ?? DEFAULT_DETECT_DEPTH,

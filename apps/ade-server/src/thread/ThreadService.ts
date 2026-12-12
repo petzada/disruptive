@@ -60,6 +60,7 @@ import {
 import { EventStore } from "../persistence/EventStore.ts";
 import { ProjectEvents } from "../project/ProjectEvents.ts";
 import { ProjectService } from "../project/ProjectService.ts";
+import * as SettingsService from "../settings/Settings.ts";
 import { TitleGenerator } from "../textGeneration/TitleGenerator.ts";
 import {
   type ApprovalRow,
@@ -280,6 +281,8 @@ export const make = (options: ThreadServiceOptions = {}) =>
     const events = yield* ProjectEvents;
     const projects = yield* ProjectService;
     const titles = yield* TitleGenerator;
+    // Ajustes (1.8.2): worktrees folder, model and effort of new threads, when the app has them.
+    const settings = yield* SettingsService.optional;
 
     const worktreesDir = options.worktreesDir ?? join(defaultDataDir(), "worktrees");
     const gitCtx: GitContext = {
@@ -436,6 +439,7 @@ export const make = (options: ThreadServiceOptions = {}) =>
         );
 
         // 3. Slug, worktree and row, one creation at a time.
+        const current = settings?.current();
         const thread = yield* createLock.withPermits(1)(
           Effect.gen(function* () {
             const taken = new Set(
@@ -450,7 +454,7 @@ export const make = (options: ThreadServiceOptions = {}) =>
               workspace = { kind: "folder", path: project.path };
             } else {
               const branches = yield* git(() => listBranches(gitCtx, plan.root, BRANCH_PREFIX));
-              const repoDir = join(worktreesDir, basename(plan.root));
+              const repoDir = join(current?.worktreesDir ?? worktreesDir, basename(plan.root));
               slug = uniqueSlug(
                 slugBase,
                 (candidate) => taken.has(candidate) || branches.has(candidate) || existsSync(join(repoDir, candidate)),
@@ -476,8 +480,8 @@ export const make = (options: ThreadServiceOptions = {}) =>
               status: "idle",
               workspace: JSON.stringify(workspace),
               provider: "claude",
-              model: defaultModel,
-              effort: null,
+              model: current?.defaultModel ?? defaultModel,
+              effort: current?.defaultEffort ?? null,
               permission_mode: project.permission_mode_default,
               provider_session_id: null,
               context_usage: null,
