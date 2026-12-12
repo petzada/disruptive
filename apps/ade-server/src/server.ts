@@ -27,6 +27,7 @@ import * as ClaudeShipTextGenerator from "./textGeneration/ClaudeShipTextGenerat
 import * as ClaudeTitleGenerator from "./textGeneration/ClaudeTitleGenerator.ts";
 import type { ShipTextGenerator } from "./textGeneration/ShipTextGenerator.ts";
 import type { TitleGenerator } from "./textGeneration/TitleGenerator.ts";
+import * as ThreadLifecycle from "./thread/lifecycle.ts";
 import * as ThreadService from "./thread/ThreadService.ts";
 import * as WorktreeSetup from "./worktreeSetup/WorktreeSetup.ts";
 
@@ -52,6 +53,8 @@ export interface AppOptions {
   readonly git?: GitService.GitServiceOptions;
   /** Commit and PR texts. Default: Claude (`claude-haiku-5-5`) through the installed Claude Code. */
   readonly shipTextGenerator?: Layer.Layer<ShipTextGenerator>;
+  /** Archiving and the cleanup after a merge (sweep period, cleanup on/off). Defaults in `ThreadLifecycle`. */
+  readonly lifecycle?: ThreadLifecycle.ThreadLifecycleOptions;
 }
 
 /**
@@ -144,7 +147,7 @@ const layerLifecycleLog = (config: ServerConfig) =>
 /**
  * The whole app: database (opened and migrated first), terminals, server, lifecycle log and the daily
  * JSON logger. If the database cannot be opened, the server does not start. Stopping the app kills
- * every terminal.
+ * every terminal. The thread life cycle (archive, cleanup) sits over the services and the terminals.
  */
 export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
   const logging = layerLogging({
@@ -153,13 +156,21 @@ export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
     console: !config.production,
     ...(options.now === undefined ? {} : { now: options.now }),
   });
+  const threads = { worktreesDir: join(config.dataDir, "worktrees"), ...options.threads };
   return layerLifecycleLog(config).pipe(
     Layer.provideMerge(layerServer(config)),
+    Layer.provideMerge(
+      ThreadLifecycle.layer({
+        worktreesDir: threads.worktreesDir,
+        ...(threads.env === undefined ? {} : { env: threads.env }),
+        ...options.lifecycle,
+      }),
+    ),
     Layer.provideMerge(layerTerminalManagerBun()),
     Layer.provideMerge(
       layerServices({
         ...options,
-        threads: { worktreesDir: join(config.dataDir, "worktrees"), ...options.threads },
+        threads,
         orchestrator: { attachmentsDir: join(config.dataDir, "attachments"), ...options.orchestrator },
       }),
     ),

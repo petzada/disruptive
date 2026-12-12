@@ -29,7 +29,8 @@ Message   { id, threadId, role: "user"|"assistant"|"system", parts: Part[], crea
 Part      = Text { text } | Image { attachmentId, mime } | FileRef { path, range? }
           | ToolCall { callId, name, input, status, output?, durationMs? }
           | Thinking { text } | Approval { approvalId }
-          | Marker { kind: "compacted"|"agent-switched"|"worktree-removed"|"interrupted" }
+          | Marker { kind: "compacted"|"agent-switched"|"worktree-removed"|"interrupted"
+                   |"merged-with-changes" }
           | Error { kind: TurnErrorKind, message, retryable, resetsAt? }
           // No fio, cada parte leva o discriminador `type`: "text" | "image" | "fileRef" | "toolCall"
           // | "thinking" | "approval" | "marker" | "error". ToolCall.status: "running" | "done" | "error".
@@ -65,12 +66,15 @@ Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 | | `thread.create` | `{projectId, text?, parts?, mode?: "worktree"|"folder", issueNumber?, issueTitle?}` → `Thread` (erros: `NotFound`, `GitError`). Ver [Threads (1.2.1)](#threads-121) |
 | | `thread.get` | `{id}` → `{thread, messages: Message[], queue: QueuedMessage[], approvals: Approval[], setupOutput?}` (erro: `NotFound`; tudo do mais antigo ao mais novo; `setupOutput`: os últimos 64 KB da saída do setup, também enquanto ele roda) |
 | | `thread.rename` | `{id, title}` → `Thread` (erro: `NotFound`; o slug e a branch não mudam; título vazio não muda nada) |
-| | `thread.archive` | `{id, removeWorktree: boolean}` → `{}` |
+| | `thread.archive` | `{id, removeWorktree: boolean, force?: boolean}` → `{}` (erros: `NotFound`, `WorktreeDirty` com mudanças e sem `force`, `GitError`). Ver [Ciclo de vida (1.2.3)](#ciclo-de-vida-123) |
+| | `thread.unarchive` | `{id}` → `Thread` (reabrir: recria a worktree da branch e roda o setup; erros: `NotFound`, `GitError` quando a branch não existe mais) |
+| | `thread.keepWorktree` | `{id}` → `Thread` ("Manter" no cartão `merged-with-changes`; erro: `NotFound`) |
+| | `thread.cleanup` | `{}` → `{archived, notified, orphans}` (a limpeza automática agora; a UI chama ao ganhar foco) |
 | | `thread.setPermissionMode` | `{id, mode}` → `Thread` (erro: `NotFound`) |
 | | `thread.setModel` | `{id, model, effort?}` → `Thread` (erro: `NotFound`; sem `effort`, o esforço é limpo) |
 | | `thread.rerunSetup` | `{id}` → `Thread` ("Tentar de novo": detecta e roda o setup de novo; erros: `NotFound`, `Busy` com o setup rodando). Ver [Setup da worktree (1.2.2)](#setup-da-worktree-122) |
 | | `thread.skipSetup` | `{id}` → `Thread` ("Continuar mesmo assim": depois de uma falha, `skipped` e a primeira mensagem vai ao agente; erros: `NotFound`, `Busy` com o setup rodando) |
-| message | `message.send` | `{threadId, parts, delivery: "auto"|"now"}` → `{messageId, queued: boolean}` (erros: `NotFound`, `ProviderNotInstalled`, `ProviderNotLoggedIn`, `Busy`; `Busy` também com o setup da worktree rodando ou falho). Ver [Agente (1.3.1)](#agente-131) e [Fila e steer (1.4.4)](#fila-e-steer-144) |
+| message | `message.send` | `{threadId, parts, delivery: "auto"|"now"}` → `{messageId, queued: boolean}` (erros: `NotFound`, `ProviderNotInstalled`, `ProviderNotLoggedIn`, `Busy`, `GitError`; `Busy` também com o setup da worktree rodando ou falho; numa thread arquivada, reabre antes, e `GitError` se a worktree não puder ser recriada). Ver [Agente (1.3.1)](#agente-131) e [Fila e steer (1.4.4)](#fila-e-steer-144) |
 | | `turn.interrupt` | `{threadId}` → `{}` (erro: `NotFound`; sem turno rodando, não faz nada) |
 | queue | `queue.list` | `{threadId}` → `QueueState` (erro: `NotFound`) |
 | | `queue.edit` | `{threadId, queuedId, parts}` → `{}` (erro: `NotFound`) |
@@ -124,7 +128,8 @@ O canal é o `ProjectEvents` (`apps/ade-server/src/project/ProjectEvents.ts`), u
 - `project.added` `{project}`; `project.updated` `{project}`; `project.removed` `{id}`: gravados no `EventStore` (com `seq`) na mesma transação da tabela `projects`
 - `clone.progress` `{repo, percent, phase}`: `percent` é o clone inteiro (0 a 100) e `phase` é `starting | counting | receiving | resolving | checkout | done | failed`. Efêmero: não é gravado, vem com `seq: null` e não é reenviado ao reconectar
 
-- `thread.created` `{thread}`; `thread.updated` `{thread}`: gravados no `EventStore` na mesma transação da tabela `threads` e publicados no mesmo `PubSub` dos projetos. `thread.updated` também chega quando o título gerado substitui o provisório e a cada mudança de `thread.setup`
+- `thread.created` `{thread}`; `thread.updated` `{thread}`: gravados no `EventStore` na mesma transação da tabela `threads` e publicados no mesmo `PubSub` dos projetos. `thread.updated` também chega quando o título gerado substitui o provisório, a cada mudança de `thread.setup`, ao arquivar (`status: "archived"`, com `archivedAt`) e ao reabrir
+- `thread.archived` `{thread, reason: "manual"|"merged", worktreeRemoved}`: durável, na mesma transação do `thread.updated` do arquivamento
 - `thread.setupOutput` `{threadId, data}`: saída do setup da worktree (stdout e stderr juntos, UTF-8), como chega. Efêmero (`seq: null`); quem reconecta lê o que já saiu em `thread.get` (`setupOutput`)
 - `message.added` `{threadId, message}`; `message.delta` `{threadId, messageId, partIndex, textDelta}`; `message.partUpdated` `{threadId, messageId, partIndex, part}`. `message.delta` é efêmero (`seq: null`); o `message.partUpdated` do fim da parte traz o texto inteiro, então quem reconecta não perde nada
 - `queue.updated` `QueueState` (`{threadId, queue, paused, pausedReason?}`): a fila inteira, na ordem, a cada mudança (entrada, edição, remoção, reordenação, pausa, retomada e despacho)
@@ -134,7 +139,7 @@ O canal é o `ProjectEvents` (`apps/ade-server/src/project/ProjectEvents.ts`), u
 - `git.changed` `{threadId}` (debounce de 500 ms, a partir de um watcher da worktree)
 - `git.progress` `{threadId, step: "staging"|"committing"|"pushing"|"pullRequest"|"done"|"failed"}`: passos do `git.shipIt`. Efêmero, como o `clone.progress` (`seq: null`)
 - `pr.updated` `{threadId, pr}` (polling do GitHub a cada 60 s enquanto há PR aberta)
-- `notification` `{level, titleKey, bodyKey, vars, threadId?}`: a UI decide se vira notificação do sistema (só com a janela sem foco)
+- `notification` `{level, titleKey, bodyKey, vars, threadId?}`: a UI decide se vira notificação do sistema (só com a janela sem foco). Efêmero (`seq: null`). Hoje: `notifications.prMergedWithChanges.title`/`.body` (vars `title`, `files`, `commits`), da limpeza pós-merge; o que fica é o cartão `merged-with-changes` na timeline
 
 ## Agente (1.3.1)
 Spec M1-03 §Adaptador e ADR 0003 §Agentes e §Permissão. Código: `apps/ade-server/src/provider/` (adaptador) e `apps/ade-server/src/orchestration/Orchestrator.ts`.
@@ -186,7 +191,7 @@ Erros tipados com `_tag`: `NotFound`, `NotAFolder`, `GitError {stderr}`, `GitHub
 - **Sem worktree** (`workspace.kind = "folder"`, na pasta do projeto): pasta sem git, repositório sem nenhum commit, ou `mode: "folder"`.
 - **Issue:** `issue = {number, url, title: issueTitle ?? ""}` quando o `origin` é do GitHub (o `url` é montado a partir dele). A busca da issue no GitHub é da 1.7.4.
 - **Padrões:** `model = "default"` (o modelo padrão do Claude Code), `permissionMode` = `permissionModeDefault` do projeto, `status = "idle"`. A criação move o `lastActivityAt` do projeto.
-- A primeira mensagem vai ao agente depois do setup da worktree (abaixo). Arquivar e limpar é a 1.2.3.
+- A primeira mensagem vai ao agente depois do setup da worktree (abaixo). Arquivar e limpar: [Ciclo de vida (1.2.3)](#ciclo-de-vida-123).
 
 ## Setup da worktree (1.2.2)
 Spec M1-02 §Criação itens 7–8. Código: `apps/ade-server/src/worktreeSetup/`.
@@ -200,7 +205,16 @@ Spec M1-02 §Criação itens 7–8. Código: `apps/ade-server/src/worktreeSetup/
 - **Estados** (`thread.setup.status`): `running` (thread `idle`); `succeeded`; `failed` (thread `error`, com `failure` e `exitCode`; a worktree fica); `skipped` (o usuário seguiu sem o setup; os campos da falha ficam). Cada mudança é um `thread.updated`.
 - **Falha:** "Tentar de novo" é `thread.rerunSetup` (detecta de novo; se não houver mais nada a rodar, libera a mensagem); "Continuar mesmo assim" é `thread.skipSetup`.
 - **Reinício:** parar o servidor mata os setups rodando; ao subir, um setup que ficou `running` vira `failed` com `failure: "interrupted"` e a thread fica `error`, com a mensagem ainda guardada.
-- **Arquivar** (1.2.3) deve chamar `WorktreeSetup.cancel(threadId)`, que mata o setup e o marca `failed` (`cancelled`).
+- **Arquivar** (1.2.3) chama `WorktreeSetup.cancel(threadId)`, que mata o setup e o marca `failed` (`cancelled`); reabrir roda o setup de novo.
+
+## Ciclo de vida (1.2.3)
+Spec M1-02 §Ciclo de vida e ADR 0003 §Thread = worktree. Código: `apps/ade-server/src/thread/lifecycle.ts` (serviço `ThreadLifecycle`) e `apps/ade-server/src/git/worktreeRemoval.ts`.
+- **Arquivar** (`thread.archive`): encerra a sessão do agente (um turno rodando termina `interrupted`; `Orchestrator.release`), cancela o setup e fecha os terminais abertos dentro da worktree. Com `removeWorktree`, remove a worktree só com `git status` limpo (arquivos não rastreados contam; ignorados, como `node_modules`, não); senão `WorktreeDirty` antes de parar qualquer coisa, e a UI oferece "Remover mesmo assim" (`force: true`, com confirmação). A branch `dsr/<slug>` **sempre fica**, então nenhum commit se perde. A thread fica `archived` com `archivedAt`, ganha o marcador `worktree-removed` quando a worktree sai, e some do `thread.list` padrão (`includeArchived: true` traz). Worktree mantida de propósito (`removeWorktree: false`) fica marcada `kept` (`threads.cleanup`, migração 0008) e a varredura não a toca. Thread `folder`: só arquiva, sem tocar a pasta nem os terminais.
+- **Remoção segura** (porte do `vcs/worktreeRemoval.ts` do T3): recusa fora da pasta de worktrees, o que não é uma worktree ligada do repositório (`.git` como arquivo, `gitdir` apontando de volta, admin em `<common>/worktrees/`), worktree travada (`locked`) e, sem `force`, submódulos ou mudanças. Apaga os arquivos sem seguir links nem junções (um `node_modules` que é junção só é desligado), o `.git` por último, e só então `git worktree remove` limpa os metadados (com `git worktree prune` de reserva).
+- **Reabrir** (`thread.unarchive`, ou `message.send` numa thread arquivada): recria a worktree no mesmo caminho a partir da branch local; sem ela, de `origin/dsr/<slug>` (nova branch local rastreando o remoto); sem nenhuma das duas, `GitError` e a thread continua arquivada (criar uma thread nova com link fica com a UI). Worktree recriada (ou setup cancelado pelo arquivamento) roda o setup de novo. A sessão do agente retoma o `providerSessionId` salvo na próxima mensagem. Uma mensagem mandada para a thread arquivada fica guardada até o setup acabar, como a primeira (`queued: true`, `messageId` provisório); sem setup, vai na hora.
+- **Limpeza pós-merge** (`ThreadLifecycle.onPrMerged(threadId, {headSha?})`, exportado de `thread/lifecycle.ts` para o observador de PR da 1.7.3; `headSha` é o `head.sha` da PR mergeada): só para thread com worktree, sem turno nem aprovação pendente nem setup rodando, e que não foi marcada `kept`. Com `git status` limpo e sem commits fora do remoto (`git rev-list dsr/<slug> --not --remotes=origin` vazio, ou a branch contida em `headSha`, que cobre o squash merge com a branch remota apagada): remove a worktree, apaga a branch local (`git branch -D`), adiciona o marcador `worktree-removed` e arquiva (`thread.archived` com `reason: "merged"`). Senão, uma vez só: o cartão `merged-with-changes` ("PR mergeada; há mudanças locais", com "Remover" = `thread.archive {removeWorktree: true, force: true}` e "Manter" = `thread.keepWorktree`) e uma `notification`. Resultado: `archived | notified | kept | skipped | failed`; nunca falha (o erro vai para o log e a varredura tenta de novo).
+- **Varredura** (`ThreadLifecycle.sweep`): ao subir, a cada 10 min (opção `lifecycle.sweepIntervalMs`) e em `thread.cleanup`. (1) Threads com a PR gravada como `merged` (`thread.pr.state`), ou cuja branch já está em `origin/<padrão>` depois de um `git fetch origin` (sem `--prune`) e tem trabalho próprio (foi enviada ou tem PR, e a ponta foi commitada depois da criação da thread: uma branch nova está trivialmente "contida" na base): `onPrMerged`. (2) Worktrees órfãs: pastas `<worktrees>/<repo>/<slug>` que nenhuma thread aberta usa (sem thread, ou thread arquivada que não pediu para manter), que sejam worktrees ligadas, com mais de 15 min (uma thread em criação tem a worktree antes da linha) e limpas; a branch fica. (3) `git worktree prune` em cada projeto. Nada fora da pasta de worktrees é apagado.
+- **Desligar:** `lifecycle.autoCleanup: false` (opção do servidor) faz `onPrMerged` e a varredura pularem as threads; a varredura de órfãs continua. Ainda não há chave em Ajustes (a spec m1/08 não prevê).
 
 ## GitHub (1.7.1)
 - **Ordem do token:** `GH_TOKEN`, `GITHUB_TOKEN`, `gh auth token` (sem prompt, sem `GH_DEBUG`, sem token enterprise) e, por último, o token colado pelo usuário, no keyring. O token master do Vault (ADR 0005) entra no M2 como mais uma fonte, depois do keyring (`apps/ade-server/src/github/auth.ts`).
@@ -225,6 +239,7 @@ Spec M1-02 §Criação itens 7–8. Código: `apps/ade-server/src/worktreeSetup/
 ## Persistência (SQLite)
 - `events(seq INTEGER PK, at, type, aggregate_id, payload JSON)`: só inserção, base do `events.subscribe`.
 - Projeções: `projects`, `threads`, `messages`, `queued_messages`, `approvals` e `settings` (chave e valor JSON). `queued_messages.position` é a ordem da fila e `threads.queue_paused`, o motivo da pausa (migração 0005).
-- `outbox(id, kind, payload, attempts, next_at, done_at)`: efeitos com retentativa (limpeza de worktree, polling de PR).
+- `outbox(id, kind, payload, attempts, next_at, done_at)`: efeitos com retentativa (polling de PR). A limpeza de worktree não usa o outbox: a varredura periódica refaz o que falhou.
+- `threads.cleanup` (migração 0008): `notified` (o cartão pós-merge já apareceu) ou `kept` ("Manter", ou arquivada mantendo a worktree).
 - Anexos em `%LOCALAPPDATA%\disruptive\attachments\<threadId>\<id>`.
 - Terminais não são persistidos.
