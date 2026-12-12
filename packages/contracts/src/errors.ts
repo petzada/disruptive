@@ -85,6 +85,17 @@ export class FileConflict extends Schema.TaggedError<FileConflict>()("FileConfli
   mtime: Schema.Number,
 }) {}
 
+/** `project.clone`: the destination folder already exists and is not an empty folder nor a clone. */
+export class DestinationExists extends Schema.TaggedError<DestinationExists>()("DestinationExists", {
+  path: Schema.String,
+}) {}
+
+/** The remote could not be reached (no network, DNS, proxy or the host is down). */
+export class NetworkError extends Schema.TaggedError<NetworkError>()("NetworkError", {}) {}
+
+/** The operation was cancelled by the user (`project.cancelClone`). */
+export class Cancelled extends Schema.TaggedError<Cancelled>()("Cancelled", {}) {}
+
 /** Every typed error of the contract. RPCs declare the subset they can fail with. */
 export const AdeError = Schema.Union([
   NotFound,
@@ -107,6 +118,9 @@ export const AdeError = Schema.Union([
   AttachmentRejected,
   InvalidPath,
   FileConflict,
+  DestinationExists,
+  NetworkError,
+  Cancelled,
 ]);
 export type AdeError = typeof AdeError.Type;
 export type AdeErrorTag = AdeError["_tag"];
@@ -132,6 +146,9 @@ export const adeErrorTags: ReadonlyArray<AdeErrorTag> = [
   "AttachmentRejected",
   "InvalidPath",
   "FileConflict",
+  "DestinationExists",
+  "NetworkError",
+  "Cancelled",
 ];
 
 /** i18n key and variables for an error: `t(key, vars)`. */
@@ -158,6 +175,8 @@ export function errorMessageKey(error: AdeError): {
       return { key: "errors.InvalidSetting", vars: { key: error.key } };
     case "InvalidPath":
       return { key: "errors.InvalidPath", vars: { path: error.path } };
+    case "DestinationExists":
+      return { key: "errors.DestinationExists", vars: { path: error.path } };
     default:
       return { key: `errors.${error._tag}`, vars: {} };
   }
