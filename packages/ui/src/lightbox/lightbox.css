@@ -1,0 +1,36 @@
+/* Imagem ampliada (anexo da timeline): sobre o .scrim do diálogo, cabe na janela. */
+.lightbox {
+  position: relative;
+  max-width: calc(100vw - 2 * var(--space-6));
+  max-height: calc(100vh - 2 * var(--space-6));
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-strong);
+  pointer-events: auto;
+  outline: none;
+}
+
+.lightbox-img {
+  display: block;
+  max-width: calc(100vw - 2 * var(--space-6) - 2 * var(--space-2));
+  max-height: calc(100vh - 2 * var(--space-6) - 2 * var(--space-2));
+  border-radius: var(--radius-lg);
+  object-fit: contain;
+}
+
+.lightbox-fallback {
+  display: grid;
+  place-items: center;
+  min-width: 240px;
+  min-height: 160px;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.lightbox-close {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+}

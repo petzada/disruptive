@@ -58,6 +58,6 @@ describe("errors", () => {
       key: "errors.GitHubError",
       vars: { status: 404, message: "nope" },
     });
-    expect(adeErrorTags).toHaveLength(21);
+    expect(adeErrorTags).toHaveLength(22);
   });
 });

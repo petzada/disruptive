@@ -62,6 +62,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { isAttachmentId } from "../attachments/AttachmentStore.ts";
 import { defaultDataDir } from "../config.ts";
 import { EventStore, type NewEvent } from "../persistence/EventStore.ts";
 import { ProjectEvents } from "../project/ProjectEvents.ts";
@@ -426,12 +427,19 @@ export const make = (options: OrchestratorOptions = {}) =>
       if (!status.claude.loggedIn) return yield* Effect.fail(new ProviderNotLoggedIn());
     });
 
-    /** Text and images of the user parts. Images come from the attachments folder; missing ones are skipped. */
+    /**
+     * Text and images of the user parts. Images come from the thread's attachments folder; missing
+     * ones, and ids that are not `<sha256>.<ext>` (no reading outside the folder), are skipped.
+     */
     const resolveInput = (threadId: string, parts: ReadonlyArray<Part>) =>
       Effect.gen(function* () {
         const images: Array<ProviderImage> = [];
         for (const part of parts) {
           if (part.type !== "image") continue;
+          if (!isAttachmentId(part.attachmentId)) {
+            yield* Effect.logWarning("orchestrator.attachment.invalid").pipe(Effect.annotateLogs({ threadId }));
+            continue;
+          }
           const data = yield* Effect.promise(() =>
             readFile(join(attachmentsDir, threadId, part.attachmentId)).then(
               (buffer) => buffer.toString("base64"),

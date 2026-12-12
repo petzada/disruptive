@@ -911,6 +911,96 @@ code.inline {
   outline-offset: 1px;
 }
 
+/* Anexos (1.4.2): miniatura na ficha, enviando, falhou, e o arrastar sobre a caixa */
+.chip.att.img {
+  padding-left: 2px;
+}
+
+.chip.att .thumb {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  font-size: var(--text-small);
+}
+
+svg.thumb {
+  padding: var(--space-1);
+  background: var(--color-fill-2);
+  color: var(--color-text-muted);
+}
+
+.chip.att.up {
+  color: var(--color-text-muted);
+}
+
+.chip.att.err {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.chip.att.err .x {
+  color: inherit;
+}
+
+.composer.drop {
+  border-style: dashed;
+  border-color: var(--color-primary);
+}
+
+.composer .drop-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--color-surface-raised);
+  color: var(--color-accent-text);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  pointer-events: none;
+}
+
+.notice.att-notice {
+  margin-bottom: var(--space-2);
+}
+
+/* Imagens na sua mensagem: miniaturas que abrem a visualização ampliada */
+.msg-user .att-img {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-fill-1);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.msg-user .att-img:hover {
+  border-color: var(--color-border-hover);
+}
+
+.msg-user .att-img:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.msg-user .att-img .thumb {
+  display: block;
+  width: 120px;
+  height: 90px;
+  object-fit: cover;
+}
+
+.msg-user .att-img svg.thumb {
+  width: 120px;
+  height: 90px;
+  padding: var(--space-6);
+  background: transparent;
+}
+
 /* Lista do @ (listbox do combobox), aberta acima da caixa */
 .mention-pop {
   position: absolute;
