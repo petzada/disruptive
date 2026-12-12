@@ -1,20 +1,22 @@
 /**
  * Entry point of the local ADE server (sidecar of the desktop app).
  *
- *   disruptive-ade --port <n> --token <hex> [--data-dir <dir>]
+ *   DISRUPTIVE_ADE_TOKEN=<hex> disruptive-ade --port <n> [--data-dir <dir>]
  *
- * Env equivalents for dev: ADE_PORT, ADE_TOKEN, ADE_DATA_DIR. SIGINT/SIGTERM shut it down cleanly.
+ * The token comes in the environment (not on the command line, which other processes can read) and
+ * is deleted from `process.env` right away, so children don't inherit it. `--token <hex>` stays as a
+ * dev fallback. Env equivalents for dev: ADE_PORT, ADE_TOKEN, ADE_DATA_DIR. SIGINT/SIGTERM shut it down cleanly.
  */
 import * as BunRuntime from "@effect/platform-bun/BunRuntime";
 import * as Effect from "effect/Effect";
 import { HttpServer } from "effect/http";
 
-import { ConfigError, loadConfig } from "./config.ts";
+import { ConfigError, type ServerConfig, takeConfig } from "./config.ts";
 import { layerApp, portOf } from "./server.ts";
 
-let config: ReturnType<typeof loadConfig>;
+let config: ServerConfig;
 try {
-  config = loadConfig();
+  config = takeConfig();
 } catch (error) {
   if (error instanceof ConfigError || (error instanceof Error && error.name === "TypeError")) {
     process.stderr.write(`disruptive-ade: ${error.message}\n`);
