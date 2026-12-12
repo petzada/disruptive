@@ -33,10 +33,20 @@ export interface ModelMenuProps {
   readonly disabled?: boolean | undefined;
   /** Resolves true when it changed. */
   readonly onChange: (model: string, effort: string | undefined) => Promise<boolean>;
+  /** Open state, when the owner opens it (`/model`, `/permissions`). Default: the menu's own. */
+  readonly open?: boolean | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
 }
 
 export function ModelMenu(props: ModelMenuProps): JSX.Element {
   const i18n = useI18n();
+  // Always controlled: by the owner when it passes `open`, else by itself.
+  const [ownOpen, setOwnOpen] = createSignal(false);
+  const menuOpen = () => props.open ?? ownOpen();
+  const setMenuOpen = (open: boolean) => {
+    setOwnOpen(open);
+    props.onOpenChange?.(open);
+  };
   const [saving, setSaving] = createSignal(false);
   const nameOf = (model: string): string => {
     const key = MODEL_KEYS[model as (typeof MODELS)[number]];
@@ -65,7 +75,7 @@ export function ModelMenu(props: ModelMenuProps): JSX.Element {
   };
 
   return (
-    <Menu placement="top-end">
+    <Menu placement="top-end" open={menuOpen()} onOpenChange={setMenuOpen}>
       <MenuTrigger
         variant="ghost"
         size="sm"

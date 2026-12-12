@@ -64,6 +64,8 @@ pub fn run() -> i32 {
                 .build(),
         )
         .plugin(tauri_plugin_notification::init())
+        // "+ Projeto › Abrir pasta": seletor nativo de pasta (só `open`, pela capability).
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             commands::vault_set,
             commands::vault_has,

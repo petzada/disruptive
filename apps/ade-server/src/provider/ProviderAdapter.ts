@@ -118,6 +118,15 @@ export type ProviderEvent =
   /** The session ended by itself (process exit, crash). A turn in progress is lost. */
   | { readonly type: "session.exited"; readonly error?: ProviderError };
 
+/** A slash command or skill the provider can run (`/name`), as it reports it. */
+export interface ProviderCommand {
+  readonly name: string;
+  readonly description: string;
+  readonly argumentHint?: string;
+  /** The provider's own command (Claude Code's `/init`), not one of a user, project, plugin or MCP server. */
+  readonly builtin: boolean;
+}
+
 export interface ProviderSession {
   readonly events: AsyncIterable<ProviderEvent>;
   /** Queues a user message: it starts a turn when the provider is idle. */
@@ -134,6 +143,8 @@ export interface ProviderSession {
   readonly respond: (requestId: string, response: ProviderRequestResponse) => Promise<boolean>;
   /** Ends the session and its process. `events` ends after it. */
   readonly close: () => void;
+  /** Slash commands and skills of this session. Absent: the provider cannot say. */
+  readonly commands?: () => Promise<ReadonlyArray<ProviderCommand>>;
 }
 
 export interface ProviderAdapterShape {
@@ -141,6 +152,15 @@ export interface ProviderAdapterShape {
   /** Installed, version, signed in; and git. Cached for about a minute unless `refresh`. */
   readonly status: (options?: { readonly refresh?: boolean }) => Promise<ProvidersStatus>;
   readonly open: (config: ProviderSessionConfig) => ProviderSession;
+  /**
+   * Slash commands and skills the provider can run in `cwd` (`commands.list`): the live session's of
+   * `threadId` when there is one, else what a short probe in `cwd` reports. Empty when it cannot tell.
+   * Absent: the provider has no commands.
+   */
+  readonly commands?: (input: {
+    readonly threadId?: string;
+    readonly cwd: string;
+  }) => Promise<ReadonlyArray<ProviderCommand>>;
 }
 
 export class ProviderAdapter extends Context.Service<ProviderAdapter, ProviderAdapterShape>()(

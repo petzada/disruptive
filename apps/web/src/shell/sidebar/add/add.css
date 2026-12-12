@@ -1,0 +1,297 @@
+/*
+ * "+ Projeto": diálogos Abrir pasta, Clonar do GitHub e Detectar repositórios, o aviso da sidebar e o
+ * alvo de soltar pasta. Busca e lista seguem o padrão da paleta (.pal-input/.pal-item de
+ * design/components.css, como o seletor de issues); a barra de progresso é o .meter. Só tokens.
+ */
+
+.dialog.add-dialog {
+  width: 560px;
+  display: flex;
+  flex-direction: column;
+  max-height: 80vh;
+}
+
+.dialog.add-clone {
+  width: 640px;
+}
+
+.add-form {
+  margin: 0;
+}
+
+.add-path {
+  margin-top: var(--space-3);
+}
+
+.add-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  flex: none;
+}
+
+.add-search:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+.add-search > .ti {
+  color: var(--color-text-muted);
+}
+
+.add-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-body);
+}
+
+.add-search-input::placeholder {
+  color: var(--color-text-placeholder);
+}
+
+.add-body {
+  margin-top: var(--space-2);
+  min-height: 120px;
+  max-height: 320px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.add-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 40px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+.add-item.selected {
+  background: var(--color-tint-selected);
+}
+
+.add-item > .ti {
+  color: var(--color-text-muted);
+  flex: none;
+}
+
+.add-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.add-title,
+.add-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-meta {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
+.add-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4);
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.add-card {
+  flex-direction: column;
+}
+
+.add-card > .ti {
+  color: var(--color-text-muted);
+}
+
+.add-card b {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+.dialog .add-card p {
+  margin: 0;
+  max-width: 440px;
+}
+
+.dialog .add-card p.add-error-text {
+  max-width: 100%;
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.dialog p.add-keys {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-caption);
+}
+
+/* Progresso do clone (.meter de design/components.css). */
+.add-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-6) 0 var(--space-4);
+}
+
+.add-progress-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-small);
+}
+
+.add-progress-head > .ti {
+  color: var(--color-text-muted);
+  flex: none;
+}
+
+.add-progress-repo {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-progress-percent {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.add-meter {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-fill-2);
+  overflow: hidden;
+}
+
+.add-meter > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+  transition: width var(--duration-fast) var(--ease-standard);
+}
+
+.dialog p.add-progress-phase {
+  margin: 0;
+  font-size: var(--text-caption);
+}
+
+/* Detectar: lista com caixas de seleção. */
+.add-detect-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) var(--space-1);
+}
+
+.add-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.add-check {
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+}
+
+.add-check:hover {
+  background: var(--color-tint-hover-soft);
+}
+
+.add-check-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.add-check-path,
+.add-check-remote {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-check-error {
+  color: var(--color-danger-text);
+  font-size: var(--text-caption);
+}
+
+/* Aviso neutro da sidebar (o .sb-alert é o de erro). */
+.sb-alert.sb-notice {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+/* Arrastar uma pasta para a janela. */
+.add-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  background: var(--color-overlay);
+  pointer-events: none;
+}
+
+.add-drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 100%;
+  justify-content: center;
+  border: 2px dashed var(--color-primary);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-strong);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+
+.add-drop-card > .ti {
+  color: var(--color-primary);
+  width: 32px;
+  height: 32px;
+}
+
+.add-drop-card b {
+  color: var(--color-text);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+}

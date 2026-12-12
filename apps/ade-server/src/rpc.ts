@@ -14,6 +14,7 @@ import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 
 import { AttachmentStore } from "./attachments/AttachmentStore.ts";
+import { CommandsService } from "./commands/CommandsService.ts";
 import { DiffService } from "./diff/DiffService.ts";
 import { subscribeFrom } from "./events/EventFeed.ts";
 import { FilesService } from "./files/FilesService.ts";
@@ -56,11 +57,14 @@ export const rpcHandlers = (info: ServerInfo) =>
     const lifecycle = yield* ThreadLifecycle;
     const settings = yield* SettingsService;
     const attachments = yield* AttachmentStore;
+    const commands = yield* CommandsService;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
       "project.list": () => projects.list,
       "project.addFolder": ({ path }) => projects.addFolder(path),
       "project.clone": (input) => projects.clone(input),
+      "project.cancelClone": ({ repo }) => projects.cancelClone(repo).pipe(Effect.map((cancelled) => ({ cancelled }))),
+      "project.defaults": () => projects.defaults,
       "project.detect": (input) => projects.detect(input),
       "project.update": (input) => projects.update(input),
       "project.remove": ({ id }) => projects.remove(id).pipe(Effect.as({})),
@@ -146,6 +150,7 @@ export const rpcHandlers = (info: ServerInfo) =>
       "workspace.searchFiles": (input) => workspace.search(input),
       "attachment.upload": (input) => attachments.upload(input),
       "attachment.get": (input) => attachments.get(input),
+      "commands.list": (input) => commands.list(input),
     });
   });
 

@@ -4,6 +4,7 @@
  */
 import { spawn } from "node:child_process";
 
+import { killProcessTree } from "../terminal/BunPtyAdapter.ts";
 import { makeLineSplitter, overallPercent, parseGitCloneProgressLine } from "./gitCloneProgress.ts";
 import { withoutRemoteUrlCredentials } from "./paths.ts";
 
@@ -54,6 +55,8 @@ interface RunOptions {
   /** Set after the cleanup, e.g. `gitHubAuthEnv(token)`. */
   readonly extraEnv?: Env;
   readonly onStderr?: (chunk: string) => void;
+  /** Aborting kills git and everything it started (`git-remote-https`...); it resolves once git exits. */
+  readonly signal?: AbortSignal;
 }
 
 /** Runs `git <args>`. A missing git binary resolves with code -1 instead of throwing. */
@@ -82,8 +85,18 @@ export function runGit(args: ReadonlyArray<string>, options: RunOptions): Promis
       stderr = (stderr + chunk).slice(-STDERR_TAIL);
       options.onStderr?.(chunk);
     });
-    child.on("error", (error) => done({ code: -1, stdout, stderr: stderr || String(error.message) }));
-    child.on("close", (code) => done({ code: code ?? -1, stdout, stderr }));
+    const abort = () => {
+      if (child.pid !== undefined) void killProcessTree(child.pid);
+      else child.kill();
+    };
+    if (options.signal?.aborted === true) abort();
+    else options.signal?.addEventListener("abort", abort, { once: true });
+    const finish = (result: GitResult) => {
+      options.signal?.removeEventListener("abort", abort);
+      done(result);
+    };
+    child.on("error", (error) => finish({ code: -1, stdout, stderr: stderr || String(error.message) }));
+    child.on("close", (code) => finish({ code: code ?? -1, stdout, stderr }));
   });
 }
 
@@ -135,8 +148,8 @@ export async function readGitInfo(dir: string, env: Env): Promise<GitInfo> {
 export type CloneProgressPhase = "counting" | "receiving" | "resolving" | "checkout";
 
 /**
- * `git clone --progress <url> <dest>`. `onProgress` gets the whole-clone percent and the stage, only
- * when either changes.
+ * `git clone --progress <url> <dest>`. `onProgress` gets the whole-clone percent (never decreasing) and
+ * the stage, only when either changes.
  */
 export async function cloneRepository(options: {
   readonly url: string;
@@ -144,12 +157,16 @@ export async function cloneRepository(options: {
   readonly env: Env;
   readonly extraEnv?: Env;
   readonly onProgress: (phase: CloneProgressPhase, percent: number) => void;
+  readonly signal?: AbortSignal;
 }): Promise<GitResult> {
   let last = "";
+  // Counting has sub-steps (enumerate, count, compress) that each restart at 0%: the bar never goes back.
+  let highest = 0;
   const splitter = makeLineSplitter((line) => {
     const parsed = parseGitCloneProgressLine(line);
     if (parsed === null) return;
-    const percent = overallPercent(parsed.stage, parsed.percent);
+    highest = Math.max(highest, overallPercent(parsed.stage, parsed.percent));
+    const percent = highest;
     const key = `${parsed.stage}:${percent}`;
     if (key === last) return;
     last = key;
@@ -159,6 +176,7 @@ export async function cloneRepository(options: {
     env: options.env,
     ...(options.extraEnv === undefined ? {} : { extraEnv: options.extraEnv }),
     onStderr: splitter.push,
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
   splitter.flush();
   return result;

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Janela principal: controles de janela da barra de título própria, deep link, notificações, o updater e os comandos do app.",
+  "description": "Janela principal: controles de janela da barra de título própria, deep link, notificações, seletor de pasta, o updater e os comandos do app.",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -15,6 +15,7 @@
     "core:window:allow-start-dragging",
     "deep-link:default",
     "notification:default",
+    "dialog:allow-open",
     "updater:default"
   ]
 }
