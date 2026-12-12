@@ -54,8 +54,10 @@ Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 | server | `server.info` | `{}` → `{version, dataDir, platform}` (`version` do package.json do servidor, `dataDir` já resolvido, `platform` = `process.platform`) |
 | project | `project.list` | `{}` → `Project[]` |
 | | `project.addFolder` | `{path}` → `Project` (erro: `NotAFolder`). Idempotente: a mesma pasta (no Windows, sem diferenciar maiúsculas nem `/` e `\`) devolve o projeto existente |
-| | `project.clone` | `{repo: "owner/name", parentDir?}` → `Project` (progresso via evento `clone.progress`; erros: `GitHubAuthMissing`, `GitError`, `NotAFolder`). Destino `<parentDir ou C:\dev>/<name>`; se já houver um clone lá, só adiciona |
-| | `project.detect` | `{roots?: string[]}` → `{path, name, remoteUrl?}[]` (ignora os já adicionados) |
+| | `project.clone` | `{repo, parentDir?}` → `Project`. `repo` é `owner/name`, uma URL do GitHub (`https://github.com/owner/name`, `git@github.com:owner/name.git`; clonadas por https com o token no env do git) ou outra URL `https://`, `ssh://`, `git@host:path` ou `file://` (clonada como veio, sem o token; o login de uma URL https é descartado). Destino `<parentDir ou project.defaults().cloneDir>/<name>`; se já houver um clone lá, só adiciona. Progresso via evento `clone.progress` (com o `repo` como foi enviado). Erros: `GitHubAuthMissing` (GitHub sem token), `DestinationExists {path}` (a pasta existe, não está vazia e não é um clone), `NetworkError`, `Cancelled` (`project.cancelClone`), `Busy` (o mesmo `repo` ou o mesmo destino já está sendo clonado), `NotAFolder` (a pasta-mãe não pôde ser criada), `GitError` (`repo` inválido ou o git falhou). Cancelado ou interrompido (cliente caiu), o git e seus filhos morrem e a pasta pela metade é apagada |
+| | `project.cancelClone` | `{repo}` → `{cancelled}` (`false` se não há clone desse `repo` rodando). Ver [Adicionar projeto (1.1.3)](#adicionar-projeto-113) |
+| | `project.defaults` | `{}` → `{cloneDir, detectRoots}`: de onde os diálogos partem (hoje `C:\dev`, e Desktop, Documents e `C:\dev`). Ponto único no `ProjectService` (`resolveDefaults`), para o Ajuste futuro |
+| | `project.detect` | `{roots?: string[]}` → `{path, name, remoteUrl?}[]` (ignora os já adicionados; sem `roots`, usa `project.defaults().detectRoots`; profundidade 3, sem entrar em `node_modules`, `.git`, `reference` nem pastas ocultas; para de andar em 4 s e responde com o que achou) |
 | | `project.update` | `{id, pinned?, collapsed?, name?, permissionModeDefault?}` → `Project` (erro: `NotFound`; nome vazio volta ao nome da pasta) |
 | | `project.remove` | `{id}` → `{}` (erro: `NotFound`; não apaga nada do disco) |
 | github | `github.listRepos` | `{owner?}` → `{fullName, private, updatedAt}[]`, do mais recente ao mais antigo (erros: `GitHubAuthMissing`, `GitHubError`). Sem `owner`, junta `petzada` e `marct-tecnologia` |
@@ -129,7 +131,7 @@ O canal é o `ProjectEvents` (`apps/ade-server/src/project/ProjectEvents.ts`), u
 - **Efêmero** (só para quem está conectado agora, `seq: null`): `ProjectEvents.publishEphemeral(type, payload)`. O `clone.progress` usa `publishCloneProgress`, que é o mesmo com o tipo fixo.
 
 - `project.added` `{project}`; `project.updated` `{project}`; `project.removed` `{id}`: gravados no `EventStore` (com `seq`) na mesma transação da tabela `projects`
-- `clone.progress` `{repo, percent, phase}`: `percent` é o clone inteiro (0 a 100) e `phase` é `starting | counting | receiving | resolving | checkout | done | failed`. Efêmero: não é gravado, vem com `seq: null` e não é reenviado ao reconectar
+- `clone.progress` `{repo, percent, phase}`: `percent` é o clone inteiro (0 a 100) e `phase` é `starting | counting | receiving | resolving | checkout | done | failed | cancelled`. Efêmero: não é gravado, vem com `seq: null` e não é reenviado ao reconectar
 
 - `thread.created` `{thread}`; `thread.updated` `{thread}`: gravados no `EventStore` na mesma transação da tabela `threads` e publicados no mesmo `PubSub` dos projetos. `thread.updated` também chega quando o título gerado substitui o provisório, a cada mudança de `thread.setup`, ao arquivar (`status: "archived"`, com `archivedAt`) e ao reabrir
 - `thread.archived` `{thread, reason: "manual"|"merged", worktreeRemoved}`: durável, na mesma transação do `thread.updated` do arquivamento
@@ -184,7 +186,7 @@ Spec M1-04 §Composer. Código: `apps/ade-server/src/workspace/` (servidor) e `a
 - **Envio:** `Enter` envia (`delivery: "auto"`, para a fila com o agente trabalhando), `Shift+Enter` quebra a linha, `Ctrl+Enter` com o agente trabalhando envia agora (`delivery: "now"`, steer). Na "Nova thread", o ▾ de Enviar tem "Trabalhar na pasta atual" (`thread.create` com `mode: "folder"`). O rascunho (texto e fichas) fica no `localStorage` por thread (e por projeto, na "Nova thread").
 
 ## Erros
-Erros tipados com `_tag`: `NotFound`, `NotAFolder`, `GitError {stderr}`, `GitHubAuthMissing`, `GitHubError {status, message}`, `ProviderNotInstalled`, `ProviderNotLoggedIn`, `WorktreeDirty`, `Busy` e, do envio de alterações (1.7.2), `NoChanges`, `NoRemote`, `PushNonFastForward {stderr}`, `PushRejected {stderr}`, `HookFailed {hook, output}`, `MergeConflict {files}` (na mensagem, `files` vem unido por vírgulas, com `count`) e `GitHubRateLimited {resetAt}` (ISO 8601, ou `""`); dos arquivos (1.6.3), `InvalidPath {path}` e `FileConflict {mtime}`. Cada um tem uma chave i18n `errors.<tag>`, e os campos são as variáveis da mensagem (`errorMessageKey(error)` devolve `{key, vars}`). Os schemas já existem (0.4.3); cada RPC declara os que pode devolver.
+Erros tipados com `_tag`: `NotFound`, `NotAFolder`, `GitError {stderr}`, `GitHubAuthMissing`, `GitHubError {status, message}`, `ProviderNotInstalled`, `ProviderNotLoggedIn`, `WorktreeDirty`, `Busy` e, do envio de alterações (1.7.2), `NoChanges`, `NoRemote`, `PushNonFastForward {stderr}`, `PushRejected {stderr}`, `HookFailed {hook, output}`, `MergeConflict {files}` (na mensagem, `files` vem unido por vírgulas, com `count`) e `GitHubRateLimited {resetAt}` (ISO 8601, ou `""`); dos arquivos (1.6.3), `InvalidPath {path}` e `FileConflict {mtime}`; do clone (1.1.3), `DestinationExists {path}`, `NetworkError` e `Cancelled`. Cada um tem uma chave i18n `errors.<tag>`, e os campos são as variáveis da mensagem (`errorMessageKey(error)` devolve `{key, vars}`). Os schemas já existem (0.4.3); cada RPC declara os que pode devolver.
 
 ## Projetos (1.1.1)
 - **Git:** `defaultBranch` é `origin/HEAD`, senão `main`, senão `master`, senão a branch atual. `remoteUrl` é o `origin`, sempre sem usuário nem token.
@@ -314,3 +316,10 @@ Spec M1-06 §Arquivos. Código: `apps/ade-server/src/files/` (`FilesService.ts`,
 - `threads.cleanup` (migração 0008, `Thread.cleanup`): `notified` (o cartão pós-merge está na thread) ou `kept` ("Manter", ou arquivada mantendo a worktree).
 - Anexos em `%LOCALAPPDATA%\disruptive\attachments\<threadId>\<id>`.
 - Terminais não são persistidos.
+
+## Adicionar projeto (1.1.3)
+- **"+ Projeto" › Abrir pasta:** no desktop, o seletor nativo (`@tauri-apps/plugin-dialog`, permissão `dialog:allow-open`); no navegador (dev), um campo de caminho. Depois, `project.addFolder`. Uma pasta sem git entra também (a sidebar mostra a faixa "Sem git").
+- **Arrastar uma pasta** para a janela (desktop: evento `onDragDropEvent` do webview, que traz os caminhos) chama `project.addFolder` para cada uma; o que não for pasta é avisado e ignorado. No navegador não há caminho no `drop`, então não há arrastar.
+- **Clonar do GitHub:** lista `github.listRepos` (os donos padrão, ou o dono digitado como `dono/`), filtra pelo texto e aceita colar `owner/name` ou uma URL. O destino começa em `project.defaults().cloneDir` e pode ser trocado no diálogo. O progresso vem de `clone.progress` (pelo `repo` enviado); "Cancelar" chama `project.cancelClone`. `GitHubAuthMissing` mostra o aviso com o link para Ajustes › GitHub.
+- **Detectar:** `project.detect` sem `roots`, a lista vem toda marcada, e "Adicionar" chama `project.addFolder` para cada marcada.
+- **Token:** só no env do processo git (`GIT_CONFIG_KEY_0=http.https://github.com/.extraHeader`), nunca na URL, nos argumentos, no `.git/config` nem nos logs; a saída do git é limpa do token (e da forma Basic) antes de virar `GitError`.
