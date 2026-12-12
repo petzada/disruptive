@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Painel</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); white-space: nowrap; }
+  table.m td.na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+  .conv { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-5) var(--space-5) var(--space-8); --ground: var(--color-canvas); }
+  .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--space-4); }
+  .lab { font-size: var(--text-caption); color: var(--color-text-muted); margin-bottom: 6px; }
+  table.m td { vertical-align: top; }
+  .stepcell { width: 100%; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-4); }
+  .stack .card { margin: 0; }
+  .fake { position: absolute; inset: 16px 20px; display: grid; grid-template-columns: 1fr 160px; gap: 16px; }
+  .fake .b { background: var(--color-surface-raised); border: 1px solid var(--color-divider); border-radius: 6px; }
+  .pbox { background: var(--color-surface); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-1) var(--space-4); width: 340px; --ground: var(--color-surface); }
+  .pbox .p-section:last-child { border-bottom: 0; }
+  .wrap { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Painel</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">A coluna da direita da conversa, aba Contexto. Classes <code class="mono">.panel</code>, <code class="mono">.p-section</code>, <code class="mono">.p-title</code>, <code class="mono">.meter</code>, <code class="mono">.usage</code>, <code class="mono">.file</code>, <code class="mono">.badge</code>, <code class="mono">.sub</code> e <code class="mono">.p-more</code> em <code class="mono">design/components.css</code>. As abas Diff, Terminal e Browser são telas próprias, ainda por desenhar.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>O painel responde "o que está acontecendo por trás"</b>: quanto do plano e do contexto já foi, quais arquivos mudaram e quem está trabalhando. Nunca pede uma decisão; isso é da conversa.</p>
+      <p><b>Seções empilhadas</b>, separadas por uma linha: título pequeno em cinza à esquerda, o número que resume à direita. A ordem é fixa: Uso dos planos, Contexto da conversa, Ambiente, Subagentes.</p>
+      <p><b>Tudo que é linha é clicável</b>: arquivo abre no Diff, a pasta abre no sistema, subagente abre a conversa dele. Linhas sem borda: véu no hover, anil quando aberta.</p>
+    </div>
+    <div>
+      <h2>Exemplo</h2>
+      <aside class="panel" style="border:1px solid var(--color-divider);border-radius:var(--radius-lg);width:360px;height:auto;overflow:hidden"><div class="tabs" role="tablist"><button class="tab selected">Contexto</button><button class="tab">Diff <span class="n">6</span></button><button class="tab">Terminal</button><button class="tab">Browser</button></div><div class="panel-scroll" style="overflow:visible"><div class="p-section"><div class="p-title"><span>Uso dos planos</span></div><div class="usage"><div class="row"><span>Claude Max</span><span class="muted">62% · renova em 2h10</span></div><div class="meter "><i style="width:62%"></i></div></div><div class="usage"><div class="row"><span>ChatGPT Pro · Codex</span><span class="muted">18%</span></div><div class="meter "><i style="width:18%"></i></div></div><div class="usage" style="margin-bottom:0"><div class="row"><span>Gemini</span><span class="muted">o provedor não informa uso</span></div></div></div><div class="p-section"><div class="p-title"><span>Contexto da conversa</span><span>41,2k de 200k</span></div><div class="meter"><i style="width:21%"></i><span class="mark" style="left:80%"></span></div><div class="cap" style="margin-top:8px">Compactação automática em 80% (a marca na barra).</div></div><div class="p-section"><div class="p-title"><span>Ambiente</span><span>6 arquivos</span></div><div class="file " tabindex="0"><i class="ti ti-folder-open"></i><span class="ellipsis mono" style="font-size:12px">~/.disruptive/worktrees/loja-checkout/fix-checkout-tax</span><span class="delta"></span></div><div class="file selected" tabindex="0"><i class="ti ti-file-code"></i><span class="ellipsis">src/checkout/tax.ts</span><span class="delta"><span class="add">+48</span> <span class="del">−21</span></span></div><div class="file " tabindex="0"><i class="ti ti-file-code"></i><span class="ellipsis">src/checkout/discount.ts</span><span class="delta"><span class="add">+12</span> <span class="del">−16</span></span></div><div class="file " tabindex="0"><i class="ti ti-file-code"></i><span class="ellipsis">src/checkout/__tests__/tax.test.ts</span><span class="badge new">novo</span><span class="delta"><span class="add">+82</span></span></div></div><div class="p-section"><div class="p-title"><span>Subagentes</span><span>2 · 1 ativo</span></div><div class="sub " tabindex="0"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence working"></span></span><div class="meta"><span class="ellipsis">Revisar cobertura dos testes de imposto</span><span class="cap ">rodando 1m 12s</span></div></div><div class="sub done" tabindex="0"><span class="avatar quiet"><i class="ti ti-git-fork"></i></span><div class="meta"><span class="ellipsis">Buscar usos de calcTax fora do checkout</span><span class="cap ">terminou · 40s</span></div></div></div></div></aside>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Uso dos planos</b>: uma barra por agente conectado, com o % e quando renova. A barra é anil até 79%, âmbar de 80% e vermelha no limite, sempre com o texto dizendo o mesmo.</p>
+      <p><b>Provedor que não informa uso</b>: só o nome e a frase, sem barra vazia (que pareceria 0%).</p>
+      <p><b>Contexto da conversa</b>: a mesma barra, com uma marca onde a compactação automática acontece. Perto da marca, o título ganha "Compactar agora".</p>
+      <p><b>Carregando</b>: a barra brilha devagar, sem número; nada pula quando o valor chega.</p>
+    </div>
+    <div>
+      <h2>Medidor</h2>
+      <div class="wrap">
+        <div class="cell"><div class="lab">uso dos planos</div><div class="pbox" style="width:340px"><div class="p-section"><div class="p-title"><span>Uso dos planos</span><span></span></div><div class="usage"><div class="row"><span>Claude Max</span><span class="muted">62% · renova em 2h10</span></div><div class="meter "><i style="width:62%"></i></div></div><div class="usage"><div class="row"><span>ChatGPT Pro · Codex</span><span class="warn">84% · renova em 40 min</span></div><div class="meter warn"><i style="width:84%"></i></div></div><div class="usage"><div class="row"><span>Gemini Advanced</span><span class="danger">No limite · volta às 16h20</span></div><div class="meter danger"><i style="width:100%"></i></div></div><div class="usage" style="margin-bottom:0"><div class="row"><span>Mistral</span><span class="muted">o provedor não informa uso</span></div></div></div></div></div>
+        <div class="cell"><div class="lab">carregando · não carregou</div><div class="pbox" style="width:340px"><div class="p-section"><div class="p-title"><span>Uso dos planos</span><span></span></div><div class="usage"><div class="row"><span>Claude Max</span><span class="muted"></span></div><div class="meter loading"><i style="width:40%"></i></div></div><div class="notice danger" style="margin-top:var(--space-2)"><i class="ti ti-alert-triangle"></i><span>Não consegui ler o uso do Codex.</span><button class="btn btn-ghost btn-sm">Tentar de novo</button></div></div></div></div>
+        <div class="cell"><div class="lab">contexto</div><div class="pbox" style="width:340px"><div class="p-section"><div class="p-title"><span>Contexto da conversa</span><span>41,2k de 200k</span></div><div class="meter"><i style="width:21%"></i><span class="mark" style="left:80%"></span></div><div class="cap" style="margin-top:8px">Compactação automática em 80%.</div></div></div></div>
+        <div class="cell"><div class="lab">contexto perto da compactação</div><div class="pbox" style="width:340px"><div class="p-section"><div class="p-title"><span>Contexto da conversa</span><span><span class="act">Compactar agora</span></span></div><div class="meter warn"><i style="width:76%"></i><span class="mark" style="left:80%"></span></div><div class="cap" style="margin-top:8px">152k de 200k · compacta sozinho em 160k.</div></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Arquivo</b>: ícone do tipo, caminho (corta com reticências no fim, o nome completo na dica), selo quando é novo, apagado ou em conflito, e o saldo de linhas em mono à direita.</p>
+      <p><b>Selos</b> são texto, não cor: "novo" verde, "apagado" vermelho com o nome riscado, "conflito" âmbar. Renomeado mostra a seta no caminho.</p>
+      <p><b>Clique</b> abre o arquivo na aba Diff; a linha aberta fica anil enquanto o Diff mostra ela. Primeira linha da seção é a pasta da worktree, em mono.</p>
+    </div>
+    <div>
+      <h2>Arquivo</h2>
+      <h3>Estados</h3>
+      <div class="wrap"><div class="cell"><div class="lab">normal</div><div class="pbox" style="width:260px"><div class="file " tabindex="0"><i class="ti ti-file-code"></i><span class="ellipsis">src/checkout/tax.ts</span><span class="delta"><span class="add">+48</span> <span class="del">−21</span></span></div></div></div><div class="cell"><div class="lab">hover</div><div class="pbox" style="width:260px"><div class="file is-hover" tabindex="0"><i class="ti ti-file-code"></i><span class="ellipsis">src/checkout/tax.ts</span><span class="delta"><span class="add">+48</span> <span class="del">−21</span></span></div></div></div><div class="cell"><div class="lab">pressionado</div><div class="pbox" style="width:260px"><div class="file is-pressed" tabindex="0"><i class="ti ti-file-code"></i><span class="ellipsis">src/checkout/tax.ts</span><span class="delta"><span class="add">+48</span> <span class="del">−21</span></span></div></div></div><div class="cell"><div class="lab">foco</div><div class="pbox" style="width:260px"><div class="file is-focus" tabindex="0"><i class="ti ti-file-code"></i><span class="ellipsis">src/checkout/tax.ts</span><span class="delta"><span class="add">+48</span> <span class="del">−21</span></span></div></div></div><div class="cell"><div class="lab">selecionado (aberto)</div><div class="pbox" style="width:260px"><div class="file selected" tabindex="0"><i class="ti ti-file-code"></i><span class="ellipsis">src/checkout/tax.ts</span><span class="delta"><span class="add">+48</span> <span class="del">−21</span></span></div></div></div></div>
+      <h3>Variantes</h3>
+      <div class="pbox" style="width:380px"><div class="file " tabindex="0"><i class="ti ti-folder-open"></i><span class="ellipsis mono" style="font-size:12px">~/.disruptive/worktrees/loja-checkout/fix-checkout-tax</span><span class="delta"></span></div><div class="file " tabindex="0"><i class="ti ti-file-code"></i><span class="ellipsis">src/checkout/tax.ts</span><span class="delta"><span class="add">+48</span> <span class="del">−21</span></span></div><div class="file " tabindex="0"><i class="ti ti-file-code"></i><span class="ellipsis">src/checkout/__tests__/tax.test.ts</span><span class="badge new">novo</span><span class="delta"><span class="add">+82</span></span></div><div class="file deleted" tabindex="0"><i class="ti ti-file-x"></i><span class="ellipsis">src/checkout/legacy-tax.ts</span><span class="badge del">apagado</span><span class="delta"><span class="del">−140</span></span></div><div class="file " tabindex="0"><i class="ti ti-file-code"></i><span class="ellipsis">src/checkout/{calc → tax}/index.ts</span><span class="delta"><span class="add">+2</span> <span class="del">−2</span></span></div><div class="file " tabindex="0"><i class="ti ti-file-code"></i><span class="ellipsis">src/checkout/discount.ts</span><span class="badge conflict">conflito</span><span class="delta"><span class="add">+12</span> <span class="del">−16</span></span></div><div class="file " tabindex="0"><i class="ti ti-file"></i><span class="ellipsis">public/nota-fiscal-modelo.pdf</span><span class="delta"><span class="muted">binário</span></span></div><div class="file " tabindex="0"><i class="ti ti-file-code"></i><span class="ellipsis">src/checkout/__tests__/fixtures/pedidos-cupom-100-frete-gratis-internacional.json</span><span class="badge new">novo</span><span class="delta"></span></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Subagente</b>: ladrilho neutro com a bifurcação e o ponto de presença; o que está fazendo; embaixo, papel · modelo · status e tempo (o papel e o modelo só aparecem em thread orquestrada).</p>
+      <p><b>Status pela cor do texto e pelo ponto</b>: rodando (anil pulsando), aguardando você (âmbar), terminou (cinza, sem ponto), falhou (vermelho).</p>
+      <p><b>Ordem</b>: aguardando você, depois rodando, depois falhou; os que terminaram ficam recolhidos em "Terminaram (n)" quando passam de 3.</p>
+      <p><b>Clique</b> abre a conversa do subagente; a linha aberta fica anil.</p>
+    </div>
+    <div>
+      <h2>Subagente</h2>
+      <h3>Status</h3>
+      <div class="pbox" style="width:380px"><div class="sub " tabindex="0"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence wait"></span></span><div class="meta"><span class="ellipsis">Rodar e completar os testes de imposto</span><span class="cap warn">Testes · Haiku 5.5 · aguardando você</span></div></div><div class="sub " tabindex="0"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence working"></span></span><div class="meta"><span class="ellipsis">Corrigir base de cálculo em tax.ts e discount.ts</span><span class="cap ">Código · Codex · rodando 2m 10s</span></div></div><div class="sub " tabindex="0"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence err"></span></span><div class="meta"><span class="ellipsis">Ajustar fixture de pedidos com frete</span><span class="cap err">Código · Codex · falhou · Ver log</span></div></div><div class="sub done" tabindex="0"><span class="avatar quiet"><i class="ti ti-git-fork"></i></span><div class="meta"><span class="ellipsis">Achar a regra fiscal de descontos na documentação</span><span class="cap ">Pesquisa · Sonnet 5.5 (reserva) · terminou 1m 48s</span></div></div></div>
+      <h3>Estados da linha</h3>
+      <div class="wrap"><div class="cell"><div class="lab">normal</div><div class="pbox" style="width:280px"><div class="sub " tabindex="0"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence working"></span></span><div class="meta"><span class="ellipsis">Revisar cobertura dos testes</span><span class="cap ">Revisão · Sonnet 5.5 · rodando 40s</span></div></div></div></div><div class="cell"><div class="lab">hover</div><div class="pbox" style="width:280px"><div class="sub is-hover" tabindex="0"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence working"></span></span><div class="meta"><span class="ellipsis">Revisar cobertura dos testes</span><span class="cap ">Revisão · Sonnet 5.5 · rodando 40s</span></div></div></div></div><div class="cell"><div class="lab">pressionado</div><div class="pbox" style="width:280px"><div class="sub is-pressed" tabindex="0"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence working"></span></span><div class="meta"><span class="ellipsis">Revisar cobertura dos testes</span><span class="cap ">Revisão · Sonnet 5.5 · rodando 40s</span></div></div></div></div><div class="cell"><div class="lab">foco</div><div class="pbox" style="width:280px"><div class="sub is-focus" tabindex="0"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence working"></span></span><div class="meta"><span class="ellipsis">Revisar cobertura dos testes</span><span class="cap ">Revisão · Sonnet 5.5 · rodando 40s</span></div></div></div></div><div class="cell"><div class="lab">selecionado (aberto)</div><div class="pbox" style="width:280px"><div class="sub selected" tabindex="0"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence working"></span></span><div class="meta"><span class="ellipsis">Revisar cobertura dos testes</span><span class="cap ">Revisão · Sonnet 5.5 · rodando 40s</span></div></div></div></div></div>
+      <h3>Muitos</h3>
+      <div class="wrap">
+        <div class="cell"><div class="lab">recolhido</div><div class="pbox" style="width:300px"><div class="p-section"><div class="p-title"><span>Subagentes</span><span>14 · 3 ativos</span></div><div class="sub " tabindex="0"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence wait"></span></span><div class="meta"><span class="ellipsis">Rodar e completar os testes</span><span class="cap warn">Testes · Haiku 5.5 · aguardando você</span></div></div><div class="sub " tabindex="0"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence working"></span></span><div class="meta"><span class="ellipsis">Corrigir base de cálculo</span><span class="cap ">Código · Codex · rodando 2m 10s</span></div></div><div class="sub " tabindex="0"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence working"></span></span><div class="meta"><span class="ellipsis">Revisar o diff antes do PR</span><span class="cap ">Revisão · Sonnet 5.5 · rodando 40s</span></div></div><div class="p-more" role="button" aria-expanded="false" tabindex="0"><i class="ti ti-chevron-right"></i>Terminaram (11)</div></div></div></div>
+        <div class="cell"><div class="lab">hover no Terminaram · aberto</div><div class="pbox" style="width:300px"><div class="p-section"><div class="p-title"><span>Subagentes</span><span>14 · 3 ativos</span></div><div class="p-more is-hover" role="button"><i class="ti ti-chevron-right"></i>Terminaram (11)</div><div class="p-more open" role="button" aria-expanded="true"><i class="ti ti-chevron-right"></i>Terminaram (11)</div><div class="sub done" tabindex="0"><span class="avatar quiet"><i class="ti ti-git-fork"></i></span><div class="meta"><span class="ellipsis">Achar a regra fiscal</span><span class="cap ">Pesquisa · terminou 1m 48s</span></div></div><div class="sub done" tabindex="0"><span class="avatar quiet"><i class="ti ti-git-fork"></i></span><div class="meta"><span class="ellipsis">Ler 8 arquivos do checkout</span><span class="cap ">Pesquisa · terminou 12s</span></div></div></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Seção vazia</b>: o título fica e uma frase diz por quê ("Nenhum arquivo criado ou alterado nesta sessão"), em vez de sumir: o lugar das coisas não muda.</p>
+      <p><b>Carregando</b>: linhas de esqueleto do tamanho das reais.</p>
+      <p><b>Não carregou</b>: aviso vermelho dentro da seção, com Tentar de novo; as outras seções seguem normais.</p>
+    </div>
+    <div>
+      <h2>Seção</h2>
+      <div class="wrap">
+        <div class="cell"><div class="lab">vazia</div><div class="pbox" style="width:300px"><div class="p-section"><div class="p-title"><span>Ambiente</span><span></span></div><div class="cap">Nenhum arquivo criado ou alterado nesta sessão.</div></div><div class="p-section"><div class="p-title"><span>Subagentes</span><span></span></div><div class="cap">Nenhum subagente nesta conversa.</div></div></div></div>
+        <div class="cell"><div class="lab">carregando</div><div class="pbox" style="width:300px"><div class="p-section"><div class="p-title"><span>Ambiente</span><span></span></div><div class="skel-line" style="width:80%"></div><div class="skel-line" style="width:60%"></div><div class="skel-line" style="width:70%"></div></div></div></div>
+        <div class="cell"><div class="lab">não carregou</div><div class="pbox" style="width:300px"><div class="p-section"><div class="p-title"><span>Ambiente</span><span></span></div><div class="notice danger"><i class="ti ti-alert-triangle"></i><span>Não consegui ler a worktree.</span><button class="btn btn-sec btn-sm">Tentar de novo</button></div></div></div></div>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>03 · Conversa com bot · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="app">
+
+  <aside class="sidebar" aria-label="Navegação">
+    <div class="sb-top">
+      <div class="mark">D</div>
+      <b style="font-weight:600">Disruptive</b>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Recolher sidebar"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
+    </div>
+    <div class="sb-scroll">
+      <nav class="nav">
+        <a class="nav-item"><i class="ti ti-square-rounded-plus"></i>Nova sessão<span class="count"><kbd>Ctrl N</kbd></span></a>
+        <a class="nav-item"><i class="ti ti-calendar-time"></i>Tarefas agendadas<span class="count">3</span></a>
+        <a class="nav-item"><i class="ti ti-search"></i>Buscar<span class="count"><kbd>Ctrl K</kbd></span></a>
+      </nav>
+
+      <div class="sb-section">
+        <div class="sb-head">Recentes</div>
+        <div class="project"><i class="ti ti-folder"></i><span class="ellipsis">loja-checkout</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</span><span class="pip warn" title="Aguardando você"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span></a>
+          <a class="nav-item thread"><span class="ellipsis">Testes e2e do carrinho em mobile</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">disruptive-app</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Port do cliente do Codex app-server para Bun</span><span class="pip busy" title="Trabalhando"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Tokens de design no SolidJS</span></a>
+          <a class="nav-item thread"><span class="ellipsis">ADR de stack</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">documentacao-interna-plataforma-pagamentos-latam</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Revisar glossário</span></a>
+        </div>
+        <div class="nav" style="margin-top:2px"><a class="nav-item muted"><i class="ti ti-chevron-down"></i>Mais projetos (9)</a></div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Bots <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar bot"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item selected" aria-current="page"><span class="bot c-teal" data-kind="dish" data-state="working" data-name="Tess · QA"></span><span class="ellipsis">Tess · QA</span></a>
+          <a class="nav-item"><span class="bot c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda Revisora de Pull Requests"></span><span class="ellipsis">Maria Fernanda Revisora de Pull Requests</span><span class="pip warn"></span></a>
+          <a class="nav-item"><span class="bot c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span></a>
+          <a class="nav-item"><span class="bot c-amber" data-kind="ears" data-state="free" data-name="Inbox e e-mails"></span><span class="ellipsis">Inbox e e-mails</span></a>
+          <a class="nav-item"><span class="bot c-sky" data-kind="prop" data-state="err" data-name="Deploy"></span><span class="ellipsis">Deploy</span></a>
+          <a class="nav-item"><span class="bot c-slate" data-kind="bulb" data-state="off" data-name="Docs"></span><span class="ellipsis">Docs</span></a>
+        </div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Canais <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar canal"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">pesquisa-concorrentes-ade</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">bugs-producao</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">ideias</span></a>
+        </div>
+      </div>
+    </div>
+    <div class="sb-foot">
+      <span class="avatar">MP</span>
+      <span class="small ellipsis">Marcio</span>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Configurações"><i class="ti ti-settings"></i></button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <nav class="stabs" aria-label="Sessões abertas">
+      <a class="stab active" title="Tess · QA · trabalhando"><span class="st"><span class="spin"></span></span><span class="t">Tess · QA</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <a class="stab" title="Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis · aguardando você"><span class="st wait"><i class="ti ti-hand-stop"></i></span><span class="t">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <a class="stab" title="Port do cliente do Codex app-server · trabalhando"><span class="st"><span class="spin"></span></span><span class="t">Port do cliente do Codex app-server</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <span class="tail"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Nova sessão (Ctrl+N)"><i class="ti ti-plus"></i></button></span>
+    </nav>
+    <header class="thread-head bot-head">
+      <span class="bot lg c-teal" id="headbot" data-kind="dish" data-state="working" data-name="Tess · QA"></span>
+      <div class="who"><b class="ellipsis" id="headname">Tess · QA</b><span class="cap" id="headsub">trabalhando · Revisa testes e caça bugs no carrinho</span></div>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações: editar bot, pausar, desligar, apagar"><i class="ti ti-dots"></i></button>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Recolher painel"><i class="ti ti-layout-sidebar-right-collapse"></i></button>
+    </header>
+
+    <div class="scroll">
+      <div class="col">
+        <div class="marker"><span>ontem</span></div>
+        <div class="marker"><i class="ti ti-arrows-exchange"></i><span>Da sessão "Corrigir cálculo de imposto…" · <a class="link">Abrir sessão</a></span></div>
+        <div class="msg msg-user"><div class="bubble"><span class="mention c-teal"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span>Tess</span> guarda isso como rotina sua: sempre que alguém mexer em <span class="mono">src/checkout</span>, roda esses testes de imposto e me avisa aqui se quebrar.</div></div>
+        <div class="msg msg-agent">
+          <div class="who"><span class="bot lg c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span><b>Tess</b><span class="from">respondeu na sessão · 14h21</span></div>
+          <div class="body"><div class="card resolved done"><div class="card-head"><i class="ti ti-circle-check"></i><span class="ellipsis">Rotina criada: Testes de imposto do checkout</span><span style="flex:1"></span><span class="cap">aprovada por você às 14h22</span></div></div></div>
+        </div>
+        <div class="marker"><span>na conversa da Tess</span></div>
+        <div class="msg msg-user"><div class="bubble">A partir de agora, toda vez que alguém mexer em <span class="mono">src/cart</span>, roda os testes do carrinho e me avisa só se quebrar.</div></div>
+        <div class="msg msg-agent">
+          <div class="who"><span class="bot lg c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span><b>Tess</b><span class="cap">Sonnet 5.5 · 18h40</span></div>
+          <div class="body"><p>Combinado. Virou a rotina "Testes do carrinho": roda quando <span class="mono">src/cart</span> mudar e só avisa em falha.</p></div>
+        </div>
+        <div class="msg msg-agent">
+          <div class="who"><span class="bot lg c-sky" data-kind="prop" data-state="free" data-name="Deploy"></span><b>Deploy</b><span class="from">falou com a Tess · 21h02</span></div>
+          <div class="body"><p>Tess, subi a <span class="mono">v2.14.0</span> em staging. Pode rodar a bateria do carrinho lá antes de eu promover?</p></div>
+        </div>
+        <div class="marker"><span>hoje</span></div>
+        <div class="msg msg-user"><div class="bubble">Roda os testes do carrinho e me diz o que quebrou. Se for coisa simples, já abre uma thread de código no loja-checkout pra corrigir.</div></div>
+        <div class="msg msg-agent">
+          <div class="who"><span class="bot lg c-teal" data-kind="dish" data-state="working" data-name="Tess · QA"></span><b>Tess</b><span class="cap">trabalhando · 3m 12s</span></div>
+          <div class="body">
+            <div class="steps">
+              <div class="step done"><i class="ti ti-circle-check"></i>Atualizou <span class="mono">loja-checkout</span> para <span class="mono">main@4f2c1a9</span><span class="right">4s</span></div>
+              <div class="step done"><i class="ti ti-circle-check"></i>Rodou <span class="mono">bun test src/cart</span> · 212 passaram, <span style="color:var(--color-danger-text)">3 falharam</span><span class="right">1m 48s</span></div>
+              <div class="step now"><span class="spin"></span>Reproduzindo a falha de <span class="mono">cupom acumulado</span> no terminal<span class="right">1m 20s</span></div>
+            </div>
+            <div class="card live">
+              <div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="working" data-name="Tess · QA"></span><span class="ellipsis">Terminal da Tess · <span class="mono muted">~/Disruptive/bots/tess-qa/loja-checkout</span></span><span style="flex:1"></span><span class="livedot"></span><span class="cap">ao vivo</span><button class="btn btn-sec btn-sm">Assumir</button></div>
+              <div class="screen term"><pre class="mono">$ bun test src/cart/coupon.test.ts -t "cupom acumulado"
+ ✗ aplica dois cupons de 10% como 19%, não 20%
+   expected 81.00, received 80.00
+     at applyCoupons (src/cart/coupon.ts:42:11)
+$ git log -3 --oneline -- src/cart/coupon.ts
+ 9b1e3d2 refactor: soma cupons antes de aplicar
+<span class="caret"></span></pre></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="inner">
+        <div class="queued"><i class="ti ti-clock-hour-4 muted"></i><span class="ellipsis">Na fila: depois, roda a bateria do carrinho em staging (pedido do Deploy)</span><span class="n">+1</span><span style="flex:1"></span><button class="btn btn-ghost btn-sm">Ver fila</button></div>
+        <div class="composer "><div class="input">Mensagem para a Tess. Ela entra na fila enquanto ela trabalha.</div><div class="bar"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Anexar"><i class="ti ti-paperclip"></i></button><button class="btn btn-ghost btn-sm ctx " style="--p:34" aria-label="Contexto usado: 34%. Ver detalhes e compactar"><span class="ring"></span>34%</button><span style="flex:1"></span><span class="picker " title="Tess usa Claude Code · Sonnet 5.5"><i class="ti ti-sparkles"></i><span class="ellipsis">Sonnet 5.5</span><i class="ti ti-chevron-down muted" style="font-size:13px"></i></span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Ditado por voz"><i class="ti ti-microphone"></i></button><button class="btn btn-sec btn-sm"><i class="ti ti-player-stop"></i>Parar</button></div></div>
+        <div class="composer-foot"><span class="branch" title="Pasta de trabalho da Tess"><i class="ti ti-folder"></i><span>~/Disruptive/bots/tess-qa</span></span><span style="flex:1"></span><button class="btn btn-ghost btn-icon btn-sm plus" aria-label="Permissões"><i class="ti ti-plus"></i></button></div>
+      </div>
+    </div>
+  </main>
+
+  <aside class="panel" aria-label="Painel de contexto">
+    <div class="tabs" role="tablist">
+      <button class="tab selected" role="tab" aria-selected="true">Bot</button>
+      <button class="tab" role="tab">Terminal</button>
+      <button class="tab" role="tab">Arquivos</button>
+    </div>
+    <div class="panel-scroll">
+      <div class="p-section">
+        <div class="p-title"><span>Fila</span><span>3</span></div>
+        <div class="qrow now"><span class="n">▸</span><span class="ellipsis">Rodar os testes do carrinho e dizer o que quebrou</span></div>
+        <div class="qrow is-hover"><span class="n">2</span><span class="ellipsis">Bateria do carrinho em staging (pedido do Deploy)</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div>
+        <div class="qrow"><span class="n">3</span><span class="ellipsis">Revisar cobertura de <span class="mono">src/cart/shipping</span></span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div>
+        <div style="display:flex;gap:var(--space-2);margin-top:var(--space-2)"><button class="btn btn-ghost btn-sm"><i class="ti ti-player-pause"></i>Pausar a fila</button></div>
+      </div>
+      <div class="p-section">
+        <div class="p-title"><span>Rotinas</span><span class="act">Nova rotina</span></div>
+        <div class="sub"><i class="ti ti-repeat muted"></i><div class="meta"><span class="ellipsis">Testes de imposto do checkout</span><span class="cap">quando <span class="mono">src/checkout</span> muda · avisa na sessão</span></div><span class="state on">ligada</span></div>
+        <div class="sub"><i class="ti ti-repeat muted"></i><div class="meta"><span class="ellipsis">Testes do carrinho</span><span class="cap">quando <span class="mono">src/cart</span> muda · avisa aqui</span></div><span class="state on">ligada</span></div>
+        <div class="sub done"><i class="ti ti-clock muted"></i><div class="meta"><span class="ellipsis">Relatório de testes flaky</span><span class="cap">segundas, 9h · avisa aqui</span></div><span class="state">pausada</span></div>
+      </div>
+      <div class="p-section">
+        <div class="p-title"><span>Memória</span><span class="act">Ver tudo (14)</span></div>
+        <div class="mem" tabindex="0"><span class="t">Cupom 100% com frete grátis já quebrou duas vezes: testar sempre esse caso.</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Editar"><i class="ti ti-pencil"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Esquecer"><i class="ti ti-trash"></i></button></span></div>
+        <div class="mem" tabindex="0"><span class="t">Staging fica em <span class="mono">staging.loja.com</span>; usar o usuário de teste do 1Password.</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Editar"><i class="ti ti-pencil"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Esquecer"><i class="ti ti-trash"></i></button></span></div>
+        <div class="mem" tabindex="0"><span class="t">Marcio prefere relatórios curtos, com o comando para reproduzir.</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Editar"><i class="ti ti-pencil"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Esquecer"><i class="ti ti-trash"></i></button></span></div>
+      </div>
+      <div class="p-section">
+        <div class="p-title"><span>Threads que ela abriu</span><span>2</span></div>
+        <div class="sub"><span class="avatar agent"><i class="ti ti-sparkles"></i></span><span class="ellipsis">Corrigir soma de cupons acumulados</span><span style="flex:1"></span><span class="cap" style="white-space:nowrap">ontem</span></div>
+        <div class="sub"><span class="avatar quiet"><i class="ti ti-sparkles"></i></span><span class="ellipsis muted">Teste flaky do frete por CEP</span><span style="flex:1"></span><span class="cap" style="white-space:nowrap">terminou</span></div>
+      </div>
+      <div class="p-section">
+        <div class="p-title"><span>Uso este mês</span><span>US$ 6,40 de 20</span></div>
+        <div class="meter"><i style="width:32%"></i></div>
+        <div class="cap" style="margin-top:8px">Pausa sozinha ao chegar no limite.</div>
+      </div>
+      <div class="p-section">
+        <div class="p-title">Pasta de trabalho</div>
+        <div class="file"><i class="ti ti-folder-open"></i><span class="mono ellipsis" style="font-size:12px">~/Disruptive/bots/tess-qa</span></div>
+      </div>
+    </div>
+  </aside>
+
+</div>
+<script>document.querySelector(".scroll").scrollTop = 1e6;</script>
+<script src="03-bot-conversa-estados.js"></script>
+</body>
+</html>

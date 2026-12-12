@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>20 · Configurações › Registro de auditoria · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="settings">
+  <aside class="sidebar" aria-label="Seções das configurações">
+    <div class="sb-top">
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Voltar ao app (Esc)"><i class="ti ti-arrow-left"></i></button>
+      <b style="font-weight:600">Configurações</b>
+    </div>
+    <div class="sb-scroll">
+      <div class="sb-section" style="margin-top:0"><div class="sb-head">App</div><nav class="nav">
+        <a class="nav-item" id="nav-geral"><i class="ti ti-adjustments"></i>Geral</a>
+        <a class="nav-item" id="nav-apar"><i class="ti ti-palette"></i>Aparência</a>
+        <a class="nav-item" id="nav-atalhos"><i class="ti ti-keyboard"></i>Atalhos</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Agentes e bots</div><nav class="nav">
+        <a class="nav-item" id="nav-agentes"><i class="ti ti-plug-connected"></i>Agentes e contas<span class="count warn">1</span></a>
+        <a class="nav-item" id="nav-orq"><i class="ti ti-sitemap"></i>Orquestração</a>
+        <a class="nav-item" id="nav-bots"><i class="ti ti-robot"></i>Bots</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Conexões e segurança</div><nav class="nav">
+        <a class="nav-item" id="nav-conectores"><i class="ti ti-puzzle"></i>Conectores</a>
+        <a class="nav-item" id="nav-cofre"><i class="ti ti-lock"></i>Cofre de chaves</a>
+        <a class="nav-item" id="nav-perm"><i class="ti ti-shield-check"></i>Permissões</a>
+        <a class="nav-item" id="nav-remoto"><i class="ti ti-world-share"></i>Acesso remoto</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Histórico</div><nav class="nav">
+        <a class="nav-item" id="nav-uso"><i class="ti ti-chart-bar"></i>Uso e custo</a>
+        <a class="nav-item selected" aria-current="page" id="nav-audit"><i class="ti ti-list-search"></i>Registro de auditoria</a>
+      </nav></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="set-col" style="max-width:1080px">
+      <h1 class="set-title">Registro de auditoria</h1>
+      <p class="muted" style="margin:0;max-width:700px">Tudo o que agentes e bots fizeram fora de ler e conversar, com quem decidiu. Fica neste computador por 90 dias e não pode ser editado.</p>
+      <div class="vault-bar" id="bar"><div class="text search"><i class="ti ti-search muted"></i><span class="ph">Buscar ação, arquivo ou comando</span></div><button class="fchip">Quem<i class="ti ti-chevron-down"></i></button><button class="fchip">Resultado<i class="ti ti-chevron-down"></i></button><button class="fchip">Onde<i class="ti ti-chevron-down"></i></button><button class="fchip">7 dias<i class="ti ti-chevron-down"></i></button><span style="flex:1"></span><button class="btn btn-ghost btn-sm"><i class="ti ti-download"></i>Exportar</button></div>
+      <div id="awrap" class="vault"><div><table class="ktable audit-t" id="at"><colgroup><col style="width:64px"><col style="width:220px"><col><col style="width:120px"><col style="width:190px"></colgroup><tr><th>Hora</th><th>Quem</th><th>O que fez</th><th>Onde</th><th>Resultado</th></tr><tr class="grp"><td colspan="5">Hoje</td></tr><tr class="row" data-i="0"><td class="used num" style="text-align:left">14h18</td><td><span style="display:flex;align-items:center;gap:8px;min-width:0"><span class="avatar agent sm"><i class="ti ti-sparkles"></i></span><span class="ellipsis">Corrigir cálculo de imposto…</span></span></td><td><span class="ellipsis" style="display:block">Rodou <span class="mono">bun test src/checkout</span></span></td><td class="used">loja-checkout</td><td><span class="res ok"><i class="ti ti-check"></i>permitido por regra</span></td></tr><tr class="row" data-i="1"><td class="used num" style="text-align:left">14h12</td><td><span style="display:flex;align-items:center;gap:8px;min-width:0"><span class="avatar agent sm"><i class="ti ti-sparkles"></i></span><span class="ellipsis">Corrigir cálculo de imposto…</span></span></td><td><span class="ellipsis" style="display:block">Editou 3 arquivos em <span class="mono">src/checkout</span></span></td><td class="used">loja-checkout</td><td><span class="res muted"><i class="ti ti-check"></i>sem pedir (na pasta)</span></td></tr><tr class="row" data-i="2"><td class="used num" style="text-align:left">13h55</td><td><span style="display:flex;align-items:center;gap:8px;min-width:0"><span class="bot sm c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda Revisora de Pull Requests"></span><span class="ellipsis">Maria Fernanda Revisora de Pull Requests</span></span></td><td><span class="ellipsis" style="display:block">Comentou no PR #482</span></td><td class="used">GitHub</td><td><span class="res ok"><i class="ti ti-check"></i>permitido por regra</span></td></tr><tr class="row" data-i="3"><td class="used num" style="text-align:left">13h40</td><td><span style="display:flex;align-items:center;gap:8px;min-width:0"><span class="bot sm c-violet" data-kind="twin" data-state="working" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span></span></td><td><span class="ellipsis" style="display:block">Abriu <span class="mono">medium.com/@growth/…</span></span></td><td class="used">web</td><td><span class="res err"><i class="ti ti-ban"></i>bloqueado</span></td></tr><tr class="row" data-i="4"><td class="used num" style="text-align:left">13h02</td><td><span style="display:flex;align-items:center;gap:8px;min-width:0"><span class="bot sm c-amber" data-kind="ears" data-state="free" data-name="Inbox e e-mails"></span><span class="ellipsis">Inbox e e-mails</span></span></td><td><span class="ellipsis" style="display:block">Mandou e-mail para contabilidade@…</span></td><td class="used">E-mail</td><td><span class="res ok"><i class="ti ti-user-check"></i>aprovado por você</span></td></tr><tr class="row" data-i="5"><td class="used num" style="text-align:left">11h30</td><td><span style="display:flex;align-items:center;gap:8px;min-width:0"><span class="bot sm c-sky" data-kind="prop" data-state="err" data-name="Deploy"></span><span class="ellipsis">Deploy</span></span></td><td><span class="ellipsis" style="display:block">Pediu a chave VERCEL_TOKEN</span></td><td class="used">cofre</td><td><span class="res muted"><i class="ti ti-x"></i>negado por você</span></td></tr><tr class="row" data-i="6"><td class="used num" style="text-align:left">09h00</td><td><span style="display:flex;align-items:center;gap:8px;min-width:0"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><span class="ellipsis">Tess · QA</span></span></td><td><span class="ellipsis" style="display:block">Rodou a rotina “Testes do carrinho”</span></td><td class="used">loja-checkout</td><td><span class="res ok"><i class="ti ti-check"></i>permitido por regra</span></td></tr><tr class="grp"><td colspan="5">Ontem</td></tr><tr class="row" data-i="7"><td class="used num" style="text-align:left">18h40</td><td><span style="display:flex;align-items:center;gap:8px;min-width:0"><span class="avatar agent sm"><i class="ti ti-sparkles"></i></span><span class="ellipsis">Migrar webhooks do Stripe…</span></span></td><td><span class="ellipsis" style="display:block"><span class="mono">git push origin migrar-webhooks</span></span></td><td class="used">disruptive-app</td><td><span class="res ok"><i class="ti ti-user-check"></i>aprovado por você</span></td></tr><tr class="row" data-i="8"><td class="used num" style="text-align:left">17h12</td><td><span style="display:flex;align-items:center;gap:8px;min-width:0"><span class="bot sm c-violet" data-kind="twin" data-state="working" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span></span></td><td><span class="ellipsis" style="display:block">Linear: criou a issue LOJ-219</span></td><td class="used">Linear</td><td><span class="res ok"><i class="ti ti-check"></i>permitido por regra</span></td></tr><tr class="row" data-i="9"><td class="used num" style="text-align:left">16h05</td><td><span style="display:flex;align-items:center;gap:8px;min-width:0"><span class="avatar agent sm"><i class="ti ti-sparkles"></i></span><span class="ellipsis">Testes e2e do carrinho…</span></span></td><td><span class="ellipsis" style="display:block">Tentou apagar <span class="mono">~/Downloads</span></span></td><td class="used">loja-checkout</td><td><span class="res err"><i class="ti ti-ban"></i>bloqueado</span></td></tr></table><div class="cap" style="text-align:center;margin-top:var(--space-4)" id="more">Mostrando 10 de 1.284 · rolar carrega mais</div></div></div>
+    </div>
+  </main>
+</div>
+<script src="20-auditoria-estados.js"></script>
+</body>
+</html>

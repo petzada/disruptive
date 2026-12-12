@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>06 · Cofre de chaves · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="settings">
+  <aside class="sidebar" aria-label="Seções das configurações">
+    <div class="sb-top">
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Voltar ao app (Esc)"><i class="ti ti-arrow-left"></i></button>
+      <b style="font-weight:600">Configurações</b>
+    </div>
+    <div class="sb-scroll">
+      <div class="sb-section" style="margin-top:0"><div class="sb-head">App</div><nav class="nav">
+        <a class="nav-item" id="nav-geral"><i class="ti ti-adjustments"></i>Geral</a>
+        <a class="nav-item" id="nav-apar"><i class="ti ti-palette"></i>Aparência</a>
+        <a class="nav-item" id="nav-atalhos"><i class="ti ti-keyboard"></i>Atalhos</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Agentes e bots</div><nav class="nav">
+        <a class="nav-item" id="nav-agentes"><i class="ti ti-plug-connected"></i>Agentes e contas<span class="count warn">1</span></a>
+        <a class="nav-item" id="nav-orq"><i class="ti ti-sitemap"></i>Orquestração</a>
+        <a class="nav-item" id="nav-bots"><i class="ti ti-robot"></i>Bots</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Conexões e segurança</div><nav class="nav">
+        <a class="nav-item" id="nav-conectores"><i class="ti ti-puzzle"></i>Conectores</a>
+        <a class="nav-item selected" aria-current="page" id="nav-cofre"><i class="ti ti-lock"></i>Cofre de chaves</a>
+        <a class="nav-item" id="nav-perm"><i class="ti ti-shield-check"></i>Permissões</a>
+        <a class="nav-item" id="nav-remoto"><i class="ti ti-world-share"></i>Acesso remoto</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Histórico</div><nav class="nav">
+        <a class="nav-item" id="nav-uso"><i class="ti ti-chart-bar"></i>Uso e custo</a>
+        <a class="nav-item" id="nav-audit"><i class="ti ti-list-search"></i>Registro de auditoria</a>
+      </nav></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="set-col">
+      <h1 class="set-title">Cofre de chaves</h1>
+      <p class="muted" style="margin:0;max-width:680px">Chaves de API, MCP e deploy que bots e sessões pediram. Ficam no Gerenciador de Credenciais do Windows, separadas por projeto. O modelo nunca vê o valor: recebe uma referência como <span class="mono" style="white-space:nowrap">{{vault:loja-checkout/STRIPE_SECRET_KEY}}</span>.</p>
+      <div class="vault-bar" id="bar"><div class="text search"><i class="ti ti-search muted"></i><span class="ph">Buscar chave</span></div><span class="scope"><button aria-pressed="true">Todos</button><button>loja-checkout</button><button>disruptive-app</button><button>Mais 2</button></span><span style="flex:1"></span><button class="btn btn-sec"><i class="ti ti-plus"></i>Adicionar chave</button></div>
+      <div class="vault" id="vault"><div id="tablewrap"><table class="ktable vault-t" id="kt"><tr><th style="width:30%">Nome</th><th style="width:20%">Projeto</th><th>Usada por</th><th style="width:140px">Último uso</th><th style="width:104px">Valor</th></tr><tr class="row" data-i="0"><td><span class="mono">STRIPE_SECRET_KEY</span></td><td><span class="ellipsis" style="display:block">loja-checkout</span></td><td class="used">MCP stripe · rotina "Testes de imposto"</td><td>há 2 min</td><td><span class="secret">••••4f2a</span></td></tr><tr class="row" data-i="1"><td><span class="mono">VERCEL_TOKEN</span></td><td><span class="ellipsis" style="display:block">loja-checkout</span></td><td class="used">Deploy (bot)</td><td>ontem</td><td><span class="secret">••••a91c</span></td></tr><tr class="row" data-i="2"><td><span class="mono">GITHUB_TOKEN</span></td><td><span class="ellipsis" style="display:block">todos os projetos</span></td><td class="used">MCP github · Maria Fernanda</td><td>há 1h</td><td><span class="secret">••••77e0</span></td></tr><tr class="row" data-i="3"><td><span class="mono">OPENAI_API_KEY</span></td><td><span class="ellipsis" style="display:block">disruptive-app</span></td><td class="used">não usada há 41 dias</td><td><span class="st-warn">23/10</span></td><td><span class="secret">••••c3d1</span></td></tr><tr class="row" data-i="4"><td><span class="mono">SUPABASE_SERVICE_ROLE_KEY</span></td><td><span class="ellipsis" style="display:block">documentacao-interna-plataforma-pagamentos-latam</span></td><td class="used">MCP supabase</td><td>há 3 dias</td><td><span class="secret">••••0b9e</span></td></tr><tr class="row" data-i="5"><td><span class="mono">SENDGRID_API_KEY</span></td><td><span class="ellipsis" style="display:block">todos os projetos</span></td><td class="used">Inbox e e-mails (bot)</td><td><span class="st-err"><i class="ti ti-alert-circle"></i> falhou às 09h12</span></td><td><span class="secret">••••5e11</span></td></tr></table><div class="cap" style="margin-top:var(--space-3)">6 chaves · o cofre trava sozinho quando o Windows bloqueia a tela.</div></div></div>
+    </div>
+  </main>
+</div>
+<script src="06-cofre-estados.js"></script>
+</body>
+</html>

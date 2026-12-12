@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>15 · Terminal e arquivos · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="app wide-panel">
+  <aside class="sidebar" aria-label="Navegação">
+    <div class="sb-top">
+      <div class="mark">D</div>
+      <b style="font-weight:600">Disruptive</b>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Recolher sidebar"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
+    </div>
+    <div class="sb-scroll">
+      <nav class="nav">
+        <a class="nav-item"><i class="ti ti-square-rounded-plus"></i>Nova sessão<span class="count"><kbd>Ctrl N</kbd></span></a>
+        <a class="nav-item"><i class="ti ti-hand-stop"></i>Aprovações<span class="count warn">5</span></a>
+        <a class="nav-item"><i class="ti ti-calendar-time"></i>Tarefas agendadas<span class="count">3</span></a>
+        <a class="nav-item"><i class="ti ti-search"></i>Buscar<span class="count"><kbd>Ctrl K</kbd></span></a>
+      </nav>
+
+      <div class="sb-section">
+        <div class="sb-head">Recentes</div>
+        <div class="project"><i class="ti ti-folder"></i><span class="ellipsis">loja-checkout</span></div>
+        <div class="nav">
+          <a class="nav-item thread selected"><span class="ellipsis">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</span><span class="pip warn" title="Aguardando você"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span></a>
+          <a class="nav-item thread"><span class="ellipsis">Testes e2e do carrinho em mobile</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">disruptive-app</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Port do cliente do Codex app-server para Bun</span><span class="pip busy" title="Trabalhando"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Tokens de design no SolidJS</span></a>
+          <a class="nav-item thread"><span class="ellipsis">ADR de stack</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">documentacao-interna-plataforma-pagamentos-latam</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Revisar glossário</span></a>
+        </div>
+        <div class="nav" style="margin-top:2px"><a class="nav-item muted"><i class="ti ti-chevron-down"></i>Mais projetos (9)</a></div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Bots <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar bot"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item"><span class="bot c-teal" data-kind="dish" data-state="working" data-name="Tess · QA"></span><span class="ellipsis">Tess · QA</span></a>
+          <a class="nav-item"><span class="bot c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda Revisora de Pull Requests"></span><span class="ellipsis">Maria Fernanda Revisora de Pull Requests</span><span class="pip warn"></span></a>
+          <a class="nav-item"><span class="bot c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span></a>
+          <a class="nav-item"><span class="bot c-amber" data-kind="ears" data-state="free" data-name="Inbox e e-mails"></span><span class="ellipsis">Inbox e e-mails</span></a>
+          <a class="nav-item"><span class="bot c-sky" data-kind="prop" data-state="err" data-name="Deploy"></span><span class="ellipsis">Deploy</span></a>
+          <a class="nav-item"><span class="bot c-slate" data-kind="bulb" data-state="off" data-name="Docs"></span><span class="ellipsis">Docs</span></a>
+        </div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Canais <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar canal"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">pesquisa-concorrentes-ade</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">bugs-producao</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">ideias</span></a>
+        </div>
+      </div>
+    </div>
+    <div class="sb-foot">
+      <span class="avatar">MP</span>
+      <span class="small ellipsis">Marcio</span>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Configurações"><i class="ti ti-settings"></i></button>
+    </div>
+  </aside>
+  <main class="main">
+    <nav class="stabs" aria-label="Sessões abertas">
+      <a class="stab active" title="Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis · aguardando você"><span class="st wait"><i class="ti ti-hand-stop"></i></span><span class="t">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <a class="stab" title="Port do cliente do Codex app-server · trabalhando"><span class="st"><span class="spin"></span></span><span class="t">Port do cliente do Codex app-server</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <a class="stab" title="Migrar webhooks do Stripe para a fila nova · terminou, não vista"><span class="st new"></span><span class="t">Migrar webhooks do Stripe para a fila nova</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <a class="stab preview" title="Revisar glossário · prévia: o próximo clique na sidebar troca esta aba"><span class="st idle"><i class="ti ti-sparkles"></i></span><span class="t">Revisar glossário</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <span class="tail"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Nova sessão (Ctrl+N)"><i class="ti ti-plus"></i></button></span>
+    </nav>
+    <header class="thread-head">
+      <div class="ellipsis thread-title">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</div>
+      <span class="chip"><i class="ti ti-git-branch"></i>fix/checkout-tax</span>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-sm"><i class="ti ti-git-pull-request"></i>Abrir PR</button>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Recolher painel"><i class="ti ti-layout-sidebar-right-collapse"></i></button>
+    </header>
+
+    <div class="feditor" id="editor" hidden>
+      <nav class="rv-files ftree" aria-label="Arquivos do projeto"><div class="p-title"><span>Arquivos</span><span class="cap">fix/checkout-tax</span></div><div class="text sm" style="margin-bottom:var(--space-2)"><i class="ti ti-search muted"></i><span class="muted">Ir para arquivo</span><span style="flex:1"></span><kbd>Ctrl</kbd><kbd>P</kbd></div><div class="tnode" style="--d:0"><i class="ti ti-folder"></i><span class="ellipsis">.github</span></div><div class="tnode" style="--d:0"><i class="ti ti-folder"></i><span class="ellipsis">public</span></div><div class="tnode" style="--d:0"><i class="ti ti-folder-open"></i><span class="ellipsis">src</span></div><div class="tnode" style="--d:1"><i class="ti ti-folder"></i><span class="ellipsis">app</span></div><div class="tnode" style="--d:1"><i class="ti ti-folder-open"></i><span class="ellipsis">checkout</span></div><div class="tnode" style="--d:2"><i class="ti ti-folder-open"></i><span class="ellipsis">__tests__</span></div><div class="tnode" style="--d:3"><i class="ti ti-folder"></i><span class="ellipsis">fixtures</span></div><div class="tnode" style="--d:3"><i class="ti ti-file-code"></i><span class="ellipsis">discount.test.ts</span></div><div class="tnode" style="--d:3"><i class="ti ti-file-code"></i><span class="ellipsis">tax.test.ts</span><span class="tm a" title="novo nesta thread">A</span></div><div class="tnode" style="--d:2"><i class="ti ti-file-code"></i><span class="ellipsis">cart.ts</span></div><div class="tnode" style="--d:2"><i class="ti ti-file-code"></i><span class="ellipsis">discount.ts</span><span class="tm m" title="mudado nesta thread">M</span></div><div class="tnode" style="--d:2"><i class="ti ti-file-code"></i><span class="ellipsis">index.ts</span></div><div class="tnode selected" style="--d:2"><i class="ti ti-file-code"></i><span class="ellipsis">tax.ts</span><span class="tm m" title="mudado nesta thread">M</span></div><div class="tnode" style="--d:1"><i class="ti ti-folder"></i><span class="ellipsis">lib</span></div><div class="tnode" style="--d:0"><i class="ti ti-file"></i><span class="ellipsis">CHANGELOG.md</span><span class="tm m" title="mudado nesta thread">M</span></div><div class="tnode" style="--d:0"><i class="ti ti-file"></i><span class="ellipsis">package.json</span><span class="tm m" title="mudado nesta thread">M</span></div><div class="tnode" style="--d:0"><i class="ti ti-file"></i><span class="ellipsis">README.md</span></div><div class="tnode" style="--d:0"><i class="ti ti-file"></i><span class="ellipsis">tsconfig.json</span></div></nav>
+      <div class="ed-main">
+        <div class="ed-tabs" role="tablist" id="edtabs">
+          <button class="etab selected" role="tab" aria-selected="true"><i class="ti ti-file-code"></i>tax.ts<span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></button>
+          <button class="etab" role="tab"><i class="ti ti-file-code"></i>discount.ts<span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></button>
+          <span style="flex:1"></span>
+          <span class="cap" id="edstate">salvo · o Claude Code mexeu às 14h17</span>
+          <button class="btn btn-ghost btn-sm" id="eddiff"><i class="ti ti-git-compare"></i>Ver no diff</button>
+        </div>
+        <div class="ed-path"><span class="mono">src / checkout / <b>tax.ts</b></span><span style="flex:1"></span><span class="cap">TypeScript · UTF-8 · LF</span></div>
+        <div class="ed-body" id="edbody"><div class="el" data-n="1"><span class="n">1</span><span class="c"><span class="kw">import</span> { Money, money } <span class="kw">from</span> <span class="st">"../lib/money"</span>;</span></div><div class="el" data-n="2"><span class="n">2</span><span class="c"><span class="kw">import</span> { applyCoupon } <span class="kw">from</span> <span class="st">"./discount"</span>;</span></div><div class="el" data-n="3"><span class="n">3</span><span class="c"><span class="kw">import</span> <span class="kw">type</span> { Order, TaxRules } <span class="kw">from</span> <span class="st">"./types"</span>;</span></div><div class="el" data-n="4"><span class="n">4</span><span class="c"> </span></div><div class="el" data-n="5"><span class="n">5</span><span class="c"><span class="cm">/**</span></span></div><div class="el" data-n="6"><span class="n">6</span><span class="c"><span class="cm"> * Imposto do pedido, depois do cupom.</span></span></div><div class="el" data-n="7"><span class="n">7</span><span class="c"><span class="cm"> * Frete grátis não entra na base. Arredonda meio para cima,</span></span></div><div class="el" data-n="8"><span class="n">8</span><span class="c"><span class="cm"> * como a SEFAZ faz na nota.</span></span></div><div class="el" data-n="9"><span class="n">9</span><span class="c"><span class="cm"> */</span></span></div><div class="el" data-n="10"><span class="n">10</span><span class="c"><span class="kw">export</span> <span class="kw">function</span> calcTax(order: Order, rules: TaxRules): Money {</span></div><div class="el" data-n="11"><span class="n">11</span><span class="c"><span class="cm">  // imposto depois do cupom, e frete grátis não entra na base</span></span></div><div class="el" data-n="12"><span class="n">12</span><span class="c">  <span class="kw">const</span> discounted = applyCoupon(order.subtotal, order.coupon);</span></div><div class="el" data-n="13"><span class="n">13</span><span class="c">  <span class="kw">const</span> shipping = order.freeShipping ? 0 : order.shipping;</span></div><div class="el" data-n="14"><span class="n">14</span><span class="c">  <span class="kw">const</span> base = Math.max(0, discounted + shipping);</span></div><div class="el" data-n="15"><span class="n">15</span><span class="c">  <span class="kw">const</span> tax = roundHalfUp(base * rules.rate(order.state), 2);</span></div><div class="el" data-n="16"><span class="n">16</span><span class="c"> </span></div><div class="el" data-n="17"><span class="n">17</span><span class="c">  <span class="kw">return</span> money(tax, order.currency);</span></div><div class="el" data-n="18"><span class="n">18</span><span class="c">}</span></div><div class="el" data-n="19"><span class="n">19</span><span class="c"> </span></div><div class="el" data-n="20"><span class="n">20</span><span class="c"><span class="kw">function</span> roundHalfUp(value: number, places: number): number {</span></div><div class="el" data-n="21"><span class="n">21</span><span class="c">  <span class="kw">const</span> f = 10 ** places;</span></div><div class="el" data-n="22"><span class="n">22</span><span class="c">  <span class="kw">return</span> Math.round((value + Number.EPSILON) * f) / f;</span></div><div class="el" data-n="23"><span class="n">23</span><span class="c">}</span></div></div>
+      </div>
+    </div>
+    <div class="scroll">
+      <div class="col">
+
+        <div class="msg msg-user"><div class="bubble">Pedidos com cupom de 100% e frete grátis estão gerando imposto negativo na nota. Acha a causa, corrige e cobre com teste. Não mexe na API pública do módulo.</div></div>
+
+        <div class="msg msg-agent">
+          <div class="who"><span class="avatar lg agent"><i class="ti ti-sparkles"></i></span><b>Claude Code</b><span class="cap">Opus 5.5 · 14h08</span></div>
+          <div class="body">
+            <div class="steps">
+              <div class="step done"><i class="ti ti-circle-check"></i>Leu 8 arquivos em <span class="mono">src/checkout</span><span class="right">12s</span></div>
+              <div class="step done"><i class="ti ti-circle-check"></i>Buscou usos de <span class="mono">calcTax</span> · 14 resultados<span class="right">3s</span></div>
+            </div>
+            <p>Achei a causa: <code class="inline">applyDiscount</code> roda depois de <code class="inline">calcTax</code>, então o desconto de 100% zera a base mas o imposto do frete continua sendo abatido. A correção é calcular a base já com desconto e travar em zero.</p>
+            <div class="codeblock">
+              <div class="cb-head"><span class="mono muted" style="font-size:12px">src/checkout/tax.ts</span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Copiar"><i class="ti ti-copy"></i></button></div>
+<pre><span class="del">- const base = subtotal + shipping;</span>
+<span class="add">+ const base = Math.max(0, subtotal - discount) + (freeShipping ? 0 : shipping);</span>
+  return round(base * rate(order.region));</pre>
+            </div>
+            <div class="card resolved">
+              <div class="card-head"><i class="ti ti-shield-check"></i>Editar 3 arquivos em <span class="mono">src/checkout</span><span style="flex:1"></span><span class="cap">Aprovado por você às 14h12</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="msg msg-agent">
+          <div class="who"><span class="avatar lg agent"><i class="ti ti-sparkles"></i><span class="presence wait"></span></span><b>Claude Code</b><span class="cap" style="color:var(--color-warn-text)">aguardando você · 2m 40s</span></div>
+          <div class="body">
+            <div class="steps">
+              <div class="step done"><i class="ti ti-circle-check"></i>Editou <span class="mono">tax.ts</span>, <span class="mono">discount.ts</span>, <span class="mono">tax.test.ts</span><span class="right"><span class="add">+142</span> <span class="del">−37</span></span></div>
+              <div class="step done"><i class="ti ti-circle-check"></i>Subiu o preview em <span class="mono">localhost:5173</span></div>
+              <div class="step now"><i class="ti ti-hand-stop" style="color:var(--color-warn)"></i>Rodar os testes do módulo<span class="right" style="color:var(--color-warn-text)">aguardando você</span></div>
+              <div class="step"><span class="ring"></span>Conferir o carrinho no preview</div>
+            </div>
+
+            <div class="card live">
+              <div class="card-head"><span class="avatar sm agent"><i class="ti ti-sparkles"></i></span><span class="ellipsis">Browser · <span class="mono muted">localhost:5173/carrinho</span></span><span style="flex:1"></span><span class="livedot"></span><span class="cap">ao vivo</span><button class="btn btn-sec btn-sm">Assumir</button></div>
+              <div class="screen">
+                <div style="position:absolute;inset:16px 20px;display:grid;grid-template-columns:1fr 160px;gap:16px">
+                  <div><div style="height:12px;width:40%;background:var(--color-fill-2);border-radius:3px;margin-bottom:12px"></div><div style="height:44px;background:var(--color-surface-raised);border:1px solid var(--color-divider);border-radius:6px;margin-bottom:8px"></div><div style="height:44px;background:var(--color-surface-raised);border:1px solid var(--color-divider);border-radius:6px"></div></div>
+                  <div style="background:var(--color-surface-raised);border:1px solid var(--color-divider);border-radius:6px;padding:10px" class="cap">Subtotal R$ 0,00<br>Frete grátis<br>Imposto R$ 0,00<br><b style="color:var(--color-text);font-weight:500">Total R$ 0,00</b></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card approval">
+              <div class="card-head"><i class="ti ti-hand-stop"></i><b style="font-weight:500">Claude Code quer rodar um comando</b><span style="flex:1"></span><span class="cap" style="color:inherit">comando local</span></div>
+              <div class="card-body">
+                <div class="cmd">bun test src/checkout --coverage</div>
+                <div class="card-actions">
+                  <button class="btn btn-pri">Aprovar<kbd>Ctrl ↵</kbd></button>
+                  <button class="btn btn-sec">Negar</button>
+                  <button class="btn btn-ghost btn-sm">Sempre permitir <span class="mono">bun test</span> neste projeto</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="inner">
+        <div class="queued"><i class="ti ti-clock-hour-4 muted"></i><span class="ellipsis">Na fila: depois dos testes, abre o PR com a descrição em português</span><span style="flex:1"></span><button class="btn btn-ghost btn-sm">Mandar agora</button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Editar"><i class="ti ti-pencil"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Remover"><i class="ti ti-x"></i></button></div>
+        <div class="composer "><div class="input">Mensagem para o Claude Code. Ela entra na fila enquanto ele trabalha.</div><div class="bar"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Anexar"><i class="ti ti-paperclip"></i></button><button class="btn btn-ghost btn-sm ctx " style="--p:62" aria-label="Contexto usado: 62%. Ver detalhes e compactar"><span class="ring"></span>62%</button><span style="flex:1"></span><span class="picker " title="Claude Code · Opus 5.5"><i class="ti ti-sparkles"></i><span class="ellipsis">Opus 5.5</span><i class="ti ti-chevron-down muted" style="font-size:13px"></i></span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Ditado por voz"><i class="ti ti-microphone"></i></button><button class="btn btn-sec btn-sm"><i class="ti ti-player-stop"></i>Parar</button></div></div>
+        <div class="composer-foot"><span class="branch" title="Branch desta thread"><i class="ti ti-git-branch"></i><span>fix/checkout-tax</span></span><span style="flex:1"></span><button class="btn btn-ghost btn-icon btn-sm plus" aria-label="Permissões e orquestração"><i class="ti ti-plus"></i></button></div>
+      </div>
+    </div>
+  </main>
+  <aside class="panel" aria-label="Painel de contexto">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab">Contexto</button>
+      <button class="tab" role="tab">Diff <span class="n">6</span></button>
+      <button class="tab selected" role="tab" aria-selected="true">Terminal <span class="n">3</span></button>
+      <button class="tab" role="tab">Browser</button>
+    </div>
+    <div class="pterm" id="term">
+      <div class="ttabs" role="tablist" id="ttabs"><button class="ttab selected" role="tab" aria-selected="true"><i class="ti ti-player-play"></i><span class="ellipsis">dev</span><span class="tdot run" title="rodando"></span></button><button class="ttab agent" role="tab"><i class="ti ti-sparkles"></i><span class="ellipsis">testes</span><span class="tdot" title="terminou"></span></button><button class="ttab" role="tab"><i class="ti ti-terminal-2"></i><span class="ellipsis">shell</span></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Novo terminal (Ctrl Shift `)"><i class="ti ti-plus"></i></button><span style="flex:1"></span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Limpar"><i class="ti ti-clear-all"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Parar o processo"><i class="ti ti-player-stop"></i></button></div>
+      <div class="tinfo" id="tinfo"><span class="mono ellipsis">~/…/worktrees/loja-checkout/fix-checkout-tax</span><span style="flex:1"></span><span class="cap">rodando há 38 min</span></div>
+      <div class="tbody" id="tbody" data-dev="1"><div class="tl"><span class="pr">loja-checkout <span class="br">fix/checkout-tax</span> $</span> bun dev</div><div class="tl"><span class="mut">$ vite --port 5173</span></div><div class="tl"></div><div class="tl">  <span class="ok">VITE v6.2.1</span>  pronto em <b>412 ms</b></div><div class="tl"></div><div class="tl">  ➜  Local:   <span class="url">http://localhost:5173/</span></div><div class="tl">  ➜  Network: use --host para expor</div><div class="tl"></div><div class="tl"><span class="mut">14h12:08</span> [vite] hmr update <span class="url">/src/checkout/tax.ts</span></div><div class="tl"><span class="mut">14h12:31</span> [vite] hmr update <span class="url">/src/checkout/discount.ts</span></div><div class="tl"><span class="mut">14h15:02</span> [vite] page reload <span class="url">src/checkout/index.ts</span></div><div class="tl"><span class="mut">14h17:44</span> [vite] hmr update <span class="url">/src/checkout/tax.ts</span> <span class="mut">(x2)</span></div></div>
+      <div class="tbody" id="tb-tests" hidden><div class="tl"><span class="mut">Claude Code rodou · 14h18</span></div><div class="tl"><span class="pr">loja-checkout <span class="br">fix/checkout-tax</span> $</span> bun test src/checkout</div><div class="tl">bun test v1.2.4</div><div class="tl"></div><div class="tl">src/checkout/__tests__/tax.test.ts:</div><div class="tl"><span class="ok">✓</span> imposto sobre subtotal com cupom <span class="mut">[1.02ms]</span></div><div class="tl"><span class="ok">✓</span> frete grátis fora da base <span class="mut">[0.31ms]</span></div><div class="tl"><span class="ok">✓</span> arredonda R$ 0,005 para cima <span class="mut">[0.12ms]</span></div><div class="tl"><span class="ok">✓</span> cupom expirado não desconta <span class="mut">[0.09ms]</span></div><div class="tl"></div><div class="tl">src/checkout/__tests__/discount.test.ts:</div><div class="tl"><span class="ok">✓</span> cupom de 100% zera o subtotal <span class="mut">[0.20ms]</span></div><div class="tl"><span class="ok">✓</span> cupom maior que o subtotal não fica negativo <span class="mut">[0.14ms]</span></div><div class="tl"></div><div class="tl"> <span class="ok">23 pass</span></div><div class="tl"> 0 fail</div><div class="tl"> 41 expect() calls</div><div class="tl">Ran 23 tests across 4 files. <span class="mut">[318.00ms]</span></div></div>
+      <div class="tbody" id="tb-shell" hidden><div class="tl"><span class="pr">loja-checkout <span class="br">fix/checkout-tax</span> $</span> git log --oneline -4</div><div class="tl"><span class="hash">a41c9e2</span> fix(checkout): imposto depois do cupom</div><div class="tl"><span class="hash">7d02b1f</span> test(checkout): casos de frete grátis</div><div class="tl"><span class="hash">e9a7703</span> chore: atualizar bun para 1.2.4</div><div class="tl"><span class="hash">51bb0c4</span> feat(checkout): cupom percentual</div><div class="tl"><span class="pr">loja-checkout <span class="br">fix/checkout-tax</span> $</span> <span class="cur"></span></div></div>
+      <div class="tfoot" id="tfoot"><span class="cap">Terminais ficam abertos entre sessões do app. Selecione um trecho e mande para o agente com Ctrl L.</span></div>
+    </div>
+  </aside>
+</div>
+<script src="15-terminal-arquivos-estados.js"></script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Mensagem, passos e código</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); white-space: nowrap; }
+  table.m td.na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+  .conv { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-5) var(--space-5) var(--space-8); --ground: var(--color-canvas); }
+  .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--space-4); }
+  .lab { font-size: var(--text-caption); color: var(--color-text-muted); margin-bottom: 6px; }
+  table.m td { vertical-align: top; }
+  .stepcell { width: 100%; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Mensagem, passos e código</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">O miolo da conversa. Classes <code class="mono">.msg</code>, <code class="mono">.steps/.step</code>, <code class="mono">.codeblock</code> e <code class="mono">code.inline</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Você fala em balão, à direita;</b> agente e bot falam sem balão, à esquerda, com quem é em cima (avatar, nome, modelo e hora). Texto da conversa em 15px; a coluna tem no máximo 720px.</p>
+      <p><b>Agente</b> usa o ladrilho neutro; <b>bot</b> usa o robô dele, que mostra o estado no rosto. Na thread orquestrada, o nome vem com "orquestrador".</p>
+      <p><b>Ações aparecem no hover</b> (e com foco do teclado) no espaço que já existe entre mensagens: nada empurra o texto. Sua mensagem: hora, Copiar, Editar e reenviar. Do agente: Copiar, Refazer daqui, tempo e tokens.</p>
+      <p><b>Escrevendo</b>: o texto chega com um cursor no fim; o botão do composer vira Parar.</p>
+      <p><b>Parada por você</b> é diferente de <b>falhou</b>: parar fica em cinza, sob a mensagem; falha usa o aviso inline vermelho, com Ver log e Tentar de novo.</p>
+      <p><b>Sua mensagem que não saiu</b> fica com contorno vermelho e "Não enviada · Tentar de novo"; enviando, fica um pouco apagada.</p>
+    </div>
+    <div>
+      <h2>Mensagem</h2>
+      <div class="conv">
+        <div class="msg msg-user "><div class="bubble">Pedidos com cupom de 100% e frete grátis estão gerando imposto negativo na nota. Acha a causa, corrige e cobre com teste.</div></div>
+        <div class="msg msg-agent "><div class="who"><span class="avatar lg agent"><i class="ti ti-sparkles"></i></span><b>Claude Code</b><span class="cap">Opus 5.5 · 14h08</span></div><div class="body"><p>Achei a causa: <code class="inline">applyDiscount</code> roda depois de <code class="inline">calcTax</code>, então o desconto zera a base mas o imposto do frete continua sendo abatido.</p></div></div>
+        <div class="msg msg-agent"><div class="who"><span class="bot lg c-coral" data-kind="antenna" data-state="free" data-name="Maria Fernanda"></span><b>Maria Fernanda Revisora de Pull Requests</b><span class="cap">bot · 14h20</span></div><div class="body"><p>Revisei o PR #412: dois comentários sobre nomes e um teste faltando para frete internacional.</p></div></div>
+      </div>
+      <h3>Estados · sua mensagem</h3>
+      <div class="grid2">
+        <div><div class="lab">normal</div><div class="conv"><div class="msg msg-user "><div class="bubble">Acha a causa do imposto negativo e cobre com teste.</div></div></div></div>
+        <div><div class="lab">hover / foco: ações</div><div class="conv"><div class="msg msg-user is-hover"><div class="bubble">Acha a causa do imposto negativo e cobre com teste.</div><div class="msg-actions"><span class="cap">14h06</span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Copiar"><i class="ti ti-copy"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Editar e reenviar"><i class="ti ti-pencil"></i></button></div></div></div></div>
+        <div><div class="lab">enviando</div><div class="conv"><div class="msg msg-user sending"><div class="bubble">Acha a causa do imposto negativo e cobre com teste.</div><span class="status">enviando…</span></div></div></div>
+        <div><div class="lab">não enviada</div><div class="conv"><div class="msg msg-user failed"><div class="bubble">Acha a causa do imposto negativo e cobre com teste.</div><span class="status">Não enviada: sem conexão · <a>Tentar de novo</a></span></div></div></div>
+      </div>
+      <h3>Estados · mensagem do agente</h3>
+      <div class="grid2">
+        <div><div class="lab">hover / foco: ações</div><div class="conv"><div class="msg msg-agent is-hover"><div class="who"><span class="avatar lg agent"><i class="ti ti-sparkles"></i></span><b>Claude Code</b><span class="cap">Opus 5.5 · 14h08</span></div><div class="body"><p>Pronto: os 41 testes passam, incluindo os 6 novos.</p></div><div class="msg-actions"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Copiar"><i class="ti ti-copy"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Refazer daqui"><i class="ti ti-refresh"></i></button><span class="cap">6m 12s · 41k tokens</span></div></div></div></div>
+        <div><div class="lab">escrevendo</div><div class="conv"><div class="msg msg-agent "><div class="who"><span class="avatar lg agent"><i class="ti ti-sparkles"></i><span class="presence working"></span></span><b>Claude Code</b><span class="cap">escrevendo…</span></div><div class="body"><p>A correção é calcular a base já com desconto e travar<span class="caret"></span></p></div></div></div></div>
+        <div><div class="lab">parada por você</div><div class="conv"><div class="msg msg-agent "><div class="who"><span class="avatar lg agent"><i class="ti ti-sparkles"></i></span><b>Claude Code</b><span class="cap">Opus 5.5 · 14h08</span></div><div class="body"><p>Vou rodar a suíte inteira do checkout para conferir se nada mais</p><div class="stopped"><i class="ti ti-player-stop"></i> Parada por você às 14h21</div></div></div></div></div>
+        <div><div class="lab">falhou</div><div class="conv"><div class="msg msg-agent "><div class="who"><span class="avatar lg agent"><i class="ti ti-sparkles"></i></span><b>Claude Code</b><span class="cap">Opus 5.5 · 14h08</span></div><div class="body"><p>Rodando os testes do módulo.</p><div class="notice danger"><i class="ti ti-alert-triangle"></i><span>O Claude parou: erro no processo (código 1)</span><button class="btn btn-ghost btn-sm">Ver log</button><button class="btn btn-sec btn-sm">Tentar de novo</button></div></div></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Passos</b> mostram o que o agente fez, numa trilha à esquerda do texto. Um ícone de status, a frase no passado (ou presente, se está acontecendo) e, à direita, tempo ou resultado.</p>
+      <p><b>Status</b>: anel vazio = ainda não; spinner = agora; mão âmbar = aguardando você (nunca o spinner); check verde = feito; X vermelho = falhou; riscado = pulado.</p>
+      <p><b>Clicar num passo abre o detalhe</b> (comando, saída, arquivos), em mono, logo abaixo. A linha aberta fica com fundo; o hover é só um véu.</p>
+      <p><b>Muitos passos</b>: mostra os 3 últimos e "Mostrar 9 passos anteriores".</p>
+    </div>
+    <div>
+      <h2>Passos</h2>
+      <div class="conv" style="padding-bottom:var(--space-5)">
+        <div class="steps" style="margin:0">
+          <div class="steps-more"><i class="ti ti-chevron-down"></i>Mostrar 9 passos anteriores</div>
+          <div class="step done open-able"><i class="ti ti-circle-check"></i><span class="t">Leu 8 arquivos em <span class="mono">src/checkout</span></span><span class="right">12s</span><i class="ti ti-chevron-right chev"></i></div>
+          <div class="step done open-able open"><i class="ti ti-circle-check"></i><span class="t">Rodou <span class="mono">bun test src/checkout</span></span><span class="right">41 ok</span><i class="ti ti-chevron-down chev"></i></div>
+          <div class="step-detail">$ bun test src/checkout --coverage
+ 41 pass · 0 fail · cobertura 94,2%
+ Ran 41 tests across 6 files. [3.81s]</div>
+          <div class="step err open-able"><i class="ti ti-circle-x"></i><span class="t">Não conseguiu subir o preview: porta 5173 em uso</span><span class="right">falhou</span><i class="ti ti-chevron-right chev"></i></div>
+          <div class="step wait"><i class="ti ti-hand-stop"></i><span class="t">Rodar a migração do banco</span><span class="right">aguardando você</span></div>
+          <div class="step now"><span class="spin"></span><span class="t">Editando 3 arquivos</span><span class="right">agora</span></div>
+          <div class="step skip"><i class="ti ti-circle-dashed"></i><span class="t">Atualizar o CHANGELOG</span><span class="right">pulado</span></div>
+          <div class="step"><span class="ring"></span><span class="t">Conferir o carrinho no preview</span></div>
+        </div>
+      </div>
+      <h3>Estados da linha clicável</h3>
+      <div id="ms" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-4) var(--space-3)"></div><div class="cap" style="margin-top:var(--space-3)">Sem "desabilitada": passo sem detalhe não é clicável (sem véu nem seta). "Carregando" é o status "agora", no ícone.</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Código inline</b> em mono sobre o fundo de código. <b>Bloco</b> com cabeçalho: caminho do arquivo e Copiar. Diff usa verde e vermelho só no texto, sem fundo.</p>
+      <p><b>Copiar</b> vira "Copiado" por 2s, com ícone de check, sem mudar o tamanho do botão.</p>
+      <p><b>Bloco longo</b> (mais de 12 linhas) vem recolhido, com "Mostrar tudo (2.000 linhas)". Saída de terminal enorme abre no painel Terminal em vez de crescer a conversa.</p>
+    </div>
+    <div>
+      <h2>Código</h2>
+      <div class="conv" style="padding-bottom:var(--space-5)">
+        <p style="margin:0 0 var(--space-3)">A função <code class="inline">calcTax(order)</code> agora recebe a base já com desconto.</p>
+        <div class="codeblock"><div class="cb-head"><span class="mono muted" style="font-size:12px">src/checkout/tax.ts</span><button class="btn btn-ghost btn-sm" style="width:92px"><i class="ti ti-check"></i>Copiado</button></div>
+<pre><span class="del">- const base = subtotal + shipping;</span>
+<span class="add">+ const base = Math.max(0, subtotal - discount) + (freeShipping ? 0 : shipping);</span>
+  return round(base * rate(order.region));</pre></div>
+        <div class="codeblock collapsed" style="margin:0"><div class="cb-head"><span class="mono muted" style="font-size:12px">saída · bun test</span><button class="btn btn-ghost btn-sm" style="width:92px"><i class="ti ti-copy"></i>Copiar</button></div>
+<pre>✓ tax › cupom 100% com frete grátis #01 [7ms]
+✓ tax › cupom 100% com frete grátis #02 [10ms]
+✓ tax › cupom 100% com frete grátis #03 [13ms]
+✓ tax › cupom 100% com frete grátis #04 [16ms]
+✓ tax › cupom 100% com frete grátis #05 [19ms]
+✓ tax › cupom 100% com frete grátis #06 [22ms]
+✓ tax › cupom 100% com frete grátis #07 [25ms]
+✓ tax › cupom 100% com frete grátis #08 [28ms]
+✓ tax › cupom 100% com frete grátis #09 [31ms]
+✓ tax › cupom 100% com frete grátis #10 [34ms]
+✓ tax › cupom 100% com frete grátis #11 [37ms]
+✓ tax › cupom 100% com frete grátis #12 [40ms]
+✓ tax › cupom 100% com frete grátis #13 [43ms]</pre><div class="cb-more"><button class="btn btn-ghost btn-sm">Mostrar tudo (2.000 linhas)</button><button class="btn btn-ghost btn-sm">Abrir no Terminal</button></div></div>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+const S = [["normal",""],["hover","is-hover"],["pressionada","is-pressed"],["foco (teclado)","is-focus"],["aberta (selecionada)","open"]];
+const row = c => `<div class="steps stepcell" style="margin:0"><div class="step done open-able ${c}"><i class="ti ti-circle-check"></i><span class="t">Leu 8 arquivos</span><span class="right">12s</span><i class="ti ti-chevron-${c === "open" ? "down" : "right"} chev"></i></div></div>`;
+document.getElementById("ms").innerHTML = S.map(([l,c]) => `<div><div class="lab">${l}</div>${row(c)}</div>`).join("");
+</script>
+</body>
+</html>

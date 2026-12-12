@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>01 · Conversa · folha de estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .sheet { max-width: 1240px; margin: 0 auto; padding: var(--space-8); display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-6); }
+  .cell { background: var(--color-canvas); border: 1px dashed var(--color-border-hover); border-radius: var(--radius-xl); padding: var(--space-5); }
+  .cell h3 { margin: 0 0 var(--space-1); font-size: var(--text-small); font-weight: var(--weight-medium); }
+  .cell .why { margin-bottom: var(--space-4); }
+  .wide { grid-column: span 2; }
+  .sk { background: var(--color-fill-2); border-radius: 4px; height: 10px; margin-bottom: 10px; }
+  .tojump { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: var(--radius-full); background: var(--color-surface-raised); border: 1px solid var(--color-border); box-shadow: var(--shadow); font-size: var(--text-small); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <div class="cell wide"><h3>Cartão de aprovação · 4 estados</h3><div class="cap why">Mesma altura nos quatro: a linha de ações vira quem resolveu e quando. Só o pendente tem ação principal.</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4)">
+      <div class="card approval" style="margin:0"><div class="card-head"><i class="ti ti-hand-stop"></i><b style="font-weight:500">Claude Code quer rodar um comando</b><span style="flex:1"></span><span class="cap" style="color:inherit">comando local</span></div><div class="card-body"><div class="cmd">bun test src/checkout --coverage</div><div class="card-actions"><button class="btn btn-pri">Aprovar</button><button class="btn btn-sec">Negar</button><span class="cap">expira em 14 min</span></div></div></div>
+      <div class="card resolved" style="margin:0"><div class="card-head"><i class="ti ti-device-laptop"></i>Claude Code quer rodar um comando</div><div class="card-body"><div class="cmd">bun test src/checkout --coverage</div><div class="card-actions"><span class="cap"><i class="ti ti-check" style="color:var(--color-success-text)"></i> Aprovado no cliente web às 14h32</span></div></div></div>
+      <div class="card resolved" style="margin:0"><div class="card-head"><i class="ti ti-ban"></i>Claude Code quer rodar um comando</div><div class="card-body"><div class="cmd">rm -rf node_modules &amp;&amp; bun install</div><div class="card-actions"><span class="cap">Negado por você às 14h20 · o agente seguiu sem rodar</span></div></div></div>
+      <div class="card resolved" style="margin:0"><div class="card-head"><i class="ti ti-clock-x"></i>Claude Code quer rodar um comando</div><div class="card-body"><div class="cmd">bun run db:migrate</div><div class="card-actions"><span class="cap">Expirou às 14h40 · o agente cancelou a ação</span><span style="flex:1"></span><button class="btn btn-sec btn-sm">Pedir de novo</button></div></div></div>
+    </div>
+  </div>
+
+  <div class="cell"><h3>Failover de modelo</h3><div class="cap why">Aviso inline na conversa, não banner: afeta só esta thread.</div>
+    <div class="notice"><i class="ti ti-switch-horizontal"></i><span>Codex no limite. Troquei para o Sonnet 5.5.</span><span style="flex:1"></span><button class="btn btn-ghost btn-sm">Desfazer troca</button></div>
+  </div>
+
+  <div class="cell"><h3>Mudou enquanto você via</h3><div class="cap why">Outro cliente ou um bot mexeu nesta thread.</div>
+    <div class="notice"><i class="ti ti-refresh"></i><span>Atualizado pelo cliente web há instantes · Tess alterou 2 arquivos da worktree.</span></div>
+  </div>
+
+  <div class="cell"><h3>Lento (mais de 20s sem resposta)</h3><div class="cap why">Nunca tela parada: diz o que está fazendo e há quanto tempo.</div>
+    <div class="steps"><div class="step now"><span class="spin"></span>Ainda trabalhando: rodando a suíte completa de testes<span class="right">1m 12s</span></div></div>
+    <button class="btn btn-sec btn-sm"><i class="ti ti-player-stop"></i>Parar</button>
+  </div>
+
+  <div class="cell"><h3>Pausado × falhou</h3><div class="cap why">Pausa é cinza e foi escolha sua; falha é vermelha e diz o que houve.</div>
+    <div class="notice" style="margin-bottom:var(--space-3)"><i class="ti ti-player-pause"></i><span>Fila pausada por você às 14h50 · 2 mensagens esperando</span><span style="flex:1"></span><button class="btn btn-sec btn-sm">Retomar</button></div>
+    <div class="notice danger"><i class="ti ti-alert-circle"></i><span>O Claude parou: erro no processo (código 1)</span><button class="btn btn-ghost btn-sm">Ver log</button><button class="btn btn-sec btn-sm">Tentar de novo</button></div>
+  </div>
+
+  <div class="cell"><h3>Janela de desfazer</h3><div class="cap why">Ações reversíveis mostram um toast com contagem. Se desfazer falhar, o toast vira erro com Ver log.</div>
+    <div class="toast">Alterações da worktree descartadas<button class="btn btn-sm">Desfazer · 8s</button></div>
+  </div>
+
+  <div class="cell"><h3>Sessão do provedor expirou</h3><div class="cap why">Inline no seletor e na conversa, com a ação que resolve.</div>
+    <div class="notice warn"><i class="ti ti-key"></i><span>Sua sessão do Claude expirou.</span><span style="flex:1"></span><button class="btn btn-sec btn-sm">Entrar de novo</button></div>
+  </div>
+
+  <div class="cell"><h3>Seletor de modelo aberto</h3><div class="cap why">Agentes não instalados ou desconectados aparecem com a ação que resolve, em vez de sumirem.</div>
+    <div class="menu models " role="listbox"><div class="grp agent">Claude Code</div><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span><i class="ti ti-check chk"></i></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span></a><div class="grp agent">Codex<span class="st warn">no limite até 16h</span></div><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex</span></a><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex mini</span></a><div class="grp agent">Gemini<span class="st ">não instalado</span></div><a class="nav-item unavailable"><i class="ti ti-diamond"></i><span class="ellipsis">Modelos indisponíveis</span><span class="count "><span class="act">Instalar</span></span></a><div class="sep"></div><a class="nav-item foot-item"><i class="ti ti-plug-connected"></i><span class="ellipsis">Conectar outro agente…</span></a></div>
+  </div>
+
+  <div class="cell"><h3>Uso do plano falhou (falha parcial)</h3><div class="cap why">Só a linha que falhou mostra o erro; o resto do painel carrega.</div>
+    <div class="usage"><div class="row"><span>Claude Max</span><span class="muted">62% · renova em 2h10</span></div><div class="meter"><i style="width:62%"></i></div></div>
+    <div class="usage"><div class="row"><span>ChatGPT Pro · Codex</span><span style="color:var(--color-danger-text)">Não consegui ler o uso · <a style="text-decoration:underline;cursor:pointer">Tentar de novo</a></span></div><div class="meter"><i style="width:0"></i></div></div>
+  </div>
+
+  <div class="cell"><h3>Busca sem resultado (sidebar)</h3><div class="cap why">Empty state padrão em versão compacta.</div>
+    <div style="width:240px;background:var(--color-surface);border:1px solid var(--color-divider);border-radius:var(--radius-lg);padding:var(--space-3)">
+      <div style="height:32px;border:1px solid var(--color-border-hover);border-radius:var(--radius-md);display:flex;align-items:center;gap:6px;padding:0 8px" class="small"><i class="ti ti-search muted"></i>pagamento</div>
+      <div class="cap" style="text-align:center;margin:var(--space-5) 0 var(--space-2)">Nada encontrado para "pagamento".</div>
+      <div style="text-align:center"><button class="btn btn-ghost btn-sm">Limpar busca</button></div>
+    </div>
+  </div>
+
+  <div class="cell"><h3>Primeira carga</h3><div class="cap why">Esqueleto no layout final da conversa, sem salto quando o conteúdo chega.</div>
+    <div style="display:flex;gap:10px;margin-bottom:10px"><div style="width:24px;height:24px;border-radius:6px;background:var(--color-fill-2)"></div><div class="sk" style="width:30%;margin-top:7px"></div></div>
+    <div style="padding-left:34px"><div class="sk" style="width:92%"></div><div class="sk" style="width:84%"></div><div class="sk" style="width:60%"></div><div style="height:64px;border-radius:var(--radius-lg);background:var(--color-fill-1);margin-top:14px"></div></div>
+  </div>
+
+  <div class="cell"><h3>Muitos itens</h3><div class="cap why">Projetos mostram só 3 conversas; a conversa longa ganha "Ir para o fim" quando você sobe.</div>
+    <div style="display:flex;gap:var(--space-6);align-items:flex-end">
+      <div style="width:240px"><div class="project"><i class="ti ti-folder"></i><span class="ellipsis">loja-checkout</span></div><div class="nav"><a class="nav-item thread"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span></a><a class="nav-item thread"><span class="ellipsis">Testes e2e do carrinho em mobile</span></a><a class="nav-item thread"><span class="ellipsis">Cupom acumulado com frete</span></a><a class="nav-item thread muted">Ver todas (27)</a></div></div>
+      <span class="tojump"><i class="ti ti-arrow-down"></i>Ir para o fim · 12 novas</span>
+    </div>
+  </div>
+
+  <div class="cell"><h3>Composer com anexo e várias linhas</h3><div class="cap why">Cresce até 8 linhas e depois rola. Anexos ficam acima do texto.</div>
+    <div class="composer focus" style="box-shadow:none"><div class="atts"><span class="chip att"><i class="ti ti-photo"></i><span class="nm">carrinho-erro.png</span><span class="x" role="button" aria-label="Remover carrinho-erro.png"><i class="ti ti-x"></i></span></span><span class="chip att"><i class="ti ti-file-code"></i><span class="nm">src/checkout/tax.ts</span><span class="x" role="button" aria-label="Remover src/checkout/tax.ts"><i class="ti ti-x"></i></span></span></div><div class="input filled">Olha esse print: com cupom de 100% o total fica zerado, mas a nota ainda sai com imposto do frete.<br>Corrige sem mexer na API pública e adiciona um teste para esse caso.</div><div class="bar"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Anexar"><i class="ti ti-paperclip"></i></button><button class="btn btn-ghost btn-sm ctx " style="--p:62" aria-label="Contexto usado: 62%. Ver detalhes e compactar"><span class="ring"></span>62%</button><span style="flex:1"></span><span class="picker " title="Claude Code · Opus 5.5"><i class="ti ti-sparkles"></i><span class="ellipsis">Opus 5.5</span><i class="ti ti-chevron-down muted" style="font-size:13px"></i></span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Ditado por voz"><i class="ti ti-microphone"></i></button><button class="btn btn-pri btn-icon btn-sm" aria-label="Enviar (Enter)"><i class="ti ti-arrow-up"></i></button></div></div>
+    <div class="composer-foot"><span class="branch" title="Branch desta thread"><i class="ti ti-git-branch"></i><span>fix/checkout-tax</span></span><span style="flex:1"></span><button class="btn btn-ghost btn-icon btn-sm plus" aria-label="Permissões e orquestração"><i class="ti ti-plus"></i></button></div>
+  </div>
+
+  <div class="cell wide"><h3>Abas de sessão</h3><div class="cap why">Faixa sempre visível acima do título. A aba ativa se funde com a conversa; o status vem antes do título: mão âmbar = aguardando você, spinner = trabalhando, ponto = terminou sem você ver, vermelho = erro. Título em itálico = aba prévia, trocada pelo próximo clique na sidebar.</div>
+    <div class="cap" style="margin-bottom:6px">Uma sessão só: a barra fica, com o + para abrir outra.</div><div style="border:1px solid var(--color-divider);border-radius:var(--radius-lg);overflow:hidden;margin-bottom:var(--space-4)"><nav class="stabs"><a class="stab active"><span class="st wait"><i class="ti ti-hand-stop"></i></span><span class="t">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</span><span class="x"><i class="ti ti-x"></i></span></a><span class="tail"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Nova sessão"><i class="ti ti-plus"></i></button></span></nav><div style="height:28px;background:var(--color-canvas)"></div></div>
+    <div class="cap" style="margin-bottom:6px">Muitas (12): as abas encolhem até 120px e o resto vai para o menu "+5".</div><div style="border:1px solid var(--color-divider);border-radius:var(--radius-lg);overflow:hidden;margin-bottom:var(--space-4)"><nav class="stabs"><a class="stab active"><span class="st wait"><i class="ti ti-hand-stop"></i></span><span class="t">Corrigir cálculo de imposto no checkout</span><span class="x"><i class="ti ti-x"></i></span></a><a class="stab "><span class="st"><span class="spin"></span></span><span class="t">Port do cliente do Codex app-server</span><span class="x"><i class="ti ti-x"></i></span></a><a class="stab "><span class="st new"></span><span class="t">Migrar webhooks do Stripe</span><span class="x"><i class="ti ti-x"></i></span></a><a class="stab "><span class="st idle"><i class="ti ti-sparkles"></i></span><span class="t">Testes e2e do carrinho em mobile</span><span class="x"><i class="ti ti-x"></i></span></a><a class="stab "><span class="st idle"><i class="ti ti-sparkles"></i></span><span class="t">Tokens de design no SolidJS</span><span class="x"><i class="ti ti-x"></i></span></a><a class="stab "><span class="st idle"><i class="ti ti-sparkles"></i></span><span class="t">ADR de stack</span><span class="x"><i class="ti ti-x"></i></span></a><a class="stab "><span class="st idle"><i class="ti ti-sparkles"></i></span><span class="t">Revisar glossário</span><span class="x"><i class="ti ti-x"></i></span></a><span class="tail"><span class="more"><i class="ti ti-chevron-down"></i>+5</span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Nova sessão"><i class="ti ti-plus"></i></button></span></nav><div style="height:28px;background:var(--color-canvas)"></div></div>
+    <div class="cap" style="margin-bottom:6px">Título repetido mostra o projeto; erro em vermelho; arquivada em outro cliente fica apagada e se oferece para reabrir ao clicar.</div><div style="border:1px solid var(--color-divider);border-radius:var(--radius-lg);overflow:hidden;margin-bottom:var(--space-4)"><nav class="stabs"><a class="stab active"><span class="st new"></span><span class="t">Revisar o último PR</span><span class="proj">loja-checkout</span><span class="x"><i class="ti ti-x"></i></span></a><a class="stab "><span class="st"><span class="spin"></span></span><span class="t">Revisar o último PR</span><span class="proj">reinvent-app</span><span class="x"><i class="ti ti-x"></i></span></a><a class="stab "><span class="st err"><i class="ti ti-alert-circle"></i></span><span class="t">Docs da API de pagamentos</span><span class="x"><i class="ti ti-x"></i></span></a><a class="stab stale"><span class="st"><i class="ti ti-archive"></i></span><span class="t">Arquivada no cliente web</span><span class="x"><i class="ti ti-x"></i></span></a><span class="tail"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Nova sessão"><i class="ti ti-plus"></i></button></span></nav><div style="height:28px;background:var(--color-canvas)"></div></div>
+    <div class="cap" style="margin-bottom:6px">Fechar com o agente trabalhando: fecha sem perguntar e o agente continua.</div>
+    <div class="toast">O Claude segue trabalhando em "Port do cliente do Codex app-server"<button class="btn btn-sm">Reabrir · Ctrl+Shift+T</button></div>
+  </div>
+
+</div>
+</body>
+</html>

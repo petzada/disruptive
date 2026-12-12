@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Cartão de proposta</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-6); --ground: var(--color-canvas); }
+  .scene .card { max-width: 680px; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-5); }
+  .lab { font-size: var(--text-caption); color: var(--color-text-muted); margin-bottom: 6px; }
+  .stack .card { margin: 0; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Cartão de proposta</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Quando um bot quer criar algo que fica (uma rotina, uma permissão, uma mensagem numa sessão), ele propõe num cartão e você aprova ali mesmo, sem sair da conversa. É uma variante do <a href="guide-cartao.html" style="color:inherit">cartão de aprovação</a>. Classes <code class="mono">.card.approval.proposal</code>, <code class="mono">.kv</code> e <code class="mono">.card.resolved</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Cabeçalho âmbar com o robô de quem pede</b>: como toda aprovação, o âmbar diz "espera você". O robô diz quem quer.</p>
+      <p><b>O corpo são pares rótulo e valor</b>, sempre na mesma ordem para o mesmo tipo de cartão. Rotina: Nome, Quando, O que faz, Pode fazer sem perguntar, Avisa em.</p>
+      <p><b>"Pode fazer sem perguntar" lista tudo, com check verde</b>, e termina com "Qualquer outra coisa, ela pergunta". Nada fica implícito.</p>
+      <p><b>Uma ação primária</b>, que diz o que acontece ("Criar rotina"). Editar transforma o próprio cartão em campos. "Agora não" fecha sem criar.</p>
+    </div>
+    <div>
+      <h2>Exemplo · rotina</h2>
+      <div class="scene">
+        <div class="card approval proposal">
+          <div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess quer criar uma rotina</b><span style="flex:1"></span><span class="cap" style="color:inherit">rotina nova</span></div>
+          <div class="card-body">
+            <dl class="kv">
+              <dt>Nome</dt><dd>Testes de imposto do checkout</dd>
+              <dt>Quando</dt><dd>Sempre que <span class="mono">src/checkout/**</span> mudar no <span class="mono">loja-checkout</span>, em qualquer branch</dd>
+              <dt>O que faz</dt><dd>Roda <span class="mono">bun test src/checkout/__tests__/tax.test.ts</span>; se falhar, reproduz e aponta o commit</dd>
+              <dt>Pode fazer sem perguntar</dt><dd><div class="ok"><i class="ti ti-check"></i>Ler o repositório loja-checkout</div><div class="ok"><i class="ti ti-check"></i>Rodar <span class="mono">bun test src/checkout</span></div><div class="cap" style="margin-top:2px">Qualquer outra coisa, ela pergunta.</div></dd>
+              <dt>Avisa em</dt><dd>Esta sessão, só quando falhar</dd>
+            </dl>
+            <div class="card-actions"><button class="btn btn-pri">Criar rotina<kbd>Ctrl ↵</kbd></button><button class="btn btn-sec">Editar</button><button class="btn btn-ghost">Agora não</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Permissão</b>: o bot precisa de acesso fora da pasta dele. Diz para quê, lista o acesso, e oferece "só nesta rotina" (primário, o mais estreito), "sempre" e Negar.</p>
+      <p><b>Escrever numa sessão</b>: o caminho de volta. O bot só manda mensagem numa sessão sua depois que você aprova, a menos que uma rotina já tenha essa permissão.</p>
+      <p><b>Parecida com uma que existe</b>: um aviso dentro do cartão, e a primária vira "Atualizar a existente".</p>
+    </div>
+    <div>
+      <h2>Variantes</h2>
+      <div class="scene stack">
+        <div><div class="lab">permissão</div>
+          <div class="card approval proposal"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess quer acesso ao loja-checkout</b><span style="flex:1"></span><span class="cap" style="color:inherit">permissão</span></div><div class="card-body"><dl class="kv"><dt>Para</dt><dd>A rotina "Testes de imposto do checkout"</dd><dt>Acesso</dt><dd><div class="ok"><i class="ti ti-folder"></i>Ler <span class="mono">~/code/loja-checkout</span> (fora da pasta dela)</div><div class="ok"><i class="ti ti-terminal-2"></i>Rodar <span class="mono">bun test src/checkout</span></div></dd></dl><div class="card-actions"><button class="btn btn-pri">Permitir só nesta rotina</button><button class="btn btn-sec">Permitir sempre</button><button class="btn btn-ghost">Negar</button></div></div></div>
+        </div>
+        <div><div class="lab">escrever numa sessão</div>
+          <div class="card approval proposal"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess quer escrever numa sessão</b><span style="flex:1"></span><span class="cap" style="color:inherit">mensagem</span></div><div class="card-body"><dl class="kv"><dt>Sessão</dt><dd>Corrigir cálculo de imposto no checkout <span class="cap">· loja-checkout</span></dd><dt>Mensagem</dt><dd>"tax.test.ts voltou a falhar depois de a71c0e4 (Ana). Quer que eu reproduza aqui?"</dd></dl><div class="card-actions"><button class="btn btn-pri">Enviar</button><button class="btn btn-sec">Escolher outra sessão</button><button class="btn btn-ghost">Agora não</button></div></div></div>
+        </div>
+        <div><div class="lab">parecida com uma que existe</div>
+          <div class="card approval proposal"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess quer criar uma rotina</b><span style="flex:1"></span><span class="cap" style="color:inherit">parecida com uma que existe</span></div><div class="card-body"><div class="notice warn" style="margin-top:var(--space-3)"><i class="ti ti-copy"></i><span>A Tess já tem "Testes do carrinho" com o mesmo gatilho em <span class="mono">src/checkout</span>.</span></div><dl class="kv"><dt>Nome</dt><dd>Testes de imposto do checkout</dd><dt>Quando</dt><dd>Sempre que <span class="mono">src/checkout/**</span> mudar</dd></dl><div class="card-actions"><button class="btn btn-pri">Atualizar a existente</button><button class="btn btn-sec">Criar outra</button><button class="btn btn-ghost">Agora não</button></div></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Editando</b>: os valores viram campos no mesmo lugar, com as regras do <a href="guide-campo.html" style="color:inherit">campo de formulário</a>. Os botões viram Salvar e criar e Cancelar.</p>
+      <p><b>Criando</b>: a primária carrega com a mesma largura; as outras ficam desabilitadas.</p>
+      <p><b>Falhou</b>: o erro aparece no campo que causou, já em modo de edição, para corrigir ali.</p>
+      <p><b>Resolvido</b>: o cartão encolhe para uma linha que diz o que aconteceu, com um link para a coisa criada. Recusado fica cinza e não some, para o histórico.</p>
+    </div>
+    <div>
+      <h2>Estados</h2>
+      <div class="scene stack">
+        <div><div class="lab">editando</div>
+          <div class="card approval proposal"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess quer criar uma rotina</b><span style="flex:1"></span><span class="cap" style="color:inherit">editando</span></div><div class="card-body"><dl class="kv editing"><dt>Nome</dt><dd><div class="text">Testes de imposto do checkout</div></dd><dt>Quando</dt><dd><div class="text mono is-focus">src/checkout/**<span class="caret"></span></div></dd><dt>Avisa em</dt><dd><button class="btn btn-sec select"><i class="ti ti-message"></i><span class="ellipsis">Esta sessão, só quando falhar</span><i class="ti ti-chevron-down chev"></i></button></dd></dl><div class="card-actions"><button class="btn btn-pri">Salvar e criar</button><button class="btn btn-ghost">Cancelar</button></div></div></div>
+        </div>
+        <div><div class="lab">criando</div>
+          <div class="card approval proposal"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess quer criar uma rotina</b><span style="flex:1"></span><span class="cap" style="color:inherit">rotina nova</span></div><div class="card-body"><dl class="kv"><dt>Nome</dt><dd>Testes de imposto do checkout</dd><dt>Quando</dt><dd>Sempre que <span class="mono">src/checkout/**</span> mudar</dd></dl><div class="card-actions"><button class="btn btn-pri is-loading"><span>Criar rotina</span><kbd>Ctrl ↵</kbd></button><button class="btn btn-sec" disabled>Editar</button><button class="btn btn-ghost" disabled>Agora não</button></div></div></div>
+        </div>
+        <div><div class="lab">falhou</div>
+          <div class="card approval proposal"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess quer criar uma rotina</b><span style="flex:1"></span><span class="cap" style="color:inherit">não deu para criar</span></div><div class="card-body"><dl class="kv editing"><dt>Nome</dt><dd><div class="text">Testes de imposto do checkout</div></dd><dt>Quando</dt><dd><div class="field"><div class="text mono err">src/checkuot/**</div><div class="msg err"><i class="ti ti-alert-circle"></i><span>A pasta <span class="mono">src/checkuot</span> não existe no loja-checkout. Você quis dizer <a>src/checkout</a>?</span></div></div></dd></dl><div class="card-actions"><button class="btn btn-pri">Salvar e criar</button><button class="btn btn-ghost">Cancelar</button></div></div></div>
+        </div>
+        <div><div class="lab">criada</div>
+          <div class="card resolved done"><div class="card-head"><i class="ti ti-circle-check"></i><span class="ellipsis">Rotina criada: Testes de imposto do checkout</span><span style="flex:1"></span><span class="cap">avisa aqui se falhar · </span><a class="link cap" style="text-decoration:underline;margin-left:4px">Ver nas rotinas da Tess</a></div></div>
+        </div>
+        <div><div class="lab">permissão dada</div>
+          <div class="card resolved done"><div class="card-head"><i class="ti ti-shield-check"></i><span class="ellipsis">Tess pode ler e testar o loja-checkout, só nesta rotina</span><span style="flex:1"></span><span class="cap">aprovado por você às 14h22</span></div></div>
+        </div>
+        <div><div class="lab">recusado</div>
+          <div class="card resolved"><div class="card-head"><i class="ti ti-circle-x"></i><span class="ellipsis">Rotina não criada: Testes de imposto do checkout</span><span style="flex:1"></span><a class="link cap" style="text-decoration:underline">Propor de novo</a></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

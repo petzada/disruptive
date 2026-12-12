@@ -1,0 +1,66 @@
+# ADR 0001: stack e estrutura do repositório
+
+- **Status:** aceito em 2026-12-11. Substitui `docs/04-stack.md`.
+- **Origem:** `docs/07-decisoes-rodada-2.md`, seções B, C e J.
+
+## Decisão
+
+| Camada | Escolha |
+|---|---|
+| Licença | AGPL-3.0-only |
+| Repositório | Monorepo privado `petzada/disruptive`, com workspaces do Bun |
+| Runtime | Bun (versão fixada em `package.json#packageManager`) |
+| Lint e formatação | Biome, mais as regras de Solid (ver "Regras de Solid") |
+| Testes | `bun test`. Playwright só quando um E2E for pedido |
+| UI | SolidJS + Vite, com roteador `@solidjs/router` e primitivas acessíveis do Kobalte |
+| Estilo | CSS com os tokens de `packages/tokens` (vêm de `design/tokens.css`) e `design/components.css` como base. Sem Tailwind |
+| Shell desktop | Tauri 2 com Rust fino: janela, bandeja, updater, deep links, notificações, cofre do Windows e gerência do sidecar |
+| Servidor da ADE (PC) | Bun + Effect 4 (`@effect/platform-bun`), compilado com `bun build --compile` e embarcado como sidecar do Tauri |
+| Banco da ADE | SQLite via `bun:sqlite` atrás de um `SqlClient` do Effect. Eventos só de inserção, projeções e outbox, no modelo do T3 |
+| Contrato UI ↔ ADE | `effect/rpc` sobre WebSocket local (ADR 0003 e `docs/contracts/ade-rpc.md`) |
+| Servidor dos bots (VPS, M2) | Bun + Hono + Drizzle + Postgres 17 com pgvector |
+| Contrato UI ↔ bots (M2) | HTTP (Hono) + WebSocket de eventos, no modelo do agentes.chat |
+| Terminal | ghostty-web (WASM) na UI e PTY no servidor da ADE |
+| Diff e árvore de arquivos | `@pierre/diffs` e `@pierre/trees`, só os núcleos sem framework |
+| Ícones | Tabler (outline) |
+| Fontes | Geist e Geist Mono, empacotadas no app |
+
+## Estrutura
+
+```
+apps/
+  desktop/        Tauri 2 (src-tauri em Rust; carrega apps/web)
+  web/            UI Solid (desktop agora; PWA da VPS no M2)
+  ade-server/     servidor local da ADE (sidecar)
+  bots-server/    M2
+  runner/         M2
+  extension/      M5
+packages/
+  contracts/      schemas e RPC (Effect Schema)
+  ui/             componentes Solid do design system
+  tokens/         tokens.css e tokens.ts
+  i18n/           pt-BR.json, en.json e o helper t()
+  shared/         utilitários sem UI (git, paths, ids)
+design/           referência visual aprovada (não é código do app)
+docs/             decisões, ADRs, specs e roadmap
+```
+
+## Regras de Solid
+1. Nunca desestruturar props.
+2. Listas com `<For>` ou `<Index>`, condicionais com `<Show>` ou `<Switch>`.
+3. Estado compartilhado em `createStore` ou contexto.
+4. Derivar com `createMemo`. `createEffect` só para efeitos externos.
+5. Componentes de `packages/ui` não buscam dados: recebem props e emitem eventos.
+
+## A verificar no M0
+Cada item fecha uma issue do M0. Se a verificação falhar, o plano B já está decidido:
+- **PTY no Bun compilado:** usar a API de terminal do Bun. **Plano B:** `node-pty` num processo Node mínimo, filho do sidecar.
+- **`@ff-labs/fff-node` no Bun:** **plano B:** busca com ripgrep (`rg`) embarcado.
+- **Effect 4 com `@effect/platform-bun`** e `bun:sqlite`: **plano B:** adaptar o `nodeSqliteClient` do T3 para `bun:sqlite`.
+- **Sidecar no Tauri 2 em Windows** (start, stop e restart com o app): obrigatório, sem plano B.
+- **Cofre do Windows pelo Tauri** (plugin `keyring` ou `stronghold`): usar `keyring`, que é o Credential Manager do Windows.
+
+## Consequências
+- Nenhuma referência é host. Tudo o que vier de fora é portado e registrado em `THIRD_PARTY_NOTICES.md`.
+- A UI das referências (React) não é reaproveitada, e as telas seguem `design/`.
+- O desktop é só para Windows no MVP. macOS e Linux ficam para depois, sem mudança de stack.

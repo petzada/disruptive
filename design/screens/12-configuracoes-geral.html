@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>12 · Configurações › Geral · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="settings">
+  <aside class="sidebar" aria-label="Seções das configurações">
+    <div class="sb-top">
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Voltar ao app (Esc)"><i class="ti ti-arrow-left"></i></button>
+      <b style="font-weight:600">Configurações</b>
+    </div>
+    <div class="sb-scroll">
+      <div class="sb-section" style="margin-top:0"><div class="sb-head">App</div><nav class="nav">
+        <a class="nav-item" id="nav-geral"><i class="ti ti-adjustments"></i>Geral</a>
+        <a class="nav-item" id="nav-apar"><i class="ti ti-palette"></i>Aparência</a>
+        <a class="nav-item" id="nav-atalhos"><i class="ti ti-keyboard"></i>Atalhos</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Agentes e bots</div><nav class="nav">
+        <a class="nav-item" id="nav-agentes"><i class="ti ti-plug-connected"></i>Agentes e contas<span class="count warn">1</span></a>
+        <a class="nav-item" id="nav-orq"><i class="ti ti-sitemap"></i>Orquestração</a>
+        <a class="nav-item" id="nav-bots"><i class="ti ti-robot"></i>Bots</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Conexões e segurança</div><nav class="nav">
+        <a class="nav-item" id="nav-conectores"><i class="ti ti-puzzle"></i>Conectores</a>
+        <a class="nav-item" id="nav-cofre"><i class="ti ti-lock"></i>Cofre de chaves</a>
+        <a class="nav-item" id="nav-perm"><i class="ti ti-shield-check"></i>Permissões</a>
+        <a class="nav-item" id="nav-remoto"><i class="ti ti-world-share"></i>Acesso remoto</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Histórico</div><nav class="nav">
+        <a class="nav-item" id="nav-uso"><i class="ti ti-chart-bar"></i>Uso e custo</a>
+        <a class="nav-item" id="nav-audit"><i class="ti ti-list-search"></i>Registro de auditoria</a>
+      </nav></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="set-col" style="max-width:860px">
+<div id="geral">
+<h1 class="set-title">Geral</h1>
+<p class="muted" style="margin:0">Tudo aqui salva na hora.</p>
+<section class="set-sec"><h2>Começo</h2>
+<div class="set-row" id="r-lang"><div class="meta"><b>Idioma</b><span class="cap">Da interface. Os agentes respondem na língua em que você escreve.</span></div><div class="text" style="width:220px;display:flex;align-items:center"><span style="flex:1" class="ellipsis">Português (Brasil)</span><i class="ti ti-chevron-down muted"></i></div></div>
+<div class="set-row"><div class="meta"><b>Ao abrir o app</b><span class="cap">O que aparece primeiro.</span></div><span class="scope"><button aria-pressed="true">Última sessão</button><button>Nova sessão</button><button>Aprovações</button></span></div>
+<div class="set-row"><div class="meta"><b>Pasta dos projetos</b><span class="cap">Onde o app procura repositórios e cria worktrees.</span></div><div class="text mono" style="width:300px"><span class="ellipsis">C:\Users\Marcio\Documents</span></div><button class="btn btn-ghost btn-sm">Trocar</button></div>
+</section>
+<section class="set-sec"><h2>Sessões</h2>
+<div class="set-row"><div class="meta"><b>Cada sessão numa worktree</b><span class="cap">Uma cópia do repositório por sessão, numa branch própria. Duas sessões não pisam uma na outra.</span></div><span class="scope"><button aria-pressed="true">Sempre</button><button>Perguntar</button><button>Nunca</button></span></div>
+<div class="set-row"><div class="meta"><b>Nome das branches</b><span class="cap">Prefixo das branches que o app cria.</span></div><div class="text mono" style="width:140px">disruptive/</div></div>
+</section>
+<section class="set-sec"><h2>Avisos do Windows</h2>
+<div class="set-row"><div class="meta"><b>Quando alguém espera você</b><span class="cap">Aprovação, chave ou pergunta de um bot ou sessão.</span></div><span class="scope"><button aria-pressed="true">Sempre</button><button>Só fora do app</button><button>Nunca</button></span></div>
+<div class="set-row"><div class="meta"><b>Quando uma sessão termina</b><span class="cap"></span></div><span class="scope"><button>Sempre</button><button aria-pressed="true">Só fora do app</button><button>Nunca</button></span></div>
+<div class="set-row"><div class="meta"><b>Quando algo falha</b><span class="cap">Tarefa agendada, deploy, login de agente.</span></div><span class="scope"><button aria-pressed="true">Sempre</button><button>Só fora do app</button><button>Nunca</button></span></div>
+</section>
+<section class="set-sec"><h2>Segundo plano</h2>
+<div class="set-row" id="r-tray"><div class="meta"><b>Iniciar com o Windows e ficar na bandeja</b><span class="cap">Assim bots e tarefas agendadas rodam com a janela fechada.</span></div><span class="scope"><button aria-pressed="true">Ligado</button><button>Desligado</button></span></div>
+<div class="set-row" id="r-ver"><div class="meta"><b>Versão</b><span class="cap">Disruptive 0.4.2 · atualizada há 3 dias.</span></div><button class="btn btn-ghost btn-sm">Procurar atualização</button></div>
+</section>
+</div>
+<div id="apar" hidden>
+<h1 class="set-title">Aparência</h1>
+<p class="muted" style="margin:0">Tudo aqui salva na hora e vale para o app e o cliente web.</p>
+<section class="set-sec"><h2>Tema</h2>
+<div class="set-row" style="align-items:flex-start"><div class="meta"><b>Tema</b><span class="cap">Sistema segue o Windows e troca sozinho.</span></div><div class="theme-pick"><button class="tp tp-sys" aria-pressed="true"><span class="pv"><i></i><i></i></span><span class="lbl"><i class="ti ti-device-desktop"></i>Sistema</span></button><button class="tp tp-light"><span class="pv"><i></i><i></i></span><span class="lbl"><i class="ti ti-sun"></i>Claro</span></button><button class="tp tp-dark"><span class="pv"><i></i><i></i></span><span class="lbl"><i class="ti ti-moon"></i>Escuro</span></button></div></div>
+</section>
+<section class="set-sec"><h2>Leitura</h2>
+<div class="set-row"><div class="meta"><b>Tamanho do texto</b><span class="cap">Da conversa e do código. Barra lateral e painel acompanham.</span></div><span class="scope"><button>Pequeno</button><button aria-pressed="true">Médio</button><button>Grande</button></span></div>
+<div class="set-row"><div class="meta"><b>Densidade</b><span class="cap">Compacta mostra mais linhas na barra lateral, no painel e nas tabelas.</span></div><span class="scope"><button aria-pressed="true">Confortável</button><button>Compacta</button></span></div>
+<div class="set-row"><div class="meta"><b>Fonte do código</b><span class="cap">Usada no diff, no terminal e nos blocos de código.</span></div><div class="text" style="width:180px;display:flex;align-items:center"><span style="flex:1" class="ellipsis">Geist Mono</span><i class="ti ti-chevron-down muted"></i></div></div>
+</section>
+<section class="set-sec"><h2>Movimento</h2>
+<div class="set-row"><div class="meta"><b>Bots</b><span class="cap">Vivos piscam e reagem; calmos só mudam de estado; parados ficam quietos. Com "reduzir movimento" do Windows, ficam calmos.</span></div><span class="scope"><button aria-pressed="true">Vivos</button><button>Calmos</button><button>Parados</button></span></div>
+</section>
+</div>
+    </div>
+  </main>
+</div>
+<script src="12-configuracoes-geral-estados.js"></script>
+</body>
+</html>

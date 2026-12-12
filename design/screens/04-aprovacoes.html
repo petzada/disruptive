@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>04 · Aprovações · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="app no-panel">
+  <aside class="sidebar" aria-label="Navegação">
+    <div class="sb-top">
+      <div class="mark">D</div>
+      <b style="font-weight:600">Disruptive</b>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Recolher sidebar"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
+    </div>
+    <div class="sb-scroll">
+      <nav class="nav">
+        <a class="nav-item"><i class="ti ti-square-rounded-plus"></i>Nova sessão<span class="count"><kbd>Ctrl N</kbd></span></a>
+        <a class="nav-item selected" aria-current="page"><i class="ti ti-hand-stop"></i>Aprovações<span class="count warn">5</span></a>
+        <a class="nav-item"><i class="ti ti-calendar-time"></i>Tarefas agendadas<span class="count">3</span></a>
+        <a class="nav-item"><i class="ti ti-search"></i>Buscar<span class="count"><kbd>Ctrl K</kbd></span></a>
+      </nav>
+
+      <div class="sb-section">
+        <div class="sb-head">Recentes</div>
+        <div class="project"><i class="ti ti-folder"></i><span class="ellipsis">loja-checkout</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</span><span class="pip warn" title="Aguardando você"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span></a>
+          <a class="nav-item thread"><span class="ellipsis">Testes e2e do carrinho em mobile</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">disruptive-app</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Port do cliente do Codex app-server para Bun</span><span class="pip busy" title="Trabalhando"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Tokens de design no SolidJS</span></a>
+          <a class="nav-item thread"><span class="ellipsis">ADR de stack</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">documentacao-interna-plataforma-pagamentos-latam</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Revisar glossário</span></a>
+        </div>
+        <div class="nav" style="margin-top:2px"><a class="nav-item muted"><i class="ti ti-chevron-down"></i>Mais projetos (9)</a></div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Bots <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar bot"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item"><span class="bot c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><span class="ellipsis">Tess · QA</span><span class="pip warn"></span></a>
+          <a class="nav-item"><span class="bot c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda Revisora de Pull Requests"></span><span class="ellipsis">Maria Fernanda Revisora de Pull Requests</span><span class="pip warn"></span></a>
+          <a class="nav-item"><span class="bot c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span></a>
+          <a class="nav-item"><span class="bot c-amber" data-kind="ears" data-state="free" data-name="Inbox e e-mails"></span><span class="ellipsis">Inbox e e-mails</span></a>
+          <a class="nav-item"><span class="bot c-sky" data-kind="prop" data-state="err" data-name="Deploy"></span><span class="ellipsis">Deploy</span></a>
+          <a class="nav-item"><span class="bot c-slate" data-kind="bulb" data-state="off" data-name="Docs"></span><span class="ellipsis">Docs</span></a>
+        </div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Canais <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar canal"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">pesquisa-concorrentes-ade</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">bugs-producao</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">ideias</span></a>
+        </div>
+      </div>
+    </div>
+    <div class="sb-foot">
+      <span class="avatar">MP</span>
+      <span class="small ellipsis">Marcio</span>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Configurações"><i class="ti ti-settings"></i></button>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="thread-head"><i class="ti ti-hand-stop" style="color:var(--color-warn-text);font-size:18px"></i><div class="who" style="display:flex;flex-direction:column;line-height:1.25;min-width:0"><b style="font-weight:500;font-size:var(--text-small)">Aprovações</b><span class="cap" id="hsub">5 esperando você · de 4 bots e 1 sessão</span></div><span style="flex:1"></span><span class="cap" id="hint"><kbd>J</kbd> <kbd>K</kbd> anda · <kbd>Ctrl ↵</kbd> aprova</span></header>
+    <div class="tabs" role="tablist"><button class="tab selected" role="tab" aria-selected="true" id="t1">Esperando você <span class="n">5</span></button><button class="tab" role="tab" id="t2">Resolvidas hoje <span class="n">12</span></button></div>
+    <div class="scroll"><div class="col" id="list">
+<div class="ap-group" id="g1"><div class="ap-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b class="ellipsis">Tess · QA</b><span class="cap ellipsis">rotina "Testes do carrinho" · sem você olhando</span><span style="flex:1"></span><span class="cap" style="white-space:nowrap">há 12 min</span><a class="link cap">Abrir conversa</a></div>
+<div class="card approval" id="c1"><div class="card-head"><i class="ti ti-hand-stop"></i><b style="font-weight:500">Tess quer rodar um comando fora da rotina</b><span class="head-end"><span class="cap" style="color:inherit">comando · staging</span></span></div><div class="card-body"><div class="cmd">bun run db:seed --env staging --reset</div><div class="notice warn" style="margin:0 0 var(--space-3)"><i class="ti ti-player-pause"></i><span>A rotina parou neste passo. Apaga e recria os dados de teste de staging.</span></div><div class="card-actions"><button class="btn btn-pri">Aprovar<kbd>Ctrl ↵</kbd></button><button class="btn btn-sec">Negar</button><button class="btn btn-ghost btn-sm">Sempre permitir nesta rotina</button></div></div></div></div>
+<div class="ap-group"><div class="ap-head"><span class="bot sm c-amber" data-kind="ears" data-state="wait" data-name="Inbox e e-mails"></span><b class="ellipsis">Inbox e e-mails</b><span class="cap ellipsis">pedido seu de ontem</span><span style="flex:1"></span><span class="cap" style="white-space:nowrap">há 40 min</span><a class="link cap">Abrir conversa</a></div>
+<div class="card approval proposal"><div class="card-head"><span class="bot sm c-amber" data-kind="ears" data-state="wait" data-name="Inbox e e-mails"></span><b>Inbox quer enviar um e-mail</b><span style="flex:1"></span><span class="cap" style="color:inherit">mensagem</span></div><div class="card-body"><dl class="kv"><dt>Para</dt><dd>contato@fornecedor-embalagens.com.br</dd><dt>Assunto</dt><dd>Re: Orçamento de caixas 30×20</dd><dt>Texto</dt><dd>Oi, Renata. Fechamos as 2.000 caixas pelo valor da proposta 2, com entrega até 15/12. Mando o pedido de compra amanhã.</dd></dl><div class="card-actions"><button class="btn btn-sec">Enviar</button><button class="btn btn-ghost">Editar</button><button class="btn btn-ghost">Agora não</button></div></div></div></div>
+<div class="ap-group"><div class="ap-head"><span class="avatar sm agent"><i class="ti ti-sparkles"></i></span><b class="ellipsis">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</b><span class="cap ellipsis">loja-checkout · Claude Code</span><span style="flex:1"></span><span class="cap" style="white-space:nowrap">há 1h</span><a class="link cap">Abrir conversa</a></div>
+<div class="card approval"><div class="card-head"><i class="ti ti-hand-stop"></i><b style="font-weight:500">Claude Code quer editar 3 arquivos</b><span class="head-end"><span class="cap" style="color:inherit">edição</span></span></div><div class="card-body"><div class="cmd">src/checkout/tax.ts · src/checkout/coupon.ts · src/checkout/__tests__/tax.test.ts</div><div class="card-actions"><button class="btn btn-sec">Aprovar</button><button class="btn btn-ghost">Negar</button><button class="btn btn-ghost btn-sm">Ver diff</button></div></div></div></div>
+<div class="ap-group"><div class="ap-head"><span class="bot sm c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda Revisora de Pull Requests"></span><b class="ellipsis">Maria Fernanda Revisora de Pull Requests</b><span class="cap ellipsis">PR #418 · loja-checkout</span><span style="flex:1"></span><span class="cap" style="white-space:nowrap">há 2h</span><a class="link cap">Abrir conversa</a></div>
+<div class="card approval proposal"><div class="card-head"><span class="bot sm c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda Revisora de Pull Requests"></span><b>Maria Fernanda quer acesso ao GitHub</b><span style="flex:1"></span><span class="cap" style="color:inherit">permissão</span></div><div class="card-body"><dl class="kv"><dt>Para</dt><dd>Comentar a revisão no PR #418</dd><dt>Acesso</dt><dd><div class="ok"><i class="ti ti-brand-github"></i><span>Comentar em pull requests de <span class="mono">loja-checkout</span></span></div></dd></dl><div class="card-actions"><button class="btn btn-sec">Permitir só neste PR</button><button class="btn btn-ghost">Permitir sempre</button><button class="btn btn-ghost">Negar</button></div></div></div></div>
+<div class="ap-group"><div class="ap-head"><span class="bot sm c-sky" data-kind="prop" data-state="wait" data-name="Deploy"></span><b class="ellipsis">Deploy</b><span class="cap ellipsis">pedido da Tess · loja-checkout</span><span style="flex:1"></span><span class="cap" style="white-space:nowrap">há 3h</span><a class="link cap">Abrir conversa</a></div>
+<div class="card keycard"><div class="card-head"><span class="bot sm c-sky" data-kind="prop" data-state="wait" data-name="Deploy"></span><b>Deploy precisa de VERCEL_TOKEN</b><span style="flex:1"></span><span class="cap">deploy · vercel</span></div><div class="card-body"><dl class="kv"><dt>Para</dt><dd>Promover a <span class="mono">v2.14.0</span> de staging para produção</dd><dt>Chave</dt><dd><div class="field-row"><div class="text"><span class="ph">Token da Vercel</span></div><button class="btn btn-sec">Colar</button></div><div class="cap" style="margin-top:4px">Vai para o cofre do app. O modelo só recebe a referência, nunca o valor.</div></dd><dt>Guardar para</dt><dd><span class="scope"><button aria-pressed="true">Só loja-checkout</button><button>Todos os projetos</button></span></dd></dl><div class="card-actions"><button class="btn btn-sec" disabled>Salvar no cofre e usar</button><button class="btn btn-ghost">Agora não</button></div></div></div></div>
+    </div></div>
+  </main>
+</div>
+<script src="04-aprovacoes-estados.js"></script>
+</body>
+</html>

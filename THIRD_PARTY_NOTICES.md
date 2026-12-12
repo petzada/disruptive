@@ -1,0 +1,52 @@
+# Avisos de terceiros
+
+O disruptive é licenciado sob a AGPL-3.0-only. Partes dele vêm de outros projetos, listados abaixo com as suas licenças. Cada módulo portado ganha uma linha na tabela "Módulos portados", com a origem, a tag e o caminho.
+
+## Atribuição exigida (AGPL-3.0, seção 7(b))
+
+    Based on agentes.chat by AGENTESCHAT, LLC (https://agentes.chat)
+
+Ela aparece em Ajustes › Sobre. "agentes", "agentes.chat" e os logos do agentes.chat são marcas da AGENTESCHAT, LLC. "DougBot" é marca dos seus donos. Nenhum desses nomes ou logos é usado como marca do disruptive.
+
+## Projetos de origem
+
+| Projeto | Origem | Licença | Aviso |
+|---|---|---|---|
+| T3 Code | github.com/pingdotgg/t3code (v0.1.15) | MIT | Copyright (c) 2026 T3 Tools Inc. "T3 Code" é marca da T3 Tools Inc. |
+| agentes.chat | github.com/agentes-chat/agentes-chat (desktop-v0.9.12) | AGPL-3.0-only | Copyright (C) 2026 AGENTESCHAT, LLC and contributors |
+| DougBot | github.com/DougBotAPP/DougBot (dougbot-desktop-v0.8.38) | AGPL-3.0-only | Baseado no agentes.chat; mesma atribuição acima |
+| OpenBot | github.com/nightly-labs/openbot (v0.1.11) | Apache-2.0 | Copyright 2026 Norbert Bodziony (NOTICE: "This product includes software developed by Norbert Bodziony."). Arquivos modificados a partir dele estão listados abaixo |
+
+## Módulos portados
+
+| Módulo no disruptive | Origem (projeto, tag, caminho) | Licença | Modificado |
+|---|---|---|---|
+| _(vazio: preenchido a cada porte)_ | | | |
+
+## Texto da licença MIT (T3 Code)
+
+    MIT License
+
+    Copyright (c) 2026 T3 Tools Inc.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+## Apache-2.0 (OpenBot v0.1.11)
+
+O texto completo da Apache License 2.0 está em https://www.apache.org/licenses/LICENSE-2.0. O arquivo NOTICE do OpenBot v0.1.11 é reproduzido aqui quando o primeiro módulo dele for portado.

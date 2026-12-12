@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>03 · Criar bot · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="app no-panel">
+
+  <aside class="sidebar" aria-label="Navegação">
+    <div class="sb-top">
+      <div class="mark">D</div>
+      <b style="font-weight:600">Disruptive</b>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Recolher sidebar"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
+    </div>
+    <div class="sb-scroll">
+      <nav class="nav">
+        <a class="nav-item"><i class="ti ti-square-rounded-plus"></i>Nova sessão<span class="count"><kbd>Ctrl N</kbd></span></a>
+        <a class="nav-item"><i class="ti ti-calendar-time"></i>Tarefas agendadas<span class="count">3</span></a>
+        <a class="nav-item"><i class="ti ti-search"></i>Buscar<span class="count"><kbd>Ctrl K</kbd></span></a>
+      </nav>
+
+      <div class="sb-section">
+        <div class="sb-head">Recentes</div>
+        <div class="project"><i class="ti ti-folder"></i><span class="ellipsis">loja-checkout</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</span><span class="pip warn" title="Aguardando você"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span></a>
+          <a class="nav-item thread"><span class="ellipsis">Testes e2e do carrinho em mobile</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">disruptive-app</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Port do cliente do Codex app-server para Bun</span><span class="pip busy" title="Trabalhando"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Tokens de design no SolidJS</span></a>
+          <a class="nav-item thread"><span class="ellipsis">ADR de stack</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">documentacao-interna-plataforma-pagamentos-latam</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Revisar glossário</span></a>
+        </div>
+        <div class="nav" style="margin-top:2px"><a class="nav-item muted"><i class="ti ti-chevron-down"></i>Mais projetos (9)</a></div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Bots <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar bot"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item"><span class="bot c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda Revisora de Pull Requests"></span><span class="ellipsis">Maria Fernanda Revisora de Pull Requests</span><span class="pip warn"></span></a>
+          <a class="nav-item"><span class="bot c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span></a>
+          <a class="nav-item"><span class="bot c-amber" data-kind="ears" data-state="free" data-name="Inbox e e‑mails"></span><span class="ellipsis">Inbox e e-mails</span></a>
+          <a class="nav-item"><span class="bot c-sky" data-kind="prop" data-state="err" data-name="Deploy"></span><span class="ellipsis">Deploy</span></a>
+          <a class="nav-item"><span class="bot c-slate" data-kind="bulb" data-state="off" data-name="Docs"></span><span class="ellipsis">Docs</span></a>
+        </div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Canais <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar canal"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">pesquisa-concorrentes-ade</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">bugs-producao</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">ideias</span></a>
+        </div>
+      </div>
+    </div>
+    <div class="sb-foot">
+      <span class="avatar">MP</span>
+      <span class="small ellipsis">Marcio</span>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Configurações"><i class="ti ti-settings"></i></button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <nav class="stabs" aria-label="Sessões abertas">
+      <a class="stab active" title="Novo bot"><span class="st"><i class="ti ti-robot"></i></span><span class="t">Novo bot</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <a class="stab" title="Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis · aguardando você"><span class="st wait"><i class="ti ti-hand-stop"></i></span><span class="t">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <a class="stab" title="Port do cliente do Codex app-server · trabalhando"><span class="st"><span class="spin"></span></span><span class="t">Port do cliente do Codex app-server</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <span class="tail"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Nova sessão (Ctrl+N)"><i class="ti ti-plus"></i></button></span>
+    </nav>
+
+    <div class="scroll">
+      <div class="form-head" id="fhead">
+        <h1 id="ftitle">Novo bot</h1>
+        <p class="cap" id="fsub" style="margin:4px 0 var(--space-4)">Comece de um modelo ou do zero. Dá para mudar tudo depois.</p>
+        <div class="tpls compact" role="radiogroup" aria-label="Começar de um modelo" id="tpls"><button class="tpl" role="radio" aria-checked="true"><span class="bot lg c-teal" data-kind="dish" data-state="free" data-name="QA"></span><span><b>QA</b><span class="cap">Roda testes e caça bugs</span></span></button><button class="tpl" role="radio" aria-checked="false"><span class="bot lg c-coral" data-kind="antenna" data-state="free" data-name="Revisor de PR"></span><span><b>Revisor de PR</b><span class="cap">Lê PRs e comenta</span></span></button><button class="tpl" role="radio" aria-checked="false"><span class="bot lg c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span><span><b>Pesquisa</b><span class="cap">Busca e resume fontes</span></span></button><button class="tpl" role="radio" aria-checked="false"><span class="bot lg c-amber" data-kind="ears" data-state="free" data-name="Inbox e e‑mails"></span><span><b>Inbox e e‑mails</b><span class="cap">Tria e rascunha respostas</span></span></button><button class="tpl" role="radio" aria-checked="false"><span class="bot lg c-sky" data-kind="prop" data-state="free" data-name="Deploy"></span><span><b>Deploy</b><span class="cap">Sobe e acompanha versões</span></span></button><button class="tpl" role="radio" aria-checked="false"><span class="bot lg c-slate" data-kind="bulb" data-state="free" data-name="Docs"></span><span><b>Docs</b><span class="cap">Escreve e revisa textos</span></span></button><button class="tpl blank" role="radio" aria-checked="false"><span class="ico"><i class="ti ti-plus"></i></span><span><b>Do zero</b><span class="cap">Você preenche tudo</span></span></button></div>
+      </div>
+
+      <div class="botform" id="botform">
+        <form onsubmit="return false">
+          <section class="fsec" id="sec-rosto">
+            <h3>Rosto</h3>
+            <div class="field"><span class="label">Cor</span><div class="swatches" role="radiogroup" aria-label="Cor"><button class="swatch c-coral taken" role="radio" aria-checked="false" aria-label="Coral (já usada por outro bot)"></button><button class="swatch c-amber taken" role="radio" aria-checked="false" aria-label="Âmbar (já usada por outro bot)"></button><button class="swatch c-lime" role="radio" aria-checked="false" aria-label="Lima"></button><button class="swatch c-teal" role="radio" aria-checked="true" aria-label="Verde-água"></button><button class="swatch c-sky taken" role="radio" aria-checked="false" aria-label="Céu (já usada por outro bot)"></button><button class="swatch c-violet taken" role="radio" aria-checked="false" aria-label="Violeta (já usada por outro bot)"></button><button class="swatch c-magenta" role="radio" aria-checked="false" aria-label="Magenta"></button><button class="swatch c-slate taken" role="radio" aria-checked="false" aria-label="Ardósia (já usada por outro bot)"></button></div><span class="help" id="cor-help">O pontinho marca as cores que outros bots já usam.</span></div>
+            <div class="field"><span class="label">Acessório</span><div class="accs" role="radiogroup" aria-label="Acessório"><button class="acc" role="radio" aria-checked="false" aria-label="Antena"><span class="bot lg c-teal" data-kind="antenna" data-state="free" data-name="Antena"></span></button><button class="acc" role="radio" aria-checked="false" aria-label="Orelhas"><span class="bot lg c-teal" data-kind="ears" data-state="free" data-name="Orelhas"></span></button><button class="acc" role="radio" aria-checked="false" aria-label="Lâmpada"><span class="bot lg c-teal" data-kind="bulb" data-state="free" data-name="Lâmpada"></span></button><button class="acc" role="radio" aria-checked="true" aria-label="Prato"><span class="bot lg c-teal" data-kind="dish" data-state="free" data-name="Prato"></span></button><button class="acc" role="radio" aria-checked="false" aria-label="Hélice"><span class="bot lg c-teal" data-kind="prop" data-state="free" data-name="Hélice"></span></button><button class="acc" role="radio" aria-checked="false" aria-label="Duas antenas"><span class="bot lg c-teal" data-kind="twin" data-state="free" data-name="Duas antenas"></span></button><button class="acc" role="radio" aria-checked="false" aria-label="Viseira"><span class="bot lg c-teal" data-kind="visor" data-state="free" data-name="Viseira"></span></button><button class="acc" role="radio" aria-checked="false" aria-label="Parafusos"><span class="bot lg c-teal" data-kind="bolt" data-state="free" data-name="Parafusos"></span></button></div></div>
+          </section>
+
+          <section class="fsec">
+            <h3>Quem é</h3>
+            <div class="field" id="f-nome"><label>Nome</label><div class="text" id="nome">Tess · QA<span class="count">9/40</span></div></div>
+            <div class="field" id="f-faz"><label>O que faz</label><div class="text" id="faz">Revisa testes e caça bugs no carrinho</div><span class="help">Aparece na lista de bots e quando a conversa está vazia.</span></div>
+            <div class="field" id="f-instr"><label>Instruções <span class="opt">· opcional</span></label><div class="text area" id="instr">Você é a Tess, QA do loja-checkout.
+- Antes de dizer que algo quebrou, reproduza no terminal e cole o comando.
+- Relatórios curtos: o que falhou, o commit suspeito e como reproduzir.
+- Correção simples: abra uma thread de código e me avise. Mudança grande: pergunte antes.</div><span class="help">Jeito de trabalhar, regras e o que ela nunca deve fazer.</span></div>
+          </section>
+
+          <section class="fsec">
+            <h3>Agente e modelo</h3>
+            <div class="two">
+              <div class="field" id="f-modelo"><span class="label">Principal</span><button class="btn btn-sec select" id="modelo"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Code · Sonnet 5.5</span><i class="ti ti-chevron-down chev"></i></button></div>
+              <div class="field"><span class="label">Reserva <span class="opt">· opcional</span></span><button class="btn btn-sec select"><i class="ti ti-terminal-2"></i><span class="ellipsis">Codex · GPT-5.5</span><i class="ti ti-chevron-down chev"></i></button></div>
+            </div>
+            <span class="help" style="font-size:var(--text-caption);color:var(--color-text-muted);margin-top:calc(-1 * var(--space-3))">Se a principal cair ou chegar no limite do plano, a Tess continua com a reserva e avisa.</span>
+          </section>
+
+          <section class="fsec">
+            <h3>Onde e como trabalha</h3>
+            <div class="field" id="f-pasta"><span class="label">Pasta de trabalho</span><div class="field-row"><div class="text mono" id="pasta">~/Disruptive/bots/tess-qa</div><button class="btn btn-sec">Trocar</button></div><span class="help">Só dela. Projetos fora desta pasta pedem permissão na primeira vez.</span></div>
+            <div class="two">
+              <div class="field"><span class="label">Permissões</span><button class="btn btn-sec select"><i class="ti ti-shield-check"></i><span class="ellipsis">Perguntar antes</span><i class="ti ti-chevron-down chev"></i></button><span class="help">Padrão das Configurações.</span></div>
+              <div class="field"><label>Limite de gasto por mês <span class="opt">· opcional</span></label><div class="text">US$ 20</div><span class="help">Ao chegar no limite, ela pausa e avisa.</span></div>
+            </div>
+          </section>
+
+          <div class="form-foot" id="ffoot"><span class="cap" style="margin-right:auto">Ctrl ↵ cria</span><button class="btn btn-ghost">Cancelar</button><button class="btn btn-pri" id="criar">Criar bot</button></div>
+        </form>
+
+        <aside class="preview-card" aria-label="Prévia">
+          <span class="bot xl c-teal" id="pv" data-kind="dish" data-state="free" data-name="Tess · QA"></span>
+          <div class="nm" id="pvname">Tess · QA</div>
+          <span class="cap" id="pvfaz">Revisa testes e caça bugs no carrinho</span>
+          <div class="side">
+            <div class="cap" style="margin-bottom:6px">Na sidebar</div>
+            <div class="nav"><a class="nav-item"><span class="bot c-teal" id="pvsm" data-kind="dish" data-state="free" data-name="Tess · QA"></span><span class="ellipsis" id="pvsmname">Tess · QA</span></a></div>
+          </div>
+          <div class="side" id="pvmodel"><div class="cap">Claude Code · Sonnet 5.5<br>reserva: Codex · GPT-5.5</div></div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+</div>
+<script src="03-bot-criar-estados.js"></script>
+</body>
+</html>

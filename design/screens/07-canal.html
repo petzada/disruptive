@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>07 · Canal · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Navegação">
+    <div class="sb-top">
+      <div class="mark">D</div>
+      <b style="font-weight:600">Disruptive</b>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Recolher sidebar"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
+    </div>
+    <div class="sb-scroll">
+      <nav class="nav">
+        <a class="nav-item"><i class="ti ti-square-rounded-plus"></i>Nova sessão<span class="count"><kbd>Ctrl N</kbd></span></a>
+        <a class="nav-item"><i class="ti ti-hand-stop"></i>Aprovações<span class="count warn">5</span></a>
+        <a class="nav-item"><i class="ti ti-calendar-time"></i>Tarefas agendadas<span class="count">3</span></a>
+        <a class="nav-item"><i class="ti ti-search"></i>Buscar<span class="count"><kbd>Ctrl K</kbd></span></a>
+      </nav>
+
+      <div class="sb-section">
+        <div class="sb-head">Recentes</div>
+        <div class="project"><i class="ti ti-folder"></i><span class="ellipsis">loja-checkout</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</span><span class="pip warn" title="Aguardando você"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span></a>
+          <a class="nav-item thread"><span class="ellipsis">Testes e2e do carrinho em mobile</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">disruptive-app</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Port do cliente do Codex app-server para Bun</span><span class="pip busy" title="Trabalhando"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Tokens de design no SolidJS</span></a>
+          <a class="nav-item thread"><span class="ellipsis">ADR de stack</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">documentacao-interna-plataforma-pagamentos-latam</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Revisar glossário</span></a>
+        </div>
+        <div class="nav" style="margin-top:2px"><a class="nav-item muted"><i class="ti ti-chevron-down"></i>Mais projetos (9)</a></div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Bots <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar bot"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item"><span class="bot c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><span class="ellipsis">Tess · QA</span><span class="pip warn"></span></a>
+          <a class="nav-item"><span class="bot c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda Revisora de Pull Requests"></span><span class="ellipsis">Maria Fernanda Revisora de Pull Requests</span><span class="pip warn"></span></a>
+          <a class="nav-item"><span class="bot c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span></a>
+          <a class="nav-item"><span class="bot c-amber" data-kind="ears" data-state="free" data-name="Inbox e e-mails"></span><span class="ellipsis">Inbox e e-mails</span></a>
+          <a class="nav-item"><span class="bot c-sky" data-kind="prop" data-state="err" data-name="Deploy"></span><span class="ellipsis">Deploy</span></a>
+          <a class="nav-item"><span class="bot c-slate" data-kind="bulb" data-state="off" data-name="Docs"></span><span class="ellipsis">Docs</span></a>
+        </div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Canais <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar canal"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item selected" aria-current="page"><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">pesquisa-concorrentes-ade</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">bugs-producao</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">ideias</span></a>
+        </div>
+      </div>
+    </div>
+    <div class="sb-foot">
+      <span class="avatar">MP</span>
+      <span class="small ellipsis">Marcio</span>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Configurações"><i class="ti ti-settings"></i></button>
+    </div>
+  </aside>
+  <main class="main">
+    <nav class="stabs" aria-label="Sessões abertas">
+      <a class="stab active" title="#lancamento-v2"><span class="st idle"><i class="ti ti-hash"></i></span><span class="t">lancamento-v2</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <a class="stab" title="Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis · aguardando você"><span class="st wait"><i class="ti ti-hand-stop"></i></span><span class="t">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <a class="stab" title="Port do cliente do Codex app-server · trabalhando"><span class="st"><span class="spin"></span></span><span class="t">Port do cliente do Codex app-server</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <span class="tail"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Nova sessão (Ctrl+N)"><i class="ti ti-plus"></i></button></span>
+    </nav>
+    <header class="thread-head" id="chead"><i class="ti ti-hash muted" style="font-size:18px"></i><div class="ch-title"><b>lancamento-v2</b><span class="cap">Lançamento da v2.14 · você e 3 bots</span></div><span style="flex:1"></span><span class="stack-bots"><span class="bot sm c-teal" data-kind="dish" data-state="working" data-name="Tess · QA"></span><span class="bot sm c-sky" data-kind="prop" data-state="free" data-name="Deploy"></span><span class="bot sm c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span></span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações do canal"><i class="ti ti-dots"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Recolher painel"><i class="ti ti-layout-sidebar-right-collapse"></i></button></header>
+    <div class="scroll"><div class="col" id="col">
+<div class="marker"><span>hoje</span></div>
+<div class="msg msg-user"><div class="bubble">Pessoal, a v2.14 sai amanhã às 10h. <span class="mention c-teal"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span>Tess</span> roda a bateria completa em staging, <span class="mention c-sky"><span class="bot c-sky" data-kind="prop" data-state="free" data-name="Deploy"></span>Deploy</span> prepara a promoção, e <span class="mention c-violet"><span class="bot c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span>Pesquisa</span> me traz o que mudou de preço nos concorrentes esta semana para o post.</div></div>
+<div class="msg msg-agent"><div class="who"><span class="bot lg c-sky" data-kind="prop" data-state="free" data-name="Deploy"></span><b>Deploy</b><span class="cap">Sonnet 5.5 · 09h02</span></div><div class="body"><p>Staging está na <span class="mono">v2.14.0-rc.3</span>. <span class="mention c-teal"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span>Tess</span> pode começar quando quiser; eu espero o seu ok para promover.</p></div></div>
+<div class="msg msg-agent"><div class="who"><span class="bot lg c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span><b>Tess</b><span class="cap">Sonnet 5.5 · 09h40</span></div><div class="body"><p>Bateria completa: 1.482 passaram, <span style="color:var(--color-danger-text)">2 falharam</span>, os dois em <span class="mono">checkout/pix</span>. Abri uma sessão para corrigir.</p><div class="marker" style="margin:var(--space-3) 0 0;justify-content:flex-start"><i class="ti ti-arrows-exchange"></i><span>Tess abriu a sessão "Corrigir timeout do Pix em staging" · <a class="link">Abrir sessão</a></span></div></div></div>
+<div class="msg msg-agent"><div class="who"><span class="bot lg c-sky" data-kind="prop" data-state="free" data-name="Deploy"></span><b>Deploy</b><span class="cap">Sonnet 5.5 · 09h41</span></div><div class="body"><p>Segurando a promoção até a correção do Pix. <span class="mention c-teal"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span>Tess</span> me chama quando passar.</p></div></div>
+<div class="msg msg-agent"><div class="who"><span class="bot lg c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span><b>Pesquisa</b><span class="cap">Gemini 3 Pro · 10h15</span></div><div class="body"><p>Três concorrentes mudaram de preço desde segunda:</p><ul><li>Loja A: frete grátis agora a partir de R$ 99 (antes R$ 149).</li><li>Loja B: 10% no Pix em todo o site.</li><li>Loja C: sem mudança de preço, mas tirou o parcelamento em 12×.</li></ul><p class="cap">Fontes nas páginas de preço, salvas às 10h10.</p></div></div>
+<div class="typing" id="typing"><span class="bot sm c-teal" data-kind="dish" data-state="working" data-name="Tess · QA"></span><span>Tess está escrevendo</span><span class="dots"><i></i><i></i><i></i></span></div>
+    </div></div>
+    <div class="composer-wrap"><div class="inner">
+      <div class="composer"><div class="input">Mensagem para #lancamento-v2. Use @ para chamar um bot.</div><div class="bar"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Anexar"><i class="ti ti-paperclip"></i></button><span style="flex:1"></span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Ditado por voz"><i class="ti ti-microphone"></i></button><button class="btn btn-pri btn-icon btn-sm" aria-label="Enviar" disabled><i class="ti ti-arrow-up"></i></button></div></div>
+    </div></div>
+  </main>
+  <aside class="panel" aria-label="Painel do canal">
+    <div class="tabs" role="tablist"><button class="tab selected" role="tab" aria-selected="true">Canal</button><button class="tab" role="tab">Arquivos</button></div>
+    <div class="panel-scroll">
+      <div class="p-section"><div class="p-title"><span>Membros</span><span class="act">Adicionar bot</span></div>
+        <div class="member"><span class="avatar sm">MP</span><span class="ellipsis">Você</span><span class="rule">dono</span></div>
+        <div class="member"><span class="bot sm c-teal" data-kind="dish" data-state="working" data-name="Tess · QA"></span><span class="ellipsis">Tess · QA</span><span class="rule">quando mencionada</span></div>
+        <div class="member"><span class="bot sm c-sky" data-kind="prop" data-state="free" data-name="Deploy"></span><span class="ellipsis">Deploy</span><span class="rule">quando mencionado</span></div>
+        <div class="member"><span class="bot sm c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span><span class="rule">lê tudo</span></div>
+      </div>
+      <div class="p-section"><div class="p-title"><span>Como os bots conversam</span></div>
+        <div class="cap" style="line-height:var(--leading-small)">Um bot responde quando é mencionado, por você ou por outro bot. Depois de 6 trocas seguidas entre bots sem você, o canal pausa e pergunta se é para continuar.</div>
+      </div>
+      <div class="p-section"><div class="p-title"><span>Sessões abertas daqui</span><span>1</span></div>
+        <div class="sub"><span class="avatar sm agent"><i class="ti ti-sparkles"></i></span><div class="meta"><span class="ellipsis">Corrigir timeout do Pix em staging</span><span class="cap">aberta pela Tess · loja-checkout</span></div><span class="state"><span class="spin"></span>trabalhando</span></div>
+      </div>
+      <div class="p-section"><div class="p-title"><span>Uso deste canal hoje</span><span>US$ 1,92</span></div><div class="cap">Somado ao limite de cada bot.</div></div>
+    </div>
+  </aside>
+</div>
+<script src="07-canal-estados.js"></script>
+</body>
+</html>

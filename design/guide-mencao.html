@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Menção a bot</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-6); --ground: var(--color-canvas); }
+  .scene .composer-wrap { padding: 0; background: none; }
+  .scene .composer-wrap .inner { max-width: 620px; margin: 0; }
+  .static .menu.mentions { position: static; margin-bottom: 6px; }
+  .menus .menu.models { width: auto; min-width: 0; }
+  .menus { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
+  .lab { font-size: var(--text-caption); color: var(--color-text-muted); margin-bottom: 6px; }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Menção a bot</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Como chamar um bot de dentro de qualquer conversa: digite @, escolha o bot, e ele vira um chip com o rosto dele. Classes <code class="mono">.mention</code> (<code class="mono">.warn</code>, <code class="mono">.gone</code>) e <code class="mono">.menu.mentions</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>@ abre a lista em cima do composer</b>, com todos os bots, o rosto e o estado de cada um. Digitar filtra pelo nome.</p>
+      <p><b>Setas andam, Enter ou Tab escolhem, Esc fecha</b> e deixa o que você digitou como texto comum.</p>
+      <p><b>Escolhido, vira um chip</b> na mensagem: robô de 18px e o nome curto, no fundo da cor do bot. Backspace logo depois do chip apaga o chip inteiro.</p>
+      <p><b>O chip leva à conversa do bot</b>, tanto no composer quanto na mensagem enviada.</p>
+    </div>
+    <div>
+      <h2>Exemplo</h2>
+      <div class="scene static">
+        <div class="composer-wrap"><div class="inner">
+          <div class="menu models mentions" role="listbox" aria-label="Bots">
+            <div class="grp">Bots</div>
+            <a class="nav-item is-focus" role="option" aria-selected="true"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span><span class="ellipsis">Tess · QA</span><span class="count">livre</span></a>
+            <a class="nav-item" role="option"><span class="bot c-violet" data-kind="twin" data-state="working" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa · testes de carga</span><span class="count">trabalhando</span></a>
+            <a class="nav-item" role="option"><span class="bot c-slate" data-kind="bulb" data-state="off" data-name="Docs"></span><span class="ellipsis">Docs · textos de teste</span><span class="count warn">desligado</span></a>
+          </div>
+          <div class="composer"><div class="input filled">guarda isso como rotina sua: @te<span class="caret"></span></div><div class="bar"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Anexar"><i class="ti ti-paperclip"></i></button><span style="flex:1"></span><span class="picker"><i class="ti ti-sparkles"></i><span class="ellipsis">Opus 5.5</span><i class="ti ti-chevron-down muted" style="font-size:13px"></i></span><button class="btn btn-pri btn-icon" aria-label="Enviar"><i class="ti ti-arrow-up"></i></button></div></div>
+        </div></div>
+        <h3>Depois de escolher</h3>
+        <div class="composer-wrap"><div class="inner">
+          <div class="composer"><div class="input filled"><a class="mention c-teal"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span>Tess</a> guarda isso como rotina sua: sempre que alguém mexer em <span class="mono">src/checkout</span>, roda esses testes<span class="caret"></span></div><div class="bar"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Anexar"><i class="ti ti-paperclip"></i></button><span style="flex:1"></span><span class="picker"><i class="ti ti-sparkles"></i><span class="ellipsis">Opus 5.5</span><i class="ti ti-chevron-down muted" style="font-size:13px"></i></span><button class="btn btn-pri btn-icon" aria-label="Enviar"><i class="ti ti-arrow-up"></i></button></div></div>
+        </div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Filtrado</b>: só os bots cujo nome contém o que você digitou depois do @. O primeiro já vem com foco.</p>
+      <p><b>Sem resultado</b>: diz o que foi procurado e oferece criar um bot com aquele nome.</p>
+      <p><b>Bot desligado ou no limite</b> continua na lista, com o estado em âmbar. Dá para chamar: a mensagem espera, e o chip avisa.</p>
+      <p><b>Itens da lista</b> seguem o <a href="guide-navegacao.html" style="color:inherit">item de menu</a>: hover, foco e escolhido já aprovados.</p>
+    </div>
+    <div>
+      <h2>Lista</h2>
+      <div class="scene static"><div class="menus">
+        <div><div class="lab">todos (só "@")</div><div class="menu models mentions" role="listbox"><div class="grp">Bots</div>
+          <a class="nav-item is-focus"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span><span class="ellipsis">Tess · QA</span><span class="count">livre</span></a>
+          <a class="nav-item"><span class="bot c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda"></span><span class="ellipsis">Maria Fernanda Revisora de Pull Requests</span><span class="count">aguardando</span></a>
+          <a class="nav-item is-hover"><span class="bot c-violet" data-kind="twin" data-state="working" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span><span class="count">trabalhando</span></a>
+          <a class="nav-item"><span class="bot c-amber" data-kind="ears" data-state="free" data-name="Inbox"></span><span class="ellipsis">Inbox e e‑mails</span><span class="count">livre</span></a>
+          <a class="nav-item"><span class="bot c-sky" data-kind="prop" data-state="err" data-name="Deploy"></span><span class="ellipsis">Deploy</span><span class="count warn">erro</span></a>
+          <a class="nav-item"><span class="bot c-slate" data-kind="bulb" data-state="off" data-name="Docs"></span><span class="ellipsis">Docs</span><span class="count warn">desligado</span></a>
+        </div></div>
+        <div><div class="lab">filtrado ("@ma")</div><div class="menu models mentions" role="listbox"><div class="grp">Bots com "ma"</div>
+          <a class="nav-item is-focus"><span class="bot c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda"></span><span class="ellipsis">Maria Fernanda Revisora de Pull Requests</span><span class="count">aguardando</span></a>
+          <a class="nav-item"><span class="bot c-amber" data-kind="ears" data-state="free" data-name="Inbox"></span><span class="ellipsis">Inbox e e‑mails</span><span class="count">livre</span></a>
+        </div></div>
+        <div><div class="lab">sem resultado ("@stripe")</div><div class="menu models mentions" role="listbox">
+          <div class="none">Nenhum bot com "stripe".</div>
+          <a class="nav-item"><i class="ti ti-plus"></i><span class="ellipsis">Criar bot "stripe"</span></a>
+        </div></div>
+      </div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Hover</b> escurece o fundo do chip na própria cor. <b>Foco</b> pelo teclado, com o anel azul.</p>
+      <p><b>Na fila</b>: o bot está ocupado; o chip diz a posição, em cinza.</p>
+      <p><b>Desligado</b> (âmbar): a mensagem espera até você ligar o bot.</p>
+      <p><b>Bot apagado</b>: mensagens antigas mantêm o chip, apagado e sem link, para o histórico continuar legível.</p>
+    </div>
+    <div>
+      <h2>Estados do chip</h2>
+      <table class="m">
+        <tr><th>normal</th><th>hover</th><th>foco</th><th>na fila</th><th>desligado</th><th>bot apagado</th></tr>
+        <tr>
+          <td><a class="mention c-teal"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span>Tess</a></td>
+          <td><a class="mention c-teal is-hover"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span>Tess</a></td>
+          <td><a class="mention c-teal is-focus"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span>Tess</a></td>
+          <td><a class="mention c-teal"><span class="bot c-teal" data-kind="dish" data-state="working" data-name="Tess · QA"></span>Tess <span class="q">· na fila (2ª)</span></a></td>
+          <td><a class="mention warn"><span class="bot c-slate" data-kind="dish" data-state="off" data-name="Tess · QA"></span>Tess · desligada</a></td>
+          <td><span class="mention gone"><span class="bot c-teal" data-kind="dish" data-state="off" data-name="Tess · QA"></span>Tess · apagada</span></td>
+        </tr>
+      </table>
+      <h3>Numa mensagem enviada</h3>
+      <div class="scene"><div class="msg msg-user" style="margin:0"><div class="bubble"><a class="mention c-teal"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span>Tess</a> guarda isso como rotina sua: sempre que alguém mexer em <span class="mono">src/checkout</span>, roda esses testes de imposto e me avisa aqui se quebrar.</div></div></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

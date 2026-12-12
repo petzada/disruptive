@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>02 · Configurações · Orquestração</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="settings">
+
+  <aside class="sidebar" aria-label="Seções das configurações">
+    <div class="sb-top">
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Voltar ao app (Esc)"><i class="ti ti-arrow-left"></i></button>
+      <b style="font-weight:600">Configurações</b>
+    </div>
+    <div class="sb-scroll">
+      <div class="sb-section" style="margin-top:0"><div class="sb-head">App</div><nav class="nav">
+        <a class="nav-item" id="nav-geral"><i class="ti ti-adjustments"></i>Geral</a>
+        <a class="nav-item" id="nav-apar"><i class="ti ti-palette"></i>Aparência</a>
+        <a class="nav-item" id="nav-atalhos"><i class="ti ti-keyboard"></i>Atalhos</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Agentes e bots</div><nav class="nav">
+        <a class="nav-item" id="nav-agentes"><i class="ti ti-plug-connected"></i>Agentes e contas<span class="count warn">1</span></a>
+        <a class="nav-item selected" aria-current="page" id="nav-orq"><i class="ti ti-sitemap"></i>Orquestração</a>
+        <a class="nav-item" id="nav-bots"><i class="ti ti-robot"></i>Bots</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Conexões e segurança</div><nav class="nav">
+        <a class="nav-item" id="nav-conectores"><i class="ti ti-puzzle"></i>Conectores</a>
+        <a class="nav-item" id="nav-cofre"><i class="ti ti-lock"></i>Cofre de chaves</a>
+        <a class="nav-item" id="nav-perm"><i class="ti ti-shield-check"></i>Permissões</a>
+        <a class="nav-item" id="nav-remoto"><i class="ti ti-world-share"></i>Acesso remoto</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Histórico</div><nav class="nav">
+        <a class="nav-item" id="nav-uso"><i class="ti ti-chart-bar"></i>Uso e custo</a>
+        <a class="nav-item" id="nav-audit"><i class="ti ti-list-search"></i>Registro de auditoria</a>
+      </nav></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="set-col">
+      <h1 class="set-title">Orquestração</h1>
+      <p class="muted" style="margin:0;max-width:640px">Numa thread orquestrada, um modelo coordena e abre subagentes. Cada papel usa o modelo que você escolher aqui, de qualquer agente conectado. Vale para threads novas e da próxima mensagem em diante nas que já usam o perfil.</p>
+
+      <div class="profiles">
+        <div>
+          <div class="plist nav" id="plist">
+            <a class="nav-item selected"><i class="ti ti-sitemap"></i><span class="ellipsis">Opus orquestra + Codex executa</span><span class="badge">padrão</span></a>
+            <a class="nav-item"><i class="ti ti-sitemap"></i><span class="ellipsis">Tudo barato</span></a>
+            <a class="nav-item"><i class="ti ti-sitemap"></i><span class="ellipsis">Pesquisa pesada com Gemini</span><span class="pip warn" title="Gemini não conectado"></span></a>
+            <a class="nav-item"><i class="ti ti-sitemap"></i><span class="ellipsis">Revisão dupla antes do PR, com dois modelos diferentes revisando</span></a>
+          </div>
+          <button class="btn btn-ghost btn-sm" style="margin-top:var(--space-2)"><i class="ti ti-plus"></i>Novo perfil</button>
+        </div>
+
+        <section class="editor" id="editor" aria-label="Editar perfil">
+          <div class="ed-head">
+            <div class="ed-name ellipsis">Opus orquestra + Codex executa</div>
+            <span class="badge">padrão</span>
+            <span style="flex:1"></span>
+            <span class="cap ed-save" id="saved"><i class="ti ti-check"></i> Salvo</span>
+            <button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações: renomear, duplicar, marcar como padrão, apagar"><i class="ti ti-dots"></i></button>
+          </div>
+          <div class="cap" id="inuse">Usado por 3 threads agora · a mudança vale da próxima mensagem delas.</div>
+
+          <div class="ed-sec">
+            <h3>Orquestrador</h3>
+            <div class="cap" style="margin-bottom:var(--space-3)">Recebe tudo o que você escreve, planeja e decide quando abrir subagentes e com qual papel.</div>
+            <div style="max-width:320px"><button class="btn btn-sec select"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span><i class="ti ti-chevron-down chev"></i></button></div>
+          </div>
+
+          <div class="ed-sec">
+            <h3>Papéis dos subagentes</h3>
+            <div class="cap">O orquestrador escolhe o papel de cada subagente. Se o modelo de um papel bater no limite ou cair, entra o reserva e a thread avisa.</div>
+            <div class="roles" id="roles">
+              <span class="h">Papel</span><span class="h">Modelo</span><span class="h">Reserva</span>
+              <div class="r"><b>Código</b><span class="cap">editar e refatorar</span></div>
+              <button class="btn btn-sec select"><i class="ti ti-terminal-2"></i><span class="ellipsis">Codex</span><i class="ti ti-chevron-down chev"></i></button>
+              <button class="btn btn-sec select"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span><i class="ti ti-chevron-down chev"></i></button>
+
+              <div class="r"><b>Pesquisa</b><span class="cap">ler código, docs e web</span></div>
+              <button class="btn btn-sec select warn"><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Pro</span><i class="ti ti-chevron-down chev"></i></button>
+              <button class="btn btn-sec select"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span><i class="ti ti-chevron-down chev"></i></button>
+              <span class="cap hint warn"><i class="ti ti-alert-triangle"></i> Gemini não conectado. Enquanto isso, Pesquisa usa o reserva. <a>Entrar</a></span>
+
+              <div class="r"><b>Revisão</b><span class="cap">revisar diffs e PRs</span></div>
+              <button class="btn btn-sec select"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span><i class="ti ti-chevron-down chev"></i></button>
+              <button class="btn btn-sec select empty-val"><i class="ti ti-minus"></i><span class="ellipsis">Sem reserva</span><i class="ti ti-chevron-down chev"></i></button>
+              <span class="cap hint">Sem reserva: se o modelo cair, o orquestrador assume a tarefa.</span>
+
+              <div class="r"><b>Testes</b><span class="cap">rodar e escrever testes</span></div>
+              <button class="btn btn-sec select"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span><i class="ti ti-chevron-down chev"></i></button>
+              <button class="btn btn-sec select"><i class="ti ti-terminal-2"></i><span class="ellipsis">Codex</span><i class="ti ti-chevron-down chev"></i></button>
+
+              <div class="r"><b>Outros</b><span class="cap">o que não cabe acima</span></div>
+              <button class="btn btn-sec select"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span><i class="ti ti-chevron-down chev"></i></button>
+              <button class="btn btn-sec select"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span><i class="ti ti-chevron-down chev"></i></button>
+            </div>
+          </div>
+
+          <div class="ed-sec" style="border-top:1px solid var(--color-divider);padding-top:var(--space-5);display:flex;align-items:center;gap:var(--space-3)">
+            <div style="flex:1"><div class="small" style="font-weight:500">Sem limite de subagentes ao mesmo tempo</div><div class="cap">O orquestrador abre quantos precisar. Cada um gasta o plano do agente que usa.</div></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+(() => {
+  const st = new URLSearchParams(location.search).get("state");
+  if (!st) return;
+  const $ = q => document.querySelector(q);
+  document.title = "02 · Orquestração · " + st;
+  if (st === "vazio") {
+    $(".profiles").outerHTML = `<div class="empty" style="margin-top:12vh"><div class="empty-ico"><i class="ti ti-sitemap"></i></div><div class="empty-title">Crie um perfil para orquestrar threads</div><div class="empty-text">Um perfil diz qual modelo coordena e qual modelo cada subagente usa. O sugerido já vem com os agentes que você conectou: Claude Code e Codex.</div><div class="actions"><button class="btn btn-pri">Começar com o sugerido</button><button class="btn btn-sec">Criar do zero</button></div></div>`;
+  }
+  if (st === "um-perfil") {
+    document.querySelectorAll("#plist .nav-item:not(.selected)").forEach(e => e.remove());
+    $("#inuse").textContent = "Único perfil: é o padrão e não pode ser apagado enquanto for o único.";
+  }
+  if (st === "muitos") {
+    const names = ["Codex em tudo","Sonnet orquestra, Haiku executa","Noite: só modelos baratos","Refatoração grande","Front-end com preview","Migração de banco com revisão","Documentação","Spike rápido"];
+    $("#plist").insertAdjacentHTML("beforeend", names.map(n => `<a class="nav-item"><i class="ti ti-sitemap"></i><span class="ellipsis">${n}</span></a>`).join(""));
+    $("#plist").style.maxHeight = "360px"; $("#plist").style.overflowY = "auto";
+  }
+  if (st === "carregando") {
+    const sk = w => `<div class="skel-line" style="width:${w};height:12px;margin:10px 6px"></div>`;
+    $("#plist").innerHTML = sk("80%") + sk("60%") + sk("70%") + sk("50%");
+    $("#editor").innerHTML = `<div style="height:16px;width:50%;background:var(--color-fill-2);border-radius:4px;margin-bottom:var(--space-6)"></div>` + Array.from({length: 6}, () => `<div style="display:grid;grid-template-columns:148px 1fr 1fr;gap:12px;margin-bottom:12px"><div style="height:32px;background:var(--color-fill-1);border-radius:6px"></div><div style="height:32px;background:var(--color-fill-1);border-radius:6px"></div><div style="height:32px;background:var(--color-fill-1);border-radius:6px"></div></div>`).join("");
+  }
+})();
+</script>
+</body>
+</html>

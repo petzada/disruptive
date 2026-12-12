@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Peças das telas 04 a 20</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-5); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m > tbody > tr > th, table.m > tbody > tr > td { padding: var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m > tbody > tr > th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); width: 140px; }
+  .mini { background: var(--color-surface-raised); border: 1px solid var(--color-divider); border-radius: var(--radius-md); overflow: hidden; }
+  .mini .ktable td { height: 44px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a class="link" href="index.html">índice</a></div>
+  <h1>Peças das telas 04 a 20</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Peças que nasceram nas telas e passaram a ser compartilhadas. Cada uma segue as regras de interação da fundação: hover mais leve que seleção, foco só pelo teclado, nada muda de tamanho entre estados.</p>
+
+  <section>
+    <div class="legend"><p><b>Tabela</b> (<code class="mono">.ktable</code>): cofre, tarefas agendadas, atalhos, bots.</p><p>Linha inteira clicável. Selecionada ganha o fundo de seleção e uma barra anil à esquerda. Ações da linha só no hover ou no foco, com o espaço reservado. Desligada fica em cinza, sem sumir.</p></div>
+    <div class="scene"><table class="m"><tbody>
+      <tr><th>normal</th><td><div class="mini"><table class="ktable"><tr class="row"><td>Resumo do dia para o #lancamento-v2</td><td class="used">todo dia às 16h</td></tr></table></div></td></tr>
+      <tr><th>hover</th><td><div class="mini"><table class="ktable"><tr class="row is-hover"><td>Resumo do dia para o #lancamento-v2</td><td class="used">todo dia às 16h</td></tr></table></div></td></tr>
+      <tr><th>selecionada</th><td><div class="mini"><table class="ktable"><tr class="row selected"><td>Resumo do dia para o #lancamento-v2</td><td class="used">todo dia às 16h</td></tr></table></div></td></tr>
+      <tr><th>foco (teclado)</th><td><div class="mini"><table class="ktable"><tr class="row is-focus"><td>Resumo do dia para o #lancamento-v2</td><td class="used">todo dia às 16h</td></tr></table></div></td></tr>
+      <tr><th>desligada</th><td><div class="mini"><table class="ktable"><tr class="row off"><td>Notas da versão a partir do changelog</td><td class="used">bot desligado</td></tr></table></div></td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section>
+    <div class="legend"><p><b>Estado do bot</b> (<code class="mono">.bst</code>): tabela de bots.</p><p>Texto com ícone, nunca só cor. Âmbar e a mão para quem espera você; spinner só para quem está trabalhando.</p></div>
+    <div class="scene"><table class="m"><tbody>
+      <tr><th>livre</th><td><span class="bst">livre</span></td></tr>
+      <tr><th>trabalhando</th><td><span class="bst work"><span class="spin"></span>trabalhando</span></td></tr>
+      <tr><th>aguardando</th><td><span class="bst wait"><i class="ti ti-hand-stop"></i>aguardando você</span></td></tr>
+      <tr><th>no limite</th><td><span class="bst wait"><i class="ti ti-coin"></i>no limite do mês</span></td></tr>
+      <tr><th>erro</th><td><span class="bst err"><i class="ti ti-alert-circle"></i>erro · chave recusada</span></td></tr>
+      <tr><th>desligado</th><td><span class="bst off">desligado</span></td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section>
+    <div class="legend"><p><b>Cartão de agente</b> (<code class="mono">.acard</code>): Agentes e contas.</p><p>Cabeçalho fixo de 32 px: o estado muda só o texto à direita e os botões, nunca a altura. O problema vai num aviso dentro do cartão.</p></div>
+    <div class="scene" style="display:flex;flex-direction:column;gap:var(--space-3)">
+      <div class="acard"><div class="acard-head"><span class="logo"><i class="ti ti-sparkles"></i></span><div class="meta"><b>Claude Code</b><span class="cap">conectado</span></div><span class="st ok"><i class="ti ti-circle-check"></i>conectado</span><button class="btn btn-sec btn-sm">Trocar conta</button></div></div>
+      <div class="acard"><div class="acard-head"><span class="logo"><i class="ti ti-terminal-2"></i></span><div class="meta"><b>Codex</b><span class="cap">não conectado</span></div><span class="st warn">não conectado</span><button class="btn btn-sec btn-sm">Entrar</button></div></div>
+      <div class="acard"><div class="acard-head"><span class="logo"><i class="ti ti-terminal-2"></i></span><div class="meta"><b>Codex</b><span class="cap">entrando</span></div><span class="st"><span class="spin"></span>entrando</span><button class="btn btn-ghost btn-sm">Cancelar</button></div></div>
+      <div class="acard"><div class="acard-head"><span class="logo"><i class="ti ti-terminal-2"></i></span><div class="meta"><b>Codex</b><span class="cap">o login falhou</span></div><span class="st err"><i class="ti ti-alert-circle"></i>não entrou</span><button class="btn btn-sec btn-sm">Tentar de novo</button></div></div>
+      <div class="acard"><div class="acard-head"><span class="logo"><i class="ti ti-brand-google"></i></span><div class="meta"><b>Gemini CLI</b><span class="cap">não encontrado</span></div><span class="st">não instalado</span><button class="btn btn-ghost btn-sm">Procurar de novo</button></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend"><p><b>Item da busca</b> (<code class="mono">.pal-item</code>): paleta do Ctrl K.</p><p>As setas movem a seleção; ↵ só aparece no item selecionado, com espaço reservado. Hover é mais leve que a seleção.</p></div>
+    <div class="scene"><div class="palette" style="width:100%;max-height:none;box-shadow:none"><div class="pal-body">
+      <div class="pal-item"><i class="ti ti-message-circle"></i><span class="t"><span>Testes de imposto por estado</span><span class="cap">normal</span></span><span class="end">ontem</span><kbd class="enter">↵</kbd></div>
+      <div class="pal-item is-hover"><i class="ti ti-message-circle"></i><span class="t"><span>Testes de imposto por estado</span><span class="cap">hover</span></span><span class="end">ontem</span><kbd class="enter">↵</kbd></div>
+      <div class="pal-item selected"><i class="ti ti-message-circle"></i><span class="t"><span>Testes de imposto por estado</span><span class="cap">selecionado</span></span><span class="end">ontem</span><kbd class="enter">↵</kbd></div>
+      <div class="pal-item is-focus"><i class="ti ti-message-circle"></i><span class="t"><span>Testes de imposto por estado</span><span class="cap">foco (teclado)</span></span><span class="end">ontem</span><kbd class="enter">↵</kbd></div>
+    </div></div></div>
+  </section>
+
+  <section>
+    <div class="legend"><p><b>Linha do diff</b> (<code class="mono">.dl</code>) e <b>comentário</b> (<code class="mono">.dcomment</code>): revisão.</p><p>Adição e remoção mostram sinal e cor, nunca só cor. Hover marca a borda anil, de onde sai o comentário. O comentário vai para o agente.</p></div>
+    <div class="scene"><div class="dfile" style="margin:0"><div class="dlines">
+      <div class="dl"><span class="n">12</span><span class="n">12</span><span class="s"> </span><span class="c">export function calcTax(order) {  · normal</span></div>
+      <div class="dl r"><span class="n">13</span><span class="n"></span><span class="s">-</span><span class="c">  const base = order.subtotal;  · removida</span></div>
+      <div class="dl a"><span class="n"></span><span class="n">13</span><span class="s">+</span><span class="c">  const base = discounted + shipping;  · adicionada</span></div>
+      <div class="dl a is-hover"><span class="n"></span><span class="n">14</span><span class="s">+</span><span class="c">  const tax = roundHalfUp(base, 2);  · hover</span></div>
+      <div class="dl is-focus"><span class="n">15</span><span class="n">15</span><span class="s"> </span><span class="c">  return money(tax);  · foco (teclado)</span></div>
+      <div class="dcomment"><div class="who"><span class="avatar sm">MP</span><b>Você</b><span class="cap">enviado ao Claude Code</span></div>Por que roundHalfUp aqui?</div>
+    </div></div></div>
+  </section>
+
+  <section>
+    <div class="legend"><p><b>Seletor de tema</b> (<code class="mono">.theme-pick .tp</code>): Aparência.</p><p>A prévia usa as amostras fixas <code class="mono">--sample-*</code>, que não mudam com o tema. Selecionado ganha borda anil dupla.</p></div>
+    <div class="scene"><div class="theme-pick">
+      <button class="tp tp-light"><span class="pv"><i></i><i></i></span><span class="lbl"><i class="ti ti-sun"></i>normal</span></button>
+      <button class="tp tp-light is-hover"><span class="pv"><i></i><i></i></span><span class="lbl"><i class="ti ti-sun"></i>hover</span></button>
+      <button class="tp tp-dark" aria-pressed="true"><span class="pv"><i></i><i></i></span><span class="lbl"><i class="ti ti-moon"></i>selecionado</span></button>
+      <button class="tp tp-sys is-focus"><span class="pv"><i></i><i></i></span><span class="lbl"><i class="ti ti-device-desktop"></i>foco</span></button>
+    </div></div>
+  </section>
+
+  <section>
+    <div class="legend"><p><b>Aba de terminal</b> (<code class="mono">.ttab</code>) e <b>linha do terminal</b> (<code class="mono">.tl</code>): painel Terminal.</p><p>O ponto diz o estado do processo com o título: verde rodando, cinza parado, vermelho com erro. Aba de comando do agente leva o ícone dele e é só leitura.</p></div>
+    <div class="scene"><table class="m"><tbody>
+      <tr><th>abas</th><td><div class="ttabs" style="border:0;padding:0"><button class="ttab"><i class="ti ti-terminal-2"></i>normal</button><button class="ttab is-hover"><i class="ti ti-terminal-2"></i>hover</button><button class="ttab selected"><i class="ti ti-player-play"></i>selecionada<span class="tdot run"></span></button><button class="ttab is-focus"><i class="ti ti-sparkles"></i>foco<span class="tdot"></span></button><button class="ttab"><i class="ti ti-player-play"></i>erro<span class="tdot err"></span></button></div></td></tr>
+      <tr><th>saída</th><td><div class="tbody" style="border-radius:var(--radius-md)"><div class="tl"><span class="pr">loja-checkout <span class="br">fix/checkout-tax</span> $</span> bun test</div><div class="tl"><span class="ok">✓</span> frete grátis fora da base <span class="mut">[0.31ms]</span></div><div class="tl sel">linha selecionada · Ctrl L manda ao agente</div><div class="tl"><span class="bad">error:</span> script "dev" exited with code 1</div></div></td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section>
+    <div class="legend"><p><b>Árvore de arquivos</b> (<code class="mono">.tnode</code>) e <b>aba de arquivo</b> (<code class="mono">.etab</code>): editor.</p><p>M e A mostram o que a thread mudou ou criou. Não salvo troca o x por um ponto, no mesmo lugar. Linha do agente durante sua edição fica âmbar; a sua, com a barra anil.</p></div>
+    <div class="scene"><table class="m"><tbody>
+      <tr><th>árvore</th><td><div style="width:260px"><div class="tnode" style="--d:0"><i class="ti ti-folder-open"></i><span class="ellipsis">checkout</span></div><div class="tnode is-hover" style="--d:1"><i class="ti ti-file-code"></i><span class="ellipsis">discount.ts · hover</span><span class="tm m">M</span></div><div class="tnode selected" style="--d:1"><i class="ti ti-file-code"></i><span class="ellipsis">tax.ts · selecionado</span><span class="tm m">M</span></div><div class="tnode is-focus" style="--d:1"><i class="ti ti-file-code"></i><span class="ellipsis">tax.test.ts · foco</span><span class="tm a">A</span></div></div></td></tr>
+      <tr><th>abas</th><td><div class="ed-tabs" style="border:0;background:transparent;padding:0"><button class="etab"><i class="ti ti-file-code"></i>normal<span class="x"><i class="ti ti-x"></i></span></button><button class="etab selected"><i class="ti ti-file-code"></i>selecionada<span class="x"><i class="ti ti-x"></i></span></button><button class="etab selected dirty"><i class="ti ti-file-code"></i>não salva<span class="x"><i class="ti ti-point-filled"></i></span></button></div></td></tr>
+      <tr><th>linhas</th><td><div class="ed-body" style="padding:0;background:var(--color-surface-raised);border-radius:var(--radius-md)"><div class="el"><span class="n">13</span><span class="c">  const shipping = …</span></div><div class="el theirs"><span class="n">14</span><span class="c">  mudada pelo agente</span></div><div class="el cur mine"><span class="n">15</span><span class="c">  sua edição<span class="caret"></span></span></div></div></td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section>
+    <div class="legend"><p><b>Decisão de regra</b> (<code class="mono">.dec</code>) e <b>resultado</b> (<code class="mono">.res</code>): Permissões e Auditoria.</p><p>Sempre ícone e palavra. Verde só para o que passou, vermelho só para o que foi barrado; perguntar e negado por você ficam neutros.</p></div>
+    <div class="scene"><table class="m"><tbody>
+      <tr><th>decisão</th><td><span class="dec allow"><i class="ti ti-check"></i>Permitir</span> <span class="dec ask"><i class="ti ti-hand-stop"></i>Perguntar</span> <span class="dec block"><i class="ti ti-ban"></i>Bloquear</span></td></tr>
+      <tr><th>resultado</th><td><span class="res ok"><i class="ti ti-check"></i>permitido por regra</span> · <span class="res ok"><i class="ti ti-user-check"></i>aprovado por você</span> · <span class="res muted"><i class="ti ti-x"></i>negado por você</span> · <span class="res err"><i class="ti ti-ban"></i>bloqueado</span></td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section>
+    <div class="legend"><p><b>Filtro</b> (<code class="mono">.fchip</code>): Auditoria.</p><p>Com valor, o filtro mostra o valor e troca a seta por um x para limpar. Hover só escurece a borda.</p></div>
+    <div class="scene"><button class="fchip">Quem<i class="ti ti-chevron-down"></i></button> <button class="fchip is-hover">hover<i class="ti ti-chevron-down"></i></button> <button class="fchip is-focus">foco<i class="ti ti-chevron-down"></i></button> <button class="fchip on">Resultado: bloqueado<i class="ti ti-x"></i></button></div>
+  </section>
+
+  <section>
+    <div class="legend"><p><b>Número</b> (<code class="mono">.utile</code>) e <b>custo por dia</b> (<code class="mono">.uchart</code>): Uso e custo.</p><p>Uma série, uma cor: o anil, mais forte no dia de hoje e no hover. Barras com 2 px de folga e topo arredondado. O hover mostra o dia e de onde veio o gasto; "Ver como tabela" troca o gráfico pelos números. Carregando mantém o tamanho.</p></div>
+    <div class="scene"><div class="utiles" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="utile"><span class="lbl">Custo em API</span><b>US$ 87,99</b><span class="cap">30 dias</span></div><div class="utile"><span class="lbl">carregando</span><b><span class="skel-box" style="display:block;width:96px;height:28px"></span></b><span class="cap">mesmo tamanho</span></div></div>
+      <div class="uchart"><div class="uc-plot" style="height:90px"><div class="uc-grid"><span style="bottom:100%">10</span><span style="bottom:0">0</span></div><div class="ubars"><div class="ub"><i style="height:40%"></i></div><div class="ub"><i style="height:62%"></i></div><div class="ub is-hover"><i style="height:81%"></i></div><div class="ub"><i style="height:35%"></i></div><div class="ub"><i style="height:52%"></i></div><div class="ub today"><i style="height:64%"></i></div></div></div></div></div>
+  </section>
+
+  <section>
+    <div class="legend"><p><b>Endereço copiável</b> (<code class="mono">.addr</code>) e <b>código de pareamento</b> (<code class="mono">.pcode</code>): Acesso remoto, Conectores.</p><p>Desligado fica sem fundo e com o texto apagado; o botão Copiar some ou desabilita.</p></div>
+    <div class="scene"><div class="addr" style="margin:0"><i class="ti ti-link muted"></i><span class="mono ellipsis">http://marcio-desktop.tail4f2a.ts.net:4780</span><span style="flex:1"></span><button class="btn btn-ghost btn-sm"><i class="ti ti-copy"></i>Copiar</button></div><div class="addr" aria-disabled="true"><i class="ti ti-link muted"></i><span class="mono ellipsis">desligado</span></div><div class="pcode" style="margin-bottom:0">K7F · 29Q</div></div>
+  </section>
+
+  <section>
+    <div class="legend"><p><b>Link de texto</b> (<code class="mono">.link</code>) e <b>toast solto</b> (<code class="mono">.toast.floating</code>).</p><p>Um link só para todas as telas, sublinhado e anil. O toast solto fica embaixo e no centro e sempre traz Desfazer quando dá para desfazer.</p></div>
+    <div class="scene"><table class="m"><tbody>
+      <tr><th>link</th><td><a class="link">Abrir conversa</a> · <a class="link is-hover">hover</a> · <a class="link is-focus">foco</a></td></tr>
+      <tr><th>toast</th><td><div class="toast"><i class="ti ti-check"></i><span>Inbox e e-mails desligado</span><button class="btn btn-ghost btn-sm">Desfazer</button></div></td></tr>
+    </tbody></table></div>
+  </section>
+</div>
+</body>
+</html>

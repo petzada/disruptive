@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Abas</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); white-space: nowrap; }
+  table.m td.na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+  .mini { width: 216px; border: 1px solid var(--color-divider); border-radius: var(--radius-md); overflow: hidden; }
+  .mini .stabs { padding: 0 6px; }
+  .mini .stab { flex: 1 1 auto; }
+  .pmini { border: 1px solid var(--color-divider); border-radius: var(--radius-md); background: var(--color-surface); }
+  .pmini .tabs { border: 0; padding: 0 6px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Abas</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Dois tipos com papéis diferentes: abas do painel (trocam o conteúdo do painel direito) e abas de sessão (trocam a conversa). Classes <code class="mono">.tabs/.tab</code> e <code class="mono">.stabs/.stab</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Abas do painel</b>: Contexto, Diff, Terminal, Browser. Sem borda, como um item de navegação na horizontal: véu suave no hover, anil claro na selecionada. O painel sempre abre em Contexto.</p>
+      <p><b>Contagem</b> opcional depois do rótulo (Diff 6), em legenda. Some quando é zero.</p>
+      <p><b>Desabilitada</b> só quando a aba não tem como existir agora (Browser sem preview rodando); a dica diz por quê.</p>
+      <p><b>Faixa de 40px</b>, alinhada com a faixa de abas de sessão, para a linha de baixo ser uma só de um lado ao outro.</p>
+      <p>Teclado: setas trocam a aba focada; Enter ou Espaço seleciona (padrão de tablist).</p>
+    </div>
+    <div>
+      <h2>Abas do painel</h2>
+      <div class="scene" style="padding:0;overflow:hidden;max-width:380px;background:var(--color-surface)"><div class="tabs" role="tablist"><button class="tab selected" role="tab" aria-selected="true">Contexto</button><button class="tab" role="tab">Diff <span class="n">6</span></button><button class="tab" role="tab">Terminal</button><button class="tab" role="tab" disabled title="Nenhum preview rodando">Browser</button></div></div>
+      <h3>Estados</h3>
+      <div style="overflow-x:auto"><table class="m" id="mp"></table></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Abas de sessão</b>: uma por conversa aberta, numa faixa acima do título, só na coluna da conversa. Ficam sempre visíveis, inclusive com uma sessão só.</p>
+      <p><b>Anatomia</b>: status → marca de orquestrada (se for) → título cortado → projeto (só quando o título se repete) → X. O status vem primeiro porque é o que faz você trocar de aba.</p>
+      <p><b>Ativa</b> usa a superfície da conversa e se funde com ela (sem linha embaixo): é isso que a separa do hover, que só ganha um véu. No guia, a faixa de baixo de cada exemplo é a conversa. Não muda o peso da fonte.</p>
+      <p><b>Prévia</b>: título em itálico; o próximo clique na sidebar troca esta aba. Vira fixa quando você envia mensagem ou dá duplo clique.</p>
+      <p><b>X</b> aparece no hover e na ativa. Fechar não para o agente.</p>
+      <p><b>Largura</b> de 120 a 208px; passando disso, rola e aparece "+N".</p>
+      <p>Teclado: Ctrl+Tab e Ctrl+1…9 trocam; Ctrl+W fecha; Ctrl+Shift+T reabre; arrastar reordena.</p>
+    </div>
+    <div>
+      <h2>Abas de sessão</h2>
+      <h3>Interação</h3>
+      <div style="display:grid;grid-template-columns:repeat(3, 216px);gap:var(--space-4) var(--space-5)" id="ms"></div>
+      <div class="cap" style="margin-top:var(--space-3)">Sem "desabilitada" e sem "carregando": uma aba de sessão sempre abre a conversa, e o que está carregando aparece no status. Ao arrastar, fica um vão do tamanho da aba (<span class="mono">.stab.gap</span>).</div>
+      <h3>Status e variantes (conteúdo, não interação)</h3>
+      <div style="display:grid;grid-template-columns:repeat(3, 216px);gap:var(--space-4) var(--space-5)" id="vs"></div>
+    </div>
+  </section>
+</div>
+<script>
+const S = ["normal","hover","pressionada","foco (teclado)","desabilitada","selecionada"];
+const cls = ["","is-hover","is-pressed","is-focus","disabled","selected"];
+const ptab = (c, label) => `<div class="pmini"><div class="tabs"><button class="tab ${c}">${label}</button></div></div>`;
+document.getElementById("mp").innerHTML = `<tr><th></th>${S.map(s => `<th>${s}</th>`).join("")}</tr>`
+  + [["Aba", "Terminal"], ["Com contagem", 'Diff <span class="n">6</span>']].map(([h, l]) => `<tr><th>${h}</th>${cls.map(c => `<td>${ptab(c, l)}</td>`).join("")}</tr>`).join("");
+
+const stab = (c, inner) => `<div class="mini"><nav class="stabs"><a class="stab ${c}">${inner}</a></nav><div style="height:12px;background:var(--color-canvas)"></div></div>`;
+const x = `<span class="x"><i class="ti ti-x"></i></span>`;
+const base = `<span class="st idle"><i class="ti ti-sparkles"></i></span><span class="t">Testes e2e do carrinho em mobile</span>${x}`;
+const SS = [["normal",""],["hover","is-hover"],["pressionada","is-pressed"],["foco (teclado)","is-focus"],["ativa","active"],["arrastando","dragging"]];
+document.getElementById("ms").innerHTML = SS.map(([l, c]) => `<div><div class="cap" style="margin-bottom:6px">${l}</div>${stab(c, base)}</div>`).join("");
+const V = [
+  ["Aguardando você", "active", `<span class="st wait"><i class="ti ti-hand-stop"></i></span><span class="t">Corrigir cálculo de imposto no checkout</span>${x}`],
+  ["Trabalhando", "", `<span class="st"><span class="spin"></span></span><span class="t">Port do cliente do Codex app-server</span>${x}`],
+  ["Terminou, não vista", "", `<span class="st new"></span><span class="t">Migrar webhooks do Stripe</span>${x}`],
+  ["Erro", "", `<span class="st err"><i class="ti ti-alert-circle"></i></span><span class="t">Deploy de staging</span>${x}`],
+  ["Ociosa (ícone do agente)", "", base],
+  ["Prévia", "preview", `<span class="st idle"><i class="ti ti-sparkles"></i></span><span class="t">Revisar glossário</span>${x}`],
+  ["Orquestrada", "", `<span class="st"><span class="spin"></span></span><i class="ti ti-sitemap orq"></i><span class="t">Refatorar o módulo de frete</span>${x}`],
+  ["Título repetido", "", `<span class="st idle"><i class="ti ti-sparkles"></i></span><span class="t">Revisar o último PR</span><span class="proj">loja-checkout</span>${x}`],
+  ["Servidor caiu / arquivada", "stale", `<span class="st idle"><i class="ti ti-plug-x"></i></span><span class="t">Port do cliente do Codex</span>${x}`],
+];
+document.getElementById("vs").innerHTML = V.map(([l, c, i]) => `<div><div class="cap" style="margin-bottom:6px">${l}</div>${stab(c, i)}</div>`).join("");
+</script>
+</body>
+</html>

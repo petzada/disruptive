@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Índice de componentes</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1000px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  table { width: 100%; border-collapse: collapse; font-size: var(--text-small); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); overflow: hidden; }
+  th, td { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-divider); text-align: left; }
+  th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); }
+  a { color: var(--color-accent-text); }
+  .s { font-size: var(--text-caption); padding: 2px 8px; border-radius: var(--radius-full); white-space: nowrap; }
+  .ok { background: var(--color-success-bg); color: var(--color-success-text); }
+  .rev { background: var(--color-warn-bg); color: var(--color-warn-text); }
+  .dr { background: var(--color-fill-1); color: var(--color-text-muted); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Índice de componentes</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Uma linha por peça. Atualizado junto com a peça. Código: ainda não existe; o CSS de referência é <code class="mono">design/components.css</code>.</p>
+  <table>
+    <tr><th>Peça</th><th>Onde os estados estão desenhados</th><th>Usada em</th><th>Status</th></tr>
+    <tr><td>Fundamentos e regras de interação</td><td><a href="guide-foundations.html">Guia › Fundamentos</a></td><td>tudo</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Botão</td><td><a href="guide-botoes.html">Guia › Botão</a></td><td>01 Conversa (todas as partes)</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Item de navegação e menu</td><td><a href="guide-navegacao.html">Guia › Item de navegação</a></td><td>01 sidebar, seletor de agente</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Personagem (robô), avatar e presença</td><td><a href="guide-avatar.html">Guia › Personagem, avatar e presença</a></td><td>01 sidebar (bots), mensagens, cartões, subagentes; guia de navegação</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Abas (painel) e abas de sessão</td><td><a href="guide-abas.html">Guia › Abas</a></td><td>01 painel, topo da conversa; 02 (orquestrada)</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Mensagem, passos e código</td><td><a href="guide-mensagem.html">Guia › Mensagem, passos e código</a></td><td>01 conversa; 02 (orquestrador, subagente)</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Cartão (aprovação, ao vivo, resumo)</td><td><a href="guide-cartao.html">Guia › Cartão</a></td><td>01 conversa; 02 (aprovação de subagente)</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Composer e fila (com o botão de orquestração)</td><td><a href="guide-composer.html">Guia › Composer e fila</a></td><td>01 conversa e sessão nova; 02 (menu do +, seletor Orquestrada, troca de modo)</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Aviso inline, banner, toast e marcador</td><td><a href="guide-avisos.html">Guia › Avisos, banner, toast e marcador</a></td><td>01 estados; 02 (reserva, falhas, perfil apagado, troca de modo)</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Painel: seção, medidor, arquivo, selo, subagente</td><td><a href="guide-painel.html">Guia › Painel</a></td><td>01 painel Contexto; 02 (subagentes com papel e modelo)</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Estado vazio e checklist</td><td><a href="guide-vazio.html">Guia › Estado vazio</a></td><td>01 primeira vez, nova sessão, não carregou; 02 Configurações vazio; bots</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Editor de perfil: lista, cabeçalho que salva sozinho, papéis e campo de modelo</td><td><a href="guide-editor-perfil.html">Guia › Editor de perfil</a></td><td>02 Configurações › Orquestração</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Seletor de modelo agrupado</td><td><a href="guide-seletor-modelo.html">Guia › Seletor de modelo</a></td><td>01 seletor de modelo do composer; 02 campos Modelo e Reserva do editor de perfil</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Campo de formulário (texto, área, mono, com botão; erro e aviso)</td><td><a href="guide-campo.html">Guia › Campo de formulário</a></td><td>03 criar e editar bot; cartão de chave na sessão</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Escolha de cor e de acessório (rádio)</td><td><a href="guide-rosto.html">Guia › Cor e acessório</a></td><td>03 criar e editar bot</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Cartão de modelo (template)</td><td><a href="guide-modelo.html">Guia › Cartão de modelo</a></td><td>03 criar bot (faixa compacta e primeira vez)</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Diálogo de confirmação e botão de perigo</td><td><a href="guide-dialogo.html">Guia › Diálogo de confirmação</a></td><td>03 criar bot (sair sem salvar), editar bot (apagar)</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Menção a bot (@) e lista de bots</td><td><a href="guide-mencao.html">Guia › Menção a bot</a></td><td>03 composer da sessão, mensagens da sessão e da conversa do bot</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Cartão de proposta (rotina, permissão)</td><td><a href="guide-proposta.html">Guia › Cartão de proposta</a></td><td>03 sessão e conversa do bot</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Cartão de chave e chave salva</td><td><a href="guide-chave.html">Guia › Cartão de chave</a></td><td>qualquer sessão ou bot que precise de chave (03 sessão)</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Linha de fila, memória e rotina (painel do bot)</td><td><a href="guide-linhas-bot.html">Guia › Linhas do painel do bot</a></td><td>03 painel do bot, edição do bot</td><td><span class="s ok">aprovado</span></td></tr>
+    <tr><td>Tabela, estado do bot, cartão de agente, item da busca, linha do diff, seletor de tema, link, toast solto, terminal, árvore e abas de arquivo, decisão de regra, filtro, resultado, gráfico de custo</td><td><a href="guide-pecas-telas.html">Guia › Peças das telas 04 a 20</a></td><td>04–20</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Grupo de aprovação por origem</td><td><a href="screens/04-aprovacoes.html">Tela 04 · Aprovações</a></td><td>04 aprovações</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Passo numerado e linha de agente (primeira abertura)</td><td><a href="screens/05-primeira-abertura.html">Tela 05 · Primeira abertura</a></td><td>05 primeira abertura</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Tabela de chaves e detalhe da chave</td><td><a href="screens/06-cofre.html">Tela 06 · Cofre de chaves</a></td><td>06 cofre</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Canal: membros, bots empilhados, "escrevendo"</td><td><a href="screens/07-canal.html">Tela 07 · Canal</a></td><td>07 canal</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Cartão de agente: conta, uso, modelos, login</td><td><a href="screens/08-agentes-contas.html">Tela 08 · Agentes e contas</a></td><td>08 agentes</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Tabela de tarefas agendadas, execuções, nova tarefa</td><td><a href="screens/09-tarefas-agendadas.html">Tela 09 · Tarefas agendadas</a></td><td>09 tarefas</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Paleta de busca e ações (Ctrl K)</td><td><a href="screens/10-busca.html">Tela 10 · Busca</a></td><td>10 busca</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Revisão de diff, comentário ao agente, folha de PR</td><td><a href="screens/11-revisar-pr.html">Tela 11 · Revisar e abrir PR</a></td><td>11 revisar</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Linhas de ajuste, seletor de tema</td><td><a href="screens/12-configuracoes-geral.html">Tela 12 · Configurações › Geral e Aparência</a></td><td>12 geral</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Tabela de atalhos, gravar combinação, conflito</td><td><a href="screens/13-configuracoes-atalhos.html">Tela 13 · Configurações › Atalhos</a></td><td>13 atalhos</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Tabela de bots com estado, custo e limite</td><td><a href="screens/14-configuracoes-bots.html">Tela 14 · Configurações › Bots</a></td><td>14 bots</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Terminal no painel, editor de arquivos, browser do painel</td><td><a href="screens/15-terminal-arquivos.html">Tela 15 · Terminal, arquivos e browser</a></td><td>15</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Conectores: GitHub, e-mail, servidores MCP, o app como MCP</td><td><a href="screens/16-conectores.html">Tela 16 · Configurações › Conectores</a></td><td>16</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Modo de permissão, regras (permitir, perguntar, bloquear), domínios, isolamento</td><td><a href="screens/17-permissoes.html">Tela 17 · Configurações › Permissões</a></td><td>17</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Números do mês, custo por dia, custo por origem</td><td><a href="screens/18-uso-custo.html">Tela 18 · Configurações › Uso e custo</a></td><td>18</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Tailscale, cliente web, parear e tirar aparelhos</td><td><a href="screens/19-acesso-remoto.html">Tela 19 · Configurações › Acesso remoto</a></td><td>19</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Registro de ações com quem decidiu, filtros e detalhe</td><td><a href="screens/20-auditoria.html">Tela 20 · Configurações › Registro de auditoria</a></td><td>20</td><td><span class="s ok">aprovado (delegado)</span></td></tr>
+    <tr><td>Logo: D com cursor (marca, ícone do app, favicon)</td><td><a href="brand/app-icon.svg">brand/</a></td><td>todas (.mark)</td><td><span class="s ok">aprovado</span></td></tr>
+  </table>
+</div>
+</body>
+</html>

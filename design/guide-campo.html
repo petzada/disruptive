@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Campo de formulário</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-6); }
+  .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--space-6) var(--space-4); }
+  .anat { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: var(--space-6); align-items: start; }
+  .notes { font-size: var(--text-caption); color: var(--color-text-muted); line-height: 1.5; }
+  .notes div { display: flex; gap: 8px; margin-bottom: 10px; }
+  .notes .n, .pin { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--color-primary); color: var(--color-on-primary); font-size: 11px; font-weight: var(--weight-medium); flex: none; }
+  .pin { position: absolute; transform: translate(-50%, -50%); }
+  .rel { position: relative; }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); table-layout: fixed; }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: top; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); }
+  table.m th:first-child { width: 96px; }
+  table.m .text.area { min-height: 60px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Campo de formulário</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Rótulo, controle e uma linha embaixo. Serve para texto curto, texto longo e campo com botão ao lado. Classes <code class="mono">.field</code>, <code class="mono">.text</code> (<code class="mono">.area</code>, <code class="mono">.mono</code>, <code class="mono">.err</code>, <code class="mono">.warn</code>) e <code class="mono">.field-row</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Rótulo em cima, sempre visível.</b> O placeholder só dá exemplo ("Ex.: Tess · QA") e nunca substitui o rótulo, porque some quando você digita.</p>
+      <p><b>Opcional se marca; obrigatório não.</b> A maioria dos campos é obrigatória, então só o que é opcional ganha "· opcional" em cinza.</p>
+      <p><b>Uma linha embaixo, nunca duas.</b> A ajuda diz para que serve o campo. Quando aparece erro ou aviso, a mensagem toma o lugar da ajuda.</p>
+      <p><b>Erro só depois de tentar.</b> Campo vazio vira erro ao clicar em Criar ou Salvar, não enquanto você ainda está preenchendo.</p>
+    </div>
+    <div>
+      <h2>Anatomia</h2>
+      <div class="scene anat">
+        <div class="field rel" style="max-width:440px">
+          <span class="pin" style="left:-18px;top:10px">1</span>
+          <label>Limite de gasto por mês <span class="opt">· opcional</span></label>
+          <div class="rel"><span class="pin" style="left:-18px;top:16px">2</span><div class="text">US$ 20<span class="count">5/12</span></div><span class="pin" style="right:-24px;top:16px;left:auto;transform:translateY(-50%)">3</span></div>
+          <div class="rel"><span class="pin" style="left:-18px;top:9px">4</span><span class="help">Ao chegar no limite, o bot pausa e avisa.</span></div>
+        </div>
+        <div class="notes">
+          <div><span class="n">1</span><span>Rótulo, 13px médio. "· opcional" em cinza quando cabe.</span></div>
+          <div><span class="n">2</span><span>Controle: 32px de altura, borda de 1px, fundo elevado.</span></div>
+          <div><span class="n">3</span><span>Contador, só quando há limite de caracteres.</span></div>
+          <div><span class="n">4</span><span>Ajuda (cinza) ou mensagem de erro e aviso no mesmo lugar, com ícone.</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Texto</b>: uma linha. Nome, descrição curta, valores.</p>
+      <p><b>Área</b>: texto longo. Começa com 5 linhas, cresce enquanto você escreve e rola depois de 16 linhas, para não empurrar o resto do formulário para longe.</p>
+      <p><b>Mono</b>: caminhos, comandos e chaves, em fonte mono de 12px.</p>
+      <p><b>Com botão</b>: o botão secundário ao lado faz algo com o campo (Trocar, Colar). Mesma altura do campo.</p>
+    </div>
+    <div>
+      <h2>Variantes</h2>
+      <div class="scene grid2">
+        <div class="field"><label>Nome</label><div class="text">Tess · QA<span class="count">9/40</span></div></div>
+        <div class="field"><label>O que faz</label><div class="text">Revisa testes e caça bugs no carrinho</div><span class="help">Aparece na lista de bots.</span></div>
+        <div class="field" style="grid-column:1 / -1"><label>Instruções <span class="opt">· opcional</span></label><div class="text area">Você é a Tess, QA do loja-checkout.
+- Antes de dizer que algo quebrou, reproduza no terminal e cole o comando.
+- Relatórios curtos: o que falhou, o commit suspeito e como reproduzir.</div></div>
+        <div class="field"><span class="label">Pasta de trabalho</span><div class="field-row"><div class="text mono">~/Disruptive/bots/tess-qa</div><button class="btn btn-sec">Trocar</button></div></div>
+        <div class="field"><span class="label">Chave</span><div class="field-row"><div class="text mono"><span class="ph">sk_test_…</span></div><button class="btn btn-sec">Colar</button></div><span class="help">Vai para o cofre do app.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Hover</b> escurece só a borda.</p>
+      <p><b>Foco</b> deixa a borda na cor primária e põe um anel suave. Aqui o foco aparece também com o mouse, porque num campo você precisa saber onde está digitando (exceção à regra de foco só pelo teclado).</p>
+      <p><b>Erro</b> (vermelho) bloqueia salvar e diz como resolver. <b>Aviso</b> (âmbar) não bloqueia: avisa e deixa seguir.</p>
+      <p><b>Desabilitado</b> perde a borda e fica cinza. Usado enquanto algo está sendo criado ou salvo.</p>
+      <p><b>Placeholder</b> é mais claro que o texto cinza, para não parecer valor preenchido.</p>
+    </div>
+    <div>
+      <h2>Estados</h2>
+      <table class="m">
+        <tr><th>Estado</th><th>Texto</th><th>Área</th><th>Com botão</th></tr>
+        <tr><td>vazio</td><td><div class="text"><span class="ph">Ex.: Tess · QA</span><span class="count">0/40</span></div></td><td><div class="text area"><span class="ph">Jeito de trabalhar, regras…</span></div></td><td><div class="field-row"><div class="text mono"><span class="ph">sk_test_…</span></div><button class="btn btn-sec">Colar</button></div></td></tr>
+        <tr><td>preenchido</td><td><div class="text">Tess · QA<span class="count">9/40</span></div></td><td><div class="text area">Você é a Tess, QA do loja-checkout.</div></td><td><div class="field-row"><div class="text mono">~/Disruptive/bots/tess-qa</div><button class="btn btn-sec">Trocar</button></div></td></tr>
+        <tr><td>hover</td><td><div class="text is-hover">Tess · QA<span class="count">9/40</span></div></td><td><div class="text area is-hover">Você é a Tess, QA do loja-checkout.</div></td><td><div class="field-row"><div class="text mono is-hover">~/Disruptive/bots/tess-qa</div><button class="btn btn-sec">Trocar</button></div></td></tr>
+        <tr><td>foco</td><td><div class="text is-focus">Tess · Q<span class="caret"></span><span class="count">8/40</span></div></td><td><div class="text area is-focus">Você é a Tess, QA do loja-checkout.<span class="caret"></span></div></td><td><div class="field-row"><div class="text mono is-focus">~/Disruptive/bots/<span class="caret"></span></div><button class="btn btn-sec">Trocar</button></div></td></tr>
+        <tr><td>erro</td><td><div class="field"><div class="text err"><span class="ph">Ex.: Tess · QA</span><span class="count">0/40</span></div><div class="msg err"><i class="ti ti-alert-circle"></i><span>Dê um nome ao bot para criar.</span></div></div></td><td><div class="field"><div class="text area err">…</div><div class="msg err"><i class="ti ti-alert-circle"></i><span>Passou de 20 mil caracteres.</span></div></div></td><td><div class="field"><div class="field-row"><div class="text mono err">/opt/bots/tess-qa</div><button class="btn btn-sec">Trocar</button></div><div class="msg err"><i class="ti ti-alert-circle"></i><span>Sem permissão para criar a pasta. <a>Usar a padrão</a></span></div></div></td></tr>
+        <tr><td>aviso</td><td><div class="field"><div class="text warn">Tess · QA<span class="count">9/40</span></div><div class="msg warn"><i class="ti ti-alert-triangle"></i><span>Parecido com "Tess · QA 2".</span></div></div></td><td><div class="field"><div class="text area warn">Pode apagar arquivos sem perguntar.</div><div class="msg warn"><i class="ti ti-alert-triangle"></i><span>Isso contradiz a permissão "Perguntar antes".</span></div></div></td><td><div class="field"><div class="field-row"><div class="text mono warn">sk_live_••••4f2a</div><button class="btn btn-sec">Colar outra</button></div><div class="msg warn"><i class="ti ti-alert-triangle"></i><span>Parece uma chave de produção.</span></div></div></td></tr>
+        <tr><td>desabilitado</td><td><div class="text" aria-disabled="true">Tess · QA</div></td><td><div class="text area" aria-disabled="true">Você é a Tess, QA do loja-checkout.</div></td><td><div class="field-row"><div class="text mono" aria-disabled="true">~/Disruptive/bots/tess-qa</div><button class="btn btn-sec" disabled>Trocar</button></div></td></tr>
+      </table>
+    </div>
+  </section>
+</div>
+</body>
+</html>

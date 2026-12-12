@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Cartão de modelo</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-6); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); table-layout: fixed; }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: top; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); }
+  table.m th:first-child { width: 96px; }
+  table.m td.na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+  table.m .tpl { width: 100%; }
+  .cw { width: 104px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Cartão de modelo</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Ponto de partida para criar um bot: escolher um modelo preenche o formulário, e você ajusta. Classes <code class="mono">.tpls</code> (<code class="mono">.compact</code>), <code class="mono">.tpl</code> e <code class="mono">.tpl.blank</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Grande, na primeira vez</b>: robô, nome e uma linha do que o bot faz. Ocupa a tela, porque ainda não existe formulário para mostrar.</p>
+      <p><b>Compacto, depois</b>: uma faixa em cima do formulário, só com robô e nome. Escolher outro modelo continua a um clique.</p>
+      <p><b>"Do zero" é sempre o último</b>, com um + no lugar do robô.</p>
+      <p><b>Um grupo de rádio</b>: um escolhido por vez, ou nenhum na primeira vez. Setas andam entre os cartões.</p>
+      <p><b>Trocar de modelo depois de editar</b> troca na hora e mostra um toast com Desfazer, em vez de perguntar antes.</p>
+    </div>
+    <div>
+      <h2>Variantes</h2>
+      <h3 style="margin-top:0">Grande · primeira vez</h3>
+      <div class="scene"><div class="tpls" role="radiogroup" aria-label="Começar de um modelo" id="big"></div></div>
+      <h3>Compacto · faixa em cima do formulário</h3>
+      <div class="scene"><div class="tpls compact" role="radiogroup" aria-label="Começar de um modelo" id="small"></div></div>
+      <h3>Trocar de modelo depois de editar</h3>
+      <div class="scene" style="text-align:center"><div class="toast"><span>Trocado para Revisor de PR. O que você tinha editado foi substituído.</span><button class="btn btn-sm">Desfazer</button></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Segue o botão com borda</b>: hover escurece a borda, pressionado escurece o fundo, escolhido ganha borda primária e fundo de seleção.</p>
+      <p><b>Foco</b> só pelo teclado: anel azul fora do cartão.</p>
+      <p><b>Desabilitado</b> enquanto o bot está sendo criado: a faixa fica mais apagada, com o escolhido ainda visível.</p>
+    </div>
+    <div>
+      <h2>Estados</h2>
+      <table class="m">
+        <tr><th>Estado</th><th>Grande</th><th class="cw">Compacto</th><th class="cw">Do zero</th></tr>
+        <tr><td>normal</td><td data-t="QA" data-cls=""></td><td data-c="QA" data-cls=""></td><td data-z=""></td></tr>
+        <tr><td>hover</td><td data-t="QA" data-cls="is-hover"></td><td data-c="QA" data-cls="is-hover"></td><td data-z="is-hover"></td></tr>
+        <tr><td>pressionado</td><td data-t="QA" data-cls="is-pressed"></td><td data-c="QA" data-cls="is-pressed"></td><td data-z="is-pressed"></td></tr>
+        <tr><td>escolhido</td><td data-t="QA" data-cls="" data-on="1"></td><td data-c="QA" data-cls="" data-on="1"></td><td data-z="" data-on="1"></td></tr>
+        <tr><td>foco</td><td data-t="QA" data-cls="is-focus"></td><td data-c="QA" data-cls="is-focus"></td><td data-z="is-focus"></td></tr>
+        <tr><td>desabilitado</td><td data-t="QA" data-cls="" data-on="1" data-off="1"></td><td data-c="QA" data-cls="" data-on="1" data-off="1"></td><td data-z="" data-off="1"></td></tr>
+      </table>
+    </div>
+  </section>
+</div>
+<script>
+  const TPL = [["teal","dish","QA","Roda testes e caça bugs"],["coral","antenna","Revisor de PR","Lê PRs e comenta"],["violet","twin","Pesquisa","Busca e resume fontes"],["amber","ears","Inbox e e‑mails","Tria e rascunha respostas"],["sky","prop","Deploy","Sobe e acompanha versões"],["slate","bulb","Docs","Escreve e revisa textos"]];
+  const card = ([c, k, n, d], cls = "", on = false, off = false) => `<button class="tpl ${cls}" role="radio" aria-checked="${on}"${off ? " disabled" : ""}><span class="bot lg c-${c}" data-kind="${k}" data-state="free" data-name="${n}"></span><span><b>${n}</b><span class="cap">${d}</span></span></button>`;
+  const zero = (cls = "", on = false, off = false) => `<button class="tpl blank ${cls}" role="radio" aria-checked="${on}"${off ? " disabled" : ""}><span class="ico"><i class="ti ti-plus"></i></span><span><b>Do zero</b><span class="cap">Você preenche tudo</span></span></button>`;
+  document.getElementById("big").innerHTML = TPL.map(t => card(t)).join("") + zero();
+  document.getElementById("small").innerHTML = TPL.map((t, i) => card(t, "", i === 1)).join("") + zero();
+  document.querySelectorAll("td[data-t]").forEach(td => td.innerHTML = `<div class="tpls">${card(TPL[0], td.dataset.cls, !!td.dataset.on, !!td.dataset.off)}</div>`);
+  document.querySelectorAll("td[data-c]").forEach(td => td.innerHTML = `<div class="tpls compact" style="grid-template-columns:1fr">${card(TPL[0], td.dataset.cls, !!td.dataset.on, !!td.dataset.off)}</div>`);
+  document.querySelectorAll("td[data-z]").forEach(td => td.innerHTML = `<div class="tpls compact" style="grid-template-columns:1fr">${zero(td.dataset.z, !!td.dataset.on, !!td.dataset.off)}</div>`);
+</script>
+</body>
+</html>

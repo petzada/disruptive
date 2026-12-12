@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>08 · Agentes e contas · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="settings">
+  <aside class="sidebar" aria-label="Seções das configurações">
+    <div class="sb-top">
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Voltar ao app (Esc)"><i class="ti ti-arrow-left"></i></button>
+      <b style="font-weight:600">Configurações</b>
+    </div>
+    <div class="sb-scroll">
+      <div class="sb-section" style="margin-top:0"><div class="sb-head">App</div><nav class="nav">
+        <a class="nav-item" id="nav-geral"><i class="ti ti-adjustments"></i>Geral</a>
+        <a class="nav-item" id="nav-apar"><i class="ti ti-palette"></i>Aparência</a>
+        <a class="nav-item" id="nav-atalhos"><i class="ti ti-keyboard"></i>Atalhos</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Agentes e bots</div><nav class="nav">
+        <a class="nav-item selected" aria-current="page" id="nav-agentes"><i class="ti ti-plug-connected"></i>Agentes e contas<span class="count warn">1</span></a>
+        <a class="nav-item" id="nav-orq"><i class="ti ti-sitemap"></i>Orquestração</a>
+        <a class="nav-item" id="nav-bots"><i class="ti ti-robot"></i>Bots</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Conexões e segurança</div><nav class="nav">
+        <a class="nav-item" id="nav-conectores"><i class="ti ti-puzzle"></i>Conectores</a>
+        <a class="nav-item" id="nav-cofre"><i class="ti ti-lock"></i>Cofre de chaves</a>
+        <a class="nav-item" id="nav-perm"><i class="ti ti-shield-check"></i>Permissões</a>
+        <a class="nav-item" id="nav-remoto"><i class="ti ti-world-share"></i>Acesso remoto</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Histórico</div><nav class="nav">
+        <a class="nav-item" id="nav-uso"><i class="ti ti-chart-bar"></i>Uso e custo</a>
+        <a class="nav-item" id="nav-audit"><i class="ti ti-list-search"></i>Registro de auditoria</a>
+      </nav></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="set-col">
+      <h1 class="set-title">Agentes e contas</h1>
+      <p class="muted" style="margin:0;max-width:680px">Os agentes de linha de comando que o app usa, cada um com a sua conta. O app não cobra nada à parte: o uso sai da conta de cada agente.</p>
+      <div class="acards" id="cards">
+<section class="acard" id="a-claude" aria-label="Claude Code">
+  <div class="acard-head"><span class="logo"><i class="ti ti-sparkles"></i></span><div class="meta"><b>Claude Code</b><span class="cap" id="claude-sub">Conta Claude Max · v2.4.1 · C:\Users\Marcio\.local\bin\claude.exe</span></div><span class="st ok" id="claude-st"><i class="ti ti-circle-check"></i>conectado</span><button class="btn btn-sec btn-sm">Trocar conta</button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações"><i class="ti ti-dots"></i></button></div>
+  <div class="acard-grid">
+    <div id="claude-usage"><span class="lbl">Uso da conta</span><div class="usage"><div class="row"><span>Janela de 5 h</span><span class="cap">62% · volta às 16h</span></div><div class="meter"><i style="width:62%"></i></div></div><div class="usage"><div class="row"><span>Semana</span><span class="cap">38% · renova segunda</span></div><div class="meter"><i style="width:38%"></i></div></div></div>
+    <div><span class="lbl">Modelos</span><div class="mlist"><span class="chip def"><i class="ti ti-check"></i>Opus 5.5 · padrão</span><span class="chip">Sonnet 5.5</span><span class="chip">Haiku 5.5</span><span class="chip">Fable 5.2</span></div><div class="used-by">Usado por 4 bots, 3 sessões abertas e o orquestrador do perfil <b style="font-weight:500;color:var(--color-text)">Padrão</b>.</div></div>
+  </div>
+</section>
+<section class="acard" id="a-codex" aria-label="Codex">
+  <div class="acard-head"><span class="logo"><i class="ti ti-terminal-2"></i></span><div class="meta"><b>Codex</b><span class="cap">Instalado · v0.48 · ainda não entrou na conta</span></div><span class="st warn" id="codex-st">não conectado</span><span id="codex-acts"><button class="btn btn-ghost btn-sm">Usar chave de API</button> <button class="btn btn-pri btn-sm">Entrar com ChatGPT</button></span></div>
+  <div class="notice warn" id="codex-note"><i class="ti ti-alert-triangle"></i><span>O perfil Padrão usa o Codex como reserva do papel Revisão. Sem conta, a revisão fica sem reserva.</span></div>
+</section>
+<section class="acard" id="a-gemini" aria-label="Gemini CLI">
+  <div class="acard-head"><span class="logo"><i class="ti ti-brand-google"></i></span><div class="meta"><b>Gemini CLI</b><span class="cap">Não encontrado no PATH. Instale com <span class="mono">npm i -g @google/gemini-cli</span> e procure de novo.</span></div><span class="st">não instalado</span><button class="btn btn-ghost btn-sm">Procurar de novo</button></div>
+</section>
+<div class="acard add"><span class="logo"><i class="ti ti-plus"></i></span><span style="flex:1">Outro agente de linha de comando? Aponte o executável e o app tenta conversar com ele.</span><button class="btn btn-sec btn-sm">Adicionar agente</button></div>
+      </div>
+      <div class="set-row" id="limit-row"><div class="meta"><b>Quando um agente bater o limite</b><span class="cap">Vale para sessões, bots e subagentes. A troca aparece na conversa com Desfazer.</span></div><span class="scope"><button aria-pressed="true">Usar a reserva do perfil</button><button>Esperar e avisar</button></span></div>
+    </div>
+  </main>
+</div>
+<script src="08-agentes-contas-estados.js"></script>
+</body>
+</html>

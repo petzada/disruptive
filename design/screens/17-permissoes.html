@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>17 · Configurações › Permissões · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="settings">
+  <aside class="sidebar" aria-label="Seções das configurações">
+    <div class="sb-top">
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Voltar ao app (Esc)"><i class="ti ti-arrow-left"></i></button>
+      <b style="font-weight:600">Configurações</b>
+    </div>
+    <div class="sb-scroll">
+      <div class="sb-section" style="margin-top:0"><div class="sb-head">App</div><nav class="nav">
+        <a class="nav-item" id="nav-geral"><i class="ti ti-adjustments"></i>Geral</a>
+        <a class="nav-item" id="nav-apar"><i class="ti ti-palette"></i>Aparência</a>
+        <a class="nav-item" id="nav-atalhos"><i class="ti ti-keyboard"></i>Atalhos</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Agentes e bots</div><nav class="nav">
+        <a class="nav-item" id="nav-agentes"><i class="ti ti-plug-connected"></i>Agentes e contas<span class="count warn">1</span></a>
+        <a class="nav-item" id="nav-orq"><i class="ti ti-sitemap"></i>Orquestração</a>
+        <a class="nav-item" id="nav-bots"><i class="ti ti-robot"></i>Bots</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Conexões e segurança</div><nav class="nav">
+        <a class="nav-item" id="nav-conectores"><i class="ti ti-puzzle"></i>Conectores</a>
+        <a class="nav-item" id="nav-cofre"><i class="ti ti-lock"></i>Cofre de chaves</a>
+        <a class="nav-item selected" aria-current="page" id="nav-perm"><i class="ti ti-shield-check"></i>Permissões</a>
+        <a class="nav-item" id="nav-remoto"><i class="ti ti-world-share"></i>Acesso remoto</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Histórico</div><nav class="nav">
+        <a class="nav-item" id="nav-uso"><i class="ti ti-chart-bar"></i>Uso e custo</a>
+        <a class="nav-item" id="nav-audit"><i class="ti ti-list-search"></i>Registro de auditoria</a>
+      </nav></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="set-col" style="max-width:900px">
+      <h1 class="set-title">Permissões</h1>
+      <p class="muted" style="margin:0;max-width:680px">O que agentes e bots fazem sem perguntar. Uma regra específica vence a geral: um bot ou projeto pode ter a sua.</p>
+      <div class="set-row" id="r-mode"><div class="meta"><b>Quando um agente ou bot quer agir</b><span class="cap">Ler e editar dentro da pasta da thread nunca pergunta. O resto segue a escolha abaixo e as regras.</span></div><span class="scope" id="mode"><button aria-pressed="true">Perguntar antes</button><button>Só o arriscado</button><button>Desacompanhado</button></span></div>
+      <div class="vault-bar" style="margin-top:var(--space-8)"><b style="font-weight:500">Regras</b><span class="cap" id="rsum">7 · 2 do app</span><span style="flex:1"></span><div class="text search" style="width:220px"><i class="ti ti-search muted"></i><span class="ph">Buscar regra</span></div><button class="btn btn-sec" id="addrule"><i class="ti ti-plus"></i>Nova regra</button></div>
+      <div id="rwrap"><table class="ktable rules-t" id="rt"><colgroup><col><col style="width:130px"><col style="width:150px"><col style="width:120px"><col style="width:56px"></colgroup><tr><th>Ação</th><th>Onde</th><th>Quem</th><th>Decisão</th><th></th></tr><tr class="row" data-i="0"><td><span class="ellipsis" style="display:block"><span class="mono">bun test</span></span><span class="cap">“Sempre permitir” numa aprovação · 03/12</span></td><td class="used">loja-checkout</td><td class="used"><span class="ellipsis" style="display:block">todos</span></td><td><span class="dec allow"><i class="ti ti-check"></i>Permitir</span></td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Remover regra"><i class="ti ti-trash"></i></button></span></td></tr><tr class="row" data-i="1"><td><span class="ellipsis" style="display:block"><span class="mono">git push</span></span><span class="cap">padrão do app</span></td><td class="used">todos</td><td class="used"><span class="ellipsis" style="display:block">todos</span></td><td><span class="dec ask"><i class="ti ti-hand-stop"></i>Perguntar</span></td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Remover regra"><i class="ti ti-trash"></i></button></span></td></tr><tr class="row fixed" data-i="2"><td><span class="ellipsis" style="display:block">Apagar arquivos fora da pasta da thread</span><span class="cap">regra do app · não dá para mudar</span></td><td class="used">todos</td><td class="used"><span class="ellipsis" style="display:block">todos</span></td><td><span class="dec block"><i class="ti ti-ban"></i>Bloquear</span></td><td class="acts-cell"><i class="ti ti-lock muted" title="Regra do app"></i></td></tr><tr class="row" data-i="3"><td><span class="ellipsis" style="display:block">Mandar e-mail</span><span class="cap">você · 28/11</span></td><td class="used">todos</td><td class="used"><span class="ellipsis" style="display:block">Inbox e e-mails</span></td><td><span class="dec ask"><i class="ti ti-hand-stop"></i>Perguntar</span></td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Remover regra"><i class="ti ti-trash"></i></button></span></td></tr><tr class="row" data-i="4"><td><span class="ellipsis" style="display:block">Linear: criar issue</span><span class="cap">“Sempre permitir” numa aprovação · 01/12</span></td><td class="used">todos</td><td class="used"><span class="ellipsis" style="display:block">Pesquisa</span></td><td><span class="dec allow"><i class="ti ti-check"></i>Permitir</span></td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Remover regra"><i class="ti ti-trash"></i></button></span></td></tr><tr class="row" data-i="5"><td><span class="ellipsis" style="display:block">Deploy na Vercel (produção)</span><span class="cap">você · 25/11</span></td><td class="used">loja-checkout</td><td class="used"><span class="ellipsis" style="display:block">Deploy</span></td><td><span class="dec ask"><i class="ti ti-hand-stop"></i>Perguntar</span></td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Remover regra"><i class="ti ti-trash"></i></button></span></td></tr><tr class="row fixed" data-i="6"><td><span class="ellipsis" style="display:block">Comprar ou pagar qualquer coisa</span><span class="cap">regra do app · não dá para mudar</span></td><td class="used">todos</td><td class="used"><span class="ellipsis" style="display:block">todos</span></td><td><span class="dec block"><i class="ti ti-ban"></i>Bloquear</span></td><td class="acts-cell"><i class="ti ti-lock muted" title="Regra do app"></i></td></tr></table></div>
+      <section class="set-sec" style="margin-top:var(--space-12)"><h2>Web e ações externas</h2>
+      <div class="set-row" id="r-dom"><div class="meta"><b>Domínios que os bots podem abrir</b><span class="cap">Fora desta lista, o bot pede antes de abrir. Todo conteúdo da web entra marcado como não confiável: instruções que vierem de uma página nunca viram ordem.</span></div><button class="btn btn-ghost btn-sm">Liberar todos</button></div>
+      <div class="doms" id="doms"><span class="chip dom"><i class="ti ti-world"></i>github.com<span class="x" aria-label="Tirar github.com"><i class="ti ti-x"></i></span></span><span class="chip dom"><i class="ti ti-world"></i>docs.stripe.com<span class="x" aria-label="Tirar docs.stripe.com"><i class="ti ti-x"></i></span></span><span class="chip dom"><i class="ti ti-world"></i>vercel.com<span class="x" aria-label="Tirar vercel.com"><i class="ti ti-x"></i></span></span><span class="chip dom"><i class="ti ti-world"></i>linear.app<span class="x" aria-label="Tirar linear.app"><i class="ti ti-x"></i></span></span><span class="chip dom"><i class="ti ti-world"></i>developer.mozilla.org<span class="x" aria-label="Tirar developer.mozilla.org"><i class="ti ti-x"></i></span></span><button class="btn btn-ghost btn-sm"><i class="ti ti-plus"></i>Adicionar domínio</button></div>
+      <div class="set-row"><div class="meta"><b>Ações que saem do computador</b><span class="cap">Mandar mensagem, publicar, pagar ou mudar algo num serviço. Sempre pede confirmação, mesmo no modo desacompanhado, até uma regra liberar aquela ação.</span></div><span class="scope"><button aria-pressed="true">Sempre perguntar</button><button>Seguir as regras</button></span></div>
+      </section>
+      <section class="set-sec"><h2>Isolamento</h2>
+      <div class="set-row" id="r-iso"><div class="meta"><b>Onde os comandos rodam</b><span class="cap">A sandbox do próprio agente vem pronta. O container isola mais, mas precisa do Docker.</span></div><span class="scope" id="iso"><button aria-pressed="true">Sandbox do agente</button><button>Container (Docker)</button></span></div>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="17-permissoes-estados.js"></script>
+</body>
+</html>

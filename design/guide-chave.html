@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Cartão de chave</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-6); --ground: var(--color-canvas); }
+  .scene .card { max-width: 680px; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-5); }
+  .lab { font-size: var(--text-caption); color: var(--color-text-muted); margin-bottom: 6px; }
+  .stack .card { margin: 0; }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Cartão de chave</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Quando um trabalho precisa de uma chave (MCP, API, deploy), quem está trabalhando pede num cartão. Pode ser o agente da sessão ou um bot. A chave vai para o cofre do app, separada por projeto, e é oferecida de novo nas próximas conexões. Classes <code class="mono">.card.keycard</code>, <code class="mono">.saved-key</code>, <code class="mono">.scope</code> e <code class="mono">.secret</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Cabeçalho neutro, não âmbar</b>: pedir uma chave é rotina, não uma decisão arriscada. A chave no ícone (ou o robô, quando é um bot) diz quem pede.</p>
+      <p><b>Diz para quê</b> antes de pedir: a linha Para nomeia o serviço e a tarefa.</p>
+      <p><b>O valor nunca aparece</b>: o campo mostra o prefixo e os 4 últimos caracteres. O modelo recebe só a referência <span class="mono">{{vault:projeto/NOME}}</span>, e o valor entra como variável de ambiente ou na config do MCP.</p>
+      <p><b>Guardar para</b> começa em "só este projeto". "Todos os projetos" é uma escolha sua.</p>
+      <p><b>Uma primária</b>, desligada até haver uma chave.</p>
+    </div>
+    <div>
+      <h2>Exemplo · pedido novo</h2>
+      <div class="scene"><div class="card keycard"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess precisa de STRIPE_SECRET_KEY</b><span style="flex:1"></span><span class="cap">servidor MCP stripe</span></div><div class="card-body"><dl class="kv"><dt>Para</dt><dd>Conectar o MCP <span class="mono">stripe</span> e rodar os testes de webhook</dd><dt>Chave</dt><dd><div class="field-row"><div class="text"><span class="ph">sk_test_…</span></div><button class="btn btn-sec">Colar</button></div><div class="cap" style="margin-top:4px">Vai para o cofre do app. O modelo só recebe a referência, nunca o valor.</div></dd><dt>Guardar para</dt><dd><span class="scope"><button aria-pressed="true">Só loja-checkout</button><button>Todos os projetos</button></span></dd></dl><div class="card-actions"><button class="btn btn-pri" disabled>Salvar no cofre e usar</button><button class="btn btn-ghost">Agora não</button></div></div></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Já está no cofre</b>: o cartão abre com a chave salva já escolhida, em anil como uma seleção. Um Enter usa.</p>
+      <p><b>Em outro projeto</b>: a chave aparece em cinza, porque ainda não vale aqui. "Usar aqui também" copia a referência para este projeto.</p>
+      <p><b>Pedido da sessão</b>: sem bot, o ícone de chave vai no lugar do robô e o título diz só o que falta.</p>
+      <p><b>Cofre trancado</b>: antes de pedir qualquer coisa, o cartão pede o desbloqueio, que abre o prompt do sistema.</p>
+    </div>
+    <div>
+      <h2>Variantes</h2>
+      <div class="scene stack">
+        <div><div class="lab">já está no cofre</div><div class="card keycard"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess precisa de STRIPE_SECRET_KEY</b><span style="flex:1"></span><span class="cap">servidor MCP stripe</span></div><div class="card-body"><dl class="kv"><dt>Para</dt><dd>Conectar o MCP <span class="mono">stripe</span> e rodar os testes de webhook</dd><dt>Já está no cofre</dt><dd><div class="saved-key"><i class="ti ti-lock"></i><span class="mono">STRIPE_SECRET_KEY</span><span class="cap">loja-checkout · <span class="secret">••••4f2a</span> · salva em 12/11</span></div></dd></dl><div class="card-actions"><button class="btn btn-pri">Usar esta<kbd>Ctrl ↵</kbd></button><button class="btn btn-ghost">Usar outra chave</button></div></div></div></div>
+        <div><div class="lab">salva em outro projeto</div><div class="card keycard"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess precisa de STRIPE_SECRET_KEY</b><span style="flex:1"></span><span class="cap">servidor MCP stripe</span></div><div class="card-body"><dl class="kv"><dt>Para</dt><dd>Conectar o MCP <span class="mono">stripe</span> e rodar os testes de webhook</dd><dt>Em outro projeto</dt><dd><div class="saved-key other"><i class="ti ti-lock"></i><span class="mono">STRIPE_SECRET_KEY</span><span class="cap">disruptive-app · <span class="secret">••••91bd</span> · salva em 02/10</span></div></dd></dl><div class="card-actions"><button class="btn btn-pri">Usar aqui também</button><button class="btn btn-sec">Colar outra</button></div></div></div></div>
+        <div><div class="lab">pedido da sessão (sem bot)</div><div class="card keycard"><div class="card-head"><i class="ti ti-key"></i><b>Chave necessária: VERCEL_TOKEN</b><span style="flex:1"></span><span class="cap">deploy · vercel</span></div><div class="card-body"><dl class="kv"><dt>Para</dt><dd>Fazer o deploy de teste na Vercel</dd><dt>Chave</dt><dd><div class="field-row"><div class="text"><span class="ph">Token da Vercel</span></div><button class="btn btn-sec">Colar</button></div></dd><dt>Guardar para</dt><dd><span class="scope"><button aria-pressed="true">Só loja-checkout</button><button>Todos os projetos</button></span></dd></dl><div class="card-actions"><button class="btn btn-pri" disabled>Salvar no cofre e usar</button><button class="btn btn-ghost">Agora não</button></div></div></div></div>
+        <div><div class="lab">cofre trancado</div><div class="card keycard"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess precisa de STRIPE_SECRET_KEY</b><span style="flex:1"></span><span class="cap">servidor MCP stripe</span></div><div class="card-body"><dl class="kv"><dt>Para</dt><dd>Conectar o MCP <span class="mono">stripe</span> e rodar os testes de webhook</dd></dl><div class="notice"><i class="ti ti-lock"></i><span>O cofre do sistema está trancado. Desbloqueie para usar ou salvar chaves.</span></div><div class="card-actions"><button class="btn btn-pri">Desbloquear o cofre</button><button class="btn btn-ghost">Agora não</button></div></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Colada</b>: o campo mascara na hora e a primária liga. O botão Colar vira Colar outra.</p>
+      <p><b>Formato estranho</b>: só avisa, em âmbar, e não bloqueia. Você pode ter um motivo.</p>
+      <p><b>Salvando</b>: a chave é testada com o serviço antes de ir para o cofre. A primária carrega com a mesma largura e o resto fica desabilitado.</p>
+      <p><b>Recusada</b>: o erro do serviço, com o código e Ver log. Uma chave ruim nunca é salva.</p>
+      <p><b>Resolvido</b>: o cartão encolhe para uma linha. Salva leva Ver no cofre. "Agora não" diz o que ficou sem fazer e deixa fornecer depois.</p>
+    </div>
+    <div>
+      <h2>Estados</h2>
+      <div class="scene stack">
+        <div><div class="lab">colada</div><div class="card keycard"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess precisa de STRIPE_SECRET_KEY</b><span style="flex:1"></span><span class="cap">servidor MCP stripe</span></div><div class="card-body"><dl class="kv"><dt>Para</dt><dd>Conectar o MCP <span class="mono">stripe</span> e rodar os testes de webhook</dd><dt>Chave</dt><dd><div class="field-row"><div class="text"><span class="secret">sk_test_••••••••••••4f2a</span></div><button class="btn btn-sec">Colar outra</button></div><div class="cap" style="margin-top:4px">Vai para o cofre do app. O modelo só recebe a referência, nunca o valor.</div></dd><dt>Guardar para</dt><dd><span class="scope"><button aria-pressed="true">Só loja-checkout</button><button>Todos os projetos</button></span></dd></dl><div class="card-actions"><button class="btn btn-pri">Salvar no cofre e usar<kbd>Ctrl ↵</kbd></button><button class="btn btn-ghost">Agora não</button></div></div></div></div>
+        <div><div class="lab">formato estranho</div><div class="card keycard"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess precisa de STRIPE_SECRET_KEY</b><span style="flex:1"></span><span class="cap">servidor MCP stripe</span></div><div class="card-body"><dl class="kv"><dt>Para</dt><dd>Conectar o MCP <span class="mono">stripe</span> e rodar os testes de webhook</dd><dt>Chave</dt><dd><div class="field-row"><div class="text warn"><span class="secret">sk_live_••••••••••••77e1</span></div><button class="btn btn-sec">Colar outra</button></div><div class="field"><div class="msg warn" style="margin-top:4px"><i class="ti ti-alert-triangle"></i><span>Isso parece uma chave de produção (<span class="mono">sk_live_</span>). Os testes podem cobrar de verdade.</span></div></div></dd><dt>Guardar para</dt><dd><span class="scope"><button aria-pressed="true">Só loja-checkout</button><button>Todos os projetos</button></span></dd></dl><div class="card-actions"><button class="btn btn-pri">Salvar no cofre e usar</button><button class="btn btn-ghost">Agora não</button></div></div></div></div>
+        <div><div class="lab">salvando</div><div class="card keycard"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess precisa de STRIPE_SECRET_KEY</b><span style="flex:1"></span><span class="cap">servidor MCP stripe</span></div><div class="card-body"><dl class="kv"><dt>Para</dt><dd>Conectar o MCP <span class="mono">stripe</span> e rodar os testes de webhook</dd><dt>Chave</dt><dd><div class="field-row"><div class="text" aria-disabled="true"><span class="secret">sk_test_••••••••••••4f2a</span></div><button class="btn btn-sec" disabled>Colar outra</button></div><div class="cap" style="margin-top:4px">Testando a chave com a Stripe…</div></dd><dt>Guardar para</dt><dd><span class="scope"><button aria-pressed="true" disabled>Só loja-checkout</button><button disabled>Todos os projetos</button></span></dd></dl><div class="card-actions"><button class="btn btn-pri is-loading"><span>Salvar no cofre e usar</span></button><button class="btn btn-ghost" disabled>Agora não</button></div></div></div></div>
+        <div><div class="lab">recusada</div><div class="card keycard"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><b>Tess precisa de STRIPE_SECRET_KEY</b><span style="flex:1"></span><span class="cap">servidor MCP stripe</span></div><div class="card-body"><dl class="kv"><dt>Para</dt><dd>Conectar o MCP <span class="mono">stripe</span> e rodar os testes de webhook</dd><dt>Chave</dt><dd><div class="field-row"><div class="text err"><span class="secret">sk_test_••••••••••••c0de</span></div><button class="btn btn-sec">Colar outra</button></div><div class="field"><div class="msg err" style="margin-top:4px"><i class="ti ti-alert-circle"></i><span>A Stripe recusou a chave (401 · invalid_api_key). Ela não foi salva. <a>Ver log</a></span></div></div></dd></dl><div class="card-actions"><button class="btn btn-pri" disabled>Salvar no cofre e usar</button><button class="btn btn-ghost">Agora não</button></div></div></div></div>
+        <div><div class="lab">salva, e o que o agente vê</div><div class="card resolved done"><div class="card-head"><i class="ti ti-lock"></i><span class="ellipsis"><span class="mono">STRIPE_SECRET_KEY</span> salva no cofre · loja-checkout · <span class="secret">••••4f2a</span></span><span style="flex:1"></span><a class="link cap" style="text-decoration:underline">Ver no cofre</a></div></div><div style="margin-top:var(--space-3)"><div class="steps"><div class="step done"><i class="ti ti-circle-check"></i>Conectou o MCP <span class="mono">stripe</span> com <span class="mono">{{vault:loja-checkout/STRIPE_SECRET_KEY}}</span><span class="right">3s</span></div></div></div></div>
+        <div><div class="lab">agora não</div><div class="card resolved"><div class="card-head"><i class="ti ti-key-off"></i><span class="ellipsis">Chave não fornecida: <span class="mono">STRIPE_SECRET_KEY</span>. A Tess seguiu sem os testes de webhook.</span><span style="flex:1"></span><a class="link cap" style="text-decoration:underline">Fornecer agora</a></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Escopo</b> é um seletor de dois lados. O escolhido ganha fundo e borda. O hover só escurece o texto, o foco pelo teclado mostra o anel e o desabilitado fica apagado.</p>
+      <p><b>Chave salva</b> não é clicável sozinha: é o valor escolhido. Anil quando vale aqui, cinza quando é de outro projeto.</p>
+    </div>
+    <div>
+      <h2>Peças · estados</h2>
+      <table class="m"><tr><th style="width:180px">escopo</th><th></th></tr><tr><td class="cap">normal</td><td><span class="scope"><button aria-pressed="true">Só loja-checkout</button><button class="">Todos os projetos</button></span></td></tr><tr><td class="cap">hover em "Todos"</td><td><span class="scope"><button aria-pressed="true">Só loja-checkout</button><button class="is-hover">Todos os projetos</button></span></td></tr><tr><td class="cap">foco em "Todos"</td><td><span class="scope"><button aria-pressed="true">Só loja-checkout</button><button class="is-focus">Todos os projetos</button></span></td></tr><tr><td class="cap">desabilitado (salvando)</td><td><span class="scope"><button aria-pressed="true" disabled>Só loja-checkout</button><button class="" disabled>Todos os projetos</button></span></td></tr></table>
+      <table class="m" style="margin-top:var(--space-4)">
+        <tr><th></th><th>vale aqui</th><th>outro projeto</th></tr>
+        <tr><td class="cap">chave salva</td><td><div class="saved-key"><i class="ti ti-lock"></i><span class="mono">STRIPE_SECRET_KEY</span></div></td><td><div class="saved-key other"><i class="ti ti-lock"></i><span class="mono">STRIPE_SECRET_KEY</span></div></td></tr>
+      </table>
+    </div>
+  </section>
+</div>
+</body>
+</html>

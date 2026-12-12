@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Escolha de cor e acessório</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-6); }
+  .ex { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: var(--space-6); align-items: start; }
+  .ex .pv { text-align: center; padding: var(--space-4); border: 1px solid var(--color-divider); border-radius: var(--radius-xl); background: var(--color-surface); }
+  .ex .pv .nm { font-weight: var(--weight-medium); margin-top: var(--space-2); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: center; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); }
+  table.m th:first-child, table.m td:first-child { text-align: left; }
+  table.m td.na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+  .one { display: inline-flex; padding: 6px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Escolha de cor e acessório</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Os dois grupos que montam o rosto de um bot: 8 cores × 8 acessórios. As cores e o robô vêm do <a href="guide-avatar.html" style="color:inherit">guia do personagem</a>. Classes <code class="mono">.swatches</code>/<code class="mono">.swatch</code> (<code class="mono">.taken</code>) e <code class="mono">.accs</code>/<code class="mono">.acc</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Cada grupo é um rádio</b>: sempre tem um escolhido. Setas andam dentro do grupo, Tab pula para o próximo.</p>
+      <p><b>O acessório já aparece na cor escolhida</b>, para você ver o rosto inteiro antes de decidir. A prévia ao lado muda na hora.</p>
+      <p><b>Cor usada por outro bot ganha um pontinho</b>, mas continua disponível: são só 8 cores. O que gera aviso é repetir cor e acessório juntos, porque aí os dois bots ficam iguais na sidebar.</p>
+      <p><b>O aviso não impede criar.</b> Ele vem embaixo do grupo de acessório, no lugar da ajuda, como no campo de formulário.</p>
+    </div>
+    <div>
+      <h2>Exemplo</h2>
+      <div class="scene ex">
+        <div style="display:flex;flex-direction:column;gap:var(--space-5)">
+          <div class="field"><span class="label">Cor</span><div class="swatches" role="radiogroup" aria-label="Cor" id="sw"></div><span class="help">O pontinho marca as cores que outros bots já usam.</span></div>
+          <div class="field"><span class="label">Acessório</span><div class="accs" role="radiogroup" aria-label="Acessório" id="ac"></div></div>
+        </div>
+        <div class="pv"><span class="bot xl c-teal" data-kind="dish" data-state="free" data-name="Tess · QA"></span><div class="nm">Tess · QA</div><span class="cap">prévia ao vivo</span></div>
+      </div>
+      <h3>Rosto igual ao de outro bot</h3>
+      <div class="scene">
+        <div class="field"><span class="label">Acessório</span><div class="accs" role="radiogroup" aria-label="Acessório" id="ac2"></div><div class="msg warn"><i class="ti ti-alert-triangle"></i><span>Mesma cor e acessório da Maria Fernanda: dá para confundir na sidebar. Não impede de criar.</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Cor</b>: hover mostra um anel cinza; escolhida mostra o anel na cor do texto. O anel fica fora da bolinha, para a cor nunca mudar.</p>
+      <p><b>Acessório</b>: segue o botão com borda. Hover escurece a borda; escolhido ganha borda primária e fundo de seleção, mais forte que o hover.</p>
+      <p><b>Foco</b> só pelo teclado: anel azul fora da peça.</p>
+      <p><b>Desabilitado</b> enquanto o bot está sendo criado ou salvo: a escolha continua visível, mais apagada.</p>
+    </div>
+    <div>
+      <h2>Estados</h2>
+      <table class="m">
+        <tr><th>Peça</th><th>normal</th><th>hover</th><th>pressionado</th><th>escolhido</th><th>foco</th><th>usada por outro</th><th>usada e escolhida</th><th>desabilitado</th></tr>
+        <tr><td>Cor</td>
+          <td><span class="one"><button class="swatch c-violet" role="radio" aria-checked="false" aria-label="Violeta"></button></span></td>
+          <td><span class="one"><button class="swatch c-violet is-hover" role="radio" aria-checked="false" aria-label="Violeta"></button></span></td>
+          <td class="na">igual ao hover</td>
+          <td><span class="one"><button class="swatch c-violet" role="radio" aria-checked="true" aria-label="Violeta"></button></span></td>
+          <td><span class="one"><button class="swatch c-violet is-focus" role="radio" aria-checked="true" aria-label="Violeta"></button></span></td>
+          <td><span class="one"><button class="swatch c-coral taken" role="radio" aria-checked="false" aria-label="Coral, já usada"></button></span></td>
+          <td><span class="one"><button class="swatch c-coral taken" role="radio" aria-checked="true" aria-label="Coral, já usada"></button></span></td>
+          <td><span class="one"><button class="swatch c-violet" role="radio" aria-checked="true" aria-label="Violeta" disabled></button></span></td></tr>
+        <tr><td>Acessório</td>
+          <td><button class="acc" role="radio" aria-checked="false" aria-label="Duas antenas"><span class="bot lg c-violet" data-kind="twin" data-state="free" data-name="Duas antenas"></span></button></td>
+          <td><button class="acc is-hover" role="radio" aria-checked="false" aria-label="Duas antenas"><span class="bot lg c-violet" data-kind="twin" data-state="free" data-name="Duas antenas"></span></button></td>
+          <td><button class="acc is-pressed" role="radio" aria-checked="false" aria-label="Duas antenas"><span class="bot lg c-violet" data-kind="twin" data-state="free" data-name="Duas antenas"></span></button></td>
+          <td><button class="acc" role="radio" aria-checked="true" aria-label="Duas antenas"><span class="bot lg c-violet" data-kind="twin" data-state="free" data-name="Duas antenas"></span></button></td>
+          <td><button class="acc is-focus" role="radio" aria-checked="true" aria-label="Duas antenas"><span class="bot lg c-violet" data-kind="twin" data-state="free" data-name="Duas antenas"></span></button></td>
+          <td class="na">não se aplica: o aviso é do rosto inteiro</td>
+          <td class="na">—</td>
+          <td><button class="acc" role="radio" aria-checked="true" aria-label="Duas antenas" disabled><span class="bot lg c-violet" data-kind="twin" data-state="free" data-name="Duas antenas"></span></button></td></tr>
+      </table>
+    </div>
+  </section>
+</div>
+<script>
+  const COLORS = ["coral","amber","lime","teal","sky","violet","magenta","slate"], TAKEN = ["coral","amber","sky","violet","slate"];
+  const KINDS = { antenna: "Antena", ears: "Orelhas", bulb: "Lâmpada", dish: "Prato", prop: "Hélice", twin: "Duas antenas", visor: "Viseira", bolt: "Parafusos" };
+  document.getElementById("sw").innerHTML = COLORS.map(c => `<button class="swatch c-${c}${TAKEN.includes(c) ? " taken" : ""}" role="radio" aria-checked="${c === "teal"}" aria-label="${c}"></button>`).join("");
+  const accs = (c, sel) => Object.entries(KINDS).map(([k, n]) => `<button class="acc" role="radio" aria-checked="${k === sel}" aria-label="${n}"><span class="bot lg c-${c}" data-kind="${k}" data-state="free" data-name="${n}"></span></button>`).join("");
+  document.getElementById("ac").innerHTML = accs("teal", "dish");
+  document.getElementById("ac2").innerHTML = accs("coral", "antenna");
+</script>
+</body>
+</html>

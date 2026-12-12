@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>11 · Revisar mudanças · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="app no-panel">
+  <aside class="sidebar" aria-label="Navegação">
+    <div class="sb-top">
+      <div class="mark">D</div>
+      <b style="font-weight:600">Disruptive</b>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Recolher sidebar"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
+    </div>
+    <div class="sb-scroll">
+      <nav class="nav">
+        <a class="nav-item"><i class="ti ti-square-rounded-plus"></i>Nova sessão<span class="count"><kbd>Ctrl N</kbd></span></a>
+        <a class="nav-item"><i class="ti ti-hand-stop"></i>Aprovações<span class="count warn">5</span></a>
+        <a class="nav-item"><i class="ti ti-calendar-time"></i>Tarefas agendadas<span class="count">3</span></a>
+        <a class="nav-item"><i class="ti ti-search"></i>Buscar<span class="count"><kbd>Ctrl K</kbd></span></a>
+      </nav>
+
+      <div class="sb-section">
+        <div class="sb-head">Recentes</div>
+        <div class="project"><i class="ti ti-folder"></i><span class="ellipsis">loja-checkout</span></div>
+        <div class="nav">
+          <a class="nav-item thread selected"><span class="ellipsis">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</span><span class="pip warn" title="Aguardando você"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span></a>
+          <a class="nav-item thread"><span class="ellipsis">Testes e2e do carrinho em mobile</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">disruptive-app</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Port do cliente do Codex app-server para Bun</span><span class="pip busy" title="Trabalhando"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Tokens de design no SolidJS</span></a>
+          <a class="nav-item thread"><span class="ellipsis">ADR de stack</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">documentacao-interna-plataforma-pagamentos-latam</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Revisar glossário</span></a>
+        </div>
+        <div class="nav" style="margin-top:2px"><a class="nav-item muted"><i class="ti ti-chevron-down"></i>Mais projetos (9)</a></div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Bots <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar bot"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item"><span class="bot c-teal" data-kind="dish" data-state="working" data-name="Tess · QA"></span><span class="ellipsis">Tess · QA</span></a>
+          <a class="nav-item"><span class="bot c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda Revisora de Pull Requests"></span><span class="ellipsis">Maria Fernanda Revisora de Pull Requests</span><span class="pip warn"></span></a>
+          <a class="nav-item"><span class="bot c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span></a>
+          <a class="nav-item"><span class="bot c-amber" data-kind="ears" data-state="free" data-name="Inbox e e-mails"></span><span class="ellipsis">Inbox e e-mails</span></a>
+          <a class="nav-item"><span class="bot c-sky" data-kind="prop" data-state="err" data-name="Deploy"></span><span class="ellipsis">Deploy</span></a>
+          <a class="nav-item"><span class="bot c-slate" data-kind="bulb" data-state="off" data-name="Docs"></span><span class="ellipsis">Docs</span></a>
+        </div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Canais <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar canal"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">pesquisa-concorrentes-ade</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">bugs-producao</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">ideias</span></a>
+        </div>
+      </div>
+    </div>
+    <div class="sb-foot">
+      <span class="avatar">MP</span>
+      <span class="small ellipsis">Marcio</span>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Configurações"><i class="ti ti-settings"></i></button>
+    </div>
+  </aside>
+  <main class="main">
+    <nav class="stabs" aria-label="Sessões abertas">
+      <a class="stab active" title="Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis · aguardando você"><span class="st wait"><i class="ti ti-hand-stop"></i></span><span class="t">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <a class="stab" title="Port do cliente do Codex app-server · trabalhando"><span class="st"><span class="spin"></span></span><span class="t">Port do cliente do Codex app-server</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <a class="stab" title="Migrar webhooks do Stripe para a fila nova · terminou, não vista"><span class="st new"></span><span class="t">Migrar webhooks do Stripe para a fila nova</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <a class="stab preview" title="Revisar glossário · prévia: o próximo clique na sidebar troca esta aba"><span class="st idle"><i class="ti ti-sparkles"></i></span><span class="t">Revisar glossário</span><span class="x" aria-label="Fechar"><i class="ti ti-x"></i></span></a>
+      <span class="tail"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Nova sessão (Ctrl+N)"><i class="ti ti-plus"></i></button></span>
+    </nav>
+    <header class="thread-head">
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Voltar à conversa (Esc)"><i class="ti ti-arrow-left"></i></button>
+      <div style="display:flex;flex-direction:column;line-height:1.25;min-width:0"><b style="font-weight:500;font-size:var(--text-small)">Revisar mudanças</b><span class="cap ellipsis" id="hsub">Corrigir cálculo de imposto no checkout · 6 arquivos · <span class="add">+146</span> <span class="del">−37</span></span></div>
+      <span class="chip"><i class="ti ti-git-branch"></i>fix/checkout-tax → main</span>
+      <span style="flex:1"></span>
+      <span id="hact"><button class="btn btn-sec btn-sm">Pedir mudanças ao agente</button> <button class="btn btn-pri btn-sm" id="prbtn"><i class="ti ti-git-pull-request"></i>Abrir PR</button></span>
+    </header>
+    <div class="review">
+      <nav class="rv-files" aria-label="Arquivos mudados" id="tree"><div class="p-title"><span>6 arquivos</span><span>2 vistos</span></div><div class="file selected" data-i="0"><i class="ti ti-file-code"></i><span class="ellipsis">tax.ts</span><span class="delta"><span class="add">+48</span> <span class="del">−21</span></span></div><div class="file" data-i="1"><i class="ti ti-file-code"></i><span class="ellipsis">discount.ts</span><span class="delta"><span class="add">+12</span> <span class="del">−16</span></span></div><div class="file" data-i="2"><i class="ti ti-file-code"></i><span class="ellipsis">tax.test.ts</span><span class="delta"><span class="badge new">novo</span></span></div><div class="file" data-i="3"><i class="ti ti-file-code"></i><span class="ellipsis">pedidos-cupom-100-frete-gratis.json</span><span class="delta"><span class="badge new">novo</span></span></div><div class="file done" data-i="4"><i class="ti ti-circle-check seen"></i><span class="ellipsis">CHANGELOG.md</span><span class="delta"><span class="add">+3</span></span></div><div class="file done" data-i="5"><i class="ti ti-circle-check seen"></i><span class="ellipsis">package.json</span><span class="delta"><span class="add">+1</span></span></div><div class="cap" style="margin-top:var(--space-4)">Comentários no diff vão para o agente como mensagem, com o trecho junto.</div></nav>
+      <div class="rv-main" id="diff">
+        <div id="top"></div>
+        <section class="dfile" id="f1"><div class="dfile-head"><i class="ti ti-chevron-down muted"></i><span class="mono ellipsis">src/checkout/tax.ts</span><span class="delta"><span class="add">+48</span> <span class="del">−21</span></span><button class="btn btn-ghost btn-sm seen-btn"><i class="ti ti-square"></i>Visto</button></div><div class="dhunk">@@ -12,5 +12,8 @@ calcTax</div><div class="dlines"><div class="dl"><span class="n">12</span><span class="n">12</span><span class="s"> </span><span class="c">export function calcTax(order: Order, rules: TaxRules): Money {</span></div><div class="dl r"><span class="n">13</span><span class="n"></span><span class="s">-</span><span class="c">  const base = order.subtotal + order.shipping;</span></div><div class="dl r"><span class="n">14</span><span class="n"></span><span class="s">-</span><span class="c">  const tax = base * rules.rate(order.state);</span></div><div class="dl a"><span class="n"></span><span class="n">13</span><span class="s">+</span><span class="c">  // imposto depois do cupom, e frete grátis não entra na base</span></div><div class="dl a"><span class="n"></span><span class="n">14</span><span class="s">+</span><span class="c">  const discounted = applyCoupon(order.subtotal, order.coupon);</span></div><div class="dl a"><span class="n"></span><span class="n">15</span><span class="s">+</span><span class="c">  const shipping = order.freeShipping ? 0 : order.shipping;</span></div><div class="dl a"><span class="n"></span><span class="n">16</span><span class="s">+</span><span class="c">  const base = Math.max(0, discounted + shipping);</span></div></div><div class="dlines"><div class="dl a is-hover"><span class="n"></span><span class="n">17</span><span class="s">+</span><span class="c">  const tax = roundHalfUp(base * rules.rate(order.state), 2);</span></div><div class="dcomment" id="cm1"><div class="who"><span class="avatar sm">MP</span><b>Você</b><span class="cap">14h16 · sobre a versão anterior desta linha</span></div>Por que roundHalfEven? A nota fiscal arredonda para cima no centavo.</div>
+<div class="dcomment"><div class="who"><span class="avatar sm agent"><i class="ti ti-sparkles"></i></span><b>Claude Code</b><span class="cap">14h17</span></div>A SEFAZ usa arredondamento comercial (meio para cima). Troquei para <span class="mono">roundHalfUp</span> e adicionei o caso R$ 0,005 no teste.<div class="acts"><span class="badge new">corrigido</span><a class="link cap">ver a mudança</a></div></div><div class="dl"><span class="n">15</span><span class="n">18</span><span class="s"> </span><span class="c">  return money(tax, order.currency);</span></div><div class="dl"><span class="n">16</span><span class="n">19</span><span class="s"> </span><span class="c">}</span></div></div></section>
+        <section class="dfile" id="f2"><div class="dfile-head"><i class="ti ti-chevron-down muted"></i><span class="mono ellipsis">src/checkout/discount.ts</span><span class="delta"><span class="add">+12</span> <span class="del">−16</span></span><button class="btn btn-ghost btn-sm seen-btn"><i class="ti ti-square"></i>Visto</button></div><div class="dhunk">@@ -40,3 +40,3 @@ applyCoupon</div><div class="dlines"><div class="dl"><span class="n">40</span><span class="n">40</span><span class="s"> </span><span class="c">export function applyCoupon(subtotal: Money, coupon?: Coupon) {</span></div><div class="dl r"><span class="n">41</span><span class="n"></span><span class="s">-</span><span class="c">  if (!coupon) return subtotal;</span></div><div class="dl a"><span class="n"></span><span class="n">41</span><span class="s">+</span><span class="c">  if (!coupon || coupon.expired()) return subtotal;</span></div><div class="dl"><span class="n">42</span><span class="n">42</span><span class="s"> </span><span class="c">  return subtotal - coupon.value(subtotal);</span></div></div></section>
+        <section class="dfile collapsed" id="f5"><div class="dfile-head"><i class="ti ti-chevron-down muted"></i><span class="mono ellipsis">CHANGELOG.md</span><span class="delta"><span class="add">+3</span></span><button class="btn btn-ghost btn-sm seen-btn"><i class="ti ti-square-check" style="color:var(--color-success-text)"></i>Visto</button></div></section>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="11-revisar-pr-estados.js"></script>
+</body>
+</html>

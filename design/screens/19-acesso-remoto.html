@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>19 · Configurações › Acesso remoto · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="settings">
+  <aside class="sidebar" aria-label="Seções das configurações">
+    <div class="sb-top">
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Voltar ao app (Esc)"><i class="ti ti-arrow-left"></i></button>
+      <b style="font-weight:600">Configurações</b>
+    </div>
+    <div class="sb-scroll">
+      <div class="sb-section" style="margin-top:0"><div class="sb-head">App</div><nav class="nav">
+        <a class="nav-item" id="nav-geral"><i class="ti ti-adjustments"></i>Geral</a>
+        <a class="nav-item" id="nav-apar"><i class="ti ti-palette"></i>Aparência</a>
+        <a class="nav-item" id="nav-atalhos"><i class="ti ti-keyboard"></i>Atalhos</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Agentes e bots</div><nav class="nav">
+        <a class="nav-item" id="nav-agentes"><i class="ti ti-plug-connected"></i>Agentes e contas<span class="count warn">1</span></a>
+        <a class="nav-item" id="nav-orq"><i class="ti ti-sitemap"></i>Orquestração</a>
+        <a class="nav-item" id="nav-bots"><i class="ti ti-robot"></i>Bots</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Conexões e segurança</div><nav class="nav">
+        <a class="nav-item" id="nav-conectores"><i class="ti ti-puzzle"></i>Conectores</a>
+        <a class="nav-item" id="nav-cofre"><i class="ti ti-lock"></i>Cofre de chaves</a>
+        <a class="nav-item" id="nav-perm"><i class="ti ti-shield-check"></i>Permissões</a>
+        <a class="nav-item selected" aria-current="page" id="nav-remoto"><i class="ti ti-world-share"></i>Acesso remoto</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Histórico</div><nav class="nav">
+        <a class="nav-item" id="nav-uso"><i class="ti ti-chart-bar"></i>Uso e custo</a>
+        <a class="nav-item" id="nav-audit"><i class="ti ti-list-search"></i>Registro de auditoria</a>
+      </nav></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="set-col" style="max-width:900px">
+      <h1 class="set-title">Acesso remoto</h1>
+      <p class="muted" style="margin:0;max-width:700px">Use o app de outro computador ou do navegador, pela sua rede Tailscale. Nada passa por servidor nosso.</p>
+      <div class="acards" id="cards"><div class="acard" id="c-ts"><div class="acard-head"><span class="logo"><i class="ti ti-network"></i></span><div class="meta"><b>Este computador</b><span class="cap">marcio-desktop · Tailscale 1.80 · 100.84.12.7</span></div><span class="st ok"><i class="ti ti-circle-check"></i>na rede Tailscale</span><button class="btn btn-ghost btn-sm">Abrir o Tailscale</button></div></div></div>
+      <div class="set-row" id="r-web"><div class="meta"><b>Cliente web</b><span class="cap">Abre o app no navegador de qualquer aparelho da sua rede Tailscale.</span></div><span class="scope" id="web"><button aria-pressed="true">Ligado</button><button>Desligado</button></span></div>
+      <div class="addr" id="addr"><i class="ti ti-link muted"></i><span class="mono ellipsis">http://marcio-desktop.tail4f2a.ts.net:4780</span><span style="flex:1"></span><button class="btn btn-ghost btn-sm"><i class="ti ti-copy"></i>Copiar</button></div>
+      <div class="vault-bar" style="margin-top:var(--space-8)"><b style="font-weight:500">Aparelhos pareados</b><span class="cap">3</span><span style="flex:1"></span><button class="btn btn-sec" id="pair"><i class="ti ti-link-plus"></i>Parear aparelho</button></div>
+      <div id="dwrap"><table class="ktable dev-t" id="dt"><colgroup><col><col style="width:110px"><col style="width:130px"><col style="width:130px"></colgroup><tr><th>Aparelho</th><th>Visto</th><th>Endereço</th><th></th></tr><tr class="row" data-i="0"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="logo-sm"><i class="ti ti-device-laptop"></i></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">Notebook do trabalho</span><span class="cap ellipsis">Chrome · Windows</span></span></span></td><td class="used">agora</td><td class="used mono">100.84.12.31</td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-sm">Tirar acesso</button></span></td></tr><tr class="row" data-i="1"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="logo-sm"><i class="ti ti-device-tablet"></i></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">iPad</span><span class="cap ellipsis">Safari · cliente web</span></span></span></td><td class="used">há 2 h</td><td class="used mono">100.84.12.40</td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-sm">Tirar acesso</button></span></td></tr><tr class="row" data-i="2"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="logo-sm"><i class="ti ti-device-desktop"></i></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">PC da sala</span><span class="cap ellipsis">Disruptive 0.4.2 · Windows</span></span></span></td><td class="used">há 6 dias</td><td class="used mono">100.84.12.18</td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-sm">Tirar acesso</button></span></td></tr></table></div>
+      <section class="set-sec" style="margin-top:var(--space-12)"><h2>Fora do Tailscale</h2>
+      <div class="set-row" id="r-inet"><div class="meta"><b>Abrir para a internet</b><span class="cap">Precisa de conta com e-mail e senha, e de HTTPS. Só faça isso se o Tailscale não der.</span></div><span class="scope" id="inet"><button aria-pressed="true">Desligado</button><button>Ligado</button></span></div>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="19-acesso-remoto-estados.js"></script>
+</body>
+</html>

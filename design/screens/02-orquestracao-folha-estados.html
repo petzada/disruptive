@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>02 · Orquestração · folha de estados</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .sheet { max-width: 1240px; margin: 0 auto; padding: var(--space-8); display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-6); }
+  .cell { background: var(--color-canvas); border: 1px dashed var(--color-border-hover); border-radius: var(--radius-xl); padding: var(--space-5); min-width: 0; --ground: var(--color-canvas); }
+  .cell h3 { margin: 0 0 var(--space-1); font-size: var(--text-small); font-weight: var(--weight-medium); }
+  .cell .why { margin-bottom: var(--space-4); }
+  .wide { grid-column: span 2; }
+  .group-title { grid-column: span 2; font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: var(--space-4) 0 0; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-3); }
+  .marker { margin: 0; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="group-title">A · Configurações › Orquestração</div>
+  <div class="cell"><h3>Seletor de modelo aberto (papel Código)</h3><div class="cap why">Agrupado por agente, com o status no título do grupo. Quem não está pronto aparece com a ação que resolve; é o mesmo menu do seletor de modelo da tela 01.</div>
+    <div class="menu models " role="listbox"><div class="grp agent">Claude Code</div><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span></a><div class="grp agent">Codex<span class="st warn">no limite até 16h</span></div><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex</span><span class="count warn">usa o reserva</span><i class="ti ti-check chk"></i></a><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex mini</span></a><div class="grp agent">Gemini<span class="st warn">não conectado</span></div><a class="nav-item unavailable"><i class="ti ti-diamond"></i><span class="ellipsis">Modelos indisponíveis</span><span class="count "><span class="act">Entrar</span></span></a></div>
+  </div>
+  <div class="cell"><h3>Lista de modelos não carregou</h3><div class="cap why">Falha de um agente não esconde os outros.</div>
+    <div class="menu models " role="listbox"><div class="grp agent">Claude Code</div><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span><i class="ti ti-check chk"></i></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span></a><div class="grp agent">Codex</div><div class="notice danger" style="margin:2px 4px"><i class="ti ti-alert-triangle"></i><span>Não consegui listar os modelos do Codex.</span><button class="btn btn-sec btn-sm">Tentar de novo</button></div><div class="grp agent">Gemini</div><a class="nav-item "><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Pro</span></a><a class="nav-item "><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Flash</span></a></div>
+  </div>
+  <div class="cell"><h3>Menu do perfil (…)</h3><div class="cap why">Com um perfil só, Apagar fica indisponível e diz por quê.</div>
+    <div style="display:flex;gap:var(--space-4);align-items:flex-start;flex-wrap:wrap"><div class="menu" style="width:250px">
+      <a class="nav-item"><i class="ti ti-pencil"></i>Renomear</a>
+      <a class="nav-item"><i class="ti ti-copy"></i>Duplicar</a>
+      <a class="nav-item disabled" aria-disabled="true"><i class="ti ti-star"></i>Já é o padrão</a>
+      <div class="sep"></div>
+      <a class="nav-item danger-item"><i class="ti ti-trash"></i>Apagar…</a>
+    </div>
+    <div class="menu" style="width:250px">
+      <a class="nav-item"><i class="ti ti-pencil"></i>Renomear</a>
+      <a class="nav-item"><i class="ti ti-copy"></i>Duplicar</a>
+      <a class="nav-item disabled" aria-disabled="true"><i class="ti ti-star"></i>Já é o padrão</a>
+      <div class="sep"></div>
+      <a class="nav-item disabled" aria-disabled="true"><i class="ti ti-trash"></i>Apagar<span class="count">único perfil</span></a>
+    </div></div>
+  </div>
+  <div class="cell"><h3>Salvar: salvando, salvo, falhou</h3><div class="cap why">Salva sozinho a cada mudança. O aviso fica alinhado à direita, então o nome não se mexe.</div>
+    <div class="stack">
+      <div class="ed-head"><div class="ed-name ellipsis">Opus orquestra + Codex executa</div><span style="flex:1"></span><span class="cap ed-save"><span class="spin"></span> Salvando…</span></div>
+      <div class="ed-head"><div class="ed-name ellipsis">Opus orquestra + Codex executa</div><span style="flex:1"></span><span class="cap ed-save"><i class="ti ti-check"></i> Salvo</span></div>
+      <div class="ed-head"><div class="ed-name ellipsis">Opus orquestra + Codex executa</div><span style="flex:1"></span><span class="cap ed-save err">Não consegui salvar · <a>Tentar de novo</a></span></div>
+    </div>
+  </div>
+  <div class="cell"><h3>Mudou enquanto você via · perfil apagado</h3><div class="cap why">Edição feita em outro cliente; apagar tem desfazer e diz o que aconteceu com as threads.</div>
+    <div class="stack">
+      <div class="notice"><i class="ti ti-device-laptop"></i><span>Alterado no cliente web há instantes: Testes agora usa o Codex.</span></div>
+      <div><span class="toast">Perfil "Tudo barato" apagado. 2 threads passaram para o padrão.<button class="btn btn-sm">Desfazer · 8s</button></span></div>
+    </div>
+  </div>
+  <div class="group-title">B · Tela 01 · Sessão nova</div>
+  <div class="cell"><h3>Menu do + (abaixo do composer)</h3><div class="cap why">Permissões e modo ficam fora da barra. O padrão das permissões vem das Configurações (e da primeira configuração); aqui muda só esta thread. Fora do padrão, o + ganha um ponto âmbar.</div>
+    <div class="stack"><div class="menu" style="width:340px"><div class="grp">Permissões desta thread</div><a class="nav-item"><i class="ti ti-shield-check"></i><span class="ellipsis">Perguntar antes</span><span class="count">padrão</span><i class="ti ti-check chk"></i></a><a class="nav-item"><i class="ti ti-shield-half"></i><span class="ellipsis">Editar sem perguntar</span></a><a class="nav-item warn-item"><i class="ti ti-shield-off"></i><span class="ellipsis">Tudo liberado</span></a><div class="sep"></div><div class="grp">Modo</div><a class="nav-item"><i class="ti ti-sitemap"></i><span class="ellipsis">Orquestrar esta thread</span><span class="count">Opus + Codex</span></a><a class="nav-item"><i class="ti ti-settings"></i>Editar perfis e permissões padrão…</a></div><div style="display:flex;justify-content:flex-end;gap:var(--space-3);align-items:center"><span class="cap">fora do padrão</span><button class="btn btn-ghost btn-icon btn-sm plus dot" aria-label="Permissões e orquestração" title="Permissões fora do padrão: Editar sem perguntar"><i class="ti ti-plus"></i></button></div></div>
+  </div>
+  <div class="cell"><h3>Seletor "Orquestrada" (ligada)</h3><div class="cap why">Ligada a orquestração, o seletor de modelo vira "Orquestrada" e abre este menu: trocar de perfil, voltar ao normal ou editar perfis.</div>
+    <div class="stack"><div><span class="picker orq" title="Orquestrada · Opus orquestra + Codex executa"><i class="ti ti-sitemap"></i>Orquestrada<i class="ti ti-chevron-down" style="font-size:13px"></i></span></div><div class="menu" style="width:360px">
+      <a class="nav-item selected"><i class="ti ti-sitemap"></i><span class="ellipsis">Opus orquestra + Codex executa</span><span class="count">padrão</span></a>
+      <a class="nav-item"><i class="ti ti-sitemap"></i><span class="ellipsis">Tudo barato</span></a>
+      <a class="nav-item"><i class="ti ti-sitemap"></i><span class="ellipsis">Pesquisa pesada com Gemini</span><span class="count warn">Gemini fora · usa o reserva</span></a>
+      <a class="nav-item"><i class="ti ti-sitemap"></i><span class="ellipsis">Revisão dupla antes do PR, com dois modelos diferentes revisando</span></a>
+      <div class="sep"></div>
+      <a class="nav-item"><i class="ti ti-message"></i>Voltar ao normal</a>
+      <a class="nav-item"><i class="ti ti-settings"></i>Editar perfis…</a>
+    </div></div>
+  </div>
+  <div class="cell"><h3>Sem perfis ainda</h3><div class="cap why">"Orquestrar esta thread", no menu do +, sem perfil nenhum: abre o caminho mais curto.</div>
+    <div class="menu" style="width:340px">
+      <div class="grp" style="padding-bottom:6px">Você ainda não tem perfis de orquestração.</div>
+      <a class="nav-item"><i class="ti ti-wand"></i>Usar o sugerido<span class="count">Opus + Codex</span></a>
+      <a class="nav-item"><i class="ti ti-plus"></i>Criar perfil nas Configurações</a>
+    </div>
+  </div>
+  <div class="cell wide"><h3>Orquestrador indisponível</h3><div class="cap why">O perfil usa o Opus, mas o Claude não está conectado. O seletor fica âmbar, Enviar desabilitado, e a linha diz o que fazer.</div>
+    <div><div><div class="composer " style="box-shadow:none"><div class="input">Descreva a tarefa.</div><div class="bar"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Anexar"><i class="ti ti-paperclip"></i></button><button class="btn btn-ghost btn-sm ctx " style="--p:0" aria-label="Contexto usado: 0%. Ver detalhes e compactar"><span class="ring"></span>0%</button><span style="flex:1"></span><span class="picker orq" style="color:var(--color-warn-text)" title="Orquestrada · Opus orquestra + Codex executa"><i class="ti ti-alert-triangle"></i>Orquestrada<i class="ti ti-chevron-down" style="font-size:13px"></i></span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Ditado por voz"><i class="ti ti-microphone"></i></button><button class="btn btn-pri btn-icon btn-sm" aria-label="Enviar" disabled><i class="ti ti-arrow-up"></i></button></div></div><div class="composer-foot"><span class="branch" title="Branch desta thread"><i class="ti ti-git-branch"></i><span>nova worktree a partir de main</span></span><span style="flex:1"></span><button class="btn btn-ghost btn-icon btn-sm plus" aria-label="Permissões e orquestração"><i class="ti ti-plus"></i></button></div></div><div class="notice warn" style="margin-top:var(--space-2)"><i class="ti ti-alert-triangle"></i><span>O orquestrador deste perfil (Claude Opus 5.5) não está conectado.</span><button class="btn btn-sec btn-sm">Entrar</button><button class="btn btn-ghost btn-sm">Trocar perfil</button></div></div>
+  </div>
+  <div class="group-title">C · Tela 01 · Trocar o modo no meio</div>
+  <div class="cell wide"><h3>Antes de confirmar</h3><div class="cap why">A faixa acima do composer avisa o que vai acontecer. Nada muda até você enviar a próxima mensagem.</div>
+    <div><div class="queued"><i class="ti ti-sitemap" style="color:var(--color-accent-text)"></i><span class="ellipsis">Da próxima mensagem em diante: orquestrada com "Opus orquestra + Codex executa". O contexto será compactado; a conversa continua visível.</span><span style="flex:1"></span><button class="btn btn-ghost btn-sm">Ver o que fica</button><button class="btn btn-ghost btn-sm">Cancelar</button></div><div class="composer focus" style="box-shadow:none"><div class="input filled">Agora divide isso em frentes e cobre a documentação fiscal também.</div><div class="bar"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Anexar"><i class="ti ti-paperclip"></i></button><button class="btn btn-ghost btn-sm ctx " style="--p:62" aria-label="Contexto usado: 62%. Ver detalhes e compactar"><span class="ring"></span>62%</button><span style="flex:1"></span><span class="picker orq" title="Orquestrada · Opus orquestra + Codex executa"><i class="ti ti-sitemap"></i>Orquestrada<i class="ti ti-chevron-down" style="font-size:13px"></i></span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Ditado por voz"><i class="ti ti-microphone"></i></button><button class="btn btn-pri btn-icon btn-sm" aria-label="Enviar (Enter)"><i class="ti ti-arrow-up"></i></button></div></div><div class="composer-foot"><span class="branch" title="Branch desta thread"><i class="ti ti-git-branch"></i><span>fix/checkout-tax</span></span><span style="flex:1"></span><button class="btn btn-ghost btn-icon btn-sm plus" aria-label="Permissões e orquestração"><i class="ti ti-plus"></i></button></div></div>
+  </div>
+  <div class="cell"><h3>Compactando · marcador</h3><div class="cap why">Depois de enviar: um passo com tempo, depois o marcador na thread. Ver resumo abre o que o orquestrador recebeu.</div>
+    <div class="stack">
+      <div class="steps" style="margin:0"><div class="step now"><span class="spin"></span>Compactando o contexto para o orquestrador<span class="right">6s</span></div></div>
+      <div class="marker"><i class="ti ti-sitemap"></i>Agora orquestrada · contexto compactado de 41k para 3k tokens · <span class="link">Ver resumo</span></div>
+    </div>
+  </div>
+  <div class="cell"><h3>Voltar para normal · contexto pequeno</h3><div class="cap why">Mesma regra nos dois sentidos. Abaixo de 8k tokens não compacta.</div>
+    <div class="stack">
+      <div class="marker"><i class="ti ti-message"></i>Agora normal · compactado de 58k para 4k · <span class="link">Ver resumo</span></div>
+      <div class="marker"><i class="ti ti-sitemap"></i>Agora orquestrada · contexto mantido (5k tokens)</div>
+    </div>
+  </div>
+  <div class="cell wide"><h3>Troca bloqueada</h3><div class="cap why">Com o agente trabalhando, "Orquestrar esta thread" fica desabilitado no menu do +, com o motivo logo abaixo. Voltando para normal com subagentes rodando, a faixa pede uma decisão.</div>
+    <div class="grid2" style="display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:var(--space-4);align-items:start">
+      <div class="stack"><div><div class="composer " style="box-shadow:none"><div class="input">Mensagem para o Claude Code.</div><div class="bar"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Anexar"><i class="ti ti-paperclip"></i></button><button class="btn btn-ghost btn-sm ctx " style="--p:62" aria-label="Contexto usado: 62%. Ver detalhes e compactar"><span class="ring"></span>62%</button><span style="flex:1"></span><span class="picker " title="Claude Code · Opus 5.5"><i class="ti ti-sparkles"></i><span class="ellipsis">Opus 5.5</span><i class="ti ti-chevron-down muted" style="font-size:13px"></i></span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Ditado por voz"><i class="ti ti-microphone"></i></button><button class="btn btn-sec btn-sm"><i class="ti ti-player-stop"></i>Parar</button></div></div><div class="composer-foot"><span class="branch" title="Branch desta thread"><i class="ti ti-git-branch"></i><span>fix/checkout-tax</span></span><span style="flex:1"></span><button class="btn btn-ghost btn-icon btn-sm plus" aria-label="Permissões e orquestração"><i class="ti ti-plus"></i></button></div></div>
+      <div><div class="queued"><i class="ti ti-git-fork" style="color:var(--color-warn)"></i><span class="ellipsis">2 subagentes ainda rodam. Para voltar ao normal:</span><span style="flex:1"></span><button class="btn btn-ghost btn-sm">Esperar terminarem</button><button class="btn btn-ghost btn-sm">Parar os 2</button></div><div class="composer " style="box-shadow:none"><div class="input">Mensagem para o orquestrador.</div><div class="bar"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Anexar"><i class="ti ti-paperclip"></i></button><button class="btn btn-ghost btn-sm ctx " style="--p:62" aria-label="Contexto usado: 62%. Ver detalhes e compactar"><span class="ring"></span>62%</button><span style="flex:1"></span><span class="picker orq" title="Orquestrada · Opus orquestra + Codex executa"><i class="ti ti-sitemap"></i>Orquestrada<i class="ti ti-chevron-down" style="font-size:13px"></i></span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Ditado por voz"><i class="ti ti-microphone"></i></button><button class="btn btn-pri btn-icon btn-sm" aria-label="Enviar" disabled><i class="ti ti-arrow-up"></i></button></div></div><div class="composer-foot"><span class="branch" title="Branch desta thread"><i class="ti ti-git-branch"></i><span>fix/checkout-tax</span></span><span style="flex:1"></span><button class="btn btn-ghost btn-icon btn-sm plus" aria-label="Permissões e orquestração"><i class="ti ti-plus"></i></button></div></div></div>
+      <div class="menu" style="width:340px"><div class="grp">Permissões desta thread</div><a class="nav-item"><i class="ti ti-shield-check"></i><span class="ellipsis">Perguntar antes</span><span class="count">padrão</span><i class="ti ti-check chk"></i></a><a class="nav-item"><i class="ti ti-shield-half"></i><span class="ellipsis">Editar sem perguntar</span></a><a class="nav-item warn-item"><i class="ti ti-shield-off"></i><span class="ellipsis">Tudo liberado</span></a><div class="sep"></div><div class="grp">Modo</div><a class="nav-item is-disabled"><i class="ti ti-sitemap"></i>Orquestrar esta thread</a><div class="why">Pare ou espere o agente terminar para trocar o modo.</div><a class="nav-item"><i class="ti ti-settings"></i>Editar perfis e permissões padrão…</a></div>
+    </div>
+  </div>
+  <div class="cell"><h3>A compactação falhou</h3><div class="cap why">Falha dita como falha; a thread fica como estava.</div>
+    <div class="notice danger"><i class="ti ti-alert-triangle"></i><span>Não consegui compactar o contexto. A thread segue no modo normal.</span><button class="btn btn-sec btn-sm">Tentar de novo</button></div>
+  </div>
+  <div class="group-title" style="grid-column:span 2">D · Tela 01 · Thread orquestrada</div>
+  <div class="cell"><h3>Aba de thread orquestrada</h3><div class="cap why">A marca vem depois do status e antes do título; o status continua sendo o primeiro sinal.</div>
+    <div style="border:1px solid var(--color-divider);border-radius:var(--radius-lg);overflow:hidden"><nav class="stabs"><a class="stab active"><span class="st wait"><i class="ti ti-hand-stop"></i></span><i class="ti ti-sitemap orq"></i><span class="t">Corrigir cálculo de imposto no checkout</span><span class="x"><i class="ti ti-x"></i></span></a><a class="stab"><span class="st"><span class="spin"></span></span><i class="ti ti-sitemap orq"></i><span class="t">Refatorar o módulo de frete</span><span class="x"><i class="ti ti-x"></i></span></a><a class="stab"><span class="st new"></span><span class="t">Migrar webhooks do Stripe</span><span class="x"><i class="ti ti-x"></i></span></a></nav></div>
+  </div>
+  <div class="cell wide"><h3>Reserva e falhas na thread</h3><div class="cap why">Avisos inline, só nesta thread.</div>
+    <div class="stack">
+      <div class="notice"><i class="ti ti-switch-horizontal"></i><span>Codex no limite. Código passou para o Claude Sonnet 5.5 (reserva).</span><span style="flex:1"></span><button class="btn btn-ghost btn-sm">Desfazer</button></div>
+      <div class="notice"><i class="ti ti-arrow-back-up"></i><span>O Sonnet caiu e Revisão não tem reserva: o orquestrador assumiu a revisão.</span></div>
+      <div class="notice danger"><i class="ti ti-alert-triangle"></i><span>Código · Codex falhou ao ajustar a fixture (processo encerrado, código 1). Sigo sem ela e aviso no resumo.</span><button class="btn btn-ghost btn-sm">Ver log</button><button class="btn btn-sec btn-sm">Tentar de novo</button></div>
+      <div class="marker"><i class="ti ti-refresh"></i>Perfil atualizado no cliente web · vale a partir daqui</div>
+    </div>
+  </div>
+  <div class="cell"><h3>Painel com 14 subagentes</h3><div class="cap why">Ativos primeiro; os que terminaram ficam recolhidos com a contagem.</div>
+    <div class="panel" style="border:1px solid var(--color-divider);border-radius:var(--radius-lg);--ground:var(--color-surface)"><div class="p-section" style="border:0;padding:var(--space-3)"><div class="p-title"><span>Subagentes</span><span>14 · 3 ativos</span></div><div class="sub"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence working"></span></span><div class="meta"><span class="ellipsis ">Corrigir base de cálculo em tax.ts e discount.ts</span><span class="cap" >Código · Codex · rodando 2m 10s</span></div></div><div class="sub"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence wait"></span></span><div class="meta"><span class="ellipsis ">Rodar e completar os testes de imposto</span><span class="cap warn">Testes · Haiku 5.5 · aguardando você</span></div></div><div class="sub"><span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence working"></span></span><div class="meta"><span class="ellipsis ">Revisar o diff antes do PR</span><span class="cap" >Revisão · Sonnet 5.5 · rodando 40s</span></div></div><div class="p-more" role="button" aria-expanded="false"><i class="ti ti-chevron-right"></i>Terminaram (11)</div></div></div>
+  </div>
+  <div class="cell"><h3>Conversa de um subagente</h3><div class="cap why">Clicar no painel abre a conversa dele; o cabeçalho diz papel, modelo e de onde veio.</div>
+    <div style="border:1px solid var(--color-divider);border-radius:var(--radius-lg);overflow:hidden"><header class="thread-head" style="border:0"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Voltar para a thread"><i class="ti ti-arrow-left"></i></button><div class="ellipsis thread-title">Rodar e completar os testes de imposto</div><span class="chip"><i class="ti ti-git-fork"></i>Testes · Haiku 5.5</span></header><div class="cap" style="padding:0 var(--space-4) var(--space-3)">Subagente de "Corrigir cálculo de imposto no checkout", aberto pelo orquestrador às 14h09.</div></div>
+  </div>
+</div>
+</body>
+</html>

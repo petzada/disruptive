@@ -1,0 +1,41 @@
+# Referências: só locais, nunca no git (ver docs/02 §2 e reference/PROVENANCE.md)
+/reference/
+
+# Dependências e builds
+node_modules/
+dist/
+build/
+target/
+.turbo/
+*.tsbuildinfo
+coverage/
+
+# Tauri
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+
+# Ambiente e segredos
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+
+# Dados locais
+*.sqlite
+*.sqlite-journal
+*.db
+logs/
+*.log
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Claude Code (local)
+.claude/settings.local.json
+.claude/worktrees/

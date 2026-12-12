@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Fundamentos · Disruptive</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<script>
+  const t = new URLSearchParams(location.search).get("theme");
+  if (t) document.documentElement.dataset.theme = t;
+</script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--color-canvas); color: var(--color-text); font: var(--weight-regular) var(--text-body)/var(--leading-body) var(--font-sans); }
+  .page { max-width: 1120px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  header.top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: var(--space-12); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); letter-spacing: -0.01em; }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h3 { font-size: var(--text-subtitle); line-height: var(--leading-subtitle); font-weight: var(--weight-medium); margin: var(--space-6) 0 var(--space-3); }
+  p { margin: 0 0 var(--space-3); }
+  .muted { color: var(--color-text-muted); }
+  .cap { font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--color-text-muted); }
+  .mono { font-family: var(--font-mono); font-size: var(--text-code); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); margin-bottom: var(--space-6); max-width: 760px; }
+  .grid { display: grid; gap: var(--space-3); }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  .g8 { grid-template-columns: repeat(8, 1fr); }
+  .sw { border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; background: var(--color-surface-raised); }
+  .sw .chip { height: 56px; }
+  .sw .meta { padding: var(--space-2) var(--space-3); }
+  .sw .meta b { display: block; font-size: var(--text-small); font-weight: var(--weight-medium); }
+  .tag { font-family: var(--font-mono); font-size: var(--text-caption); color: var(--color-text-muted); }
+  .seg { display: inline-flex; background: var(--color-fill-1); border-radius: var(--radius-md); padding: 2px; gap: 2px; }
+  .seg button { border: 0; background: transparent; color: var(--color-text-muted); font: inherit; font-size: var(--text-small); height: var(--control-h-sm); padding: 0 var(--space-3); border-radius: var(--radius-sm); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow); }
+  .type-row { display: grid; grid-template-columns: 160px 1fr; align-items: baseline; gap: var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); }
+  .type-row:last-child { border-bottom: 0; }
+  .bar { height: 12px; background: var(--color-primary); border-radius: 2px; opacity: .8; }
+  .space-row { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: var(--space-4); margin-bottom: var(--space-2); }
+  .radius-box { height: 72px; background: var(--color-fill-1); border: 1px solid var(--color-border); }
+  .layout { display: grid; grid-template-columns: 132px 1fr 190px; height: 260px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; background: var(--color-canvas); }
+  .layout > div { padding: var(--space-3); }
+  .layout .side { background: var(--color-surface); border-right: 1px solid var(--color-divider); }
+  .layout .main { display: flex; flex-direction: column; align-items: center; }
+  .layout .main .col { width: 78%; flex: 1; border-left: 1px dashed var(--color-border-hover); border-right: 1px dashed var(--color-border-hover); padding: var(--space-3); }
+  .layout .panel { background: var(--color-surface); border-left: 1px solid var(--color-divider); }
+  .ph { height: 10px; border-radius: 3px; background: var(--color-fill-2); margin-bottom: 8px; }
+  .tabs-mini { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+  .tabs-mini span { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--color-fill-1); color: var(--color-text-muted); }
+  .tabs-mini span.on { background: var(--color-tint-selected); color: var(--color-accent-text); }
+
+  .avatar { position: relative; width: 40px; height: 40px; border-radius: var(--radius-lg); display: grid; place-items: center; font-weight: var(--weight-strong); font-size: 15px; }
+  .presence { position: absolute; right: -3px; bottom: -3px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--color-surface); }
+  .presence.working::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid currentColor; animation: pulse var(--duration-bot-presence) var(--ease-standard) infinite; }
+  @keyframes pulse { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(2.2); opacity: 0; } }
+  .bot { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-2); border-radius: var(--radius-lg); background: var(--color-surface-raised); border: 1px solid var(--color-border); }
+
+  .live-card { width: 360px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface-raised); box-shadow: var(--shadow); overflow: hidden; }
+  .live-card .head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-divider); font-size: var(--text-small); }
+  .live-card .screen { height: 120px; background: repeating-linear-gradient(0deg, var(--color-fill-1) 0 14px, var(--color-fill-2) 14px 15px); }
+  .live-card.anim { animation: enter var(--duration-bot-enter) var(--ease-bot) both; }
+  @keyframes enter { from { opacity: 0; transform: translateY(12px) scale(.96); } to { opacity: 1; transform: none; } }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-danger); }
+
+  table.rules { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-small); }
+  table.rules th, table.rules td { padding: var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.rules th { color: var(--color-text-muted); font-weight: var(--weight-medium); }
+  table.rules td.desc { color: var(--color-text-muted); font-size: var(--text-caption); line-height: var(--leading-caption); padding-top: 0; border-bottom: 1px solid var(--color-divider); }
+
+  .btn { height: var(--control-h-md); padding: 0 10px; border-radius: var(--radius-md); font: var(--weight-medium) var(--text-small)/1 var(--font-sans); display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; cursor: pointer; white-space: nowrap; }
+  .btn-sec { background: var(--color-surface-raised); border-color: var(--color-border); color: var(--color-text); }
+  .btn-sec.hover { border-color: var(--color-border-hover); }
+  .btn-sec.pressed { border-color: var(--color-border-hover); background: var(--color-fill-1); }
+  .btn-sec.selected { border-color: var(--color-primary); color: var(--color-accent-text); background: var(--color-tint-selected); }
+  .btn-pri { background: var(--color-primary); color: var(--color-on-primary); }
+  .btn-pri.hover { background: var(--color-primary-hover); }
+  .btn-pri.pressed { background: var(--color-primary-pressed); }
+  .btn.focus { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  .btn.disabled { background: var(--color-fill-1); color: var(--color-text-disabled); border-color: transparent; cursor: default; }
+  .item { height: var(--control-h-md); padding: 0 var(--space-2); border-radius: var(--radius-md); display: inline-flex; align-items: center; gap: 6px; color: var(--color-text); font-size: var(--text-small); }
+  .item.hover { background: var(--color-tint-hover-soft); }
+  .item.pressed { background: var(--color-tint-pressed); }
+  .item.selected { background: var(--color-tint-selected); color: var(--color-accent-text); }
+  .item.focus { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+  .item.disabled { color: var(--color-text-disabled); }
+  .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: rot 800ms linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+  .write li { margin-bottom: var(--space-2); }
+  .ok { color: var(--color-success-text); } .no { color: var(--color-danger-text); }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="top">
+  <div>
+    <h1>Fundamentos</h1>
+    <p class="muted">Disruptive · cores, tipografia, espaço, raio, sombra, layout, movimento e escrita. Tudo marcado como assumido até você aprovar.</p>
+  </div>
+  <div class="seg" role="group" aria-label="Tema">
+    <button type="button" data-set="light">Claro</button>
+    <button type="button" data-set="dark">Escuro</button>
+  </div>
+</header>
+
+<section>
+  <h2>Cores por papel</h2>
+  <div class="legend">Neutros quentes e uma só cor de destaque (anil). As telas usam só os papéis abaixo, nunca um hex solto. O anil aparece na ação principal, na seleção e no foco; o resto da interface fica neutro para o conteúdo e os bots aparecerem.</div>
+  <h3>Texto</h3>
+  <div class="grid g4">
+    <div class="sw"><div class="chip" style="background:var(--color-text)"></div><div class="meta"><b>Texto</b><span class="tag">--color-text</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-text-muted)"></div><div class="meta"><b>Texto secundário</b><span class="tag">--color-text-muted</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-text-placeholder)"></div><div class="meta"><b>Placeholder</b><span class="tag">--color-text-placeholder</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-text-disabled)"></div><div class="meta"><b>Desabilitado</b><span class="tag">--color-text-disabled</span></div></div>
+  </div>
+  <h3>Superfícies e linhas</h3>
+  <div class="grid g4">
+    <div class="sw"><div class="chip" style="background:var(--color-canvas)"></div><div class="meta"><b>Fundo da janela</b><span class="tag">--color-canvas</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-surface)"></div><div class="meta"><b>Superfície</b><span class="tag">--color-surface</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-fill-1)"></div><div class="meta"><b>Preenchimento 1</b><span class="tag">--color-fill-1</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-fill-2)"></div><div class="meta"><b>Preenchimento 2</b><span class="tag">--color-fill-2</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-surface-raised)"></div><div class="meta"><b>Superfície elevada</b><span class="tag">--color-surface-raised</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-code-bg)"></div><div class="meta"><b>Fundo de código</b><span class="tag">--color-code-bg</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-surface);box-shadow:inset 0 0 0 6px var(--color-border)"></div><div class="meta"><b>Borda</b><span class="tag">--color-border</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-surface);box-shadow:inset 0 0 0 6px var(--color-divider)"></div><div class="meta"><b>Divisor</b><span class="tag">--color-divider</span></div></div>
+  </div>
+  <h3>Destaque e estado</h3>
+  <div class="grid g4">
+    <div class="sw"><div class="chip" style="background:var(--color-primary)"></div><div class="meta"><b>Principal (anil)</b><span class="tag">--color-primary</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-tint-selected)"></div><div class="meta"><b>Selecionado</b><span class="tag">--color-tint-selected</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-success-bg);border-bottom:6px solid var(--color-success)"></div><div class="meta"><b>Sucesso</b><span class="tag">--color-success*</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-warn-bg);border-bottom:6px solid var(--color-warn)"></div><div class="meta"><b>Atenção / aprovação</b><span class="tag">--color-warn*</span></div></div>
+    <div class="sw"><div class="chip" style="background:var(--color-danger-bg);border-bottom:6px solid var(--color-danger)"></div><div class="meta"><b>Perigo / erro</b><span class="tag">--color-danger*</span></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Cores dos bots</h2>
+  <div class="legend">Oito cores, uma por bot, escolhidas na criação. Só aparecem no avatar, no anel de presença e nos cards ao vivo daquele bot, nunca em botões ou na navegação. É daí que vem o "vivo" sem virar carnaval. O anel pulsa só enquanto o bot trabalha.</div>
+  <div class="grid g8">
+    <div class="bot"><div class="avatar" style="background:var(--bot-coral-bg);color:var(--bot-coral)">Ca<span class="presence working" style="background:var(--bot-coral);color:var(--bot-coral)"></span></div><span class="cap">coral · trabalhando</span></div>
+    <div class="bot"><div class="avatar" style="background:var(--bot-amber-bg);color:var(--bot-amber)">Ju<span class="presence" style="background:var(--color-warn)"></span></div><span class="cap">âmbar · aguardando</span></div>
+    <div class="bot"><div class="avatar" style="background:var(--bot-lime-bg);color:var(--bot-lime)">Ol<span class="presence" style="background:var(--color-success)"></span></div><span class="cap">lima · livre</span></div>
+    <div class="bot"><div class="avatar" style="background:var(--bot-teal-bg);color:var(--bot-teal)">Te<span class="presence working" style="background:var(--bot-teal);color:var(--bot-teal)"></span></div><span class="cap">verde-água</span></div>
+    <div class="bot"><div class="avatar" style="background:var(--bot-sky-bg);color:var(--bot-sky)">Ri<span class="presence" style="background:var(--color-success)"></span></div><span class="cap">céu</span></div>
+    <div class="bot"><div class="avatar" style="background:var(--bot-violet-bg);color:var(--bot-violet)">Vi<span class="presence" style="background:var(--color-text-disabled)"></span></div><span class="cap">violeta · off</span></div>
+    <div class="bot"><div class="avatar" style="background:var(--bot-magenta-bg);color:var(--bot-magenta)">Ma<span class="presence" style="background:var(--color-danger)"></span></div><span class="cap">magenta · erro</span></div>
+    <div class="bot"><div class="avatar" style="background:var(--bot-slate-bg);color:var(--bot-slate)">Sa<span class="presence" style="background:var(--color-success)"></span></div><span class="cap">ardósia</span></div>
+  </div>
+  <p class="cap" style="margin-top:var(--space-3)">Presença: verde = livre · cor do bot pulsando = trabalhando · âmbar = esperando sua aprovação · vermelho = erro · cinza = desligado.</p>
+</section>
+
+<section>
+  <h2>Tipografia</h2>
+  <div class="legend">Geist para a interface e Geist Mono para código, terminal e identificadores (licença OFL, livre para o projeto). O corpo da conversa é 15px, um pouco maior que o resto da interface, porque é onde você lê por horas. Nada de texto pequeno em cinza claro: o secundário nunca fica abaixo de 12px nem de contraste AA.</div>
+  <div class="type-row"><span class="tag">display 30/36 · 600</span><span style="font-size:var(--text-display);line-height:var(--leading-display);font-weight:600;letter-spacing:-0.01em">Novo projeto</span></div>
+  <div class="type-row"><span class="tag">title 22/28 · 600</span><span style="font-size:var(--text-title);line-height:var(--leading-title);font-weight:600">Refatorar o módulo de pagamento</span></div>
+  <div class="type-row"><span class="tag">subtitle 17/24 · 500</span><span style="font-size:var(--text-subtitle);line-height:var(--leading-subtitle);font-weight:500">Bots do time</span></div>
+  <div class="type-row"><span class="tag">message 15/24 · 400</span><span style="font-size:var(--text-message);line-height:var(--leading-message)">Criei a worktree <span class="mono" style="background:var(--color-code-bg);padding:1px 5px;border-radius:4px">fix/checkout-tax</span> e rodei os testes. Dois falharam no cálculo do imposto; quer que eu corrija agora?</span></div>
+  <div class="type-row"><span class="tag">body 14/22 · 400</span><span>Rótulos, menus, listas e configurações.</span></div>
+  <div class="type-row"><span class="tag">small 13/20 · 400/500</span><span style="font-size:var(--text-small);line-height:var(--leading-small)">Botões, abas, metadados da thread.</span></div>
+  <div class="type-row"><span class="tag">caption 12/16 · 400</span><span class="cap">há 3 min · 2.140 tokens · Claude Opus</span></div>
+  <div class="type-row"><span class="tag">code 13/20 · mono</span><span class="mono">const fila = await bot.mailbox.next();</span></div>
+</section>
+
+<section>
+  <h2>Espaço, raio e sombra</h2>
+  <div class="legend">Base de 4px. Raios pequenos dão o tom "preciso"; o maior (14px) fica para cards e painéis. Sombra só no que flutua: menus, popovers e cards ao vivo usam a leve; diálogos e toasts usam a forte.</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-8)">
+    <div>
+      <h3 style="margin-top:0">Espaço</h3>
+      <div class="space-row"><span class="tag">space-1 · 4</span><div class="bar" style="width:4px"></div></div>
+      <div class="space-row"><span class="tag">space-2 · 8</span><div class="bar" style="width:8px"></div></div>
+      <div class="space-row"><span class="tag">space-3 · 12</span><div class="bar" style="width:12px"></div></div>
+      <div class="space-row"><span class="tag">space-4 · 16</span><div class="bar" style="width:16px"></div></div>
+      <div class="space-row"><span class="tag">space-5 · 20</span><div class="bar" style="width:20px"></div></div>
+      <div class="space-row"><span class="tag">space-6 · 24</span><div class="bar" style="width:24px"></div></div>
+      <div class="space-row"><span class="tag">space-8 · 32</span><div class="bar" style="width:32px"></div></div>
+      <div class="space-row"><span class="tag">space-12 · 48</span><div class="bar" style="width:48px"></div></div>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Raio</h3>
+      <div class="grid" style="grid-template-columns:repeat(5,1fr)">
+        <div><div class="radius-box" style="border-radius:var(--radius-sm)"></div><span class="tag">sm 4</span></div>
+        <div><div class="radius-box" style="border-radius:var(--radius-md)"></div><span class="tag">md 6</span></div>
+        <div><div class="radius-box" style="border-radius:var(--radius-lg)"></div><span class="tag">lg 10</span></div>
+        <div><div class="radius-box" style="border-radius:var(--radius-xl)"></div><span class="tag">xl 14</span></div>
+        <div><div class="radius-box" style="border-radius:var(--radius-full)"></div><span class="tag">full</span></div>
+      </div>
+      <h3>Sombra</h3>
+      <div class="grid" style="grid-template-columns:1fr 1fr">
+        <div style="height:72px;border-radius:var(--radius-lg);background:var(--color-surface-raised);box-shadow:var(--shadow);display:grid;place-items:center" class="tag">--shadow · menus, cards ao vivo</div>
+        <div style="height:72px;border-radius:var(--radius-lg);background:var(--color-surface-raised);box-shadow:var(--shadow-strong);display:grid;place-items:center" class="tag">--shadow-strong · diálogos, toasts</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Layout</h2>
+  <div class="legend">Três colunas. A sidebar (264px) e o painel de contexto (380px, ajustável entre 320 e 560) são opcionais e se recolhem. A conversa fica numa coluna de até 760px, centralizada no espaço que sobrar. Diff, terminal e browser são abas do painel direito: trocam o conteúdo dele, nunca abrem uma coluna nova. Janela mínima de 1280 × 720.</div>
+  <div class="layout">
+    <div class="side"><div class="cap" style="margin-bottom:8px">Sidebar · 264</div><div class="ph" style="width:70%"></div><div class="ph" style="width:55%"></div><div class="ph" style="width:80%;margin-top:14px"></div><div class="ph" style="width:60%"></div><div class="ph" style="width:65%;margin-top:14px"></div></div>
+    <div class="main"><div class="col"><div class="cap" style="margin-bottom:8px">Conversa · até 760</div><div class="ph" style="width:60%"></div><div class="ph" style="width:85%"></div><div class="ph" style="width:40%"></div><div class="ph" style="width:75%;margin-top:14px"></div><div class="ph" style="width:90%"></div></div></div>
+    <div class="panel"><div class="cap" style="margin-bottom:8px">Painel · 380</div><div class="tabs-mini"><span class="on">Contexto</span><span>Diff</span><span>Terminal</span><span>Browser</span></div><div class="ph" style="width:80%"></div><div class="ph" style="width:60%"></div><div class="ph" style="width:70%"></div></div>
+  </div>
+  <p class="cap" style="margin-top:var(--space-3)">Alturas de controle: 28 (compacto, abas), 32 (padrão), 40 (composer e ações grandes).</p>
+</section>
+
+<section>
+  <h2>Movimento</h2>
+  <div class="legend">A estrutura quase não se mexe: abrir e fechar painéis, menus e abas usa 120–200ms com curva padrão, e fechar é mais rápido que abrir. O movimento expressivo é só dos bots: o card ao vivo entra com uma leve mola (420ms), a presença pulsa enquanto o bot trabalha e o texto aparece em streaming. Com "reduzir movimento" ligado no sistema, a mola vira um fade curto e o pulso para.</div>
+  <div style="display:flex;gap:var(--space-8);align-items:flex-start;flex-wrap:wrap">
+    <div>
+      <div id="card" class="live-card anim">
+        <div class="head"><div class="avatar" style="width:22px;height:22px;font-size:10px;border-radius:6px;background:var(--bot-teal-bg);color:var(--bot-teal)">Te</div><b style="font-weight:500">Tess</b><span class="muted">· navegando</span><span style="flex:1"></span><span class="dot"></span><span class="cap">ao vivo</span></div>
+        <div class="screen"></div>
+      </div>
+      <button type="button" class="btn btn-sec" id="replay" style="margin-top:var(--space-3)"><i class="ti ti-refresh"></i>Repetir entrada do card</button>
+    </div>
+    <table class="rules" style="flex:1;min-width:360px">
+      <tr><th>Token</th><th>Valor</th><th>Uso</th></tr>
+      <tr><td class="tag">duration-quick</td><td>120ms</td><td>hover, fechar menus</td></tr>
+      <tr><td class="tag">duration-fast</td><td>200ms</td><td>abrir menus e popovers, trocar abas</td></tr>
+      <tr><td class="tag">duration-medium</td><td>320ms</td><td>abrir ou recolher sidebar e painel</td></tr>
+      <tr><td class="tag">duration-bot-enter</td><td>420ms + mola</td><td>card ao vivo, nova mensagem de bot</td></tr>
+      <tr><td class="tag">duration-bot-presence</td><td>1600ms em loop</td><td>pulso enquanto o bot trabalha</td></tr>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>Regras de interação</h2>
+  <div class="legend">Escritas uma vez; todo componente segue estas regras em vez de inventar as suas. Peças com borda só escurecem a borda no hover. Peças sem borda ganham um véu translúcido. Seleção nunca muda o peso da fonte. O anel de foco só aparece pelo teclado. Carregando mantém o tamanho exato. No máximo uma ação principal por tela.</div>
+  <table class="rules">
+    <tr><th></th><th>Normal</th><th>Hover</th><th>Pressionado</th><th>Foco (teclado)</th><th>Desabilitado</th><th>Carregando</th><th>Selecionado</th></tr>
+    <tr>
+      <th>Com borda</th>
+      <td><span class="btn btn-sec">Revisar</span></td>
+      <td><span class="btn btn-sec hover">Revisar</span></td>
+      <td><span class="btn btn-sec pressed">Revisar</span></td>
+      <td><span class="btn btn-sec focus">Revisar</span></td>
+      <td><span class="btn btn-sec disabled">Revisar</span></td>
+      <td><span class="btn btn-sec"><span class="spin"></span>Revisar</span></td>
+      <td><span class="btn btn-sec selected">Revisar</span></td>
+    </tr>
+    <tr><td></td><td class="desc" colspan="7">Borda neutra. Hover: só a borda escurece. Pressionado: preenchimento 1. Selecionado: borda e texto anil com véu de seleção.</td></tr>
+    <tr>
+      <th>Sem borda</th>
+      <td><span class="item"><i class="ti ti-message"></i>Checkout</span></td>
+      <td><span class="item hover"><i class="ti ti-message"></i>Checkout</span></td>
+      <td><span class="item pressed"><i class="ti ti-message"></i>Checkout</span></td>
+      <td><span class="item focus"><i class="ti ti-message"></i>Checkout</span></td>
+      <td><span class="item disabled"><i class="ti ti-message"></i>Checkout</span></td>
+      <td><span class="item"><span class="spin"></span>Checkout</span></td>
+      <td><span class="item selected"><i class="ti ti-message"></i>Checkout</span></td>
+    </tr>
+    <tr><td></td><td class="desc" colspan="7">Itens de lista, sidebar e menus. Véus translúcidos funcionam em qualquer fundo. O hover é mais suave que o selecionado. Itens empilhados têm 2px de espaço entre si.</td></tr>
+    <tr>
+      <th>Principal</th>
+      <td><span class="btn btn-pri">Aprovar</span></td>
+      <td><span class="btn btn-pri hover">Aprovar</span></td>
+      <td><span class="btn btn-pri pressed">Aprovar</span></td>
+      <td><span class="btn btn-pri focus">Aprovar</span></td>
+      <td><span class="btn btn-pri disabled">Aprovar</span></td>
+      <td><span class="btn btn-pri"><span class="spin"></span>Aprovar</span></td>
+      <td class="cap">não se aplica</td>
+    </tr>
+    <tr><td></td><td class="desc" colspan="7">Anil cheio, sua própria escada de tons. Uma por tela: enviar no composer, aprovar num card de aprovação.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Como escrevemos</h2>
+  <div class="legend">Direto e breve, em pt-BR e en. A interface fala como um colega técnico, não como um manual nem como um vendedor.</div>
+  <ul class="write">
+    <li>Verbos no infinitivo nos botões: <b>Aprovar</b>, <b>Criar bot</b>, <b>Abrir PR</b>. Nunca "Clique aqui".</li>
+    <li>Termos técnicos ficam como se fala: thread, worktree, diff, commit, PR, prompt. Não traduzir à força.</li>
+    <li>Bots falam em primeira pessoa; o app, nunca. <span class="ok">"Tess terminou a revisão."</span> <span class="no">"Nós concluímos sua solicitação!"</span></li>
+    <li>Erros dizem o que houve e o que fazer: <span class="ok">"O Codex atingiu o limite. Troquei para o modelo reserva."</span> <span class="no">"Ops! Algo deu errado."</span></li>
+    <li>Pedidos de aprovação dizem a ação, o alvo e o risco numa linha: <span class="ok">"Enviar e-mail para cliente@acme.com · ação externa"</span>.</li>
+    <li>Sem exclamações e sem emoji na interface. Números e datas no formato do idioma: 03/12/2026, 14h30, R$ 1.240,00.</li>
+  </ul>
+</section>
+
+</div>
+<script>
+  const root = document.documentElement;
+  const sync = () => document.querySelectorAll("[data-set]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.set === root.dataset.theme)));
+  document.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => { root.dataset.theme = b.dataset.set; sync(); }));
+  sync();
+  document.getElementById("replay").addEventListener("click", () => {
+    const c = document.getElementById("card"); c.classList.remove("anim"); void c.offsetWidth; c.classList.add("anim");
+  });
+</script>
+</body>
+</html>

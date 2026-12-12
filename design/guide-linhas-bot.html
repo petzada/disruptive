@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Linhas do painel do bot</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-6); --ground: var(--color-canvas); }
+  .scene .card { max-width: 680px; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-5); }
+  .lab { font-size: var(--text-caption); color: var(--color-text-muted); margin-bottom: 6px; }
+  .stack .card { margin: 0; }
+  .pn { width: 320px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 0 var(--space-4); }
+  .cols { display: grid; grid-template-columns: repeat(2, 320px); gap: var(--space-5); align-items: start; }
+  table.m { width: auto; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-2) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); }
+  table.m td.cap { width: 220px; }
+  table.m td.cell { width: 320px; max-width: 320px; padding-left: var(--space-4); padding-right: var(--space-4); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Linhas do painel do bot</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">O painel do bot mostra o que ele vai fazer (fila), o que ele faz sozinho (rotinas) e o que ele sabe (memória). Três linhas com as mesmas regras de item do <a href="guide-painel.html" style="color:inherit">painel</a>. Classes <code class="mono">.qrow</code>, <code class="mono">.sub</code> com <code class="mono">.state</code>, <code class="mono">.mem</code> e <code class="mono">.p-empty</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Fila</b>: uma linha por tarefa, com o número na frente. A que está em andamento leva ▸ em anil e não tem ações: para parar, use o cabeçalho da conversa.</p>
+      <p><b>Rotinas</b>: nome, gatilho e onde avisa em duas linhas. O estado fica à direita, em texto: "ligada" em verde, "pausada" em cinza.</p>
+      <p><b>Memória</b>: uma frase por item, como o bot escreveu. O painel mostra as 3 mais recentes; "Ver tudo" abre a lista inteira.</p>
+      <p><b>Ações só no hover ou no foco</b>, para o painel ficar calmo. Elas ocupam a ponta direita, e o texto encolhe com reticências em vez de pular.</p>
+    </div>
+    <div>
+      <h2>Exemplo</h2>
+      <div class="scene"><div class="pn">
+  <div class="p-section"><div class="p-title"><span>Fila</span><span>3</span></div>
+    <div class="qrow now"><span class="n">▸</span><span class="ellipsis">Rodar os testes do carrinho e dizer o que quebrou</span></div>
+    <div class="qrow is-hover" tabindex="0"><span class="n">2</span><span class="ellipsis">Bateria do carrinho em staging (pedido do Deploy)</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div>
+    <div class="qrow " tabindex="0"><span class="n">3</span><span class="ellipsis">Revisar cobertura de <span class="mono">src/cart/shipping</span></span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div>
+    <div style="display:flex;gap:var(--space-2);margin-top:var(--space-2)"><button class="btn btn-ghost btn-sm"><i class="ti ti-player-pause"></i>Pausar a fila</button></div>
+  </div>
+  <div class="p-section"><div class="p-title"><span>Rotinas</span><span class="act">Nova rotina</span></div>
+    <div class="sub " tabindex="0"><i class="ti ti-repeat muted"></i><div class="meta"><span class="ellipsis">Testes de imposto do checkout</span><span class="cap">quando <span class="mono">src/checkout</span> muda · avisa na sessão</span></div><span class="state on">ligada</span></div>
+    <div class="sub " tabindex="0"><i class="ti ti-repeat muted"></i><div class="meta"><span class="ellipsis">Testes do carrinho</span><span class="cap">quando <span class="mono">src/cart</span> muda · avisa aqui</span></div><span class="state"><span class="spin"></span>rodando</span></div>
+    <div class="sub done" tabindex="0"><i class="ti ti-clock muted"></i><div class="meta"><span class="ellipsis">Relatório de testes flaky</span><span class="cap">segundas, 9h · avisa aqui</span></div><span class="state">pausada</span></div>
+  </div>
+  <div class="p-section"><div class="p-title"><span>Memória</span><span class="act">Ver tudo (14)</span></div>
+    <div class="mem " tabindex="0"><span class="t">Cupom 100% com frete grátis já quebrou duas vezes: testar sempre esse caso.</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Editar"><i class="ti ti-pencil"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Esquecer"><i class="ti ti-trash"></i></button></span></div>
+    <div class="mem " tabindex="0"><span class="t">Staging fica em <span class="mono">staging.loja.com</span>; usar o usuário de teste do 1Password.</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Editar"><i class="ti ti-pencil"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Esquecer"><i class="ti ti-trash"></i></button></span></div>
+    <div class="mem " tabindex="0"><span class="t">Marcio prefere relatórios curtos, com o comando para reproduzir.</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Editar"><i class="ti ti-pencil"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Esquecer"><i class="ti ti-trash"></i></button></span></div>
+  </div>
+</div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Fila pausada</b>: um aviso diz o que acontece, os números ficam cinza e o botão vira "Retomar a fila".</p>
+      <p><b>Muitas tarefas</b>: mostra 4 e "Mais N", como as outras seções do painel.</p>
+      <p><b>Vazio</b>: uma frase que diz como encher, nunca uma seção sumida. Assim o lugar das coisas não muda.</p>
+      <p><b>Tirar da fila e esquecer não perguntam</b>: fazem na hora e mostram um toast com Desfazer.</p>
+    </div>
+    <div>
+      <h2>Variantes</h2>
+      <div class="scene"><div class="cols">
+        <div><div class="lab">fila pausada</div><div class="pn"><div class="p-section"><div class="p-title"><span>Fila · pausada</span><span>3</span></div>
+  <div class="notice" style="margin-bottom:var(--space-2)"><i class="ti ti-player-pause"></i><span>Nada novo começa até você retomar.</span></div>
+  <div class="qrow paused" tabindex="0"><span class="n">1</span><span class="ellipsis">Bateria do carrinho em staging (pedido do Deploy)</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div>
+  <div class="qrow paused" tabindex="0"><span class="n">2</span><span class="ellipsis">Revisar cobertura de <span class="mono">src/cart/shipping</span></span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div>
+  <div class="qrow paused" tabindex="0"><span class="n">3</span><span class="ellipsis">Atualizar os snapshots de <span class="mono">checkout.spec</span></span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div>
+  <div style="display:flex;gap:var(--space-2);margin-top:var(--space-2)"><button class="btn btn-sec btn-sm"><i class="ti ti-player-play"></i>Retomar a fila</button></div></div></div></div>
+        <div><div class="lab">fila com 12</div><div class="pn"><div class="p-section"><div class="p-title"><span>Fila</span><span>12</span></div>
+  <div class="qrow now"><span class="n">▸</span><span class="ellipsis">Rodar os testes do carrinho e dizer o que quebrou</span></div>
+  <div class="qrow " tabindex="0"><span class="n">2</span><span class="ellipsis">Bateria do carrinho em staging (pedido do Deploy)</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div>
+  <div class="qrow " tabindex="0"><span class="n">3</span><span class="ellipsis">Revisar cobertura de <span class="mono">src/cart/shipping</span></span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div>
+  <div class="qrow " tabindex="0"><span class="n">4</span><span class="ellipsis">Investigar por que o teste de cupom acumulado demora 40 segundos no CI</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div>
+  <div class="p-more"><i class="ti ti-chevron-down"></i>Mais 8</div></div></div></div>
+        <div><div class="lab">fila vazia</div><div class="pn"><div class="p-section"><div class="p-title"><span>Fila</span><span>0</span></div>
+  <div class="p-empty">Nada na fila. Peça algo na conversa ou mencione a Tess numa sessão.</div></div></div><div class="lab" style="margin-top:var(--space-4)">rotinas vazias</div><div class="pn"><div class="p-section"><div class="p-title"><span>Rotinas</span><span class="act">Nova rotina</span></div>
+  <div class="p-empty">Nenhuma rotina. Peça na conversa ("sempre que…") ou crie uma.</div></div></div><div class="lab" style="margin-top:var(--space-4)">memória vazia</div><div class="pn"><div class="p-section"><div class="p-title"><span>Memória</span><span>0</span></div>
+  <div class="p-empty">Ela ainda não guardou nada. Diga "lembra que…" na conversa.</div></div></div></div>
+        <div><div class="lab">depois de tirar da fila</div><div class="toast"><span>Tarefa tirada da fila</span><button class="btn btn-sm">Desfazer</button></div><div class="lab" style="margin-top:var(--space-4)">depois de esquecer</div><div class="toast"><span>A Tess esqueceu 1 memória</span><button class="btn btn-sm">Desfazer</button></div></div>
+      </div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Hover</b> é o fundo anil suave e mostra Subir e Cancelar. <b>Foco</b> pelo teclado mostra o anel e as mesmas ações, para dar para usar sem mouse.</p>
+      <p>A linha em andamento não sobe nem cancela daqui.</p>
+    </div>
+    <div><h2>Linha da fila · estados</h2><table class="m"><tr><td class="cap">normal</td><td class="cell"><div class="qrow " tabindex="0"><span class="n">2</span><span class="ellipsis">Bateria do carrinho em staging</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div></td></tr><tr><td class="cap">hover: mostra as ações</td><td class="cell"><div class="qrow is-hover" tabindex="0"><span class="n">2</span><span class="ellipsis">Bateria do carrinho em staging</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div></td></tr><tr><td class="cap">pressionado</td><td class="cell"><div class="qrow is-hover is-pressed" tabindex="0"><span class="n">2</span><span class="ellipsis">Bateria do carrinho em staging</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div></td></tr><tr><td class="cap">foco (teclado)</td><td class="cell"><div class="qrow is-focus" tabindex="0"><span class="n">2</span><span class="ellipsis">Bateria do carrinho em staging</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div></td></tr><tr><td class="cap">em andamento (sem ações)</td><td class="cell"><div class="qrow now"><span class="n">▸</span><span class="ellipsis">Rodar os testes do carrinho e dizer o que quebrou</span></div></td></tr><tr><td class="cap">pausada</td><td class="cell"><div class="qrow paused" tabindex="0"><span class="n">2</span><span class="ellipsis">Bateria do carrinho em staging</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div></td></tr><tr><td class="cap">texto longo</td><td class="cell"><div class="qrow " tabindex="0"><span class="n">4</span><span class="ellipsis">Investigar por que o teste de cupom acumulado demora 40 segundos no CI</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Subir"><i class="ti ti-arrow-up"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Cancelar"><i class="ti ti-x"></i></button></span></div></td></tr></table></div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Clicar abre a rotina para editar</b>, e a linha fica selecionada enquanto o editor está aberto.</p>
+      <p><b>Rodando agora</b> leva o giro pequeno. <b>Falhou</b> fica em vermelho no estado e abre a última execução.</p>
+      <p>Pausada deixa o nome em cinza, mas a linha continua clicável.</p>
+    </div>
+    <div><h2>Linha de rotina · estados</h2><table class="m"><tr><td class="cap">ligada</td><td class="cell"><div class="sub " tabindex="0"><i class="ti ti-repeat muted"></i><div class="meta"><span class="ellipsis">Testes de imposto do checkout</span><span class="cap">quando <span class="mono">src/checkout</span> muda · avisa na sessão</span></div><span class="state on">ligada</span></div></td></tr><tr><td class="cap">hover</td><td class="cell"><div class="sub is-hover" tabindex="0"><i class="ti ti-repeat muted"></i><div class="meta"><span class="ellipsis">Testes de imposto do checkout</span><span class="cap">quando <span class="mono">src/checkout</span> muda · avisa na sessão</span></div><span class="state on">ligada</span></div></td></tr><tr><td class="cap">pressionado</td><td class="cell"><div class="sub is-pressed" tabindex="0"><i class="ti ti-repeat muted"></i><div class="meta"><span class="ellipsis">Testes de imposto do checkout</span><span class="cap">quando <span class="mono">src/checkout</span> muda · avisa na sessão</span></div><span class="state on">ligada</span></div></td></tr><tr><td class="cap">foco (teclado)</td><td class="cell"><div class="sub is-focus" tabindex="0"><i class="ti ti-repeat muted"></i><div class="meta"><span class="ellipsis">Testes de imposto do checkout</span><span class="cap">quando <span class="mono">src/checkout</span> muda · avisa na sessão</span></div><span class="state on">ligada</span></div></td></tr><tr><td class="cap">aberta para editar</td><td class="cell"><div class="sub selected" tabindex="0"><i class="ti ti-repeat muted"></i><div class="meta"><span class="ellipsis">Testes de imposto do checkout</span><span class="cap">quando <span class="mono">src/checkout</span> muda · avisa na sessão</span></div><span class="state on">ligada</span></div></td></tr><tr><td class="cap">rodando agora</td><td class="cell"><div class="sub " tabindex="0"><i class="ti ti-repeat muted"></i><div class="meta"><span class="ellipsis">Testes de imposto do checkout</span><span class="cap">quando <span class="mono">src/checkout</span> muda · avisa na sessão</span></div><span class="state"><span class="spin"></span>rodando</span></div></td></tr><tr><td class="cap">pausada</td><td class="cell"><div class="sub done" tabindex="0"><i class="ti ti-repeat muted"></i><div class="meta"><span class="ellipsis">Testes de imposto do checkout</span><span class="cap">quando <span class="mono">src/checkout</span> muda · avisa na sessão</span></div><span class="state">pausada</span></div></td></tr><tr><td class="cap">falhou na última vez</td><td class="cell"><div class="sub " tabindex="0"><i class="ti ti-repeat muted"></i><div class="meta"><span class="ellipsis">Testes de imposto do checkout</span><span class="cap">quando <span class="mono">src/checkout</span> muda · avisa na sessão</span></div><span class="state err">falhou ontem</span></div></td></tr></table></div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Hover e foco</b> mostram Editar (o texto vira campo ali mesmo) e Esquecer. O espaço dos botões é reservado, para o texto não quebrar de outro jeito ao passar o mouse.</p>
+      <p><b>Nova</b>: o que o bot aprendeu nesta conversa ganha o ponto anil e o selo "nova" até você ver.</p>
+      <p><b>Esquecida</b> fica riscada enquanto o toast com Desfazer está na tela, e depois some.</p>
+    </div>
+    <div><h2>Linha de memória · estados</h2><table class="m"><tr><td class="cap">normal</td><td class="cell"><div class="mem " tabindex="0"><span class="t">Cupom 100% com frete grátis já quebrou duas vezes: testar sempre esse caso.</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Editar"><i class="ti ti-pencil"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Esquecer"><i class="ti ti-trash"></i></button></span></div></td></tr><tr><td class="cap">hover: editar e esquecer</td><td class="cell"><div class="mem is-hover" tabindex="0"><span class="t">Cupom 100% com frete grátis já quebrou duas vezes: testar sempre esse caso.</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Editar"><i class="ti ti-pencil"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Esquecer"><i class="ti ti-trash"></i></button></span></div></td></tr><tr><td class="cap">foco (teclado)</td><td class="cell"><div class="mem is-focus" tabindex="0"><span class="t">Cupom 100% com frete grátis já quebrou duas vezes: testar sempre esse caso.</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Editar"><i class="ti ti-pencil"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Esquecer"><i class="ti ti-trash"></i></button></span></div></td></tr><tr><td class="cap">nova (desta conversa)</td><td class="cell"><div class="mem new" tabindex="0"><span class="t">Cupom 100% com frete grátis já quebrou duas vezes: testar sempre esse caso.<span class="badge new">nova</span></span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Editar"><i class="ti ti-pencil"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Esquecer"><i class="ti ti-trash"></i></button></span></div></td></tr><tr><td class="cap">esquecida (antes do Desfazer sumir)</td><td class="cell"><div class="mem gone" tabindex="0"><span class="t">Cupom 100% com frete grátis já quebrou duas vezes: testar sempre esse caso.</span><span class="acts"><button class="btn btn-ghost btn-icon btn-sm" aria-label="Editar"><i class="ti ti-pencil"></i></button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Esquecer"><i class="ti ti-trash"></i></button></span></div></td></tr></table></div>
+  </section>
+</div>
+</body>
+</html>

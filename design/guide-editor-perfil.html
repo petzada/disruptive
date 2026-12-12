@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Editor de perfil</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); white-space: nowrap; }
+  table.m td.na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+  .conv { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-5) var(--space-5) var(--space-8); --ground: var(--color-canvas); }
+  .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--space-4); }
+  .lab { font-size: var(--text-caption); color: var(--color-text-muted); margin-bottom: 6px; }
+  table.m td { vertical-align: top; }
+  .stepcell { width: 100%; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-4); }
+  .stack .card { margin: 0; }
+  .fake { position: absolute; inset: 16px 20px; display: grid; grid-template-columns: 1fr 160px; gap: 16px; }
+  .fake .b { background: var(--color-surface-raised); border: 1px solid var(--color-divider); border-radius: 6px; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-8) var(--space-6); }
+  .scene.pad { padding: var(--space-5); }
+  section.full { grid-template-columns: minmax(0,1fr); }
+  section.full .legend { column-count: 2; column-gap: var(--space-8); }
+  section.full .legend p { break-inside: avoid; }
+  .mini { width: 220px; }
+  table.m td .btn.select { min-width: 150px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Editor de perfil</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Onde se monta um perfil de orquestração: a lista de perfis, o cabeçalho que salva sozinho e a grade de papéis, cada um com modelo e reserva. Classes <code class="mono">.profiles</code>, <code class="mono">.plist</code>, <code class="mono">.editor</code>, <code class="mono">.ed-head</code>, <code class="mono">.ed-save</code>, <code class="mono">.roles</code> e <code class="mono">.btn.select</code> em <code class="mono">design/components.css</code>. O menu que abre do campo é o seletor de modelo agrupado, com guia próprio.</p>
+
+  <section class="full">
+    <div class="legend">
+      <p><b>Lista à esquerda, editor à direita.</b> A lista é a mesma do menu lateral (<code class="mono">.nav-item</code>); o padrão fica sempre no topo, com o selo "padrão".</p>
+      <p><b>Um perfil = um orquestrador + cinco papéis.</b> Cada papel tem nome, o que faz (uma linha), o modelo e o reserva. "Outros" é obrigatório e fecha a lista.</p>
+      <p><b>Salva sozinho.</b> Não há botão Salvar: o estado aparece à direita do nome, num espaço de largura fixa.</p>
+      <p><b>O problema fica na linha do papel.</b> Modelo de um agente desconectado deixa o campo âmbar, e a linha embaixo diz o que acontece enquanto isso e oferece Entrar.</p>
+      <p><b>Sem primário na tela.</b> Nada aqui é um próximo passo único; Novo perfil é fantasma.</p>
+    </div>
+    <div>
+      <h2>Exemplo</h2>
+      <div class="scene pad"><div class="profiles" style="margin-top:0"><div><div class="plist nav"><a class="nav-item selected"><i class="ti ti-sitemap"></i><span class="ellipsis">Opus orquestra + Codex executa</span><span class="badge">padrão</span></a><a class="nav-item "><i class="ti ti-sitemap"></i><span class="ellipsis">Tudo barato</span></a><a class="nav-item "><i class="ti ti-sitemap"></i><span class="ellipsis">Pesquisa pesada com Gemini</span><span class="pip warn" title="Gemini não conectado"></span></a><a class="nav-item "><i class="ti ti-sitemap"></i><span class="ellipsis">Revisão dupla antes do PR, com dois modelos diferentes revisando</span></a></div><button class="btn btn-ghost btn-sm" style="margin-top:var(--space-2)"><i class="ti ti-plus"></i>Novo perfil</button></div><div class="editor" role="region" aria-label="Editar perfil"><div class="ed-head"><div class="ed-name ellipsis">Opus orquestra + Codex executa</div><span class="badge">padrão</span><span style="flex:1"></span><span class="cap ed-save "><i class="ti ti-check"></i> Salvo</span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações do perfil"><i class="ti ti-dots"></i></button></div><div class="cap">Usado por 3 threads agora · a mudança vale da próxima mensagem delas.</div><div class="ed-sec"><h3>Orquestrador</h3><div class="cap" style="margin-bottom:var(--space-3)">Recebe tudo o que você escreve, planeja e decide quando abrir subagentes e com qual papel.</div><div style="max-width:320px"><button class="btn btn-sec select "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span><i class="ti ti-chevron-down chev"></i></button></div></div><div class="ed-sec"><h3>Papéis dos subagentes</h3><div class="cap">O orquestrador escolhe o papel de cada subagente. Se o modelo de um papel bater no limite ou cair, entra o reserva e a thread avisa.</div><div class="roles"><span class="h">Papel</span><span class="h">Modelo</span><span class="h">Reserva</span><div class="r"><b>Código</b><span class="cap">editar e refatorar</span></div><button class="btn btn-sec select "><i class="ti ti-terminal-2"></i><span class="ellipsis">Codex</span><i class="ti ti-chevron-down chev"></i></button><button class="btn btn-sec select "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span><i class="ti ti-chevron-down chev"></i></button><div class="r"><b>Pesquisa</b><span class="cap">ler código, docs e web</span></div><button class="btn btn-sec select warn"><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Pro</span><i class="ti ti-chevron-down chev"></i></button><button class="btn btn-sec select "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span><i class="ti ti-chevron-down chev"></i></button><span class="cap hint warn"><i class="ti ti-alert-triangle"></i> Gemini não conectado. Enquanto isso, Pesquisa usa o reserva. <a>Entrar</a></span><div class="r"><b>Revisão</b><span class="cap">revisar diffs e PRs</span></div><button class="btn btn-sec select "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span><i class="ti ti-chevron-down chev"></i></button><button class="btn btn-sec select empty-val"><i class="ti ti-minus"></i><span class="ellipsis">Sem reserva</span><i class="ti ti-chevron-down chev"></i></button><span class="cap hint">Sem reserva: se o modelo cair, o orquestrador assume a tarefa.</span><div class="r"><b>Testes</b><span class="cap">rodar e escrever testes</span></div><button class="btn btn-sec select "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span><i class="ti ti-chevron-down chev"></i></button><button class="btn btn-sec select "><i class="ti ti-terminal-2"></i><span class="ellipsis">Codex</span><i class="ti ti-chevron-down chev"></i></button><div class="r"><b>Outros</b><span class="cap">o que não cabe acima</span></div><button class="btn btn-sec select "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span><i class="ti ti-chevron-down chev"></i></button><button class="btn btn-sec select "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span><i class="ti ti-chevron-down chev"></i></button></div></div></div></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Item da lista</b>: ícone, nome com reticências e, à direita, o selo "padrão" e/ou o ponto âmbar quando algum papel aponta para um modelo fora do ar.</p>
+      <p><b>Estados</b> do <code class="mono">.nav-item</code>: hover mais leve que o selecionado; o selecionado não muda o peso da fonte; foco só pelo teclado.</p>
+      <p><b>Teclado</b>: setas andam na lista, Enter abre o perfil.</p>
+      <p><b>Carregando</b>: linhas-esqueleto no lugar dos itens, com a mesma altura.</p>
+    </div>
+    <div>
+      <h2>Lista de perfis</h2>
+      <div style="overflow-x:auto"><table class="m"><tr><th>estado</th><th>perfil comum</th><th>padrão</th><th>com modelo fora</th></tr><tr><th>normal</th><td><div class="mini"><a class="nav-item "><i class="ti ti-sitemap"></i><span class="ellipsis">Tudo barato</span></a></div></td><td><div class="mini"><a class="nav-item "><i class="ti ti-sitemap"></i><span class="ellipsis">Opus orquestra + Codex executa</span><span class="badge">padrão</span></a></div></td><td><div class="mini"><a class="nav-item "><i class="ti ti-sitemap"></i><span class="ellipsis">Pesquisa pesada com Gemini</span><span class="pip warn" title="Gemini não conectado"></span></a></div></td></tr><tr><th>hover</th><td><div class="mini"><a class="nav-item is-hover"><i class="ti ti-sitemap"></i><span class="ellipsis">Tudo barato</span></a></div></td><td><div class="mini"><a class="nav-item is-hover"><i class="ti ti-sitemap"></i><span class="ellipsis">Opus orquestra + Codex executa</span><span class="badge">padrão</span></a></div></td><td><div class="mini"><a class="nav-item is-hover"><i class="ti ti-sitemap"></i><span class="ellipsis">Pesquisa pesada com Gemini</span><span class="pip warn" title="Gemini não conectado"></span></a></div></td></tr><tr><th>pressionado</th><td><div class="mini"><a class="nav-item is-pressed"><i class="ti ti-sitemap"></i><span class="ellipsis">Tudo barato</span></a></div></td><td><div class="mini"><a class="nav-item is-pressed"><i class="ti ti-sitemap"></i><span class="ellipsis">Opus orquestra + Codex executa</span><span class="badge">padrão</span></a></div></td><td><div class="mini"><a class="nav-item is-pressed"><i class="ti ti-sitemap"></i><span class="ellipsis">Pesquisa pesada com Gemini</span><span class="pip warn" title="Gemini não conectado"></span></a></div></td></tr><tr><th>foco (teclado)</th><td><div class="mini"><a class="nav-item is-focus"><i class="ti ti-sitemap"></i><span class="ellipsis">Tudo barato</span></a></div></td><td><div class="mini"><a class="nav-item is-focus"><i class="ti ti-sitemap"></i><span class="ellipsis">Opus orquestra + Codex executa</span><span class="badge">padrão</span></a></div></td><td><div class="mini"><a class="nav-item is-focus"><i class="ti ti-sitemap"></i><span class="ellipsis">Pesquisa pesada com Gemini</span><span class="pip warn" title="Gemini não conectado"></span></a></div></td></tr><tr><th>selecionado</th><td><div class="mini"><a class="nav-item selected"><i class="ti ti-sitemap"></i><span class="ellipsis">Tudo barato</span></a></div></td><td><div class="mini"><a class="nav-item selected"><i class="ti ti-sitemap"></i><span class="ellipsis">Opus orquestra + Codex executa</span><span class="badge">padrão</span></a></div></td><td><div class="mini"><a class="nav-item selected"><i class="ti ti-sitemap"></i><span class="ellipsis">Pesquisa pesada com Gemini</span><span class="pip warn" title="Gemini não conectado"></span></a></div></td></tr></table></div>
+      <h3>Carregando · muitos perfis</h3>
+      <div class="row" style="align-items:flex-start;gap:var(--space-6)">
+        <div><div class="lab">carregando</div><div class="plist mini"><div class="skel-line" style="width:80%;height:12px;margin:10px 6px"></div><div class="skel-line" style="width:60%;height:12px;margin:10px 6px"></div><div class="skel-line" style="width:70%;height:12px;margin:10px 6px"></div><div class="skel-line" style="width:50%;height:12px;margin:10px 6px"></div></div></div>
+        <div><div class="lab">12 perfis: rola, o padrão fica no topo</div><div class="plist nav mini" style="max-height:168px;overflow:hidden"><a class="nav-item selected"><i class="ti ti-sitemap"></i><span class="ellipsis">Opus orquestra + Codex executa</span><span class="badge">padrão</span></a><a class="nav-item "><i class="ti ti-sitemap"></i><span class="ellipsis">Tudo barato</span></a><a class="nav-item "><i class="ti ti-sitemap"></i><span class="ellipsis">Codex em tudo</span></a><a class="nav-item "><i class="ti ti-sitemap"></i><span class="ellipsis">Sonnet orquestra, Haiku executa</span></a><a class="nav-item "><i class="ti ti-sitemap"></i><span class="ellipsis">Noite: só modelos baratos</span></a></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Cabeçalho</b>: nome (subtítulo, reticências), selo "padrão", o estado de salvar e o menu "…".</p>
+      <p><b>Salvar</b>: Salvando… (spinner), Salvo (check) e falha em vermelho com Tentar de novo. O aviso fica alinhado à direita (mínimo de 96px), então o nome à esquerda nunca se mexe; só a falha, mais longa, pode cortar um nome comprido.</p>
+      <p><b>Abaixo do nome</b>, uma linha diz quem usa o perfil agora ("Usado por 3 threads…"), ou por que não dá para apagar.</p>
+      <p><b>Menu "…"</b>: Renomear, Duplicar, Marcar como padrão e Apagar (vermelho, separado). Com um perfil só, Apagar fica desabilitado e diz por quê. Apagar tem Desfazer por 8s no toast.</p>
+      <p><b>Mudou em outro cliente</b>: aviso inline acima das seções, com o que mudou.</p>
+    </div>
+    <div>
+      <h2>Cabeçalho, salvar e menu</h2>
+      <div class="stack">
+        <div><div class="lab">salvando</div><div class="ed-head"><div class="ed-name ellipsis">Opus orquestra + Codex executa</div><span class="badge">padrão</span><span style="flex:1"></span><span class="cap ed-save "><span class="spin"></span> Salvando…</span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações do perfil"><i class="ti ti-dots"></i></button></div></div>
+        <div><div class="lab">salvo</div><div class="ed-head"><div class="ed-name ellipsis">Opus orquestra + Codex executa</div><span class="badge">padrão</span><span style="flex:1"></span><span class="cap ed-save "><i class="ti ti-check"></i> Salvo</span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações do perfil"><i class="ti ti-dots"></i></button></div></div>
+        <div><div class="lab">falhou</div><div class="ed-head"><div class="ed-name ellipsis">Opus orquestra + Codex executa</div><span class="badge">padrão</span><span style="flex:1"></span><span class="cap ed-save err">Não consegui salvar · <a>Tentar de novo</a></span><button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações do perfil"><i class="ti ti-dots"></i></button></div></div>
+      </div>
+      <h3>Menu "…"</h3>
+      <div class="row" style="align-items:flex-start;gap:var(--space-6)"><div><div class="lab">perfil comum</div><div class="menu" style="width:250px"><a class="nav-item"><i class="ti ti-pencil"></i>Renomear</a><a class="nav-item"><i class="ti ti-copy"></i>Duplicar</a><a class="nav-item"><i class="ti ti-star"></i>Marcar como padrão</a><div class="sep"></div><a class="nav-item danger-item"><i class="ti ti-trash"></i>Apagar…</a></div></div><div><div class="lab">único perfil (é o padrão)</div><div class="menu" style="width:250px"><a class="nav-item"><i class="ti ti-pencil"></i>Renomear</a><a class="nav-item"><i class="ti ti-copy"></i>Duplicar</a><a class="nav-item disabled" aria-disabled="true"><i class="ti ti-star"></i>Já é o padrão</a><div class="sep"></div><a class="nav-item disabled" aria-disabled="true"><i class="ti ti-trash"></i>Apagar<span class="count">único perfil</span></a></div></div></div>
+      <h3>Mudou enquanto você via · apagado</h3>
+      <div class="stack">
+        <div class="notice"><i class="ti ti-device-laptop"></i><span>Alterado no cliente web há instantes: Testes agora usa o Codex.</span></div>
+        <div><span class="toast">Perfil "Tudo barato" apagado. 2 threads passaram para o padrão.<button class="btn btn-sm">Desfazer · 8s</button></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Grade de papéis</b>: três colunas fixas (papel 148px, modelo, reserva). A dica ocupa as duas colunas de campo, logo abaixo da linha.</p>
+      <p><b>Campo de modelo</b> é um botão secundário de largura cheia: ícone do agente, nome do modelo com reticências e a seta. Abre o seletor de modelo agrupado.</p>
+      <p><b>Variantes</b>: modelo; "Sem reserva" (texto apagado, ícone de traço, só na coluna Reserva); indisponível (borda âmbar, sempre com a dica embaixo).</p>
+      <p><b>Estados</b> seguem o botão secundário: hover escurece a borda, pressionado e aberto ganham fundo e a seta vira para cima. Carregando mostra spinner no lugar do ícone, sem mudar a largura.</p>
+      <p><b>Desabilitado</b> só quando o agente inteiro foi removido das Configurações; o motivo vem na dica.</p>
+    </div>
+    <div>
+      <h2>Papéis e campo de modelo</h2>
+      <div><div class="lab">linha com dica</div><div class="roles" style="margin-top:0"><div class="r"><b>Pesquisa</b><span class="cap">ler código, docs e web</span></div><button class="btn btn-sec select warn"><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Pro</span><i class="ti ti-chevron-down chev"></i></button><button class="btn btn-sec select "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span><i class="ti ti-chevron-down chev"></i></button><span class="cap hint warn"><i class="ti ti-alert-triangle"></i> Gemini não conectado. Enquanto isso, Pesquisa usa o reserva. <a>Entrar</a></span></div></div>
+      <h3>Matriz do campo</h3>
+      <div style="overflow-x:auto"><table class="m"><tr><th>estado</th><th>modelo</th><th>sem reserva</th><th>indisponível</th></tr><tr><th>normal</th><td><button class="btn btn-sec select "><i class="ti ti-terminal-2"></i><span class="ellipsis">Codex</span><i class="ti ti-chevron-down chev"></i></button></td><td><button class="btn btn-sec select empty-val "><i class="ti ti-minus"></i><span class="ellipsis">Sem reserva</span><i class="ti ti-chevron-down chev"></i></button></td><td><button class="btn btn-sec select warn "><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Pro</span><i class="ti ti-chevron-down chev"></i></button></td></tr><tr><th>hover</th><td><button class="btn btn-sec select is-hover"><i class="ti ti-terminal-2"></i><span class="ellipsis">Codex</span><i class="ti ti-chevron-down chev"></i></button></td><td><button class="btn btn-sec select empty-val is-hover"><i class="ti ti-minus"></i><span class="ellipsis">Sem reserva</span><i class="ti ti-chevron-down chev"></i></button></td><td><button class="btn btn-sec select warn is-hover"><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Pro</span><i class="ti ti-chevron-down chev"></i></button></td></tr><tr><th>pressionado</th><td><button class="btn btn-sec select is-pressed"><i class="ti ti-terminal-2"></i><span class="ellipsis">Codex</span><i class="ti ti-chevron-down chev"></i></button></td><td><button class="btn btn-sec select empty-val is-pressed"><i class="ti ti-minus"></i><span class="ellipsis">Sem reserva</span><i class="ti ti-chevron-down chev"></i></button></td><td><button class="btn btn-sec select warn is-pressed"><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Pro</span><i class="ti ti-chevron-down chev"></i></button></td></tr><tr><th>aberto</th><td><button class="btn btn-sec select open"><i class="ti ti-terminal-2"></i><span class="ellipsis">Codex</span><i class="ti ti-chevron-down chev"></i></button></td><td><button class="btn btn-sec select empty-val open"><i class="ti ti-minus"></i><span class="ellipsis">Sem reserva</span><i class="ti ti-chevron-down chev"></i></button></td><td><button class="btn btn-sec select warn open"><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Pro</span><i class="ti ti-chevron-down chev"></i></button></td></tr><tr><th>foco (teclado)</th><td><button class="btn btn-sec select is-focus"><i class="ti ti-terminal-2"></i><span class="ellipsis">Codex</span><i class="ti ti-chevron-down chev"></i></button></td><td><button class="btn btn-sec select empty-val is-focus"><i class="ti ti-minus"></i><span class="ellipsis">Sem reserva</span><i class="ti ti-chevron-down chev"></i></button></td><td><button class="btn btn-sec select warn is-focus"><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Pro</span><i class="ti ti-chevron-down chev"></i></button></td></tr><tr><th>desabilitado</th><td><button class="btn btn-sec select" disabled><i class="ti ti-terminal-2"></i><span class="ellipsis">Codex</span><i class="ti ti-chevron-down chev"></i></button></td><td><button class="btn btn-sec select" disabled><i class="ti ti-minus"></i><span class="ellipsis">Sem reserva</span><i class="ti ti-chevron-down chev"></i></button></td><td class="na">não acontece</td></tr><tr><th>carregando</th><td><button class="btn btn-sec select loading"><span class="spin"></span><span class="ellipsis">Carregando modelos…</span><i class="ti ti-chevron-down chev"></i></button></td><td class="na">igual</td><td class="na">igual</td></tr></table></div>
+      <h3>Texto longo</h3>
+      <div style="max-width:220px"><button class="btn btn-sec select "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5 (contexto de 1M, raciocínio estendido)</span><i class="ti ti-chevron-down chev"></i></button></div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

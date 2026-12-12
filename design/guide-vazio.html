@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Estado vazio e checklist</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); white-space: nowrap; }
+  table.m td.na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+  .conv { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-5) var(--space-5) var(--space-8); --ground: var(--color-canvas); }
+  .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--space-4); }
+  .lab { font-size: var(--text-caption); color: var(--color-text-muted); margin-bottom: 6px; }
+  table.m td { vertical-align: top; }
+  .stepcell { width: 100%; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-4); }
+  .stack .card { margin: 0; }
+  .fake { position: absolute; inset: 16px 20px; display: grid; grid-template-columns: 1fr 160px; gap: 16px; }
+  .fake .b { background: var(--color-surface-raised); border: 1px solid var(--color-divider); border-radius: 6px; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-8) var(--space-6); }
+  .scene.side { background: var(--color-surface); padding: var(--space-2) var(--space-3); width: 280px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Estado vazio e checklist</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Uma peça só para todo lugar que não tem nada para mostrar, e o checklist da primeira vez. Classes <code class="mono">.empty</code> (<code class="mono">.lg</code>, <code class="mono">.sm</code>, <code class="mono">.danger</code>, <code class="mono">.warn</code>), <code class="mono">.suggest</code>, <code class="mono">.onboard</code> e <code class="mono">.check</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Uma peça para todo vazio</b>: ícone num ladrilho, título, uma frase e até duas ações, centralizados. Nada de ilustração própria por tela.</p>
+      <p><b>O título diz o que falta ou o que fazer</b> ("Crie um perfil para orquestrar threads"); a frase diz por quê ou o que acontece depois. Nunca "Nada aqui!".</p>
+      <p><b>Sempre uma saída</b>: a ação que resolve vem primeiro. No máximo uma primária, e só quando é o próximo passo da tela.</p>
+      <p><b>Vazio de verdade, filtrado e erro são diferentes</b>: o vazio convida, o filtrado oferece limpar a busca, o erro diz que falhou e oferece Tentar de novo.</p>
+    </div>
+    <div>
+      <h2>Exemplo</h2>
+      <div class="scene"><div class="empty "><div class="empty-ico"><i class="ti ti-sitemap"></i></div><div class="empty-title">Crie um perfil para orquestrar threads</div><div class="empty-text">Um perfil diz qual modelo coordena e qual modelo cada subagente usa. O sugerido já vem com os agentes que você conectou: Claude Code e Codex.</div><div class="actions"><button class="btn btn-pri">Começar com o sugerido</button><button class="btn btn-sec">Criar do zero</button></div></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Começar</b> (grande): a conversa nova. Título maior, sem ícone, e sugestões como botões secundários que preenchem o composer.</p>
+      <p><b>Sem itens</b>: lista que ainda não tem nada. Ícone neutro.</p>
+      <p><b>Bot</b>: a conversa vazia de um bot mostra o robô dele no lugar do ícone (64px, livre).</p>
+      <p><b>Precisa de algo</b> (âmbar): falta uma conexão ou permissão; a ação resolve.</p>
+      <p><b>Não carregou</b> (vermelho): falhou; Tentar de novo e Ver log.</p>
+      <p><b>Pequeno</b>: dentro de listas estreitas (sidebar, painel, menus), para busca sem resultado.</p>
+    </div>
+    <div>
+      <h2>Variantes</h2>
+      <div class="stack">
+        <div class="cell"><div class="lab">começar (grande)</div><div class="scene"><div class="empty lg"><div class="empty-title">O que vamos fazer em loja-checkout?</div><div class="empty-text">A conversa ganha uma worktree própria quando o agente começar a editar.</div><div class="actions"><div class="suggest"><button class="btn btn-sec">Revisar o último PR aberto</button><button class="btn btn-sec">Rodar os testes e corrigir o que falhar</button><button class="btn btn-sec">Explicar a arquitetura do checkout</button></div></div></div></div></div>
+        <div class="grid2">
+          <div class="cell"><div class="lab">sem itens</div><div class="scene"><div class="empty "><div class="empty-ico"><i class="ti ti-archive"></i></div><div class="empty-title">Nenhuma thread arquivada</div><div class="empty-text">Threads que você arquivar aparecem aqui, com a worktree guardada por 30 dias.</div><div class="actions"></div></div></div></div>
+          <div class="cell"><div class="lab">bot</div><div class="scene"><div class="empty "><span class="bot xl c-teal" data-kind="dish" data-state="free" data-name="Tess"></span><div class="empty-title">Converse com a Tess</div><div class="empty-text">Revisa testes e caça bugs no carrinho. Responde em minutos.</div><div class="actions"><button class="btn btn-sec">Ver o que ela sabe fazer</button></div></div></div></div>
+          <div class="cell"><div class="lab">precisa de algo</div><div class="scene"><div class="empty warn"><div class="empty-ico"><i class="ti ti-plug-x"></i></div><div class="empty-title">Conecte o Gemini para usar este bot</div><div class="empty-text">A Pesquisa usa o Gemini 3 Pro. Enquanto ele não estiver conectado, o bot não responde.</div><div class="actions"><button class="btn btn-pri">Conectar o Gemini</button><button class="btn btn-ghost">Trocar o modelo do bot</button></div></div></div></div>
+          <div class="cell"><div class="lab">não carregou</div><div class="scene"><div class="empty danger"><div class="empty-ico"><i class="ti ti-cloud-x"></i></div><div class="empty-title">Não consegui carregar esta conversa.</div><div class="empty-text">O arquivo do histórico está corrompido ou o servidor do app não respondeu a tempo.</div><div class="actions"><button class="btn btn-sec">Tentar de novo</button><button class="btn btn-ghost">Ver log</button></div></div></div></div>
+        </div>
+        <div class="row" style="align-items:flex-start;gap:var(--space-4)">
+          <div class="cell"><div class="lab">pequeno · busca sem resultado</div><div class="scene side"><div class="empty sm"><div class="empty-ico"><i class="ti ti-search"></i></div><div class="empty-title">Nada encontrado para “stripe webhook”</div><div class="empty-text">Procurei em títulos e mensagens das threads deste projeto.</div><div class="actions"><button class="btn btn-ghost btn-sm">Limpar busca</button></div></div></div></div>
+          <div class="cell"><div class="lab">pequeno · seção vazia</div><div class="scene side"><div class="empty sm"><div class="empty-ico"><i class="ti ti-robot"></i></div><div class="empty-title">Nenhum bot ainda</div><div class="empty-text">Bots são agentes com nome, rosto e tarefa fixa.</div><div class="actions"><button class="btn btn-sec btn-sm">Criar bot</button></div></div></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Checklist</b>: só na primeira vez, no lugar da conversa, até três passos. Cada passo é uma caixa com o estado à esquerda, o que é e por quê no meio, e o botão que faz à direita.</p>
+      <p><b>Estados</b>: a fazer (anel), fazendo (spinner, sem botão), feito (check verde, caixa sem fundo), falhou (vermelho, motivo e Tentar de novo) e pulado (traço, texto apagado). Passo opcional diz "opcional".</p>
+      <p><b>O primário é o próximo passo obrigatório</b>; os outros botões são secundários.</p>
+      <p><b>Progresso</b> embaixo ("1 de 3") e "Pular por agora", porque nada aqui é bloqueante para sempre: dá para voltar pelas Configurações.</p>
+    </div>
+    <div>
+      <h2>Checklist</h2>
+      <div class="scene"><div class="onboard" style="margin:0 auto"><div class="empty-title">Vamos deixar tudo pronto</div><div class="empty-text">Três passos para a primeira conversa com um agente.</div><div class="check done"><i class="ti ti-circle-check"></i><div><b>Claude Code instalado e conectado</b><div class="cap">Conta Claude Max · encontrado em ~/.local/bin/claude</div></div></div><div class="check "><span class="ring"></span><div><b>Conectar o Codex ou o Gemini</b> <span class="cap">opcional</span><div class="cap">Dá para trocar de agente no meio da conversa e usar um como reserva.</div></div><button class="btn btn-sec btn-sm">Conectar</button></div><div class="check "><span class="ring"></span><div><b>Abrir um projeto</b><div class="cap">Uma pasta com repositório git. Cada conversa ganha a própria worktree.</div></div><button class="btn btn-pri btn-sm">Abrir pasta</button></div><div class="progress"><span>1 de 3</span><div class="meter"><i style="width:33%"></i></div><a class="link" style="text-decoration:underline">Pular por agora</a></div></div></div>
+      <h3>Estados do passo</h3>
+      <div class="stack" style="max-width:560px">
+        <div class="cell"><div class="lab">a fazer</div><div class="check "><span class="ring"></span><div><b>Abrir um projeto</b><div class="cap">Uma pasta com repositório git.</div></div><button class="btn btn-pri btn-sm">Abrir pasta</button></div></div>
+        <div class="cell"><div class="lab">fazendo</div><div class="check now"><span class="spin"></span><div><b>Conectando o Codex…</b><div class="cap">Termine o login na janela do navegador que abriu.</div></div></div></div>
+        <div class="cell"><div class="lab">feito</div><div class="check done"><i class="ti ti-circle-check"></i><div><b>Codex conectado</b><div class="cap">Conta ChatGPT Pro · gpt-5.5-codex</div></div></div></div>
+        <div class="cell"><div class="lab">falhou</div><div class="check err"><i class="ti ti-alert-circle"></i><div><b>Não consegui conectar o Codex</b><div class="cap err">O login expirou antes de terminar (10 min).</div></div><button class="btn btn-sec btn-sm">Tentar de novo</button></div></div>
+        <div class="cell"><div class="lab">pulado</div><div class="check skip"><i class="ti ti-minus muted"></i><div><b>Conectar o Codex ou o Gemini</b><div class="cap">Pulado · dá para conectar depois em Configurações › Agentes e contas.</div></div><button class="btn btn-sec btn-sm">Conectar</button></div></div>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>14 · Configurações › Bots · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="settings">
+  <aside class="sidebar" aria-label="Seções das configurações">
+    <div class="sb-top">
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Voltar ao app (Esc)"><i class="ti ti-arrow-left"></i></button>
+      <b style="font-weight:600">Configurações</b>
+    </div>
+    <div class="sb-scroll">
+      <div class="sb-section" style="margin-top:0"><div class="sb-head">App</div><nav class="nav">
+        <a class="nav-item" id="nav-geral"><i class="ti ti-adjustments"></i>Geral</a>
+        <a class="nav-item" id="nav-apar"><i class="ti ti-palette"></i>Aparência</a>
+        <a class="nav-item" id="nav-atalhos"><i class="ti ti-keyboard"></i>Atalhos</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Agentes e bots</div><nav class="nav">
+        <a class="nav-item" id="nav-agentes"><i class="ti ti-plug-connected"></i>Agentes e contas<span class="count warn">1</span></a>
+        <a class="nav-item" id="nav-orq"><i class="ti ti-sitemap"></i>Orquestração</a>
+        <a class="nav-item selected" aria-current="page" id="nav-bots"><i class="ti ti-robot"></i>Bots</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Conexões e segurança</div><nav class="nav">
+        <a class="nav-item" id="nav-conectores"><i class="ti ti-puzzle"></i>Conectores</a>
+        <a class="nav-item" id="nav-cofre"><i class="ti ti-lock"></i>Cofre de chaves</a>
+        <a class="nav-item" id="nav-perm"><i class="ti ti-shield-check"></i>Permissões</a>
+        <a class="nav-item" id="nav-remoto"><i class="ti ti-world-share"></i>Acesso remoto</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Histórico</div><nav class="nav">
+        <a class="nav-item" id="nav-uso"><i class="ti ti-chart-bar"></i>Uso e custo</a>
+        <a class="nav-item" id="nav-audit"><i class="ti ti-list-search"></i>Registro de auditoria</a>
+      </nav></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="set-col">
+      <h1 class="set-title">Bots</h1>
+      <p class="muted" style="margin:0;max-width:680px">Os bots ficam ligados e lembram do que fizeram. Clique num bot para abrir a conversa e o painel dele.</p>
+      <div class="vault-bar" id="bar"><div class="text search"><i class="ti ti-search muted"></i><span class="ph">Buscar bot</span></div><span style="flex:1"></span><span class="cap" id="sum">6 bots · US$ 79,50 em dezembro</span><button class="btn btn-sec"><i class="ti ti-plus"></i>Criar bot</button></div>
+      <div id="tablewrap"><table class="ktable bots-t" id="bt"><colgroup><col><col style="width:200px"><col style="width:180px"><col style="width:72px"><col style="width:92px"><col style="width:132px"></colgroup><tr><th>Bot</th><th>Agente e modelo</th><th>Estado</th><th class="num">Rotinas</th><th class="num">Dezembro</th><th></th></tr><tr class="row" data-i="0"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="bot c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">Tess · QA</span><span class="cap ellipsis">Roda os testes do checkout e avisa quando quebram</span></span></span></td><td class="used"><span class="ellipsis" style="display:block">Claude Code · Sonnet 5.5</span></td><td><span class="bst wait"><i class="ti ti-hand-stop"></i>aguardando você</span></td><td class="num">2</td><td class="num">US$ 18,40</td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-sm">Desligar</button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações"><i class="ti ti-dots"></i></button></span></td></tr><tr class="row" data-i="1"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="bot c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda Revisora de Pull Requests"></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">Maria Fernanda Revisora de Pull Requests</span><span class="cap ellipsis">Revisa PRs abertos há mais de 2 dias e comenta no GitHub</span></span></span></td><td class="used"><span class="ellipsis" style="display:block">Claude Code · Opus 5.5</span></td><td><span class="bst wait"><i class="ti ti-hand-stop"></i>aguardando você</span></td><td class="num">1</td><td class="num">US$ 42,10</td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-sm">Desligar</button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações"><i class="ti ti-dots"></i></button></span></td></tr><tr class="row" data-i="2"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="bot c-violet" data-kind="twin" data-state="working" data-name="Pesquisa"></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">Pesquisa</span><span class="cap ellipsis">Pesquisa concorrentes e resume no canal</span></span></span></td><td class="used"><span class="ellipsis" style="display:block">Codex · GPT-5.5</span></td><td><span class="bst work"><span class="spin"></span>trabalhando</span></td><td class="num">3</td><td class="num">US$ 9,75</td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-sm">Desligar</button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações"><i class="ti ti-dots"></i></button></span></td></tr><tr class="row" data-i="3"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="bot c-amber" data-kind="ears" data-state="free" data-name="Inbox e e-mails"></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">Inbox e e-mails</span><span class="cap ellipsis">Responde e-mails de fornecedores e da contabilidade</span></span></span></td><td class="used"><span class="ellipsis" style="display:block">Claude Code · Haiku 5.5</span></td><td><span class="bst ">livre</span></td><td class="num">1</td><td class="num">US$ 3,20</td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-sm">Desligar</button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações"><i class="ti ti-dots"></i></button></span></td></tr><tr class="row" data-i="4"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="bot c-sky" data-kind="prop" data-state="err" data-name="Deploy"></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">Deploy</span><span class="cap ellipsis">Promove builds na Vercel depois dos testes</span></span></span></td><td class="used"><span class="ellipsis" style="display:block">Claude Code · Sonnet 5.5</span></td><td><span class="bst err"><i class="ti ti-alert-circle"></i>erro · chave recusada</span></td><td class="num">1</td><td class="num">US$ 6,05</td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-sm">Desligar</button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações"><i class="ti ti-dots"></i></button></span></td></tr><tr class="row off" data-i="5"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="bot c-slate" data-kind="bulb" data-state="off" data-name="Docs"></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">Docs</span><span class="cap ellipsis">Escreve notas de versão a partir do changelog</span></span></span></td><td class="used"><span class="ellipsis" style="display:block">Claude Code · Sonnet 5.5</span></td><td><span class="bst off">desligado</span></td><td class="num">1</td><td class="num">US$ 0,00</td><td class="acts-cell"><span class="racts"><button class="btn btn-ghost btn-sm">Ligar</button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Mais ações"><i class="ti ti-dots"></i></button></span></td></tr></table><div class="set-row" style="margin-top:var(--space-6)"><div class="meta"><b>Limite de gasto por bot</b><span class="cap">Ao chegar no limite do mês, o bot pausa e pede para continuar em Aprovações.</span></div><div class="text" style="width:120px">US$ 50</div></div></div>
+    </div>
+  </main>
+</div>
+<script src="14-configuracoes-bots-estados.js"></script>
+</body>
+</html>

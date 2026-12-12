@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>18 · Configurações › Uso e custo · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="settings">
+  <aside class="sidebar" aria-label="Seções das configurações">
+    <div class="sb-top">
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Voltar ao app (Esc)"><i class="ti ti-arrow-left"></i></button>
+      <b style="font-weight:600">Configurações</b>
+    </div>
+    <div class="sb-scroll">
+      <div class="sb-section" style="margin-top:0"><div class="sb-head">App</div><nav class="nav">
+        <a class="nav-item" id="nav-geral"><i class="ti ti-adjustments"></i>Geral</a>
+        <a class="nav-item" id="nav-apar"><i class="ti ti-palette"></i>Aparência</a>
+        <a class="nav-item" id="nav-atalhos"><i class="ti ti-keyboard"></i>Atalhos</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Agentes e bots</div><nav class="nav">
+        <a class="nav-item" id="nav-agentes"><i class="ti ti-plug-connected"></i>Agentes e contas<span class="count warn">1</span></a>
+        <a class="nav-item" id="nav-orq"><i class="ti ti-sitemap"></i>Orquestração</a>
+        <a class="nav-item" id="nav-bots"><i class="ti ti-robot"></i>Bots</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Conexões e segurança</div><nav class="nav">
+        <a class="nav-item" id="nav-conectores"><i class="ti ti-puzzle"></i>Conectores</a>
+        <a class="nav-item" id="nav-cofre"><i class="ti ti-lock"></i>Cofre de chaves</a>
+        <a class="nav-item" id="nav-perm"><i class="ti ti-shield-check"></i>Permissões</a>
+        <a class="nav-item" id="nav-remoto"><i class="ti ti-world-share"></i>Acesso remoto</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Histórico</div><nav class="nav">
+        <a class="nav-item selected" aria-current="page" id="nav-uso"><i class="ti ti-chart-bar"></i>Uso e custo</a>
+        <a class="nav-item" id="nav-audit"><i class="ti ti-list-search"></i>Registro de auditoria</a>
+      </nav></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="set-col" style="max-width:900px">
+      <h1 class="set-title">Uso e custo</h1>
+      <p class="muted" style="margin:0;max-width:700px">O app não cobra nada. Custo é o que os provedores cobram por chave de API; planos por assinatura mostram quanto da janela já foi.</p>
+      <div class="vault-bar"><span class="scope" id="period"><button>7 dias</button><button aria-pressed="true">30 dias</button><button>Dezembro</button></span><span style="flex:1"></span><button class="btn btn-ghost btn-sm" id="tablebtn"><i class="ti ti-table"></i>Ver como tabela</button><button class="btn btn-ghost btn-sm"><i class="ti ti-download"></i>Exportar CSV</button></div>
+      <div class="utiles" id="tiles"><div class="utile" id="t-cost"><span class="lbl">Custo em API</span><b>US$ 87,99</b><span class="cap">30 dias · chaves no cofre</span></div><div class="utile"><span class="lbl">Claude Max</span><b>62%</b><span class="cap">da janela de 5 h · renova em 2h10</span></div><div class="utile"><span class="lbl">ChatGPT Pro · Codex</span><b>18%</b><span class="cap">da janela semanal</span></div><div class="utile" id="t-gem"><span class="lbl">Gemini</span><b>—</b><span class="cap">o provedor não informa uso</span></div></div>
+      <div class="uchart" id="chart"><div class="uc-head"><b>Custo por dia</b><span class="cap">US$ · 4/11 a 3/12</span></div>
+        <div class="uc-plot"><div class="uc-grid"><span style="bottom:100%">10</span><span style="bottom:50%">5</span><span style="bottom:0">0</span></div><div class="ubars" id="bars"><div class="ub" data-i="0" aria-label="4/11: US$ 2,10"><i style="height:21.0%"></i></div><div class="ub" data-i="1" aria-label="5/11: US$ 3,40"><i style="height:34.0%"></i></div><div class="ub" data-i="2" aria-label="6/11: US$ 1,80"><i style="height:18.0%"></i></div><div class="ub" data-i="3" aria-label="7/11: US$ 4,90"><i style="height:49.0%"></i></div><div class="ub" data-i="4" aria-label="8/11: US$ 5,60"><i style="height:56.0%"></i></div><div class="ub" data-i="5" aria-label="9/11: US$ 2,20"><i style="height:22.0%"></i></div><div class="ub" data-i="6" aria-label="10/11: US$ 0,90"><i style="height:9.0%"></i></div><div class="ub" data-i="7" aria-label="11/11: US$ 0,60"><i style="height:6.0%"></i></div><div class="ub" data-i="8" aria-label="12/11: US$ 3,80"><i style="height:38.0%"></i></div><div class="ub" data-i="9" aria-label="13/11: US$ 4,10"><i style="height:41.0%"></i></div><div class="ub" data-i="10" aria-label="14/11: US$ 6,20"><i style="height:62.0%"></i></div><div class="ub" data-i="11" aria-label="15/11: US$ 5,00"><i style="height:50.0%"></i></div><div class="ub" data-i="12" aria-label="16/11: US$ 3,30"><i style="height:33.0%"></i></div><div class="ub" data-i="13" aria-label="17/11: US$ 1,10"><i style="height:11.0%"></i></div><div class="ub" data-i="14" aria-label="18/11: US$ 0,80"><i style="height:8.0%"></i></div><div class="ub" data-i="15" aria-label="19/11: US$ 4,40"><i style="height:44.0%"></i></div><div class="ub" data-i="16" aria-label="20/11: US$ 5,90"><i style="height:59.0%"></i></div><div class="ub" data-i="17" aria-label="21/11: US$ 7,40"><i style="height:74.0%"></i></div><div class="ub" data-i="18" aria-label="22/11: US$ 6,10"><i style="height:61.0%"></i></div><div class="ub" data-i="19" aria-label="23/11: US$ 3,90"><i style="height:39.0%"></i></div><div class="ub" data-i="20" aria-label="24/11: US$ 1,40"><i style="height:14.0%"></i></div><div class="ub" data-i="21" aria-label="25/11: US$ 0,70"><i style="height:7.0%"></i></div><div class="ub" data-i="22" aria-label="26/11: US$ 4,60"><i style="height:46.0%"></i></div><div class="ub" data-i="23" aria-label="27/11: US$ 5,20"><i style="height:52.0%"></i></div><div class="ub" data-i="24" aria-label="28/11: US$ 8,10"><i style="height:81.0%"></i></div><div class="ub" data-i="25" aria-label="29/11: US$ 6,60"><i style="height:66.0%"></i></div><div class="ub" data-i="26" aria-label="30/11: US$ 4,00"><i style="height:40.0%"></i></div><div class="ub" data-i="27" aria-label="1/12: US$ 9,80"><i style="height:98.0%"></i></div><div class="ub" data-i="28" aria-label="2/12: US$ 7,20"><i style="height:72.0%"></i></div><div class="ub today" data-i="29" aria-label="3/12: US$ 6,40"><i style="height:64.0%"></i></div></div></div>
+        <div class="uc-x"><span style="left:0.00%">4/11</span><span style="left:24.14%">11/11</span><span style="left:48.28%">18/11</span><span style="left:72.41%">25/11</span><span style="left:100.00%">3/12</span></div></div>
+      <div class="vault-bar" style="margin-top:var(--space-8)"><b style="font-weight:500">Por origem</b><span class="cap">30 dias</span></div>
+      <div id="swrap"><table class="ktable src-t" id="st"><colgroup><col><col style="width:110px"><col style="width:100px"><col style="width:180px"></colgroup><tr><th>De onde veio</th><th class="num">Custo</th><th class="num">Tokens</th><th>Parte do total</th></tr><tr class="row" data-i="0"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="bot c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><span class="ellipsis">Tess · QA</span></span></td><td class="num">US$ 18,40</td><td class="num used">2,1 M</td><td><span class="share"><i style="width:23%"></i></span><span class="cap" style="display:inline">23%</span></td></tr><tr class="row" data-i="1"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="bot c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda Revisora de Pull Requests"></span><span class="ellipsis">Maria Fernanda Revisora de Pull Requests</span></span></td><td class="num">US$ 42,10</td><td class="num used">4,6 M</td><td><span class="share"><i style="width:46%"></i></span><span class="cap" style="display:inline">46%</span></td></tr><tr class="row" data-i="2"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="bot c-violet" data-kind="twin" data-state="working" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span></span></td><td class="num">US$ 9,75</td><td class="num used">1,3 M</td><td><span class="share"><i style="width:11%"></i></span><span class="cap" style="display:inline">11%</span></td></tr><tr class="row" data-i="3"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="bot c-sky" data-kind="prop" data-state="err" data-name="Deploy"></span><span class="ellipsis">Deploy</span></span></td><td class="num">US$ 6,05</td><td class="num used">0,7 M</td><td><span class="share"><i style="width:7%"></i></span><span class="cap" style="display:inline">7%</span></td></tr><tr class="row" data-i="4"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="bot c-amber" data-kind="ears" data-state="free" data-name="Inbox e e-mails"></span><span class="ellipsis">Inbox e e-mails</span></span></td><td class="num">US$ 3,20</td><td class="num used">0,4 M</td><td><span class="share"><i style="width:4%"></i></span><span class="cap" style="display:inline">4%</span></td></tr><tr class="row" data-i="5"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="avatar agent sm"><i class="ti ti-message-circle"></i></span><span class="ellipsis">Sessões (12)</span></span></td><td class="num">US$ 7,90</td><td class="num used">3,8 M</td><td><span class="share"><i style="width:9%"></i></span><span class="cap" style="display:inline">9%</span></td></tr><tr class="row" data-i="6"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="avatar agent sm"><i class="ti ti-calendar-time"></i></span><span class="ellipsis">Tarefas agendadas sem bot (2)</span></span></td><td class="num">US$ 0,60</td><td class="num used">0,1 M</td><td><span class="share"><i style="width:1%"></i></span><span class="cap" style="display:inline">1%</span></td></tr></table></div>
+    </div>
+  </main>
+</div>
+<script src="18-uso-custo-estados.js"></script>
+</body>
+</html>

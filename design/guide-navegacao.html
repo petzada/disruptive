@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Item de navegação</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1320px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); white-space: nowrap; }
+  table.m td.na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Item de navegação</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Linha clicável sem borda, usada na sidebar e nos menus. Classes <code class="mono">.nav</code>, <code class="mono">.nav-item</code>, <code class="mono">.menu</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Um item, cinco usos.</b> Ícone ou avatar à esquerda, rótulo que corta com reticências, e no fim um detalhe opcional: contagem, atalho, ponto de status ou ação.</p>
+      <p><b>Ação rápida</b>: topo da sidebar (Nova sessão, Tarefas agendadas, Buscar). Atalho à direita.</p>
+      <p><b>Conversa</b>: 28px, recuada sob o projeto, sem ícone. Ponto âmbar = aguardando você; anil = trabalhando.</p>
+      <p><b>Bot</b>: o robozinho do bot (ver Personagem) com a presença no canto. A presença é o único movimento da sidebar.</p>
+      <p><b>Canal</b>: # e contagem de não lidas.</p>
+      <p><b>Item de menu</b>: dentro de um menu flutuante (com sombra). O escolhido ganha ✓. Um item indisponível fica cinza mas continua clicável e mostra a ação que resolve (Entrar, Instalar).</p>
+      <p><b>Seção</b>: título pequeno em cinza, com o + de criar à direita (botão ícone de 28px).</p>
+      <p>Itens empilhados têm 2px entre si. Seleção usa o véu anil, nunca muda o peso.</p>
+    </div>
+    <div>
+      <h2>Exemplos</h2>
+      <h3>Sidebar</h3>
+      <div class="scene" style="width:264px;background:var(--color-surface)">
+        <nav class="nav">
+          <a class="nav-item"><i class="ti ti-square-rounded-plus"></i>Nova sessão<span class="count"><kbd>Ctrl N</kbd></span></a>
+          <a class="nav-item"><i class="ti ti-calendar-time"></i>Tarefas agendadas<span class="count">3</span></a>
+        </nav>
+        <div class="sb-section"><div class="sb-head">Recentes</div>
+          <div class="project"><i class="ti ti-folder"></i><span class="ellipsis">loja-checkout</span></div>
+          <div class="nav"><a class="nav-item thread selected"><span class="ellipsis">Corrigir cálculo de imposto no checkout</span><span class="pip warn"></span></a><a class="nav-item thread"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span><span class="pip busy"></span></a><a class="nav-item thread"><span class="ellipsis">Testes e2e do carrinho em mobile</span></a></div>
+        </div>
+        <div class="sb-section"><div class="sb-head">Bots <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar bot"><i class="ti ti-plus"></i></button></div>
+          <div class="nav"><a class="nav-item"><span class="bot c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda"></span><span class="ellipsis">Maria Fernanda Revisora de Pull Requests</span><span class="pip warn"></span></a><a class="nav-item"><span class="bot c-slate" data-kind="bulb" data-state="off" data-name="Docs"></span><span class="ellipsis">Docs</span></a></div>
+        </div>
+        <div class="sb-section"><div class="sb-head">Canais <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar canal"><i class="ti ti-plus"></i></button></div>
+          <div class="nav"><a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a></div>
+        </div>
+      </div>
+      <h3>Menu (o seletor de modelo agrupado tem <a href="guide-seletor-modelo.html" style="color:inherit">guia próprio</a>)</h3>
+      <div class="menu models " role="listbox"><div class="grp agent">Claude Code</div><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span><i class="ti ti-check chk"></i></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span></a><div class="grp agent">Codex<span class="st warn">no limite até 16h</span></div><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex</span></a><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex mini</span></a><div class="grp agent">Gemini<span class="st ">não instalado</span></div><a class="nav-item unavailable"><i class="ti ti-diamond"></i><span class="ellipsis">Modelos indisponíveis</span><span class="count "><span class="act">Instalar</span></span></a><div class="sep"></div><a class="nav-item foot-item"><i class="ti ti-plug-connected"></i><span class="ellipsis">Conectar outro agente…</span></a></div>
+    </div>
+  </section>
+
+  <section style="grid-template-columns:1fr">
+    <div class="legend" style="max-width:760px">
+      <p><b>Matriz de estados.</b> Hover é um véu quase invisível; pressionado, um pouco mais forte; selecionado, o véu anil com texto anil. Foco só pelo teclado, com o anel por dentro para não vazar da sidebar. Desabilitado fica cinza e não reage. Carregando mostra um spinner no fim da linha, no lugar da contagem ou do ponto: o ícone e o texto não se mexem.</p>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="m">
+        <tr><th></th><th>Normal</th><th>Hover</th><th>Pressionado</th><th>Foco</th><th>Desabilitado</th><th>Carregando</th><th>Selecionado</th></tr>
+        <tr><th>Ação rápida</th><td><div class="nav" style="width:132px"><a class="nav-item  "><i class="ti ti-search"></i><span class="ellipsis">Buscar</span><span class="count"><kbd>Ctrl K</kbd></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  is-hover"><i class="ti ti-search"></i><span class="ellipsis">Buscar</span><span class="count"><kbd>Ctrl K</kbd></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  is-pressed"><i class="ti ti-search"></i><span class="ellipsis">Buscar</span><span class="count"><kbd>Ctrl K</kbd></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  is-focus"><i class="ti ti-search"></i><span class="ellipsis">Buscar</span><span class="count"><kbd>Ctrl K</kbd></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  disabled"><i class="ti ti-search"></i><span class="ellipsis">Buscar</span><span class="count"><kbd>Ctrl K</kbd></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  "><i class="ti ti-search"></i><span class="ellipsis">Buscar</span><span class="spin"></span></a></div></td><td class="na">não se aplica: ação, não lugar</td></tr><tr><th>Conversa</th><td><div class="nav" style="width:132px"><a class="nav-item thread "><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span><span class="pip warn"></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item thread is-hover"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span><span class="pip warn"></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item thread is-pressed"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span><span class="pip warn"></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item thread is-focus"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span><span class="pip warn"></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item thread disabled"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span><span class="pip warn"></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item thread "><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span><span class="spin"></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item thread selected"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span><span class="pip warn"></span></a></div></td></tr><tr><th>Bot</th><td><div class="nav" style="width:132px"><a class="nav-item  "><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess"></span><span class="ellipsis">Tess · QA</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  is-hover"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess"></span><span class="ellipsis">Tess · QA</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  is-pressed"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess"></span><span class="ellipsis">Tess · QA</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  is-focus"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess"></span><span class="ellipsis">Tess · QA</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  disabled"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess"></span><span class="ellipsis">Tess · QA</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  "><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess"></span><span class="ellipsis">Tess · QA</span><span class="spin"></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  selected"><span class="bot c-teal" data-kind="dish" data-state="free" data-name="Tess"></span><span class="ellipsis">Tess · QA</span></a></div></td></tr><tr><th>Canal</th><td><div class="nav" style="width:132px"><a class="nav-item  "><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  is-hover"><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  is-pressed"><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  is-focus"><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  disabled"><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  "><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="spin"></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  selected"><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a></div></td></tr><tr><th>Item de menu</th><td><div class="nav" style="width:132px"><a class="nav-item  "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Code · Opus 5.5</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  is-hover"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Code · Opus 5.5</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  is-pressed"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Code · Opus 5.5</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  is-focus"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Code · Opus 5.5</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  disabled"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Code · Opus 5.5</span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Code · Opus 5.5</span><span class="spin"></span></a></div></td><td><div class="nav" style="width:132px"><a class="nav-item  selected"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Code · Opus 5.5</span><span class="count"><i class="ti ti-check"></i></span></a></div></td></tr>
+      </table>
+    </div>
+  </section>
+</div>
+</body>
+</html>

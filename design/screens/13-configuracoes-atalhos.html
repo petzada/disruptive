@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>13 · Configurações › Atalhos · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="settings">
+  <aside class="sidebar" aria-label="Seções das configurações">
+    <div class="sb-top">
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Voltar ao app (Esc)"><i class="ti ti-arrow-left"></i></button>
+      <b style="font-weight:600">Configurações</b>
+    </div>
+    <div class="sb-scroll">
+      <div class="sb-section" style="margin-top:0"><div class="sb-head">App</div><nav class="nav">
+        <a class="nav-item" id="nav-geral"><i class="ti ti-adjustments"></i>Geral</a>
+        <a class="nav-item" id="nav-apar"><i class="ti ti-palette"></i>Aparência</a>
+        <a class="nav-item selected" aria-current="page" id="nav-atalhos"><i class="ti ti-keyboard"></i>Atalhos</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Agentes e bots</div><nav class="nav">
+        <a class="nav-item" id="nav-agentes"><i class="ti ti-plug-connected"></i>Agentes e contas<span class="count warn">1</span></a>
+        <a class="nav-item" id="nav-orq"><i class="ti ti-sitemap"></i>Orquestração</a>
+        <a class="nav-item" id="nav-bots"><i class="ti ti-robot"></i>Bots</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Conexões e segurança</div><nav class="nav">
+        <a class="nav-item" id="nav-conectores"><i class="ti ti-puzzle"></i>Conectores</a>
+        <a class="nav-item" id="nav-cofre"><i class="ti ti-lock"></i>Cofre de chaves</a>
+        <a class="nav-item" id="nav-perm"><i class="ti ti-shield-check"></i>Permissões</a>
+        <a class="nav-item" id="nav-remoto"><i class="ti ti-world-share"></i>Acesso remoto</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Histórico</div><nav class="nav">
+        <a class="nav-item" id="nav-uso"><i class="ti ti-chart-bar"></i>Uso e custo</a>
+        <a class="nav-item" id="nav-audit"><i class="ti ti-list-search"></i>Registro de auditoria</a>
+      </nav></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="set-col" style="max-width:820px">
+      <h1 class="set-title">Atalhos</h1>
+      <p class="muted" style="margin:0">Clique num atalho para trocar. Salva na hora e vale no app e no cliente web.</p>
+      <div class="vault-bar" id="bar"><div class="text search"><i class="ti ti-search muted"></i><span class="ph">Buscar ação ou tecla</span></div><span style="flex:1"></span><button class="btn btn-ghost btn-sm" id="reset">Voltar aos padrões</button></div>
+      <div id="tablewrap"><table class="ktable keys-t" id="kt"><colgroup><col><col style="width:260px"></colgroup><tr class="grp"><td colspan="2">Geral</td></tr><tr class="row"><td>Buscar e ações</td><td class="keys"><kbd>Ctrl</kbd> <kbd>K</kbd></td></tr><tr class="row"><td>Nova sessão</td><td class="keys"><kbd>Ctrl</kbd> <kbd>N</kbd></td></tr><tr class="row"><td>Abrir Aprovações</td><td class="keys"><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>A</kbd></td></tr><tr class="row"><td>Configurações</td><td class="keys"><kbd>Ctrl</kbd> <kbd>,</kbd></td></tr><tr class="row"><td>Mostrar ou esconder a barra lateral</td><td class="keys"><kbd>Ctrl</kbd> <kbd>B</kbd></td></tr><tr class="row"><td>Mostrar ou esconder o painel</td><td class="keys"><kbd>Ctrl</kbd> <kbd>J</kbd></td></tr><tr class="grp"><td colspan="2">Sessões e abas</td></tr><tr class="row"><td>Próxima aba</td><td class="keys"><kbd>Ctrl</kbd> <kbd>Tab</kbd></td></tr><tr class="row"><td>Aba anterior</td><td class="keys"><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Tab</kbd></td></tr><tr class="row"><td>Fechar aba</td><td class="keys"><kbd>Ctrl</kbd> <kbd>W</kbd></td></tr><tr class="row"><td>Ir para a aba 1 a 9</td><td class="keys"><kbd>Ctrl</kbd> <kbd>1</kbd> a <kbd>9</kbd></td></tr><tr class="grp"><td colspan="2">Conversa</td></tr><tr class="row"><td>Mandar mensagem</td><td class="keys"><kbd>Enter</kbd></td></tr><tr class="row"><td>Nova linha</td><td class="keys"><kbd>Shift</kbd> <kbd>Enter</kbd></td></tr><tr class="row"><td>Parar o agente</td><td class="keys"><kbd>Esc</kbd></td></tr><tr class="row"><td>Trocar modelo</td><td class="keys"><kbd>Ctrl</kbd> <kbd>M</kbd></td></tr><tr class="row"><td>Mencionar bot ou arquivo</td><td class="keys"><kbd>@</kbd></td></tr><tr class="grp"><td colspan="2">Aprovações</td></tr><tr class="row"><td>Aprovar</td><td class="keys"><kbd>Ctrl</kbd> <kbd>Enter</kbd></td></tr><tr class="row"><td>Negar</td><td class="keys"><kbd>Ctrl</kbd> <kbd>Backspace</kbd></td></tr><tr class="row"><td>Próximo e anterior</td><td class="keys"><kbd>J</kbd> <kbd>K</kbd></td></tr><tr class="grp"><td colspan="2">Revisão</td></tr><tr class="row"><td>Marcar arquivo como visto</td><td class="keys"><kbd>V</kbd></td></tr><tr class="row"><td>Comentar na linha</td><td class="keys"><kbd>C</kbd></td></tr><tr class="row"><td>Abrir PR</td><td class="keys"><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>P</kbd></td></tr></table></div>
+    </div>
+  </main>
+</div>
+<script src="13-configuracoes-atalhos-estados.js"></script>
+</body>
+</html>

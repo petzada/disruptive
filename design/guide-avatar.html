@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Personagem, avatar e presença</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); white-space: nowrap; }
+  table.m td.na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+  .bots8 { display: grid; grid-template-columns: repeat(8, 1fr); gap: var(--space-3); text-align: center; }
+  .bots8 .cap { display: block; margin-top: 6px; }
+  .cell { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .empty-b { text-align: center; padding: var(--space-4) 0; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Personagem, avatar e presença</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Quem fala ou trabalha, e em que estado está. Bots são robozinhos (<code class="mono">.bot</code> desenhado por <code class="mono">design/bots.js</code>); agentes, subagentes e você usam o ladrilho neutro (<code class="mono">.avatar</code>). Presença em <code class="mono">.presence</code>, tudo em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Cada bot é um robozinho.</b> Na criação o bot ganha uma das 8 cores e um dos 8 acessórios (antena, orelhas, lâmpada, prato, hélice, antenas duplas, viseira, parafusos). A cor e o acessório juntos fazem a cara dele; o nome vem ao lado, nunca dentro.</p>
+      <p><b>O rosto é uma tela.</b> Fundo escuro (<code class="mono">--char-screen</code>) e olhos de LED na cor do bot (<code class="mono">--char-led</code>). A tela é o que mostra o estado.</p>
+      <p><b>Sem foto.</b> O robô é a identidade do bot; trocar por foto faria o bot parecer gente.</p>
+      <p><b>Bots têm cor; agentes não.</b> Claude Code, Codex, Gemini e subagentes seguem no ladrilho neutro com ícone, para nunca se confundirem com um bot.</p>
+      <p><b>Tamanhos</b>: 20px em cabeçalhos de cartão e abas, 24px em listas, 32px nas mensagens, 64px no vazio da conversa. Até 24px aparece só a cabeça, com o ponto de presença; a partir de 32px aparece o corpo e o próprio rosto mostra o estado.</p>
+    </div>
+    <div>
+      <h2>Exemplos</h2>
+      <h3>As 8 cores, cada uma com um acessório</h3>
+      <div class="scene bots8" id="eight"></div>
+      <h3>Onde aparece</h3>
+      <div class="scene" style="display:flex;flex-direction:column;gap:var(--space-4)">
+        <div class="empty-b"><span class="bot xl c-teal" data-kind="dish" data-state="free" data-name="Tess"></span><div class="empty-title" style="margin-top:var(--space-2)">Converse com a Tess</div><div class="cap">Revisa testes e caça bugs no carrinho. Responde em minutos.</div></div>
+        <div style="display:flex;gap:var(--space-2);align-items:flex-start"><span class="bot lg c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda"></span><div style="flex:1;min-width:0"><div class="small"><b style="font-weight:500">Maria Fernanda</b> <span class="cap" style="color:var(--color-warn-text)">aguardando você · 2m 40s</span></div><div class="card approval" style="margin:6px 0 0;max-width:520px"><div class="card-head"><i class="ti ti-hand-stop"></i>Quer comentar no PR #412</div><div class="card-body"><div class="card-actions"><button class="btn btn-pri btn-sm">Aprovar</button><button class="btn btn-sec btn-sm">Negar</button></div></div></div></div></div>
+        <div class="card" style="margin:0;max-width:520px"><div class="card-head"><span class="bot sm c-teal" data-kind="dish" data-state="working" data-name="Tess"></span><span class="ellipsis">Tess · navegando em <span class="mono muted">staging.loja.com/checkout</span></span><span style="flex:1"></span><span class="livedot"></span><span class="cap">ao vivo</span></div></div>
+        <div class="row"><span class="avatar lg agent"><i class="ti ti-sparkles"></i><span class="presence working"></span></span><span class="small">Claude Code (agente)</span><span style="width:var(--space-5)"></span><span class="avatar">MP</span><span class="small">Você</span><span style="width:var(--space-5)"></span><span class="avatar quiet"><i class="ti ti-git-fork"></i></span><span class="small muted">Subagente que terminou</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Estados</b> (informação, não interação). O personagem sozinho não é clicável: o clique é do item ou da mensagem em volta.</p>
+      <p><b>Livre</b>: olhos piscam devagar e o robô respira. <b>Trabalhando</b>: olhos viram traços e uma luz varre a tela. <b>Aguardando você</b>: olhos redondos, "!" âmbar e a mão levantada. <b>Desligado</b>: tela apagada, cor dessaturada, "z". <b>Erro</b>: X vermelho com uma falha rápida na imagem.</p>
+      <p><b>Ponto de presença</b> nos tamanhos pequenos: verde, na cor do bot pulsando, âmbar, cinza, vermelho. Nos agentes o "trabalhando" é anil.</p>
+      <p><b>Reduzir movimento</b>: tudo para; o rosto parado continua dizendo o estado.</p>
+      <p>A cor nunca é o único sinal: o nome acessível diz o estado ("Tess, trabalhando").</p>
+    </div>
+    <div style="overflow-x:auto"><table class="m" id="matrix"></table></div>
+  </section>
+</div>
+<script>
+const ST = [["free","livre"],["working","trabalhando"],["wait","aguardando você"],["off","desligado"],["err","erro"]];
+const EIGHT = [["coral","antenna","coral · antena"],["amber","ears","âmbar · orelhas"],["lime","bulb","lima · lâmpada"],["teal","dish","verde-água · prato"],["sky","prop","céu · hélice"],["violet","twin","violeta · antenas duplas"],["magenta","visor","magenta · viseira"],["slate","bolt","ardósia · parafusos"]];
+document.getElementById("eight").innerHTML = EIGHT.map(([c,k,l]) => `<div><span class="bot xl c-${c}" data-kind="${k}" data-name="${l}"></span><span class="cap">${l}</span></div>`).join("");
+const rows = [
+  ["Bot · 20px", s => `<span class="bot sm c-teal" data-kind="dish" data-state="${s}" data-name="Tess"></span><span class="small">Tess · QA</span>`],
+  ["Bot · 24px", s => `<span class="bot c-teal" data-kind="dish" data-state="${s}" data-name="Tess"></span><span class="small">Tess · QA</span>`],
+  ["Bot · 32px", s => `<span class="bot lg c-coral" data-kind="antenna" data-state="${s}" data-name="Maria Fernanda"></span><span class="small">Maria Fernanda</span>`],
+  ["Bot · 64px", s => `<span class="bot xl c-sky" data-kind="prop" data-state="${s}" data-name="Deploy"></span>`],
+  ["Agente · 32px", s => `<span class="avatar lg agent"><i class="ti ti-sparkles"></i><span class="presence ${s}"></span></span><span class="small">Claude Code</span>`],
+  ["Subagente · 24px", s => `<span class="avatar agent"><i class="ti ti-git-fork"></i><span class="presence ${s}"></span></span><span class="small">Revisar testes</span>`],
+];
+document.getElementById("matrix").innerHTML = `<tr><th></th>${ST.map(([,l]) => `<th>${l}</th>`).join("")}</tr>` + rows.map(([h,f]) => `<tr><th>${h}</th>${ST.map(([s]) => `<td><div class="cell">${f(s)}</div></td>`).join("")}</tr>`).join("");
+</script>
+</body>
+</html>

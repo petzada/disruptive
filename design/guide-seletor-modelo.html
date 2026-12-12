@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Seletor de modelo agrupado</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); white-space: nowrap; }
+  table.m td.na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+  .conv { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-5) var(--space-5) var(--space-8); --ground: var(--color-canvas); }
+  .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--space-4); }
+  .lab { font-size: var(--text-caption); color: var(--color-text-muted); margin-bottom: 6px; }
+  table.m td { vertical-align: top; }
+  .stepcell { width: 100%; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-4); }
+  .stack .card { margin: 0; }
+  .fake { position: absolute; inset: 16px 20px; display: grid; grid-template-columns: 1fr 160px; gap: 16px; }
+  .fake .b { background: var(--color-surface-raised); border: 1px solid var(--color-divider); border-radius: 6px; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-8) var(--space-6); }
+  .scene.pad { padding: var(--space-5); }
+  section.full { grid-template-columns: minmax(0,1fr); }
+  section.full .legend { column-count: 2; column-gap: var(--space-8); }
+  section.full .legend p { break-inside: avoid; }
+  .mini { width: 220px; }
+  .menus { display: flex; flex-wrap: wrap; gap: var(--space-5); align-items: flex-start; }
+  .menus .menu { max-height: none; }
+  .anchor { width: 320px; margin-bottom: 6px; }
+  table.m td .btn.select { min-width: 150px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Seletor de modelo agrupado</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">O menu único para escolher um modelo de qualquer agente conectado. Abre do seletor de modelo do composer (tela 01) e dos campos de modelo do editor de perfil (tela 02). Classes <code class="mono">.menu.models</code>, <code class="mono">.grp.agent</code>, <code class="mono">.filter</code> e os itens <code class="mono">.nav-item</code> do menu, em <code class="mono">design/components.css</code>.</p>
+
+  <section class="full">
+    <div class="legend">
+      <p><b>Agrupado por agente</b>, sempre na mesma ordem: Claude Code, Codex, Gemini, e depois os agentes locais. O nome do grupo é o agente; o item é o modelo, com o nome completo.</p>
+      <p><b>O status do agente fica no grupo</b>, à direita: "no limite até 16h", "não conectado", "não instalado". Quem não está pronto não some: aparece com a ação que resolve (Entrar, Instalar).</p>
+      <p><b>O atual leva o check</b> à direita, como nos outros menus. Sem fundo anil: o anil é da navegação.</p>
+      <p><b>No limite ainda dá para escolher.</b> No editor de perfil o item diz "usa o reserva", porque é isso que vai acontecer até renovar.</p>
+      <p><b>Falha de um agente não esconde os outros</b>: o grupo que não carregou mostra o erro com Tentar de novo; o grupo que ainda carrega mostra um spinner.</p>
+      <p><b>Filtro</b> só aparece com mais de 10 modelos. Digitar já filtra, sem clicar no campo.</p>
+    </div>
+    <div>
+      <h2>Onde abre</h2>
+      <div class="menus">
+        <div><div class="lab">composer (tela 01) · troca o modelo desta thread</div><div class="anchor"><span class="picker open" title="Claude Code · Opus 5.5"><i class="ti ti-sparkles"></i><span class="ellipsis">Opus 5.5</span><i class="ti ti-chevron-down muted" style="font-size:13px"></i></span></div><div class="menu models " role="listbox"><div class="grp agent">Claude Code</div><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span><i class="ti ti-check chk"></i></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span></a><div class="grp agent">Codex<span class="st warn">no limite até 16h</span></div><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex</span></a><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex mini</span></a><div class="grp agent">Gemini<span class="st ">não instalado</span></div><a class="nav-item unavailable"><i class="ti ti-diamond"></i><span class="ellipsis">Modelos indisponíveis</span><span class="count "><span class="act">Instalar</span></span></a><div class="sep"></div><a class="nav-item foot-item"><i class="ti ti-plug-connected"></i><span class="ellipsis">Conectar outro agente…</span></a></div></div>
+        <div><div class="lab">editor de perfil · campo Modelo (papel Código)</div><div class="anchor"><button class="btn btn-sec select open"><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex</span><i class="ti ti-chevron-down chev"></i></button></div><div class="menu models " role="listbox"><div class="grp agent">Claude Code</div><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span></a><div class="grp agent">Codex<span class="st warn">no limite até 16h</span></div><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex</span><span class="count warn">usa o reserva</span><i class="ti ti-check chk"></i></a><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex mini</span></a><div class="grp agent">Gemini<span class="st warn">não conectado</span></div><a class="nav-item unavailable"><i class="ti ti-diamond"></i><span class="ellipsis">Modelos indisponíveis</span><span class="count "><span class="act">Entrar</span></span></a></div></div>
+        <div><div class="lab">editor de perfil · campo Reserva</div><div class="anchor"><button class="btn btn-sec select open"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span><i class="ti ti-chevron-down chev"></i></button></div><div class="menu models " role="listbox"><div class="grp agent">Claude Code</div><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span><i class="ti ti-check chk"></i></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span></a><div class="grp agent">Codex</div><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex</span></a><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex mini</span></a><div class="grp agent">Gemini<span class="st warn">não conectado</span></div><a class="nav-item unavailable"><i class="ti ti-diamond"></i><span class="ellipsis">Modelos indisponíveis</span><span class="count "><span class="act">Entrar</span></span></a><div class="sep"></div><a class="nav-item "><i class="ti ti-minus"></i><span class="ellipsis">Sem reserva</span><span class="count ">o orquestrador assume</span></a></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="full">
+    <div class="legend">
+      <p><b>Item</b>: ícone do agente, nome do modelo (reticências em 320px), e à direita o aviso curto e/ou o check.</p>
+      <p><b>Estados</b> do item de menu: hover e pressionado são véus; foco só pelo teclado, com o anel por dentro.</p>
+      <p><b>Desabilitado</b> só no campo Reserva, para o próprio modelo do papel, e diz por quê.</p>
+      <p><b>Agente fora</b> (não conectado, não instalado): uma linha só no lugar dos modelos, texto apagado, com a ação em anil. O clique leva para Agentes e contas já no agente.</p>
+      <p><b>Teclado</b>: setas andam pelos itens e pulam os títulos de grupo; Enter escolhe; Esc fecha e devolve o foco ao campo.</p>
+    </div>
+    <div>
+      <h2>Itens</h2>
+      <div style="overflow-x:auto"><table class="m"><tr><th>estado</th><th>modelo</th><th>atual</th><th>no limite</th><th>agente fora</th></tr><tr><th>normal</th><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a></div></td><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span><i class="ti ti-check chk"></i></a></div></td><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex</span><span class="count warn">usa o reserva</span></a></div></td><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item unavailable "><i class="ti ti-diamond"></i><span class="ellipsis">Modelos indisponíveis</span><span class="count "><span class="act">Entrar</span></span></a></div></td></tr><tr><th>hover</th><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item is-hover"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a></div></td><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item is-hover"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span><i class="ti ti-check chk"></i></a></div></td><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item is-hover"><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex</span><span class="count warn">usa o reserva</span></a></div></td><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item unavailable is-hover"><i class="ti ti-diamond"></i><span class="ellipsis">Modelos indisponíveis</span><span class="count "><span class="act">Entrar</span></span></a></div></td></tr><tr><th>pressionado</th><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item is-pressed"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a></div></td><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item is-pressed"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span><i class="ti ti-check chk"></i></a></div></td><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item is-pressed"><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex</span><span class="count warn">usa o reserva</span></a></div></td><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item unavailable is-pressed"><i class="ti ti-diamond"></i><span class="ellipsis">Modelos indisponíveis</span><span class="count "><span class="act">Entrar</span></span></a></div></td></tr><tr><th>foco (teclado)</th><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item is-focus"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a></div></td><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item is-focus"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span><i class="ti ti-check chk"></i></a></div></td><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item is-focus"><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex</span><span class="count warn">usa o reserva</span></a></div></td><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item unavailable is-focus"><i class="ti ti-diamond"></i><span class="ellipsis">Modelos indisponíveis</span><span class="count "><span class="act">Entrar</span></span></a></div></td></tr><tr><th>desabilitado</th><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item disabled"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span><span class="count ">modelo do papel</span></a></div></td><td class="na">não acontece</td><td class="na">não acontece</td><td class="na">não acontece</td></tr><tr><th>carregando</th><td><div class="menu" style="min-width:0;width:100%;box-shadow:none"><a class="nav-item loading-row"><span class="spin"></span>Carregando modelos…</a></div></td><td class="na">—</td><td class="na">—</td><td class="na">—</td></tr></table></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Reserva</b> termina com "Sem reserva", separado, e desabilita o modelo do próprio papel.</p>
+      <p><b>Carregando</b>: cada agente carrega por conta própria; o spinner fica só no grupo que falta.</p>
+      <p><b>Não carregou</b>: o aviso vermelho ocupa o lugar dos modelos daquele agente.</p>
+      <p><b>Filtro</b>: com mais de 10 modelos o topo ganha o campo. Grupos sem resultado somem; sem nenhum resultado, uma frase diz onde conectar o agente que falta.</p>
+    </div>
+    <div>
+      <h2>Estados do menu</h2>
+      <div class="menus">
+        <div><div class="lab">reserva · modelo do papel desabilitado</div><div class="menu models " role="listbox"><div class="grp agent">Claude Code</div><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span></a><a class="nav-item disabled" aria-disabled="true"><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span><span class="count ">modelo do papel</span></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span><i class="ti ti-check chk"></i></a><div class="grp agent">Codex</div><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex</span></a><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex mini</span></a><div class="grp agent">Gemini</div><a class="nav-item "><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Pro</span></a><a class="nav-item "><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Flash</span></a><div class="sep"></div><a class="nav-item "><i class="ti ti-minus"></i><span class="ellipsis">Sem reserva</span><span class="count ">o orquestrador assume</span></a></div></div>
+        <div><div class="lab">um agente carregando</div><div class="menu models " role="listbox"><div class="grp agent">Claude Code</div><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span><i class="ti ti-check chk"></i></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span></a><div class="grp agent">Codex</div><a class="nav-item loading-row"><span class="spin"></span>Carregando modelos…</a><div class="grp agent">Gemini</div><a class="nav-item "><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Pro</span></a><a class="nav-item "><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Flash</span></a></div></div>
+        <div><div class="lab">um agente não carregou</div><div class="menu models " role="listbox"><div class="grp agent">Claude Code</div><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span><i class="ti ti-check chk"></i></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span></a><div class="grp agent">Codex</div><div class="notice danger" style="margin:2px 4px"><i class="ti ti-alert-triangle"></i><span>Não consegui listar os modelos do Codex.</span><button class="btn btn-sec btn-sm">Tentar de novo</button></div><div class="grp agent">Gemini</div><a class="nav-item "><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Pro</span></a><a class="nav-item "><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Flash</span></a></div></div>
+      </div>
+      <h3>Com filtro (mais de 10 modelos)</h3>
+      <div class="menus">
+        <div><div class="lab">aberto</div><div class="menu models " role="listbox"><div class="filter"><i class="ti ti-search"></i><span class="ph">Filtrar modelos</span></div><div class="grp agent">Claude Code</div><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Opus 5.5</span><i class="ti ti-check chk"></i></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Haiku 5.5</span></a><div class="grp agent">Codex</div><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex</span></a><a class="nav-item "><i class="ti ti-terminal-2"></i><span class="ellipsis">GPT-5.5 Codex mini</span></a><div class="grp agent">Gemini</div><a class="nav-item "><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Pro</span></a><a class="nav-item "><i class="ti ti-diamond"></i><span class="ellipsis">Gemini 3 Flash</span></a><div class="grp agent">Ollama (local)</div><a class="nav-item "><i class="ti ti-cpu"></i><span class="ellipsis">qwen3-coder:30b</span></a><a class="nav-item "><i class="ti ti-cpu"></i><span class="ellipsis">llama4:scout</span></a></div></div>
+        <div><div class="lab">digitando “son”</div><div class="menu models " role="listbox"><div class="filter"><i class="ti ti-search"></i><span class="q">son</span><span class="caret"></span></div><div class="grp agent">Claude Code</div><a class="nav-item "><i class="ti ti-sparkles"></i><span class="ellipsis">Claude Sonnet 5.5</span></a></div></div>
+        <div><div class="lab">sem resultado</div><div class="menu models " role="listbox"><div class="filter"><i class="ti ti-search"></i><span class="q">deepseek</span><span class="caret"></span></div><div class="none">Nenhum modelo com “deepseek”. Conecte o agente que o oferece em Configurações › Agentes e contas.</div></div></div>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

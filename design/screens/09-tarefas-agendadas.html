@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>09 · Tarefas agendadas · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="app no-panel">
+  <aside class="sidebar" aria-label="Navegação">
+    <div class="sb-top">
+      <div class="mark">D</div>
+      <b style="font-weight:600">Disruptive</b>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Recolher sidebar"><i class="ti ti-layout-sidebar-left-collapse"></i></button>
+    </div>
+    <div class="sb-scroll">
+      <nav class="nav">
+        <a class="nav-item"><i class="ti ti-square-rounded-plus"></i>Nova sessão<span class="count"><kbd>Ctrl N</kbd></span></a>
+        <a class="nav-item"><i class="ti ti-hand-stop"></i>Aprovações<span class="count warn">5</span></a>
+        <a class="nav-item selected" aria-current="page"><i class="ti ti-calendar-time"></i>Tarefas agendadas<span class="count">3</span></a>
+        <a class="nav-item"><i class="ti ti-search"></i>Buscar<span class="count"><kbd>Ctrl K</kbd></span></a>
+      </nav>
+
+      <div class="sb-section">
+        <div class="sb-head">Recentes</div>
+        <div class="project"><i class="ti ti-folder"></i><span class="ellipsis">loja-checkout</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Corrigir cálculo de imposto no checkout para pedidos com cupom e frete grátis</span><span class="pip warn" title="Aguardando você"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Migrar webhooks do Stripe para a fila nova</span></a>
+          <a class="nav-item thread"><span class="ellipsis">Testes e2e do carrinho em mobile</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">disruptive-app</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Port do cliente do Codex app-server para Bun</span><span class="pip busy" title="Trabalhando"></span></a>
+          <a class="nav-item thread"><span class="ellipsis">Tokens de design no SolidJS</span></a>
+          <a class="nav-item thread"><span class="ellipsis">ADR de stack</span></a>
+        </div>
+        <div class="project" style="margin-top:6px"><i class="ti ti-folder"></i><span class="ellipsis">documentacao-interna-plataforma-pagamentos-latam</span></div>
+        <div class="nav">
+          <a class="nav-item thread"><span class="ellipsis">Revisar glossário</span></a>
+        </div>
+        <div class="nav" style="margin-top:2px"><a class="nav-item muted"><i class="ti ti-chevron-down"></i>Mais projetos (9)</a></div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Bots <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar bot"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item"><span class="bot c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><span class="ellipsis">Tess · QA</span><span class="pip warn"></span></a>
+          <a class="nav-item"><span class="bot c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda Revisora de Pull Requests"></span><span class="ellipsis">Maria Fernanda Revisora de Pull Requests</span><span class="pip warn"></span></a>
+          <a class="nav-item"><span class="bot c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span></a>
+          <a class="nav-item"><span class="bot c-amber" data-kind="ears" data-state="free" data-name="Inbox e e-mails"></span><span class="ellipsis">Inbox e e-mails</span></a>
+          <a class="nav-item"><span class="bot c-sky" data-kind="prop" data-state="err" data-name="Deploy"></span><span class="ellipsis">Deploy</span></a>
+          <a class="nav-item"><span class="bot c-slate" data-kind="bulb" data-state="off" data-name="Docs"></span><span class="ellipsis">Docs</span></a>
+        </div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-head">Canais <button class="btn btn-ghost btn-icon btn-sm" aria-label="Criar canal"><i class="ti ti-plus"></i></button></div>
+        <div class="nav">
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">lancamento-v2</span><span class="count">4</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">pesquisa-concorrentes-ade</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">bugs-producao</span></a>
+          <a class="nav-item"><i class="ti ti-hash"></i><span class="ellipsis">ideias</span></a>
+        </div>
+      </div>
+    </div>
+    <div class="sb-foot">
+      <span class="avatar">MP</span>
+      <span class="small ellipsis">Marcio</span>
+      <span style="flex:1"></span>
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Configurações"><i class="ti ti-settings"></i></button>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="thread-head"><i class="ti ti-calendar-time" style="color:var(--color-text-muted);font-size:18px"></i><div class="who" style="display:flex;flex-direction:column;line-height:1.25;min-width:0"><b style="font-weight:500;font-size:var(--text-small)">Tarefas agendadas</b><span class="cap" id="hsub">8 tarefas · 3 nas próximas 24 h · 1 falhou</span></div><span style="flex:1"></span><button class="btn btn-sec btn-sm" id="newbtn"><i class="ti ti-plus"></i>Nova tarefa</button></header>
+    <div class="tabs" role="tablist"><button class="tab selected" role="tab" aria-selected="true" id="t1">Todas <span class="n">8</span></button><button class="tab" role="tab" id="t2">Falharam <span class="n">1</span></button><button class="tab" role="tab" id="t3">Pausadas <span class="n">1</span></button><button class="tab" role="tab" id="t4">Histórico</button></div>
+    <div class="scroll"><div class="set-col" style="padding-top:var(--space-6)">
+      <div class="vault" id="vault"><div id="tablewrap"><table class="ktable sched" id="kt"><colgroup><col style="width:128px"><col><col style="width:22%"><col style="width:20%"><col style="width:168px"></colgroup><tr><th>Próxima</th><th>Tarefa</th><th>De quem</th><th>Quando</th><th>Última vez</th></tr><tr class="row" data-i="0"><td class="nx">hoje 16h00</td><td><span class="ellipsis" style="display:block">Resumo do dia para o #lancamento-v2</span></td><td><span style="display:flex;align-items:center;gap:6px;min-width:0"><span class="bot sm c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span></span></td><td class="used">todo dia às 16h</td><td><span class="cap">ok · ontem 16h02</span></td></tr><tr class="row" data-i="1"><td class="nx">hoje 18h00</td><td><span class="ellipsis" style="display:block">Responder os e-mails da contabilidade</span></td><td><span style="display:flex;align-items:center;gap:6px;min-width:0"><span class="bot sm c-amber" data-kind="ears" data-state="free" data-name="Inbox e e-mails"></span><span class="ellipsis">Inbox e e-mails</span></span></td><td class="used">dias úteis às 18h</td><td><span class="cap">ok · ontem 18h07</span></td></tr><tr class="row" data-i="2"><td class="nx"><span class="cap">ao mudar</span></td><td><span class="ellipsis" style="display:block">Testes do carrinho</span></td><td><span style="display:flex;align-items:center;gap:6px;min-width:0"><span class="bot sm c-teal" data-kind="dish" data-state="wait" data-name="Tess · QA"></span><span class="ellipsis">Tess · QA</span></span></td><td class="used">quando <span class="mono">src/cart</span> mudar</td><td><span class="st-warn">esperando você</span></td></tr><tr class="row" data-i="3"><td class="nx">amanhã 03h00</td><td><span class="ellipsis" style="display:block">Atualizar dependências e abrir PR</span></td><td><span style="display:flex;align-items:center;gap:6px;min-width:0"><span class="avatar sm agent"><i class="ti ti-sparkles"></i></span><span class="ellipsis">Sessão · loja-checkout</span></span></td><td class="used">toda terça às 3h</td><td><span class="st-err"><i class="ti ti-alert-circle"></i> falhou · ter 03h12</span></td></tr><tr class="row" data-i="4"><td class="nx">amanhã 09h00</td><td><span class="ellipsis" style="display:block">Revisar PRs abertos há mais de 2 dias</span></td><td><span style="display:flex;align-items:center;gap:6px;min-width:0"><span class="bot sm c-coral" data-kind="antenna" data-state="wait" data-name="Maria Fernanda Revisora de Pull Requests"></span><span class="ellipsis">Maria Fernanda Revisora de Pull Requests</span></span></td><td class="used">dias úteis às 9h</td><td><span class="cap">ok · hoje 09h04</span></td></tr><tr class="row" data-i="5"><td class="nx"><span class="cap">ao falhar</span></td><td><span class="ellipsis" style="display:block">Investigar deploy quebrado</span></td><td><span style="display:flex;align-items:center;gap:6px;min-width:0"><span class="bot sm c-sky" data-kind="prop" data-state="err" data-name="Deploy"></span><span class="ellipsis">Deploy</span></span></td><td class="used">quando um deploy falhar</td><td><span class="cap">nunca rodou</span></td></tr><tr class="row" data-i="6"><td class="nx">seg 09h00</td><td><span class="ellipsis" style="display:block">Relatório semanal de custos dos agentes</span></td><td><span style="display:flex;align-items:center;gap:6px;min-width:0"><span class="bot sm c-violet" data-kind="twin" data-state="free" data-name="Pesquisa"></span><span class="ellipsis">Pesquisa</span></span></td><td class="used">toda segunda às 9h</td><td><span class="cap">ok · seg 09h11</span></td></tr><tr class="row paused" data-i="7"><td class="nx"><span class="cap">pausada</span></td><td><span class="ellipsis" style="display:block">Notas da versão a partir do changelog</span></td><td><span style="display:flex;align-items:center;gap:6px;min-width:0"><span class="bot sm c-slate" data-kind="bulb" data-state="off" data-name="Docs"></span><span class="ellipsis">Docs</span></span></td><td class="used">toda sexta às 10h</td><td><span class="cap">bot desligado</span></td></tr></table><div class="cap" style="margin-top:var(--space-3)" id="foot">Rodam com o app aberto ou na bandeja. Com o computador desligado, uma tarefa perdida roda uma vez quando ele ligar, nunca em rajada.</div></div></div>
+    </div></div>
+  </main>
+</div>
+<script src="09-tarefas-agendadas-estados.js"></script>
+</body>
+</html>

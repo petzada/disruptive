@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Botão</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); white-space: nowrap; }
+  table.m td.na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Botão</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Segue as regras de interação dos fundamentos. Classe <code class="mono">.btn</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Quatro variantes, dois tamanhos.</b></p>
+      <p><b>Principal</b>: no máximo um por tela, para a próxima coisa que você deve fazer (Enviar, Aprovar, Abrir PR no fim). Anil cheio.</p>
+      <p><b>Secundário</b>: ações ao lado da principal ou sozinhas num cartão (Negar, Ver log, Tentar de novo). Borda neutra; no hover só a borda escurece.</p>
+      <p><b>Fantasma</b>: ações de ferramenta que não devem chamar atenção (Abrir PR no cabeçalho, Desfazer troca). Sem borda; ganha véu no hover.</p>
+      <p><b>Ícone</b>: fantasma ou secundário quadrado, sempre com nome acessível (aria-label) e dica no hover.</p>
+      <p><b>Tamanhos</b>: 32px (padrão) e 28px (dentro de cartões, avisos e barras). O 40px fica reservado ao composer.</p>
+      <p>Atalho de teclado aparece dentro do botão só na ação principal de um cartão (Aprovar <kbd>Ctrl ↵</kbd>).</p>
+      <p><b>Não existe botão "perigo" ainda.</b> Ações destrutivas usam secundário com confirmação ou janela de desfazer; criar a variante quando uma tela pedir.</p>
+    </div>
+    <div>
+      <h2>Exemplos</h2>
+      <h3>Cartão de aprovação</h3>
+      <div class="scene row"><button class="btn btn-pri">Aprovar<kbd>Ctrl ↵</kbd></button><button class="btn btn-sec">Negar</button><button class="btn btn-ghost">Sempre permitir neste projeto</button></div>
+      <h3>Cabeçalho da conversa e barras (28px)</h3>
+      <div class="scene row"><button class="btn btn-ghost btn-sm"><i class="ti ti-git-pull-request"></i>Abrir PR</button><button class="btn btn-ghost btn-icon btn-sm" aria-label="Recolher painel"><i class="ti ti-layout-sidebar-right-collapse"></i></button><span style="width:var(--space-4)"></span><button class="btn btn-sec btn-sm">Ver log</button><button class="btn btn-sec btn-sm">Tentar de novo</button><span style="width:var(--space-4)"></span><button class="btn btn-sec btn-sm"><i class="ti ti-player-stop"></i>Parar</button><button class="btn btn-pri btn-icon btn-sm" aria-label="Enviar"><i class="ti ti-arrow-up"></i></button></div>
+      <h3>Alternar (secundário selecionado)</h3>
+      <div class="scene row"><button class="btn btn-sec btn-sm" aria-pressed="true"><i class="ti ti-shield"></i>Perguntar antes</button><button class="btn btn-sec btn-sm" aria-pressed="false"><i class="ti ti-bolt"></i>Aprovar tudo nesta sessão</button></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Matriz de estados.</b></p>
+      <p>Hover sempre mais suave que pressionado e selecionado. Foco só pelo teclado. Desabilitado perde a cor e não reage; quando o motivo não é óbvio, a tela diz por quê ao lado.</p>
+      <p>Carregando mantém a largura exata: o rótulo fica invisível no lugar e o spinner vai por cima.</p>
+      <p>Seleção não muda o peso da fonte.</p>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="m">
+        <tr><th></th><th>Normal</th><th>Hover</th><th>Pressionado</th><th>Foco</th><th>Desabilitado</th><th>Carregando</th><th>Selecionado</th></tr>
+        <tr><th>Principal</th>
+          <td><button class="btn btn-pri">Aprovar</button></td><td><button class="btn btn-pri is-hover">Aprovar</button></td><td><button class="btn btn-pri is-pressed">Aprovar</button></td><td><button class="btn btn-pri is-focus">Aprovar</button></td><td><button class="btn btn-pri" disabled>Aprovar</button></td><td><button class="btn btn-pri is-loading"><span>Aprovar</span></button></td><td class="na">não se aplica: ação, não alternância</td></tr>
+        <tr><th>Secundário</th>
+          <td><button class="btn btn-sec">Negar</button></td><td><button class="btn btn-sec is-hover">Negar</button></td><td><button class="btn btn-sec is-pressed">Negar</button></td><td><button class="btn btn-sec is-focus">Negar</button></td><td><button class="btn btn-sec" disabled>Negar</button></td><td><button class="btn btn-sec is-loading"><span>Negar</span></button></td><td><button class="btn btn-sec is-selected">Negar</button></td></tr>
+        <tr><th>Fantasma</th>
+          <td><button class="btn btn-ghost">Abrir PR</button></td><td><button class="btn btn-ghost is-hover">Abrir PR</button></td><td><button class="btn btn-ghost is-pressed">Abrir PR</button></td><td><button class="btn btn-ghost is-focus">Abrir PR</button></td><td><button class="btn btn-ghost" disabled>Abrir PR</button></td><td><button class="btn btn-ghost is-loading"><span>Abrir PR</span></button></td><td><button class="btn btn-ghost is-selected">Abrir PR</button></td></tr>
+        <tr><th>Ícone</th>
+          <td><button class="btn btn-ghost btn-icon btn-sm" aria-label="Anexar"><i class="ti ti-paperclip"></i></button></td><td><button class="btn btn-ghost btn-icon btn-sm is-hover" aria-label="Anexar"><i class="ti ti-paperclip"></i></button></td><td><button class="btn btn-ghost btn-icon btn-sm is-pressed" aria-label="Anexar"><i class="ti ti-paperclip"></i></button></td><td><button class="btn btn-ghost btn-icon btn-sm is-focus" aria-label="Anexar"><i class="ti ti-paperclip"></i></button></td><td><button class="btn btn-ghost btn-icon btn-sm" disabled aria-label="Anexar"><i class="ti ti-paperclip"></i></button></td><td><button class="btn btn-ghost btn-icon btn-sm is-loading" aria-label="Anexar"><i class="ti ti-paperclip"></i></button></td><td><button class="btn btn-ghost btn-icon btn-sm is-selected" aria-label="Painel aberto"><i class="ti ti-layout-sidebar-right"></i></button></td></tr>
+      </table>
+    </div>
+  </section>
+</div>
+</body>
+</html>

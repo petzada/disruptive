@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>16 · Configurações › Conectores · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div class="settings">
+  <aside class="sidebar" aria-label="Seções das configurações">
+    <div class="sb-top">
+      <button class="btn btn-ghost btn-icon btn-sm" aria-label="Voltar ao app (Esc)"><i class="ti ti-arrow-left"></i></button>
+      <b style="font-weight:600">Configurações</b>
+    </div>
+    <div class="sb-scroll">
+      <div class="sb-section" style="margin-top:0"><div class="sb-head">App</div><nav class="nav">
+        <a class="nav-item" id="nav-geral"><i class="ti ti-adjustments"></i>Geral</a>
+        <a class="nav-item" id="nav-apar"><i class="ti ti-palette"></i>Aparência</a>
+        <a class="nav-item" id="nav-atalhos"><i class="ti ti-keyboard"></i>Atalhos</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Agentes e bots</div><nav class="nav">
+        <a class="nav-item" id="nav-agentes"><i class="ti ti-plug-connected"></i>Agentes e contas<span class="count warn">1</span></a>
+        <a class="nav-item" id="nav-orq"><i class="ti ti-sitemap"></i>Orquestração</a>
+        <a class="nav-item" id="nav-bots"><i class="ti ti-robot"></i>Bots</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Conexões e segurança</div><nav class="nav">
+        <a class="nav-item selected" aria-current="page" id="nav-conectores"><i class="ti ti-puzzle"></i>Conectores</a>
+        <a class="nav-item" id="nav-cofre"><i class="ti ti-lock"></i>Cofre de chaves</a>
+        <a class="nav-item" id="nav-perm"><i class="ti ti-shield-check"></i>Permissões</a>
+        <a class="nav-item" id="nav-remoto"><i class="ti ti-world-share"></i>Acesso remoto</a>
+      </nav></div>
+      <div class="sb-section"><div class="sb-head">Histórico</div><nav class="nav">
+        <a class="nav-item" id="nav-uso"><i class="ti ti-chart-bar"></i>Uso e custo</a>
+        <a class="nav-item" id="nav-audit"><i class="ti ti-list-search"></i>Registro de auditoria</a>
+      </nav></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="set-col">
+      <h1 class="set-title">Conectores</h1>
+      <p class="muted" style="margin:0;max-width:680px">O que sessões e bots podem usar além do código. Chaves e tokens ficam no cofre; o agente recebe só a referência, nunca o valor.</p>
+      <div class="acards" id="cards"><div class="acard" id="c-gh"><div class="acard-head"><span class="logo"><i class="ti ti-brand-github"></i></span><div class="meta"><b>GitHub</b><span class="cap">GitHub App · conta marcio-p · 3 repositórios</span></div><span class="st ok"><i class="ti ti-circle-check"></i>conectado</span><button class="btn btn-ghost btn-sm">Escolher repositórios</button></div><div class="acard-grid"><div><span class="lbl">Pode</span><div class="cap" style="display:block">Ler código, abrir e comentar PRs, ler issues e o resultado do CI. Não faz merge sem aprovação.</div></div><div><span class="lbl">Usado por</span><div class="cap" style="display:block">Maria Fernanda Revisora de Pull Requests, Deploy, todas as sessões (abrir PR)</div></div></div></div><div class="acard" id="c-mail"><div class="acard-head"><span class="logo"><i class="ti ti-mail"></i></span><div class="meta"><b>E-mail</b><span class="cap">IMAP e SMTP · contato@lojacheckout.com.br</span></div><span class="st ok"><i class="ti ti-circle-check"></i>conectado</span><button class="btn btn-ghost btn-sm">Editar</button></div><div class="acard-grid"><div><span class="lbl">Pode</span><div class="cap" style="display:block">Ler a caixa de entrada e mandar respostas. Cada envio pede aprovação, a não ser que uma regra em Permissões libere.</div></div><div><span class="lbl">Usado por</span><div class="cap" style="display:block">Inbox e e-mails</div></div></div></div></div>
+      <div class="vault-bar" style="margin-top:var(--space-8)"><b style="font-weight:500">Servidores MCP</b><span class="cap">5</span><span style="flex:1"></span><button class="btn btn-sec" id="addmcp"><i class="ti ti-plus"></i>Adicionar servidor</button></div>
+      <div id="mwrap" class="vault"><div><table class="ktable conn-t" id="mt"><colgroup><col><col style="width:200px"><col style="width:84px"><col style="width:170px"><col style="width:120px"></colgroup><tr><th>Servidor</th><th>Estado</th><th class="num">Ferramentas</th><th>Usado por</th><th>Projetos</th></tr><tr class="row" data-i="0"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="logo-sm"><i class="ti ti-layout-kanban"></i></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">Linear</span><span class="cap ellipsis">OAuth · remoto</span></span></span></td><td><span class="bst"><i class="ti ti-circle-check" style="color:var(--color-success-text)"></i>conectado</span></td><td class="num">24</td><td class="used"><span class="ellipsis" style="display:block">Pesquisa, sessões</span></td><td class="used">todos</td></tr><tr class="row" data-i="1"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="logo-sm"><i class="ti ti-bug"></i></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">Sentry</span><span class="cap ellipsis">OAuth · remoto</span></span></span></td><td><span class="bst wait"><i class="ti ti-clock"></i>token vence em 3 dias</span></td><td class="num">11</td><td class="used"><span class="ellipsis" style="display:block">Deploy, Tess · QA</span></td><td class="used">loja-checkout</td></tr><tr class="row" data-i="2"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="logo-sm"><i class="ti ti-database"></i></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">Postgres (local)</span><span class="cap ellipsis">comando · npx @modelcontextprotocol/server-postgres</span></span></span></td><td><span class="bst"><i class="ti ti-circle-check" style="color:var(--color-success-text)"></i>rodando</span></td><td class="num">3</td><td class="used"><span class="ellipsis" style="display:block">sessões</span></td><td class="used">loja-checkout</td></tr><tr class="row" data-i="3"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="logo-sm"><i class="ti ti-brand-figma"></i></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">Figma</span><span class="cap ellipsis">OAuth · remoto</span></span></span></td><td><span class="bst err"><i class="ti ti-alert-circle"></i>saiu · entrar de novo</span></td><td class="num">—</td><td class="used"><span class="ellipsis" style="display:block">sessões</span></td><td class="used">disruptive-app</td></tr><tr class="row" data-i="4"><td><span style="display:flex;align-items:center;gap:10px;min-width:0"><span class="logo-sm"><i class="ti ti-world"></i></span><span style="display:flex;flex-direction:column;min-width:0"><span class="ellipsis" style="font-weight:500">Playwright</span><span class="cap ellipsis">embutido no app</span></span></span></td><td><span class="bst"><i class="ti ti-circle-check" style="color:var(--color-success-text)"></i>pronto</span></td><td class="num">21</td><td class="used"><span class="ellipsis" style="display:block">Tess · QA, sessões</span></td><td class="used">todos</td></tr></table></div></div>
+      <section class="set-sec" style="margin-top:var(--space-12)"><h2>Para fora</h2>
+      <div class="set-row" id="r-mcpout"><div class="meta"><b>O Disruptive como servidor MCP</b><span class="cap">Agentes de fora (Claude Code no terminal, Cursor) podem chamar seus bots e ler as sessões. Cada chamada passa por Permissões e entra no registro de auditoria.</span></div><span class="scope" id="mcpout"><button>Ligado</button><button aria-pressed="true">Desligado</button></span></div>
+      <div class="addr" id="mcpcmd" aria-disabled="true"><i class="ti ti-terminal-2 muted"></i><span class="mono ellipsis">claude mcp add disruptive -- disruptive mcp</span><span style="flex:1"></span><button class="btn btn-ghost btn-sm" disabled><i class="ti ti-copy"></i>Copiar</button></div>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="16-conectores-estados.js"></script>
+</body>
+</html>

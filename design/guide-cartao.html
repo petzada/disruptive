@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Cartão</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); white-space: nowrap; }
+  table.m td.na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+  .conv { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-5) var(--space-5) var(--space-8); --ground: var(--color-canvas); }
+  .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--space-4); }
+  .lab { font-size: var(--text-caption); color: var(--color-text-muted); margin-bottom: 6px; }
+  table.m td { vertical-align: top; }
+  .stepcell { width: 100%; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-4); }
+  .stack .card { margin: 0; }
+  .fake { position: absolute; inset: 16px 20px; display: grid; grid-template-columns: 1fr 160px; gap: 16px; }
+  .fake .b { background: var(--color-surface-raised); border: 1px solid var(--color-divider); border-radius: 6px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Cartão</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">O que o agente põe na conversa para você agir ou acompanhar. Classes <code class="mono">.card</code>, <code class="mono">.card-head</code>, <code class="mono">.card-body</code> e <code class="mono">.card-actions</code>, com as variantes <code class="mono">.approval</code>, <code class="mono">.live</code> e <code class="mono">.resolved</code>, em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Um cartão é uma caixa elevada dentro da conversa</b>, sempre abaixo da mensagem de quem o pôs ali. Cabeçalho com ícone e o que é; corpo opcional; ações no fim. Borda fina e fundo elevado; sombra só no cartão ao vivo, que é o único que se mexe.</p>
+      <p><b>Três variantes</b>: <b>aprovação</b> (o agente espera você), <b>ao vivo</b> (o agente mostra uma tela) e <b>resumo</b> (o que o trabalho mudou). Fora delas, use texto ou passos, não um cartão novo.</p>
+      <p><b>O cartão em si não é clicável.</b> Quem recebe clique são os botões dele; hover, pressionado e desabilitado vêm do guia de botões. A exceção é o foco: o cartão de aprovação recebe foco quando chega, para Ctrl ↵ aprovar.</p>
+      <p><b>Largura da coluna da conversa</b> (até 720px). Texto longo no cabeçalho corta com reticências; as ações nunca cortam.</p>
+    </div>
+    <div>
+      <h2>Exemplos</h2>
+      <div class="conv stack">
+        <div class="card approval" ><div class="card-head"><i class="ti ti-hand-stop"></i><b style="font-weight:500">Claude Code quer rodar um comando</b><span class="head-end"><span class="cap" style="color:inherit">comando local</span></span></div><div class="card-body"><div class="cmd">bun test src/checkout --coverage</div><div class="card-actions"><button class="btn btn-pri">Aprovar<kbd>Ctrl ↵</kbd></button><button class="btn btn-sec">Negar</button><button class="btn btn-ghost btn-sm">Sempre permitir <span class="mono">bun test</span> neste projeto</button></div></div></div>
+        <div class="card live "><div class="card-head"><span class="avatar sm agent"><i class="ti ti-sparkles"></i></span><span class="ellipsis">Browser · <span class="mono muted">localhost:5173/carrinho</span></span><span class="head-end"><span class="livedot"></span><span class="cap">ao vivo</span><button class="btn btn-sec btn-sm">Assumir</button></span></div><div class="screen"><div class="fake"><div><div style="height:12px;width:40%;background:var(--color-fill-2);border-radius:3px;margin-bottom:12px"></div><div class="b" style="height:44px;margin-bottom:8px"></div><div class="b" style="height:44px"></div></div><div class="b cap" style="padding:10px">Subtotal R$ 0,00<br>Frete grátis<br>Imposto R$ 0,00<br><b style="color:var(--color-text);font-weight:500">Total R$ 0,00</b></div></div></div></div>
+        <div class="card"><div class="card-head"><i class="ti ti-circle-check" style="color:var(--color-success)"></i><b style="font-weight:500">6 arquivos</b><span class="add">+142</span><span class="del">−37</span><span class="muted ellipsis">· testes ok · cobertura 94%</span><span class="head-end"><button class="btn btn-sec btn-sm">Ver diff</button><button class="btn btn-pri btn-sm"><i class="ti ti-git-pull-request"></i>Abrir PR</button></span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Aprovação</b>: borda e cabeçalho âmbar enquanto espera, porque é a única coisa da tela que precisa de você. Diz quem pede e o quê; o comando vai inteiro em mono.</p>
+      <p><b>Resolvida</b>, o âmbar sai e o cartão fica cinza, com o resultado no lugar dos botões: quem decidiu, onde e quando. Nada de cartão sumindo: a conversa guarda o histórico.</p>
+      <p><b>Aprovando</b>: o botão gira sem mudar de tamanho e o Negar fica desabilitado. Se falhar, aviso inline dentro do cartão, que volta a esperar.</p>
+      <p><b>Subagente</b> pede no mesmo cartão, com papel e modelo no título e "Abrir o subagente".</p>
+      <p><b>Expirou</b> diz o que o agente fez em vez disso e oferece "Pedir de novo".</p>
+    </div>
+    <div>
+      <h2>Aprovação</h2>
+      <div class="grid2">
+        <div><div class="lab">esperando você</div><div class="card approval" ><div class="card-head"><i class="ti ti-hand-stop"></i><b style="font-weight:500">Claude Code quer rodar um comando</b><span class="head-end"></span></div><div class="card-body"><div class="cmd">bun test src/checkout --coverage</div><div class="card-actions"><button class="btn btn-pri">Aprovar<kbd>Ctrl ↵</kbd></button><button class="btn btn-sec">Negar</button><span class="cap">expira em 14 min</span></div></div></div></div>
+        <div><div class="lab">foco (chegou agora, teclado)</div><div class="card approval is-focus"><div class="card-head"><i class="ti ti-hand-stop"></i><b style="font-weight:500">Claude Code quer rodar um comando</b><span class="head-end"></span></div><div class="card-body"><div class="cmd">bun test src/checkout --coverage</div><div class="card-actions"><button class="btn btn-pri">Aprovar<kbd>Ctrl ↵</kbd></button><button class="btn btn-sec">Negar</button><span class="cap">expira em 14 min</span></div></div></div></div>
+        <div><div class="lab">aprovando</div><div class="card approval" ><div class="card-head"><i class="ti ti-hand-stop"></i><b style="font-weight:500">Claude Code quer rodar um comando</b><span class="head-end"></span></div><div class="card-body"><div class="cmd">bun test src/checkout --coverage</div><div class="card-actions"><button class="btn btn-pri is-loading"><span>Aprovar</span><kbd>Ctrl ↵</kbd></button><button class="btn btn-sec" disabled>Negar</button></div></div></div></div>
+        <div><div class="lab">falhou ao aprovar</div><div class="card approval" ><div class="card-head"><i class="ti ti-hand-stop"></i><b style="font-weight:500">Claude Code quer rodar um comando</b><span class="head-end"></span></div><div class="card-body"><div class="cmd">bun test src/checkout --coverage</div><div class="notice danger" style="margin-bottom:var(--space-3)"><i class="ti ti-alert-triangle"></i><span>Não consegui enviar a aprovação: o agente não respondeu.</span></div><div class="card-actions"><button class="btn btn-pri">Aprovar<kbd>Ctrl ↵</kbd></button><button class="btn btn-sec">Negar</button><span class="cap"></span></div></div></div></div>
+        <div><div class="lab">subagente</div><div class="card approval" ><div class="card-head"><i class="ti ti-hand-stop"></i><b style="font-weight:500">Testes · Haiku 5.5 quer rodar um comando</b><span class="head-end"></span></div><div class="card-body"><div class="cmd">bun test src/checkout --coverage</div><div class="card-actions"><button class="btn btn-pri">Aprovar<kbd>Ctrl ↵</kbd></button><button class="btn btn-sec">Negar</button><button class="btn btn-ghost btn-sm">Abrir o subagente</button></div></div></div></div>
+        <div><div class="lab">texto longo</div><div class="card approval" ><div class="card-head"><i class="ti ti-hand-stop"></i><b style="font-weight:500;min-width:0;flex:1"><span class="ellipsis" style="display:block">Claude Code quer editar 14 arquivos em src/checkout/pagamento/integracoes/gateway-antigo</span></b><span class="head-end"></span></div><div class="card-body"><div class="cmd">src/checkout/pagamento/integracoes/gateway-antigo/adaptador-de-cartao-de-credito.ts e mais 13</div><div class="card-actions"><button class="btn btn-pri">Aprovar<kbd>Ctrl ↵</kbd></button><button class="btn btn-sec">Negar</button><span class="cap">expira em 14 min</span></div></div></div></div>
+        <div><div class="lab">aprovada (outro cliente)</div><div class="card approval resolved" ><div class="card-head"><i class="ti ti-device-laptop"></i><b style="font-weight:500">Claude Code quer rodar um comando</b><span class="head-end"></span></div><div class="card-body"><div class="cmd">bun test src/checkout --coverage</div><div class="card-actions"><span class="cap"><i class="ti ti-check" style="color:var(--color-success-text)"></i> Aprovado no cliente web às 14h32</span></div></div></div></div>
+        <div><div class="lab">negada</div><div class="card approval resolved" ><div class="card-head"><i class="ti ti-ban"></i><b style="font-weight:500">Claude Code quer rodar um comando</b><span class="head-end"></span></div><div class="card-body"><div class="cmd">rm -rf node_modules &amp;&amp; bun install</div><div class="card-actions"><span class="cap">Negado por você às 14h20 · o agente seguiu sem rodar</span></div></div></div></div>
+        <div><div class="lab">expirou</div><div class="card approval resolved" ><div class="card-head"><i class="ti ti-clock-x"></i><b style="font-weight:500">Claude Code quer rodar um comando</b><span class="head-end"></span></div><div class="card-body"><div class="cmd">bun run db:migrate</div><div class="card-actions"><span class="cap">Expirou às 14h40 · o agente cancelou a ação</span><span style="flex:1"></span><button class="btn btn-sec btn-sm">Pedir de novo</button></div></div></div></div>
+        <div><div class="lab">aprovada, recolhida (histórico)</div><div class="card resolved"><div class="card-head"><i class="ti ti-shield-check"></i><span class="ellipsis" style="flex:1;min-width:0">Editar 3 arquivos em <span class="mono">src/checkout</span></span><span class="head-end"><span class="cap">Aprovado por você às 14h12</span></span></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Ao vivo</b>: a tela que o agente está usando (browser, preview). Entra com uma mola curta e tem sombra, porque está acontecendo agora. Ponto vermelho + "ao vivo" no cabeçalho.</p>
+      <p><b>Conectando</b>: a tela é um esqueleto do mesmo tamanho; nada pula quando a imagem chega.</p>
+      <p><b>Você assumiu</b>: borda e cabeçalho anil, "Você está no controle" e Devolver. O agente espera.</p>
+      <p><b>Encerrado</b>: sem sombra, imagem parada em cinza, ponto cinza e a hora; o cartão fica na conversa como registro.</p>
+      <p><b>Caiu</b>: a tela vira vermelho claro, com o motivo e Reconectar.</p>
+      <p><b>Reduzir movimento</b>: sem mola e sem brilho do esqueleto.</p>
+    </div>
+    <div>
+      <h2>Ao vivo</h2>
+      <div class="grid2">
+        <div><div class="lab">ao vivo</div><div class="card live "><div class="card-head"><span class="avatar sm agent"><i class="ti ti-sparkles"></i></span><span class="ellipsis">Browser · <span class="mono muted">localhost:5173/carrinho</span></span><span class="head-end"><span class="livedot"></span><span class="cap">ao vivo</span><button class="btn btn-sec btn-sm">Assumir</button></span></div><div class="screen"><div class="fake"><div><div style="height:12px;width:40%;background:var(--color-fill-2);border-radius:3px;margin-bottom:12px"></div><div class="b" style="height:44px;margin-bottom:8px"></div><div class="b" style="height:44px"></div></div><div class="b cap" style="padding:10px">Subtotal R$ 0,00<br>Frete grátis<br>Imposto R$ 0,00<br><b style="color:var(--color-text);font-weight:500">Total R$ 0,00</b></div></div></div></div></div>
+        <div><div class="lab">conectando</div><div class="card live "><div class="card-head"><span class="avatar sm agent"><i class="ti ti-sparkles"></i></span><span class="ellipsis">Browser · <span class="mono muted">localhost:5173/carrinho</span></span><span class="head-end"><span class="cap">conectando…</span><button class="btn btn-sec btn-sm" disabled>Assumir</button></span></div><div class="screen"><div class="skel"></div></div></div></div>
+        <div><div class="lab">você assumiu</div><div class="card live taken"><div class="card-head"><span class="avatar sm agent"><i class="ti ti-sparkles"></i></span><span class="ellipsis">Browser · <span class="mono muted">localhost:5173/carrinho</span></span><span class="head-end"><span class="cap" style="color:inherit">Você está no controle</span><button class="btn btn-sec btn-sm">Devolver</button></span></div><div class="screen"><div class="fake"><div><div style="height:12px;width:40%;background:var(--color-fill-2);border-radius:3px;margin-bottom:12px"></div><div class="b" style="height:44px;margin-bottom:8px"></div><div class="b" style="height:44px"></div></div><div class="b cap" style="padding:10px">Subtotal R$ 0,00<br>Frete grátis<br>Imposto R$ 0,00<br><b style="color:var(--color-text);font-weight:500">Total R$ 0,00</b></div></div></div></div></div>
+        <div><div class="lab">encerrado</div><div class="card live ended"><div class="card-head"><span class="avatar sm agent"><i class="ti ti-sparkles"></i></span><span class="ellipsis">Browser · <span class="mono muted">localhost:5173/carrinho</span></span><span class="head-end"><span class="livedot off"></span><span class="cap">encerrado às 14h26</span></span></div><div class="screen"><div class="fake"><div><div style="height:12px;width:40%;background:var(--color-fill-2);border-radius:3px;margin-bottom:12px"></div><div class="b" style="height:44px;margin-bottom:8px"></div><div class="b" style="height:44px"></div></div><div class="b cap" style="padding:10px">Subtotal R$ 0,00<br>Frete grátis<br>Imposto R$ 0,00<br><b style="color:var(--color-text);font-weight:500">Total R$ 0,00</b></div></div></div></div></div>
+        <div><div class="lab">caiu</div><div class="card live failed"><div class="card-head"><span class="avatar sm agent"><i class="ti ti-sparkles"></i></span><span class="ellipsis">Browser · <span class="mono muted">localhost:5173/carrinho</span></span><span class="head-end"><span class="livedot off"></span><span class="cap">sem imagem</span></span></div><div class="screen"><div class="over"><i class="ti ti-plug-x"></i>O preview parou de responder.<button class="btn btn-sec btn-sm">Reconectar</button></div></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Resumo</b>: uma linha só, no fim da mensagem final do agente. O que mudou (arquivos, linhas, testes) e as duas próximas ações. Abrir PR é a ação principal da tela quando o trabalho terminou.</p>
+      <p><b>Testes falhando</b>: ícone âmbar e "2 testes falham"; a ação principal passa a ser Ver falhas, e Abrir PR fica secundária.</p>
+      <p><b>Abrindo PR</b>: o botão gira sem mudar de tamanho. <b>PR aberto</b>: o botão vira link para o PR.</p>
+      <p><b>Não abriu</b>: aviso inline com o motivo e Tentar de novo.</p>
+    </div>
+    <div>
+      <h2>Resumo</h2>
+      <div class="stack">
+        <div><div class="lab">terminou</div><div class="card"><div class="card-head"><i class="ti ti-circle-check" style="color:var(--color-success)"></i><b style="font-weight:500">6 arquivos</b><span class="add">+142</span><span class="del">−37</span><span class="muted ellipsis">· testes ok · cobertura 94%</span><span class="head-end"><button class="btn btn-sec btn-sm">Ver diff</button><button class="btn btn-pri btn-sm"><i class="ti ti-git-pull-request"></i>Abrir PR</button></span></div></div></div>
+        <div><div class="lab">testes falhando</div><div class="card"><div class="card-head"><i class="ti ti-alert-triangle" style="color:var(--color-warn)"></i><b style="font-weight:500">6 arquivos</b><span class="add">+142</span><span class="del">−37</span><span class="muted ellipsis">· 2 testes falham</span><span class="head-end"><button class="btn btn-sec btn-sm">Abrir PR</button><button class="btn btn-pri btn-sm">Ver falhas</button></span></div></div></div>
+        <div><div class="lab">abrindo PR</div><div class="card"><div class="card-head"><i class="ti ti-circle-check" style="color:var(--color-success)"></i><b style="font-weight:500">6 arquivos</b><span class="add">+142</span><span class="del">−37</span><span class="muted ellipsis">· testes ok · cobertura 94%</span><span class="head-end"><button class="btn btn-sec btn-sm" disabled>Ver diff</button><button class="btn btn-pri btn-sm is-loading"><i class="ti ti-git-pull-request"></i><span>Abrir PR</span></button></span></div></div></div>
+        <div><div class="lab">PR aberto</div><div class="card"><div class="card-head"><i class="ti ti-circle-check" style="color:var(--color-success)"></i><b style="font-weight:500">6 arquivos</b><span class="add">+142</span><span class="del">−37</span><span class="muted ellipsis">· testes ok · cobertura 94%</span><span class="head-end"><button class="btn btn-sec btn-sm">Ver diff</button><a class="btn btn-ghost btn-sm"><i class="ti ti-git-pull-request"></i>PR #413<i class="ti ti-external-link"></i></a></span></div></div></div>
+        <div><div class="lab">não abriu</div><div class="card"><div class="card-head"><i class="ti ti-circle-check" style="color:var(--color-success)"></i><b style="font-weight:500">6 arquivos</b><span class="add">+142</span><span class="del">−37</span><span class="muted">· testes ok</span><span class="head-end"><button class="btn btn-sec btn-sm">Ver diff</button><button class="btn btn-pri btn-sm"><i class="ti ti-git-pull-request"></i>Abrir PR</button></span></div><div class="card-body"><div class="notice danger"><i class="ti ti-alert-triangle"></i><span>Não abri o PR: o GitHub recusou o push (sem permissão em loja/app).</span><button class="btn btn-sec btn-sm">Tentar de novo</button></div></div></div></div>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

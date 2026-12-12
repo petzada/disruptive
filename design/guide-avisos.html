@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Avisos, banner, toast e marcador</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script src="bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+  .scene { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-4); }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); white-space: nowrap; }
+  table.m td.na { color: var(--color-text-placeholder); font-size: var(--text-caption); }
+  .conv { background: var(--color-canvas); border: 1px solid var(--color-divider); border-radius: var(--radius-lg); padding: var(--space-5) var(--space-5) var(--space-8); --ground: var(--color-canvas); }
+  .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--space-4); }
+  .lab { font-size: var(--text-caption); color: var(--color-text-muted); margin-bottom: 6px; }
+  table.m td { vertical-align: top; }
+  .stepcell { width: 100%; }
+  .stack { display: flex; flex-direction: column; gap: var(--space-4); }
+  .stack .card { margin: 0; }
+  .fake { position: absolute; inset: 16px 20px; display: grid; grid-template-columns: 1fr 160px; gap: 16px; }
+  .fake .b { background: var(--color-surface-raised); border: 1px solid var(--color-divider); border-radius: 6px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Avisos, banner, toast e marcador</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Como o app conta o que aconteceu. Classes <code class="mono">.notice</code>, <code class="mono">.banner</code>, <code class="mono">.toast</code> e <code class="mono">.marker</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Cada coisa no seu lugar</b>, pelo tamanho do que aconteceu:</p>
+      <p><b>Aviso inline</b>: um item, uma ação ou um agente. Fica junto do que afetou (na mensagem, no cartão, no campo).</p>
+      <p><b>Banner</b>: o app inteiro (servidor parou, sem conexão, atualização). Faixa no topo da conversa; um por vez, o mais grave.</p>
+      <p><b>Toast</b>: só para confirmar algo que você fez e que saiu da tela, quase sempre com Desfazer. Nunca para erro do sistema.</p>
+      <p><b>Marcador</b>: uma virada na thread (modo trocou, contexto compactado, perfil mudou). Linha no meio da conversa, fica no histórico.</p>
+      <p><b>Falha é dita como falha</b>: vermelho e "Não consegui…", nunca "pausado" ou "parado".</p>
+    </div>
+    <div>
+      <h2>Exemplos</h2>
+      <div style="border:1px solid var(--color-divider);border-radius:var(--radius-lg);overflow:hidden;background:var(--color-canvas)"><div style="height:36px;display:flex;align-items:center;padding:0 var(--space-4);border-bottom:1px solid var(--color-divider);font-size:var(--text-small);font-weight:500">Corrigir cálculo de imposto no checkout</div><div class="banner warn"><i class="ti ti-wifi-off"></i><span><b>Sem conexão com o PC-Escritorio desde 14h31.</b> Você vê a última versão desta conversa; mensagens novas ficam guardadas.</span><button class="btn btn-sec btn-sm ">Tentar agora</button></div><div style="padding:var(--space-5) var(--space-6) 0" class="stack"><div class="marker" style="margin:0"><i class="ti ti-sitemap"></i>Agora orquestrada · contexto compactado de 41k para 3k tokens · <span class="link">Ver resumo</span></div><div class="notice  "><i class="ti ti-switch-horizontal"></i><span>Codex no limite. O papel Código passou para o Claude Sonnet 5.5 (reserva).</span><button class="btn btn-ghost btn-sm ">Desfazer</button></div><div class="notice danger "><i class="ti ti-alert-circle"></i><span>O Claude parou: erro no processo (código 1).</span><button class="btn btn-ghost btn-sm ">Ver log</button><button class="btn btn-sec btn-sm ">Tentar de novo</button></div><div style="display:flex;justify-content:center;padding-top:var(--space-4)"><div class="toast "><span>Perfil “Tudo barato” apagado. 2 threads passaram para o padrão.</span><button class="btn btn-sm ">Desfazer · <span class="t">8s</span></button></div></div></div><div style="height:24px"></div></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Quatro tons</b>: neutro (o sistema fez algo por você: troca automática, atualização de outro cliente, pausa), <b>âmbar</b> (precisa de você em breve: sessão expirou, provedor fora), <b>vermelho</b> (falhou) e <b>verde</b> (voltou a funcionar). Ícone sempre junto; a cor nunca é o único sinal.</p>
+      <p><b>Ações</b>: a que resolve vem como botão secundário; as outras (Ver log, Desfazer) como botão sem borda, na cor do aviso. No máximo duas.</p>
+      <p><b>Texto longo</b> quebra em linhas; as ações descem para a linha de baixo quando não cabem.</p>
+      <p><b>Chegando</b>: entra com a mesma mola curta do cartão ao vivo; parado se o sistema pedir menos movimento.</p>
+    </div>
+    <div>
+      <h2>Aviso inline</h2>
+      <h3>Tons</h3>
+      <div class="stack">
+        <div class="notice  "><i class="ti ti-switch-horizontal"></i><span>Codex no limite. Troquei para o Sonnet 5.5.</span><button class="btn btn-ghost btn-sm ">Desfazer troca</button></div>
+        <div class="notice warn "><i class="ti ti-key"></i><span>Sua sessão do Claude expirou.</span><button class="btn btn-sec btn-sm ">Entrar de novo</button></div>
+        <div class="notice danger "><i class="ti ti-alert-circle"></i><span>O Claude parou: erro no processo (código 1).</span><button class="btn btn-ghost btn-sm ">Ver log</button><button class="btn btn-sec btn-sm ">Tentar de novo</button></div>
+        <div class="notice success "><i class="ti ti-circle-check"></i><span>Conectado de novo ao Claude. A thread continua de onde parou.</span></div>
+        <div class="notice  "><i class="ti ti-refresh"></i><span>Atualizado pelo cliente web há instantes · Tess alterou 2 arquivos da worktree.</span></div>
+      </div>
+      <h3>Botão sem borda dentro do aviso</h3>
+      <table class="m"><tr><th></th><th>normal</th><th>hover</th><th>pressionado</th><th>foco</th><th>desabilitado</th><th>carregando</th></tr><tr><th>neutro</th><td><div class="notice " style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm ">Desfazer</button></div></td><td><div class="notice " style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm is-hover">Desfazer</button></div></td><td><div class="notice " style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm is-pressed">Desfazer</button></div></td><td><div class="notice " style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm is-focus">Desfazer</button></div></td><td><div class="notice " style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm" disabled>Desfazer</button></div></td><td><div class="notice " style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm is-loading"><span>Desfazer</span></button></div></td></tr><tr><th>âmbar</th><td><div class="notice warn" style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm ">Desfazer</button></div></td><td><div class="notice warn" style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm is-hover">Desfazer</button></div></td><td><div class="notice warn" style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm is-pressed">Desfazer</button></div></td><td><div class="notice warn" style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm is-focus">Desfazer</button></div></td><td><div class="notice warn" style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm" disabled>Desfazer</button></div></td><td><div class="notice warn" style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm is-loading"><span>Desfazer</span></button></div></td></tr><tr><th>vermelho</th><td><div class="notice danger" style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm ">Desfazer</button></div></td><td><div class="notice danger" style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm is-hover">Desfazer</button></div></td><td><div class="notice danger" style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm is-pressed">Desfazer</button></div></td><td><div class="notice danger" style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm is-focus">Desfazer</button></div></td><td><div class="notice danger" style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm" disabled>Desfazer</button></div></td><td><div class="notice danger" style="display:inline-flex;padding:4px 10px"><button class="btn btn-ghost btn-sm is-loading"><span>Desfazer</span></button></div></td></tr></table>
+      <h3>Texto longo · chegando</h3>
+      <div class="grid2">
+        <div class="cell"><div class="lab">texto longo, ações descem</div><div class="notice danger "><i class="ti ti-alert-triangle"></i><span>Código · Codex falhou ao ajustar a fixture de pedidos com frete internacional (processo encerrado, código 1). Sigo sem ela e aviso no resumo.</span><button class="btn btn-ghost btn-sm ">Ver log</button><button class="btn btn-sec btn-sm ">Tentar de novo</button></div></div>
+        <div class="cell"><div class="lab">chegando (mola curta)</div><div class="notice  is-entering"><i class="ti ti-switch-horizontal"></i><span>Gemini caiu. Pesquisa passou para o Sonnet 5.5.</span><button class="btn btn-ghost btn-sm ">Desfazer</button></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Banner</b>: faixa de largura total no topo da conversa, abaixo do cabeçalho. Empurra a conversa (não cobre nada) e não some sozinho enquanto o problema existir.</p>
+      <p><b>Um por vez</b>: se houver dois, fica o mais grave (vermelho, depois âmbar, depois anil) e o outro espera.</p>
+      <p><b>Trabalhando</b> ("Reiniciando…"): o ícone vira spinner, sem ação.</p>
+      <p><b>Resolveu</b>: fica verde por 4 segundos e sai. <b>Anil</b> é informação do app (atualização pronta), e só esse tem X.</p>
+    </div>
+    <div>
+      <h2>Banner</h2>
+      <div class="stack">
+        <div class="cell"><div class="lab">servidor parou</div><div class="banner danger"><i class="ti ti-alert-triangle"></i><span><b>O servidor do app parou.</b> Tentei reiniciar 2 vezes. Suas conversas estão salvas.</span><button class="btn btn-ghost btn-sm ">Ver log</button><button class="btn btn-sec btn-sm ">Reiniciar servidor</button></div></div>
+        <div class="cell"><div class="lab">reiniciando</div><div class="banner danger"><span class="spin"></span><span><b>Reiniciando o servidor do app…</b> Isso leva alguns segundos.</span></div></div>
+        <div class="cell"><div class="lab">sem conexão</div><div class="banner warn"><i class="ti ti-wifi-off"></i><span><b>Sem conexão com o PC-Escritorio desde 14h31.</b> Você vê a última versão desta conversa. Mensagens novas ficam guardadas e vão quando voltar.</span><button class="btn btn-sec btn-sm ">Tentar agora</button></div></div>
+        <div class="cell"><div class="lab">voltou (some em 4s)</div><div class="banner success"><i class="ti ti-circle-check"></i><span><b>Conectado de novo.</b> 2 mensagens guardadas foram enviadas.</span></div></div>
+        <div class="cell"><div class="lab">atualização pronta</div><div class="banner info"><i class="ti ti-download"></i><span><b>Disruptive 0.4 está pronto.</b> Reinicie quando quiser; as conversas continuam.</span><button class="btn btn-sec btn-sm ">Reiniciar agora</button><button class="btn btn-ghost btn-icon btn-sm x" aria-label="Fechar"><i class="ti ti-x"></i></button></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Toast</b>: no pé da janela, centralizado acima do composer. Escuro no tema claro e claro no escuro, para se separar do conteúdo. Sombra forte: é a única coisa que flutua.</p>
+      <p><b>Com Desfazer</b>, a contagem fica no botão, em algarismos de largura fixa. Passar o mouse ou focar pausa a contagem. Sem ação, some em 4s.</p>
+      <p><b>Desfazer falhou</b>: o próprio toast fica vermelho, com Ver log e X; é o único toast de erro.</p>
+      <p><b>Vários</b> empilham, o mais novo embaixo, no máximo 3; o mais antigo sai primeiro.</p>
+    </div>
+    <div>
+      <h2>Toast</h2>
+      <div class="stack" style="align-items:flex-start">
+        <div class="cell"><div class="lab">só mensagem</div><div class="toast "><span>Link da conversa copiado.</span></div></div>
+        <div class="cell"><div class="lab">com Desfazer</div><div class="toast "><span>Alterações da worktree descartadas.</span><button class="btn btn-sm ">Desfazer · <span class="t">8s</span></button></div></div>
+        <div class="cell"><div class="lab">hover no Desfazer (contagem pausada)</div><div class="toast "><span>Alterações da worktree descartadas.</span><button class="btn btn-sm is-hover">Desfazer · <span class="t">5s</span></button></div></div>
+        <div class="cell"><div class="lab">foco no Desfazer</div><div class="toast "><span>Alterações da worktree descartadas.</span><button class="btn btn-sm is-focus">Desfazer · <span class="t">5s</span></button></div></div>
+        <div class="cell"><div class="lab">desfazendo</div><div class="toast "><span>Alterações da worktree descartadas.</span><button class="btn btn-sm is-loading"><span>Desfazer · 5s</span></button></div></div>
+        <div class="cell"><div class="lab">desfazer falhou</div><div class="toast danger"><span>Não consegui desfazer: a worktree mudou depois do descarte.</span><button class="btn btn-sm">Ver log</button><button class="btn btn-sm btn-icon" aria-label="Fechar"><i class="ti ti-x"></i></button></div></div>
+        <div class="cell"><div class="lab">três empilhados, o de cima saindo</div><div class="toasts"><div class="toast leaving"><span>Link da conversa copiado.</span></div><div class="toast "><span>Thread arquivada.</span><button class="btn btn-sm ">Desfazer · <span class="t">6s</span></button></div><div class="toast "><span>Perfil “Tudo barato” apagado.</span><button class="btn btn-sm ">Desfazer · <span class="t">8s</span></button></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Marcador</b>: linha fina com o texto no meio, em cinza e tamanho de legenda. Diz o que mudou a partir daquele ponto da thread.</p>
+      <p><b>Curto</b>, até uns 70 caracteres, numa linha só. O detalhe vai no link ("Ver resumo").</p>
+      <p><b>O link</b> é o único clicável: anil sublinhado, escurece no hover, anel só pelo teclado.</p>
+    </div>
+    <div>
+      <h2>Marcador</h2>
+      <div class="conv stack">
+        <div class="cell"><div class="lab">sem link</div><div class="marker" style="margin:0"><i class="ti ti-sitemap"></i>Agora orquestrada · contexto mantido (5k tokens)</div></div>
+        <div class="cell"><div class="lab">com link</div><div class="marker" style="margin:0"><i class="ti ti-sitemap"></i>Agora orquestrada · contexto compactado de 41k para 3k tokens · <span class="link">Ver resumo</span></div></div>
+        <div class="cell"><div class="lab">hover no link</div><div class="marker" style="margin:0"><i class="ti ti-message"></i>Agora normal · compactado de 58k para 4k · <span class="link is-hover">Ver resumo</span></div></div>
+        <div class="cell"><div class="lab">foco no link</div><div class="marker" style="margin:0"><i class="ti ti-adjustments"></i>Perfil atualizado · vale a partir daqui · <span class="link is-focus" tabindex="0">Ver mudanças</span></div></div>
+      </div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

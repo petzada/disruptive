@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>05 · Primeira abertura · padrão</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="../components.css">
+<script src="../bots.js" defer></script>
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+</head>
+<body>
+<div>
+  <div class="first">
+    <div class="first-top"><div class="mark">D</div><b style="font-weight:600">Disruptive</b><span style="flex:1"></span><button class="btn btn-ghost btn-sm" id="skip">Pular por agora</button></div>
+    <div class="first-scroll"><div class="onboard" id="ob">
+      <div class="empty-title">Vamos deixar tudo pronto</div>
+      <div class="empty-text">Quatro passos até a primeira conversa. Tudo fica no seu computador; dá para mudar depois em Configurações.</div>
+      <div class="check now" id="s1"><span class="num">1</span><div><b>Agentes</b><div class="cap">Achei estes no seu computador. Um basta para começar; com dois, um vira reserva do outro.</div>
+        <div class="arows" id="agents"><div class="arow"><span class="logo"><i class="ti ti-sparkles"></i></span><div class="meta"><b style="font-weight:500">Claude Code</b><span class="cap">Conta Claude Max · C:\Users\Marcio\.local\bin\claude.exe</span></div><span class="st ok"><i class="ti ti-circle-check"></i>conectado</span></div><div class="arow"><span class="logo"><i class="ti ti-terminal-2"></i></span><div class="meta"><b style="font-weight:500">Codex</b><span class="cap">Instalado · v0.48 · ainda não entrou na conta</span></div><span class="st warn">não conectado</span><button class="btn btn-sec btn-sm">Entrar</button></div><div class="arow"><span class="logo"><i class="ti ti-brand-google"></i></span><div class="meta"><b style="font-weight:500">Gemini CLI</b><span class="cap">Não encontrado no PATH</span></div><span class="st">não instalado</span><button class="btn btn-ghost btn-sm">Como instalar</button></div></div>
+        <div class="foot"><button class="btn btn-pri" id="go1">Continuar com o Claude Code</button><span class="cap">O Codex e o Gemini podem entrar depois.</span></div></div></div>
+      <div class="check later" id="s2"><span class="num">2</span><div><b>Cofre de chaves</b><div class="cap">As chaves (API, MCP, deploy) ficam no Gerenciador de Credenciais do Windows, separadas por projeto.</div></div></div>
+      <div class="check later" id="s3"><span class="num">3</span><div><b>Primeiro projeto</b><div class="cap">Uma pasta com repositório git. Cada conversa ganha a própria worktree.</div></div></div>
+      <div class="check later" id="s4"><span class="num">4</span><div><b>Primeiro bot</b> <span class="cap">opcional</span><div class="cap">Um agente com nome, rosto e tarefa fixa, que lembra do que vocês combinarem.</div></div></div>
+    </div></div>
+  </div>
+</div>
+<script src="05-primeira-abertura-estados.js"></script>
+</body>
+</html>

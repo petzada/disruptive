@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Guia · Diálogo de confirmação</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="components.css">
+<script>const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t;</script>
+<style>
+  body { height: auto; }
+  .page { max-width: 1180px; margin: 0 auto; padding: var(--space-12) var(--space-8); }
+  h1 { font-size: var(--text-display); line-height: var(--leading-display); font-weight: var(--weight-strong); margin: 0 0 var(--space-2); }
+  h2 { font-size: var(--text-title); line-height: var(--leading-title); font-weight: var(--weight-strong); margin: 0 0 var(--space-4); }
+  h3.sub3 { font-size: var(--text-small); font-weight: var(--weight-medium); color: var(--color-text-muted); margin: var(--space-6) 0 var(--space-3); }
+  section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); padding: var(--space-8); margin-bottom: var(--space-6); display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-8); }
+  .legend { border-left: 2px solid var(--color-primary); padding-left: var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--leading-small); }
+  .legend b { color: var(--color-text); font-weight: var(--weight-medium); }
+  .legend p { margin: 0 0 var(--space-3); }
+  .frame { position: relative; height: 300px; border: 1px solid var(--color-divider); border-radius: var(--radius-lg); overflow: hidden; background: var(--color-canvas); }
+  .frame .fake { position: absolute; inset: 20px; display: grid; grid-template-columns: 1fr 200px; gap: 16px; }
+  .frame .fake .b { background: var(--color-surface-raised); border: 1px solid var(--color-divider); border-radius: 6px; }
+  .frame .scrim { position: absolute; }
+  .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--space-4); align-items: start; }
+  .lab { font-size: var(--text-caption); color: var(--color-text-muted); margin-bottom: 6px; }
+  .grid2 .dialog { width: 100%; }
+  table.m { width: 100%; border-collapse: collapse; font-size: var(--text-small); }
+  table.m th, table.m td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--color-divider); text-align: left; vertical-align: middle; }
+  table.m th { color: var(--color-text-muted); font-weight: var(--weight-medium); font-size: var(--text-caption); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="cap" style="margin-bottom:var(--space-2)">Guia · Componentes · <a href="index.html" style="color:inherit">índice</a></div>
+  <h1>Diálogo de confirmação</h1>
+  <p class="muted" style="margin:0 0 var(--space-8)">Só para o que perde trabalho ou não volta atrás. O resto se desfaz com um toast, sem perguntar. Classes <code class="mono">.scrim</code>, <code class="mono">.dialog</code> e o botão <code class="mono">.btn-danger</code> em <code class="mono">design/components.css</code>.</p>
+
+  <section>
+    <div class="legend">
+      <p><b>Pergunte só quando não dá para desfazer.</b> Arquivar, trocar de modelo e pausar não têm diálogo: fazem na hora e oferecem Desfazer.</p>
+      <p><b>O título é uma pergunta com o nome da coisa</b> ("Apagar a Tess · QA?"). A frase diz o que se perde e o que fica.</p>
+      <p><b>O botão diz a ação</b> ("Apagar bot", "Descartar"), nunca "OK" ou "Sim". O secundário fica à esquerda e é o que recebe o foco ao abrir, para Enter não apagar por engano.</p>
+      <p><b>Esc e clicar fora cancelam.</b> O fundo escurece a tela e trava o resto do app enquanto o diálogo está aberto.</p>
+    </div>
+    <div>
+      <h2>Exemplo</h2>
+      <div class="frame">
+        <div class="fake"><div class="b"></div><div class="b"></div></div>
+        <div class="scrim"><div class="dialog" role="alertdialog" aria-labelledby="d1"><h2 id="d1">Descartar a Tess · QA?</h2><p>O bot ainda não foi criado. Rosto, instruções e escolhas que você preencheu se perdem.</p><div class="form-foot"><button class="btn btn-sec is-focus">Continuar editando</button><button class="btn btn-danger">Descartar</button></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Descartar</b>: a forma simples. Título, frase e dois botões.</p>
+      <p><b>Digitar o nome</b>: só quando apagar leva muita coisa junto (um bot com conversa, memória e rotinas). O botão só liga quando o nome bate, sem diferenciar maiúsculas.</p>
+      <p><b>Confirmar sem perigo</b>: quando a ação não destrói nada mas tem efeito grande (ligar um bot que vai gastar). O botão é o primário, não o vermelho.</p>
+    </div>
+    <div>
+      <h2>Variantes</h2>
+      <div class="grid2">
+        <div><div class="lab">digitar o nome para apagar</div><div class="dialog" role="alertdialog" aria-labelledby="d2"><h2 id="d2">Apagar a Tess · QA?</h2><p>Some a conversa, a memória e as 3 rotinas dela. A pasta <span class="mono">~/Disruptive/bots/tess-qa</span> fica no disco.</p><div class="field"><label>Digite <b>Tess · QA</b> para confirmar</label><div class="text"><span class="ph">Tess · QA</span></div></div><div class="form-foot"><button class="btn btn-sec">Cancelar</button><button class="btn btn-danger" disabled>Apagar bot</button></div></div></div>
+        <div><div class="lab">confirmar sem perigo</div><div class="dialog" role="dialog" aria-labelledby="d3"><h2 id="d3">Ligar a Pesquisa agora?</h2><p>Ela tem 4 tarefas na fila e deve gastar perto de US$ 3. O limite dela é US$ 20 por mês.</p><div class="form-foot"><button class="btn btn-sec">Agora não</button><button class="btn btn-pri">Ligar</button></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Enquanto apaga</b>, o botão carrega com a mesma largura e os outros ficam desabilitados. Esc não fecha.</p>
+      <p><b>Se falhar</b>, o diálogo fica aberto e diz o motivo dentro dele, acima dos botões. O botão vira Tentar de novo. Nada foi apagado pela metade.</p>
+    </div>
+    <div>
+      <h2>Estados do diálogo</h2>
+      <div class="grid2">
+        <div><div class="lab">nome ainda não bate</div><div class="dialog"><h2>Apagar a Tess · QA?</h2><p>Some a conversa, a memória e as 3 rotinas dela.</p><div class="field"><label>Digite <b>Tess · QA</b> para confirmar</label><div class="text is-focus">Tess<span class="caret"></span></div></div><div class="form-foot"><button class="btn btn-sec">Cancelar</button><button class="btn btn-danger" disabled>Apagar bot</button></div></div></div>
+        <div><div class="lab">nome bate</div><div class="dialog"><h2>Apagar a Tess · QA?</h2><p>Some a conversa, a memória e as 3 rotinas dela.</p><div class="field"><label>Digite <b>Tess · QA</b> para confirmar</label><div class="text is-focus">tess · qa<span class="caret"></span></div></div><div class="form-foot"><button class="btn btn-sec">Cancelar</button><button class="btn btn-danger">Apagar bot</button></div></div></div>
+        <div><div class="lab">apagando</div><div class="dialog"><h2>Apagar a Tess · QA?</h2><p>Some a conversa, a memória e as 3 rotinas dela.</p><div class="field"><label>Digite <b>Tess · QA</b> para confirmar</label><div class="text" aria-disabled="true">tess · qa</div></div><div class="form-foot"><button class="btn btn-sec" disabled>Cancelar</button><button class="btn btn-danger is-loading"><span>Apagar bot</span></button></div></div></div>
+        <div><div class="lab">falhou</div><div class="dialog"><h2>Apagar a Tess · QA?</h2><p>Some a conversa, a memória e as 3 rotinas dela.</p><div class="notice danger"><i class="ti ti-alert-circle"></i><span>Não deu para apagar: a Tess está no meio de uma tarefa. Pare a tarefa ou tente de novo em instantes. Nada foi apagado.</span></div><div class="form-foot"><button class="btn btn-sec">Cancelar</button><button class="btn btn-danger">Tentar de novo</button></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="legend">
+      <p><b>Botão de perigo</b>: entra na família do botão. Vermelho cheio só dentro do diálogo, no último passo. Na tela, a ação que abre o diálogo é um secundário com texto vermelho ("Apagar bot…", com reticências porque ainda pergunta).</p>
+      <p>Hover e pressionado escurecem o fundo, como no primário. Foco, carregando e desabilitado seguem as regras de botão.</p>
+    </div>
+    <div>
+      <h2>Botão de perigo · estados</h2>
+      <table class="m">
+        <tr><th></th><th>normal</th><th>hover</th><th>pressionado</th><th>foco</th><th>carregando</th><th>desabilitado</th></tr>
+        <tr><td class="cap">cheio</td><td><button class="btn btn-danger">Apagar bot</button></td><td><button class="btn btn-danger is-hover">Apagar bot</button></td><td><button class="btn btn-danger is-pressed">Apagar bot</button></td><td><button class="btn btn-danger is-focus">Apagar bot</button></td><td><button class="btn btn-danger is-loading"><span>Apagar bot</span></button></td><td><button class="btn btn-danger" disabled>Apagar bot</button></td></tr>
+        <tr><td class="cap">secundário</td><td><button class="btn btn-sec danger">Apagar bot…</button></td><td><button class="btn btn-sec danger is-hover">Apagar bot…</button></td><td><button class="btn btn-sec danger is-pressed">Apagar bot…</button></td><td><button class="btn btn-sec danger is-focus">Apagar bot…</button></td><td><button class="btn btn-sec danger is-loading"><span>Apagar bot…</span></button></td><td><button class="btn btn-sec danger" disabled>Apagar bot…</button></td></tr>
+      </table>
+    </div>
+  </section>
+</div>
+</body>
+</html>
