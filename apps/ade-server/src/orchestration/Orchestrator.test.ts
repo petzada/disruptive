@@ -3,7 +3,7 @@
  * (init, partial stream events, assistant/tool messages, `canUseTool` calls, results, interrupt).
  * No test starts the Claude Code CLI or calls a model.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,6 +29,9 @@ import { layerServices } from "../server.ts";
 import { TitleGenerator } from "../textGeneration/TitleGenerator.ts";
 import { ThreadService, type ThreadServiceShape } from "../thread/ThreadService.ts";
 import { Orchestrator, type OrchestratorShape, userText } from "./Orchestrator.ts";
+
+// Each test boots the app (SQLite file, migrations) once or twice: slow on a busy Windows machine.
+setDefaultTimeout(30_000);
 
 // ---------------------------------------------------------------------------------------------
 // The fake SDK
@@ -285,7 +288,7 @@ async function boot(
 }
 
 /** Polls `check` until it returns a value (not `undefined`/`false`). */
-async function waitFor<A>(check: () => A | undefined | false, timeoutMs = 5000): Promise<A> {
+async function waitFor<A>(check: () => A | undefined | false, timeoutMs = 15_000): Promise<A> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = check();
