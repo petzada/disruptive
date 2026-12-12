@@ -55,10 +55,13 @@ docs/             decisões, ADRs, specs e roadmap
 ## A verificar no M0
 Cada item fecha uma issue do M0. Se a verificação falhar, o plano B já está decidido:
 - **PTY no Bun compilado:** usar a API de terminal do Bun. **Plano B:** `node-pty` num processo Node mínimo, filho do sidecar.
+  - **Verificado (#19, Bun 1.4.5, Windows 11):** funciona pelo ConPTY a partir do binário compilado. Fica o caminho principal. Cuidados no adaptador: `proc.kill()` mata só o shell, então matar a árvore (`taskkill /T /F`) e depois `terminal.close()`; o fim do processo vem de `proc.exited`, não do callback `exit` do terminal; procurar `pwsh` e cair para `powershell.exe`. Detalhes em `spikes/0.5.1-pty/RESULTADO.md`.
 - **`@ff-labs/fff-node` no Bun:** **plano B:** busca com ripgrep (`rg`) embarcado.
+  - **Verificado (#20, Bun 1.4.5, Windows 11):** funciona no binário compilado e fica o caminho principal. Indexa o repositório em ~62 ms (35 mil arquivos em ~230 ms) e busca em menos de 1 ms. A `fff_c.dll` não vai para dentro do .exe: o fff-node e as peças nativas dele vão em `node_modules/`, ao lado do sidecar (resources do Tauri), e são carregados por caminho absoluto. Detalhes em `spikes/0.5.2-fff/RESULTADO.md`.
 - **Effect 4 com `@effect/platform-bun`** e `bun:sqlite`: **plano B:** adaptar o `nodeSqliteClient` do T3 para `bun:sqlite`.
 - **Sidecar no Tauri 2 em Windows** (start, stop e restart com o app): obrigatório, sem plano B.
-- **Claude Agent SDK no Bun compilado** (verificado no spike 0.5.3): funciona, desde que o sidecar passe `pathToClaudeCodeExecutable` com o Claude Code instalado. **Plano B:** embarcar o `claude.exe` do SDK ao lado do sidecar (ADR 0003).
+- **Claude Agent SDK no Bun compilado:** o SDK lança o CLI do Claude Code como processo filho. **Plano B:** embarcar o `claude.exe` do SDK ao lado do sidecar.
+  - **Verificado (#21, Bun 1.4.5, SDK 0.3.346, Windows 11):** funciona no Bun e no binário compilado (login de `~/.claude`, streaming, interrupt e resume) e fica o caminho principal. No compilado o SDK não acha o CLI sozinho, então o sidecar sempre passa `pathToClaudeCodeExecutable` com o Claude Code instalado (mínimo 2.1.326; ver ADR 0003). Detalhes em `spikes/0.5.3-claude-sdk/RESULTADO.md`.
 - **Cofre do Windows pelo Tauri** (plugin `keyring` ou `stronghold`): usar `keyring`, que é o Credential Manager do Windows.
 
 ## Consequências
