@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -21,9 +23,15 @@ const GRACEFUL_SHUTDOWN = "3 seconds";
 
 /** HTTP + WebSocket server on `127.0.0.1:<port>`, with the routes. */
 export const layerServer = (config: ServerConfig) =>
-  HttpRouter.serve(layerRoutes({ version: config.version, token: config.token }), {
-    disableListenLog: true,
-  }).pipe(
+  HttpRouter.serve(
+    layerRoutes({
+      token: config.token,
+      info: { version: config.version, dataDir: resolve(config.dataDir), platform: process.platform },
+    }),
+    {
+      disableListenLog: true,
+    },
+  ).pipe(
     Layer.provideMerge(
       BunHttpServer.layer({
         hostname: config.host,

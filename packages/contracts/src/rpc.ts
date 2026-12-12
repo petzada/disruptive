@@ -1,0 +1,18 @@
+/**
+ * The UI ↔ ade-server RPC contract (ADR 0001/0003, docs/contracts/ade-rpc.md): `effect/rpc` over the
+ * local WebSocket `/ws?token=`, JSON serialization. One file per group in `groups/`, merged here.
+ */
+import type * as RpcClient from "effect/rpc/RpcClient";
+import type * as RpcClientError from "effect/rpc/RpcClientError";
+
+import { ServerRpcs } from "./groups/server.ts";
+
+/** WebSocket path of the RPC endpoint. The token goes in `?token=`. */
+export const ADE_RPC_PATH = "/ws";
+
+/** Every RPC the ade-server serves. New groups are merged here (`ServerRpcs.merge(ProjectRpcs, ...)`). */
+export const AdeRpcGroup = ServerRpcs;
+export type AdeRpcGroup = typeof AdeRpcGroup;
+
+/** Typed client of the whole group: `client["server.info"]({})`. */
+export type AdeRpcClient = RpcClient.FromGroup<AdeRpcGroup, RpcClientError.RpcClientError>;
