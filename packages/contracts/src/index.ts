@@ -12,6 +12,7 @@ export {
   GitHubError,
   GitHubRateLimited,
   HookFailed,
+  InvalidSetting,
   MergeConflict,
   NoChanges,
   NoRemote,
@@ -115,6 +116,16 @@ export {
   QueueState,
 } from "./groups/queue.ts";
 export { ServerInfo, ServerInfoRpc, ServerRpcs } from "./groups/server.ts";
+export {
+  EffortLevel,
+  Settings,
+  SettingsDefaults,
+  SettingsGetRpc,
+  SettingsPatch,
+  SettingsRpcs,
+  SettingsState,
+  SettingsUpdateRpc,
+} from "./groups/settings.ts";
 export {
   Terminal,
   TerminalCloseRpc,

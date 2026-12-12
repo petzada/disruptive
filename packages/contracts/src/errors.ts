@@ -59,6 +59,11 @@ export class GitHubRateLimited extends Schema.TaggedError<GitHubRateLimited>()("
   resetAt: Schema.String,
 }) {}
 
+/** `settings.update`: `key` has a value out of range; nothing was saved. */
+export class InvalidSetting extends Schema.TaggedError<InvalidSetting>()("InvalidSetting", {
+  key: Schema.String,
+}) {}
+
 /** Every typed error of the contract. RPCs declare the subset they can fail with. */
 export const AdeError = Schema.Union([
   NotFound,
@@ -77,6 +82,7 @@ export const AdeError = Schema.Union([
   HookFailed,
   MergeConflict,
   GitHubRateLimited,
+  InvalidSetting,
 ]);
 export type AdeError = typeof AdeError.Type;
 export type AdeErrorTag = AdeError["_tag"];
@@ -98,6 +104,7 @@ export const adeErrorTags: ReadonlyArray<AdeErrorTag> = [
   "HookFailed",
   "MergeConflict",
   "GitHubRateLimited",
+  "InvalidSetting",
 ];
 
 /** i18n key and variables for an error: `t(key, vars)`. */
@@ -120,6 +127,8 @@ export function errorMessageKey(error: AdeError): {
       return { key: "errors.MergeConflict", vars: { files: error.files.join(", "), count: error.files.length } };
     case "GitHubRateLimited":
       return { key: "errors.GitHubRateLimited", vars: { resetAt: error.resetAt } };
+    case "InvalidSetting":
+      return { key: "errors.InvalidSetting", vars: { key: error.key } };
     default:
       return { key: `errors.${error._tag}`, vars: {} };
   }
