@@ -49,6 +49,11 @@ export const DesktopCommand = {
    * Rejeita com o motivo se ele desistiu (o mesmo do `ade-failed`).
    */
   adeConnection: "ade_connection",
+  /**
+   * `{}` → `boolean`. Se esta build tem a chave pública do updater (`plugins.updater.pubkey`).
+   * Sem ela o plugin do updater não é registrado e a UI mostra "indisponível nesta build".
+   */
+  updaterEnabled: "updater_enabled",
 } as const;
 
 export type DesktopCommandName = (typeof DesktopCommand)[keyof typeof DesktopCommand];

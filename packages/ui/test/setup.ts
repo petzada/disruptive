@@ -91,12 +91,12 @@ export function setupDom(): void {
         loader: "ts",
       }));
       // Plain `.ts` of `apps/web` that hold reactive state shared with components (the prefs
-      // context, the Ajustes controller, the first run and the project actions): on the server build
-      // their signals would never update the DOM.
+      // context, the ade-server context, the updater binding, the Ajustes controller, the first run and
+      // the project actions): on the server build their signals would never update the DOM.
       build.onLoad(
         {
           filter:
-            /[\\/]apps[\\/]web[\\/]src[\\/](lib[\\/](prefs[\\/]context|onboarding[\\/]store|projects[\\/]actions)|settings[\\/][^\\/]+)\.ts$/,
+            /[\\/]apps[\\/]web[\\/]src[\\/](lib[\\/](ade[\\/]context|prefs[\\/]context|updater[\\/]index|onboarding[\\/]store|projects[\\/]actions)|settings[\\/][^\\/]+)\.ts$/,
         },
         async (args) => ({ contents: rewrite(await Bun.file(args.path).text(), targets), loader: "ts" }),
       );

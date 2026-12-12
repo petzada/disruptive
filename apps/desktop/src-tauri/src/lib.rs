@@ -1,5 +1,5 @@
 //! Casca desktop do disruptive (Tauri 2). O Rust fica fino: janela, bandeja,
-//! deep link, notificações, cofre do sistema e o sidecar do ade-server.
+//! deep link, notificações, cofre do sistema, updater e o sidecar do ade-server.
 //! A interface é o `apps/web`.
 
 mod commands;
@@ -10,6 +10,7 @@ mod main_window;
 pub mod sidecar;
 mod smoke;
 mod tray;
+mod updater;
 pub mod vault;
 
 use std::sync::Arc;
@@ -71,6 +72,7 @@ pub fn run() -> i32 {
             commands::vault_delete,
             tray::tray_set_labels,
             commands::ade_connection,
+            updater::updater_enabled,
         ])
         .on_page_load(move |webview, payload| {
             if smoke && payload.event() == PageLoadEvent::Finished {
@@ -79,6 +81,7 @@ pub fn run() -> i32 {
         })
         .setup(move |app| {
             tray::setup(app)?;
+            updater::setup(app.handle());
             deep_link::setup(app.handle(), !smoke && !smoke_sidecar);
             let sidecar = start_sidecar(app.handle(), smoke_sidecar);
             app.manage(sidecar.clone());
