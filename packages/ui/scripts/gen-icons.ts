@@ -21,6 +21,7 @@ const NAMES = [
   "chevron-right",
   "chevron-up",
   "circle-check",
+  "circle-dot",
   "circle-x",
   "clock-hour-4",
   "clock-x",

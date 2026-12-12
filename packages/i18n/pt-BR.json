@@ -111,7 +111,10 @@
     "loading": "Carregando projetos",
     "loadFailed": "Não consegui carregar os projetos.",
     "retry": "Tentar de novo",
-    "dismiss": "Fechar aviso"
+    "dismiss": "Fechar aviso",
+    "newThreadMenu": "Mais opções de nova thread",
+    "blankThread": "Thread em branco",
+    "fromIssue": "A partir de uma issue"
   },
   "thread": {
     "newTitle": "Nova thread",
@@ -562,6 +565,36 @@
         "max": "Máximo"
       }
     }
+  },
+  "issues": {
+    "pickerTitle": "Nova thread a partir de uma issue",
+    "pickerIn": "Issues abertas de {project}. A thread começa com o título, o corpo e os comentários da issue, e você pode editar a mensagem antes de enviar.",
+    "searchLabel": "Buscar issues",
+    "searchPlaceholder": "Buscar por texto ou #número",
+    "listLabel": "Issues abertas",
+    "loading": "Carregando issues…",
+    "empty": "Nenhuma issue aberta neste repositório.",
+    "noResults": "Nenhuma issue aberta para “{query}”.",
+    "loadMore": "Carregar mais",
+    "cancel": "Cancelar",
+    "retry": "Tentar de novo",
+    "failed": "Não consegui listar as issues.",
+    "meta": "#{number} · {author}",
+    "comments": {
+      "one": "{count} comentário",
+      "other": "{count} comentários"
+    },
+    "authTitle": "Conecte o GitHub",
+    "authText": "Para ler as issues, o app precisa de um token do GitHub: GH_TOKEN, gh auth login ou um token colado em Ajustes › GitHub.",
+    "authAction": "Abrir Ajustes",
+    "noRemoteTitle": "Projeto sem GitHub",
+    "noRemoteText": "Este projeto não tem um remoto origin no GitHub, então não há issues para listar.",
+    "keys": "↑↓ navegar · Enter escolher · Esc fechar",
+    "composerLoading": "Buscando a issue #{number}…",
+    "chip": "Issue #{number}: {title}",
+    "unlink": "Desvincular a issue",
+    "issueFailed": "Não consegui buscar a issue #{number}.",
+    "closed": "A issue #{number} está fechada."
   },
   "diff": {
     "title": "Revisar mudanças",

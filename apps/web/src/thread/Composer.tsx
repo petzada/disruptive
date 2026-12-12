@@ -71,6 +71,11 @@ export interface ComposerProps {
   /** Under the box (`ThreadFooter`). */
   readonly footer?: JSX.Element;
   readonly autofocus?: boolean | undefined;
+  /**
+   * Text put in the box, editable, each time it changes (the message of an issue, 1.7.4). It
+   * replaces the text of the draft and keeps its chips.
+   */
+  readonly initialText?: string | undefined;
 }
 
 let nextId = 0;
@@ -109,6 +114,20 @@ export function Composer(props: ComposerProps): JSX.Element {
   createEffect(
     () => draft(),
     (value) => saveDraft(store, props.scope, value),
+  );
+
+  // The prop only seeds the draft; the user edits from there. The box is the outside world (focus, caret).
+  createEffect(
+    () => props.initialText,
+    (text) => {
+      if (text === undefined) return;
+      setDraft({ ...current, text });
+      if (input === undefined) return;
+      input.value = text;
+      input.focus();
+      input.setSelectionRange(0, 0);
+      input.scrollTop = 0;
+    },
   );
 
   const empty = createMemo(() => isEmptyDraft(draft()));
