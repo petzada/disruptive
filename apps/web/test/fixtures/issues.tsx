@@ -3,8 +3,8 @@ import { I18nProvider } from "@disruptive/i18n";
 import { createSignal } from "solid-js";
 
 import { mount } from "../../../../packages/ui/test/fixtures/mount.tsx";
-import { createIssueDraft, threadCreateInput } from "../../src/issues/issueDraft.tsx";
 import { type IssuePage, IssuePicker } from "../../src/issues/IssuePicker.tsx";
+import { createIssueDraft, threadCreateInput } from "../../src/issues/issueDraft.tsx";
 import { MiniComposer } from "../../src/thread/MiniComposer.tsx";
 
 export const summary = (number: number, over: Partial<GitHubIssueSummary> = {}): GitHubIssueSummary => ({

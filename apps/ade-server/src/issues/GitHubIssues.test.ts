@@ -146,9 +146,7 @@ describe("github.listIssues", () => {
     }
 
     const broken = setup({ [page1]: { status: 500, body: { message: "boom" } } });
-    expect(failureTag(await Effect.runPromiseExit(broken.service.listIssues({ projectId: "p1" })))).toBe(
-      "GitHubError",
-    );
+    expect(failureTag(await Effect.runPromiseExit(broken.service.listIssues({ projectId: "p1" })))).toBe("GitHubError");
   });
 });
 
