@@ -1,0 +1,26 @@
+/* Selo (design/guide-painel.html; .badge de design/components.css). */
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  background: var(--color-fill-1);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.badge.new {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.badge.del {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.badge.conflict {
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+}

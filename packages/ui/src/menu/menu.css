@@ -1,0 +1,132 @@
+/*
+ * Menu flutuante e item de menu (design/guide-navegacao.html; .menu e .nav-item de design/components.css).
+ * Hover é um véu quase invisível; o item destacado pelo teclado ou pelo mouse (data-highlighted) usa o
+ * mesmo véu; o anel de foco só pelo teclado, por dentro.
+ */
+.menu {
+  min-width: 240px;
+  max-height: min(420px, var(--kb-popper-content-available-height, 420px));
+  overflow-y: auto;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  outline: none;
+  z-index: 30;
+  --ground: var(--color-surface-raised);
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-h-md);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-decoration: none;
+  font-size: var(--text-small);
+  cursor: pointer;
+  min-width: 0;
+  outline: none;
+  user-select: none;
+}
+
+.nav-item .ti {
+  color: var(--color-text-muted);
+}
+
+.nav-item:hover,
+.nav-item.is-hover,
+.nav-item[data-highlighted] {
+  background: var(--color-tint-hover-soft);
+}
+
+.nav-item:active,
+.nav-item.is-pressed {
+  background: var(--color-tint-pressed);
+}
+
+.nav-item.selected,
+.nav-item[data-selected] {
+  background: var(--color-tint-selected);
+  color: var(--color-accent-text);
+}
+
+.nav-item.selected .ti,
+.nav-item[data-selected] .ti {
+  color: inherit;
+}
+
+.nav-item:focus-visible,
+.nav-item.is-focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.nav-item[data-disabled],
+.nav-item.disabled {
+  color: var(--color-text-disabled);
+  background: none;
+  cursor: default;
+}
+
+.nav-item[data-disabled] .ti,
+.nav-item.disabled .ti {
+  color: var(--color-text-disabled);
+}
+
+.nav-item .count {
+  margin-left: auto;
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
+.nav-item .kbd {
+  margin-left: auto;
+  flex: none;
+}
+
+.nav-item[data-disabled] .count {
+  color: var(--color-text-disabled);
+}
+
+.menu .nav-item .chk {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  color: var(--color-accent-text);
+}
+
+.menu .nav-item .chk .ti {
+  color: inherit;
+}
+
+.menu .nav-item .count + .chk,
+.menu .nav-item .kbd + .chk {
+  margin-left: 6px;
+}
+
+.menu .nav-item.danger-item,
+.menu .nav-item.danger-item .ti {
+  color: var(--color-danger-text);
+}
+
+.menu .grp {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  padding: 6px 8px 2px;
+}
+
+.menu .sep {
+  height: 1px;
+  background: var(--color-divider);
+  margin: 4px 0;
+  border: 0;
+}

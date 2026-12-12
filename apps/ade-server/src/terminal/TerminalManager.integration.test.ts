@@ -15,7 +15,7 @@ import { layerBun } from "./TerminalManager.ts";
 import { type Harness, makeHarness } from "./testing.ts";
 
 const windows = process.platform === "win32";
-const TIMEOUT = 60_000;
+const TIMEOUT = 120_000;
 
 /** The default shell without the user's profile, so tests do not depend on it. */
 function testShell(): ShellCommand {

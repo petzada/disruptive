@@ -4,7 +4,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as Layer from "effect/Layer";
 
 import { tokenMatches } from "./auth.ts";
-import { serveRpcConnection } from "./rpc.ts";
+import { rpcHandlers, serveRpcConnection } from "./rpc.ts";
 
 /** `GET /health`: no auth. Polled by the Tauri shell before handing `{port, token}` to the UI. */
 export const layerHealthRoute = (version: string) =>
@@ -26,20 +26,24 @@ const readToken = (request: HttpServerRequest.HttpServerRequest): string | null 
  * contract (`AdeRpcGroup`, JSON) on the socket until it closes. Message contents are never logged.
  */
 export const layerWsRoute = (options: { readonly token: string; readonly info: ServerInfo }) =>
-  HttpRouter.add(
-    "GET",
-    "/ws",
-    Effect.gen(function* () {
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      if (!tokenMatches(readToken(request), options.token)) {
-        yield* Effect.logWarning("ws.rejected").pipe(Effect.annotateLogs({ reason: "invalid_token" }));
-        return unauthorized();
-      }
-      yield* Effect.logInfo("ws.connected");
-      const response = yield* serveRpcConnection(options.info);
-      yield* Effect.logInfo("ws.disconnected");
-      return response;
-    }),
+  Layer.unwrap(
+    Effect.map(rpcHandlers(options.info), (handlers) =>
+      HttpRouter.add(
+        "GET",
+        "/ws",
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest;
+          if (!tokenMatches(readToken(request), options.token)) {
+            yield* Effect.logWarning("ws.rejected").pipe(Effect.annotateLogs({ reason: "invalid_token" }));
+            return unauthorized();
+          }
+          yield* Effect.logInfo("ws.connected");
+          const response = yield* serveRpcConnection(handlers);
+          yield* Effect.logInfo("ws.disconnected");
+          return response;
+        }),
+      ),
+    ),
   );
 
 export const layerRoutes = (options: { readonly token: string; readonly info: ServerInfo }) =>

@@ -784,6 +784,7 @@ dependencies = [
 name = "disruptive"
 version = "0.0.0"
 dependencies = [
+ "getrandom 0.3.4",
  "keyring-core",
  "serde",
  "serde_json",
@@ -794,6 +795,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
  "windows-native-keyring-store",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

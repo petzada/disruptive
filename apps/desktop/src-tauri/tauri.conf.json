@@ -5,9 +5,9 @@
   "version": "0.0.0",
   "identifier": "dev.disruptive.app",
   "build": {
-    "beforeDevCommand": "bun run --filter @disruptive/web dev",
+    "beforeDevCommand": "bun run --filter @disruptive/ade-server build && bun run --filter @disruptive/web dev",
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "bun run --filter @disruptive/web build",
+    "beforeBuildCommand": "bun run --filter @disruptive/ade-server build && bun run --filter @disruptive/web build",
     "frontendDist": "../../web/dist"
   },
   "app": {
@@ -40,6 +40,7 @@
   "bundle": {
     "active": true,
     "targets": ["msi", "nsis"],
+    "externalBin": ["../../ade-server/dist/disruptive-ade"],
     "category": "DeveloperTool",
     "shortDescription": "disruptive",
     "license": "AGPL-3.0-only",

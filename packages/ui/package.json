@@ -5,11 +5,26 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css"
   },
+  "sideEffects": [
+    "*.css"
+  ],
   "scripts": {
-    "dev": "echo \"@disruptive/ui: dev ainda não configurado\"",
-    "build": "echo \"@disruptive/ui: build ainda não configurado\"",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "dev": "echo \"@disruptive/ui: sem dev próprio; veja a galeria em apps/web (#/dev/gallery)\"",
+    "build": "echo \"@disruptive/ui: sem build próprio; o app compila o código-fonte\"",
+    "gen:icons": "bun scripts/gen-icons.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@kobalte/core": "^2.1.0",
+    "@solidjs/web": "^2.0.5",
+    "solid-js": "^2.0.5"
+  },
+  "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
+    "@solidjs/compiler": "^2.0.4",
+    "@tabler/icons": "^3.57.0"
   }
 }

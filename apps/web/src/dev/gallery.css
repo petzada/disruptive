@@ -1,0 +1,145 @@
+/* Layout da galeria (só dev). Só tokens. */
+.g-root {
+  min-height: 100vh;
+  background: var(--color-canvas);
+}
+
+.g-top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.g-modes {
+  margin-left: auto;
+  display: flex;
+  gap: var(--space-1);
+}
+
+.g-columns {
+  display: flex;
+}
+
+.g-column {
+  flex: 1 1 0;
+  min-width: 0;
+  --ground: var(--color-canvas);
+}
+
+.g-column + .g-column {
+  border-left: 1px solid var(--color-divider);
+}
+
+.g-board {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-6) var(--space-12);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.g-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.g-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.g-head h2 {
+  margin: 0;
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+}
+
+.g-head .cap {
+  color: var(--color-text-muted);
+}
+
+.g-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.g-label {
+  width: 72px;
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.g-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.g-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-4);
+}
+
+.g-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.g-panel {
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.g-pad {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.g-toasts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.g-scroll {
+  height: 140px;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.g-file {
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-caption);
+}
+
+.g-split {
+  height: 240px;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--color-surface);
+}
+
+.g-pane {
+  height: 100%;
+  padding: var(--space-3);
+}

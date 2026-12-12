@@ -11,19 +11,31 @@ import { HttpServerRequest, type HttpServerResponse } from "effect/http";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 
+import { GitHubRepos } from "./github/GitHubRepos.ts";
+import { ProjectService } from "./project/ProjectService.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
-import type { TerminalManager } from "./terminal/TerminalManager.ts";
 
-/** Handlers of every RPC in `AdeRpcGroup`. */
+/** Handlers of every RPC in `AdeRpcGroup`. Built once per server; they close over the services. */
 export const rpcHandlers = (info: ServerInfo) =>
   Effect.gen(function* () {
+    const projects = yield* ProjectService;
+    const github = yield* GitHubRepos;
     const terminal = yield* makeTerminalHandlers;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
+      "project.list": () => projects.list,
+      "project.addFolder": ({ path }) => projects.addFolder(path),
+      "project.clone": (input) => projects.clone(input),
+      "project.detect": (input) => projects.detect(input),
+      "project.update": (input) => projects.update(input),
+      "project.remove": ({ id }) => projects.remove(id).pipe(Effect.as({})),
+      "github.listRepos": ({ owner }) => github.listRepos(owner),
       ...terminal,
     });
   });
+
+export type RpcHandlers = Effect.Success<ReturnType<typeof rpcHandlers>>;
 
 const RPC_SERVER_OPTIONS = {
   disableTracing: true,
@@ -36,12 +48,11 @@ const RPC_SERVER_OPTIONS = {
  * the socket is loopback only, and frames stay readable in the devtools.
  */
 export const serveRpcConnection = (
-  info: ServerInfo,
-): Effect.Effect<HttpServerResponse.HttpServerResponse, never, HttpServerRequest.HttpServerRequest | TerminalManager> =>
+  handlers: RpcHandlers,
+): Effect.Effect<HttpServerResponse.HttpServerResponse, never, HttpServerRequest.HttpServerRequest> =>
   Effect.scoped(
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const handlers = yield* rpcHandlers(info);
       const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
       yield* RpcServer.make(AdeRpcGroup, RPC_SERVER_OPTIONS).pipe(
         Effect.provideService(RpcServer.Protocol, protocol),

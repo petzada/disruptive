@@ -28,6 +28,14 @@ Empacotadas no app (ADR 0001), sem nenhuma chamada à rede. Entram como dependê
 
 O texto da OFL 1.1 vai junto em cada pacote (`LICENSE`) e está em https://openfontlicense.org.
 
+## Ícones empacotados
+
+Os desenhos dos ícones vêm do Tabler Icons. `packages/ui/scripts/gen-icons.ts` lê `@tabler/icons` e grava só os ícones usados (outline) em `packages/ui/src/icon/icons.ts`; o componente `Icon` é nosso.
+
+| Ícones | Pacote | Licença | Aviso |
+|---|---|---|---|
+| Tabler Icons (outline) | `@tabler/icons` (3.57.0), de github.com/tabler/tabler-icons | MIT | Copyright (c) 2020-2026 Paweł Kuna |
+
 ## Módulos portados
 
 | Módulo no disruptive | Origem (projeto, tag, caminho) | Licença | Modificado |
@@ -42,6 +50,9 @@ O texto da OFL 1.1 vai junto em cada pacote (`LICENSE`) e está em https://openf
 | `apps/ade-server/src/persistence/Migrations.ts` (migrações importadas estaticamente no `Migrator` do Effect) | T3 Code, v0.1.15, `apps/server/src/persistence/Migrations.ts` | MIT | Sim (migrações novas, a partir da 0001; sem progresso nem reconciliação do v2) |
 | `apps/ade-server/src/persistence/Outbox.ts` (claim com `UPDATE … RETURNING`, nova tentativa com atraso) | T3 Code, v0.1.15, `apps/server/src/orchestration-v2/EffectOutbox.ts` | MIT | Sim (reescrito e podado: lease por `next_at` em vez de dono, sem tipos de efeito do T3, sem cancelamento nem limpeza) |
 | `apps/ade-server/src/persistence/EventStore.ts` (forma do serviço `append`/leitura por `seq`) | T3 Code, v0.1.15, `apps/server/src/orchestration-v2/EventStore.ts` | MIT | Sim (reescrito: tabela única `events`, payload JSON livre, sem comandos nem streams) |
+| `apps/ade-server/src/project/gitCloneProgress.ts` (parse das linhas de progresso do `git clone --progress`) | T3 Code, v0.1.15, `apps/server/src/project/gitCloneProgress.ts` | MIT | Sim (sem os auxiliares de Git LFS e sem `detail`; acrescenta a porcentagem do clone inteiro e a divisão das linhas por `\r`) |
+| `apps/ade-server/src/project/paths.ts` (`pathKey` e `withoutRemoteUrlCredentials`) | T3 Code, v0.1.15, `packages/shared/src/{path,cloneUrl}.ts` | MIT | Sim (só a normalização para comparação e a remoção de credenciais) |
+| `apps/ade-server/src/project/ProjectService.ts` (adição idempotente por caminho normalizado; clone com progresso) | T3 Code, v0.1.15, `apps/server/src/project/{ProjectService,ProjectCloneTracker,RepositoryIdentityResolver}.ts` | MIT | Sim (reescrito e podado: sem orquestração, cloud, favicons, sessões importadas, scripts de setup, pastas rastreadas nem provedores além do GitHub) |
 | `spikes/0.5.5-ghostty/web/src/ghostty/{core,renderer,runtime,keyCodes}.ts` (spike, descartável) | T3 Code, v0.1.15, `apps/web/src/terminal/ghostty/` | MIT | Sim: `keyCodes.ts` usa um shim local no lugar de `@t3tools/shared/keybindings`; `core.ts` ganhou `setGhosttyScrollbackBytes` |
 | `spikes/0.5.5-ghostty/web/src/ghostty/vendor/ghostty-vt.wasm` e `ghostty-write-pty.wasm` (spike) | T3 Code, v0.1.15, `apps/web/src/terminal/ghostty/vendor/` (build de `libghostty-vt` do Ghostty, revisão `573c4a21e02311ae87844af26b6a7a179f82858e`) | MIT (T3 Code e Ghostty) | Não |
 | `apps/ade-server/src/terminal/PtyAdapter.ts` (interface do PTY como serviço do Effect) | T3 Code, v0.1.15, `packages/shared/src/PtyAdapter.ts` | MIT | Sim (`kill()` assíncrono que encerra a árvore, erro com `Data.TaggedError`; o `NodePtyAdapter` não foi portado: o adaptador é o `BunPtyAdapter`, novo, sobre `Bun.Terminal`) |

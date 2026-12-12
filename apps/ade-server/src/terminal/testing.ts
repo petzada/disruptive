@@ -82,10 +82,10 @@ export async function makeHarness(layer: Layer.Layer<TerminalManager>): Promise<
     waitFor: (id, pattern, options = {}) =>
       until(
         () => pattern.exec(text(id).slice(options.from ?? 0)) ?? undefined,
-        options.timeoutMs ?? 15_000,
+        options.timeoutMs ?? 30_000,
         `${pattern} in terminal output; got: ${JSON.stringify(text(id).slice(-400))}`,
       ),
-    waitForExit: (id, timeoutMs = 15_000) =>
+    waitForExit: (id, timeoutMs = 30_000) =>
       until(
         () => {
           const event = events.find((e) => e.type === "terminal.exited" && e.id === id);

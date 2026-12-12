@@ -1,0 +1,151 @@
+/* Campo de formulário (design/guide-campo.html; .field, .text e .field-row de design/components.css). */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field > label,
+.field > .label {
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.field > label .opt,
+.field > .label .opt {
+  font-weight: var(--weight-regular);
+  color: var(--color-text-muted);
+}
+
+.field .help {
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+}
+
+.field .msg {
+  font-size: var(--text-caption);
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.field .msg .ti {
+  font-size: 14px;
+  margin-top: 1px;
+}
+
+.field .msg.err {
+  color: var(--color-danger-text);
+}
+
+.field .msg.warn {
+  color: var(--color-warn-text);
+}
+
+.field-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* Controle: 32px, borda de 1px, fundo elevado. O foco aparece também com o mouse (exceção da regra). */
+.text {
+  height: var(--control-h-md);
+  width: 100%;
+  padding: 0 10px;
+  gap: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-small);
+  display: flex;
+  align-items: center;
+}
+
+.text:hover,
+.text.is-hover {
+  border-color: var(--color-border-hover);
+}
+
+.text:focus-within,
+.text.is-focus {
+  border-color: var(--color-primary);
+  outline: 2px solid color-mix(in srgb, var(--color-focus) 35%, transparent);
+  outline-offset: 0;
+}
+
+.text.err {
+  border-color: color-mix(in srgb, var(--color-danger) 60%, transparent);
+}
+
+.text.warn {
+  border-color: color-mix(in srgb, var(--color-warn) 60%, transparent);
+}
+
+.text[aria-disabled="true"] {
+  background: var(--color-fill-1);
+  color: var(--color-text-disabled);
+  border-color: transparent;
+}
+
+.text.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.text .count {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+/* O campo nativo fica sem moldura: a moldura é o .text em volta. */
+.text-control {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.text-control::placeholder {
+  color: var(--color-text-placeholder);
+  opacity: 1;
+}
+
+.text-control:disabled {
+  color: var(--color-text-disabled);
+}
+
+/* Área: começa com 5 linhas, cresce enquanto você escreve e rola depois de 16. */
+.text.area {
+  height: auto;
+  padding: var(--space-2) 10px;
+  align-items: flex-start;
+  line-height: var(--leading-small);
+}
+
+.text.area .text-control {
+  height: auto;
+  min-height: calc(5 * var(--leading-small));
+  max-height: calc(16 * var(--leading-small));
+  resize: none;
+  overflow-y: auto;
+  field-sizing: content;
+  line-height: inherit;
+}
+
+.field-row .text {
+  flex: 1;
+  min-width: 0;
+}
