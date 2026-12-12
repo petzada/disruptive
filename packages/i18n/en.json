@@ -617,6 +617,27 @@
       "oldSide": "(previous version)"
     }
   },
+  "terminal": {
+    "tabs": "Terminals",
+    "new": "New terminal",
+    "open": "Open terminal",
+    "close": "Close {title}",
+    "renameHint": "Double-click or press F2 to rename",
+    "renameLabel": "Terminal name",
+    "stop": "Stop the process",
+    "running": "running",
+    "exited": "exited · code {code}",
+    "exitedNotice": "The process exited with code {code}.",
+    "reopen": "Reopen",
+    "emptyTitle": "No terminal open",
+    "emptyText": "The terminal opens in the active thread's folder. Terminals don't belong to the thread: switching threads closes none of them.",
+    "noServer": "Without the local server, terminals can't be opened.",
+    "region": "Terminal {title}",
+    "input": "Input of terminal {title}",
+    "scrollback": "Scrollback of terminal {title}",
+    "loadFailed": "The terminal couldn't be loaded.",
+    "hint": "Ctrl Shift C copies and Ctrl Shift V pastes. Right click copies the selection or pastes."
+  },
   "settings": {
     "title": "Settings",
     "theme": {
