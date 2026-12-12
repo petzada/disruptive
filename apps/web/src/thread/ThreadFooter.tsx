@@ -1,6 +1,6 @@
 /**
  * Footer of the thread, under the composer (screen 01 `.composer-foot`): branch (or "sem worktree"),
- * model, context use (ring from `contextUsage`, amber from 70% and red from 85%), the usage of
+ * context use (ring from `contextUsage`, amber from 70% and red from 85%), the usage of
  * the last turn (tokens and estimated cost) and, at the end, the "+" of the permissions.
  */
 import type { Thread, TurnUsage } from "@disruptive/contracts";
@@ -9,7 +9,7 @@ import { Icon } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show } from "solid-js";
 
-import { contextLevel, contextPercent, modelLabel, totalTokens } from "../lib/thread/format.ts";
+import { contextLevel, contextPercent, totalTokens } from "../lib/thread/format.ts";
 
 export interface ThreadFooterProps {
   readonly thread: Thread | undefined;
@@ -21,9 +21,6 @@ export interface ThreadFooterProps {
 export function ThreadFooter(props: ThreadFooterProps): JSX.Element {
   const i18n = useI18n();
   const percent = createMemo(() => contextPercent(props.thread?.contextUsage));
-  const model = createMemo(
-    () => modelLabel(props.lastUsage?.model) ?? modelLabel(props.thread?.model) ?? i18n.t("thread.defaultModel"),
-  );
   const compact = (value: number) => i18n.format.number(value, { notation: "compact", maximumFractionDigits: 1 });
   const lastTurn = createMemo(() => {
     const usage = props.lastUsage;
@@ -80,9 +77,6 @@ export function ThreadFooter(props: ThreadFooterProps): JSX.Element {
           </span>
         )}
       </Show>
-      <span class="foot-item" title={i18n.t("thread.footer.model", { model: model() })}>
-        <Icon name="sparkles" /> {model()}
-      </span>
       {props.actions}
     </div>
   );

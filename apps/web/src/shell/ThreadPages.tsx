@@ -3,6 +3,7 @@
  * creates the thread with `thread.create` and opens it) and `/thread/:threadId` (the conversation,
  * spec m1/03).
  */
+import type { Part } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Icon } from "@disruptive/ui";
 import { useNavigate, useParams } from "@solidjs/router";
@@ -11,8 +12,10 @@ import { createMemo, createSignal, Show } from "solid-js";
 
 import { useAde } from "../lib/ade/context.ts";
 import { type Failure, failureOf, useProjects } from "../lib/projects/store.ts";
-import { MiniComposer } from "../thread/MiniComposer.tsx";
+import { Composer } from "../thread/Composer.tsx";
 import { ThreadView } from "../thread/ThreadView.tsx";
+
+const FOLDER_OPTION = "folder";
 
 export function NewThreadPage(): JSX.Element {
   const i18n = useI18n();
@@ -26,13 +29,25 @@ export function NewThreadPage(): JSX.Element {
   });
   const [failure, setFailure] = createSignal<Failure | undefined>(undefined);
   const noServer = () => ade.client === undefined;
+  const searchProject = async (projectId: string, query: string) => {
+    const client = ade.client;
+    if (client === undefined) return [];
+    return client.run((rpc) => rpc["workspace.searchFiles"]({ projectId, query }));
+  };
 
-  const create = async (text: string): Promise<boolean> => {
+  /** The first message creates the thread; "Trabalhar na pasta atual" creates it without a worktree. */
+  const create = async (parts: Part[], _delivery: unknown, option?: string): Promise<boolean> => {
     const current = project();
     const client = ade.client;
     if (current === undefined || client === undefined) return false;
     try {
-      const thread = await client.run((rpc) => rpc["thread.create"]({ projectId: current.id, text }));
+      const thread = await client.run((rpc) =>
+        rpc["thread.create"]({
+          projectId: current.id,
+          parts,
+          ...(option === FOLDER_OPTION ? { mode: "folder" as const } : {}),
+        }),
+      );
       setFailure(undefined);
       navigate(`/thread/${thread.id}`);
       return true;
@@ -60,28 +75,39 @@ export function NewThreadPage(): JSX.Element {
           </Show>
         </div>
       </div>
-      <MiniComposer
-        placeholder={
-          noServer()
-            ? i18n.t("thread.composer.noServer")
-            : project() === undefined
-              ? i18n.t("thread.composer.noProject")
-              : i18n.t("thread.composer.placeholderNew")
-        }
-        disabled={noServer() || project() === undefined}
-        autofocus
-        onSend={create}
-        header={
-          <Show when={failure()}>
-            {(current) => (
-              <div class="notice danger" role="alert">
-                <Icon name="alert-circle" />
-                <span class="notice-text">{i18n.t(current().key as TranslationKey, current().vars)}</span>
-              </div>
-            )}
-          </Show>
-        }
-      />
+      <Show when={project()?.id ?? "none"} keyed>
+        {(projectId) => (
+          <Composer
+            scope={{ newInProject: projectId }}
+            search={
+              ade.client === undefined || project() === undefined
+                ? undefined
+                : (query) => searchProject(projectId, query)
+            }
+            sendOptions={[{ id: FOLDER_OPTION, label: i18n.t("thread.composer.workInFolder"), icon: "folder" }]}
+            placeholder={
+              noServer()
+                ? i18n.t("thread.composer.noServer")
+                : project() === undefined
+                  ? i18n.t("thread.composer.noProject")
+                  : i18n.t("thread.composer.placeholderNew")
+            }
+            disabled={noServer() || project() === undefined}
+            autofocus
+            onSend={create}
+            header={
+              <Show when={failure()}>
+                {(current) => (
+                  <div class="notice danger" role="alert">
+                    <Icon name="alert-circle" />
+                    <span class="notice-text">{i18n.t(current().key as TranslationKey, current().vars)}</span>
+                  </div>
+                )}
+              </Show>
+            }
+          />
+        )}
+      </Show>
     </div>
   );
 }

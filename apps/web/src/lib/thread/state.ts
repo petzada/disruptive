@@ -16,6 +16,8 @@ import type {
   Message,
   Part,
   QueuedMessage,
+  QueuePauseReason,
+  QueueState,
   Thread,
   ThreadDetail,
   TurnUsage,
@@ -39,6 +41,8 @@ export interface ThreadState {
   messages: Message[];
   approvals: Record<string, Approval>;
   queue: QueuedMessage[];
+  /** The queue waits ("Fila pausada"), and why (`queue.updated`, `queue.list`). */
+  queuePaused: QueuePauseReason | undefined;
   turn: ActiveTurn | undefined;
   /** Usage of the last finished turn (footer of the thread). */
   lastUsage: TurnUsage | undefined;
@@ -58,6 +62,7 @@ export function emptyThreadState(threadId: string): ThreadState {
     messages: [],
     approvals: {},
     queue: [],
+    queuePaused: undefined,
     turn: undefined,
     lastUsage: undefined,
     pendingDeltas: {},
@@ -316,11 +321,18 @@ export function applyThreadEvent(draft: ThreadState, event: AdeEvent): boolean {
     }
     case "queue.updated": {
       if (Array.isArray(payload.queue)) draft.queue = payload.queue as QueuedMessage[];
+      applyQueuePause(draft, payload as Partial<QueueState>);
       return true;
     }
     default:
       return false;
   }
+}
+
+/** Pause of the queue from a `queue.updated` or a `queue.list` (an empty queue is never paused). */
+export function applyQueuePause(draft: ThreadState, queue: Partial<QueueState>): void {
+  if (queue.paused === undefined) return;
+  draft.queuePaused = queue.paused ? (queue.pausedReason ?? "user") : undefined;
 }
 
 /** True while the agent works on this thread (or waits for an answer in the middle of a turn). */
