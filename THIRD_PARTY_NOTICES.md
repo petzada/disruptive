@@ -39,6 +39,12 @@ O texto da OFL 1.1 vai junto em cada pacote (`LICENSE`) e está em https://openf
 | `apps/ade-server/src/persistence/Migrations.ts` (migrações importadas estaticamente no `Migrator` do Effect) | T3 Code, v0.1.15, `apps/server/src/persistence/Migrations.ts` | MIT | Sim (migrações novas, a partir da 0001; sem progresso nem reconciliação do v2) |
 | `apps/ade-server/src/persistence/Outbox.ts` (claim com `UPDATE … RETURNING`, nova tentativa com atraso) | T3 Code, v0.1.15, `apps/server/src/orchestration-v2/EffectOutbox.ts` | MIT | Sim (reescrito e podado: lease por `next_at` em vez de dono, sem tipos de efeito do T3, sem cancelamento nem limpeza) |
 | `apps/ade-server/src/persistence/EventStore.ts` (forma do serviço `append`/leitura por `seq`) | T3 Code, v0.1.15, `apps/server/src/orchestration-v2/EventStore.ts` | MIT | Sim (reescrito: tabela única `events`, payload JSON livre, sem comandos nem streams) |
+| `spikes/0.5.5-ghostty/web/src/ghostty/{core,renderer,runtime,keyCodes}.ts` (spike, descartável) | T3 Code, v0.1.15, `apps/web/src/terminal/ghostty/` | MIT | Sim: `keyCodes.ts` usa um shim local no lugar de `@t3tools/shared/keybindings`; `core.ts` ganhou `setGhosttyScrollbackBytes` |
+| `spikes/0.5.5-ghostty/web/src/ghostty/vendor/ghostty-vt.wasm` e `ghostty-write-pty.wasm` (spike) | T3 Code, v0.1.15, `apps/web/src/terminal/ghostty/vendor/` (build de `libghostty-vt` do Ghostty, revisão `573c4a21e02311ae87844af26b6a7a179f82858e`) | MIT (T3 Code e Ghostty) | Não |
+
+## Ghostty (`libghostty-vt`)
+
+O `ghostty-vt.wasm` é um build do `libghostty-vt`, do Ghostty (github.com/ghostty-org/ghostty), sob a licença MIT: "Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors". O texto completo vai junto do WASM, em `spikes/0.5.5-ghostty/web/src/ghostty/vendor/LICENSE-ghostty`.
 
 ## Texto da licença MIT (T3 Code)
 

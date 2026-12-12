@@ -1,0 +1,255 @@
+{
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36 Edg/156.0.0.0",
+  "uaFullVersion": {
+    "brands": [
+      {
+        "brand": "Chromium",
+        "version": "156"
+      },
+      {
+        "brand": "Microsoft Edge",
+        "version": "156"
+      },
+      {
+        "brand": "Not:A-Brand",
+        "version": "8"
+      },
+      {
+        "brand": "Microsoft Edge WebView2",
+        "version": "156"
+      }
+    ],
+    "fullVersionList": [
+      {
+        "brand": "Chromium",
+        "version": "156.0.8078.80"
+      },
+      {
+        "brand": "Microsoft Edge",
+        "version": "156.0.4314.58"
+      },
+      {
+        "brand": "Not:A-Brand",
+        "version": "8.0.0.0"
+      },
+      {
+        "brand": "Microsoft Edge WebView2",
+        "version": "156.0.4314.58"
+      }
+    ],
+    "mobile": false,
+    "platform": "Windows",
+    "platformVersion": "19.0.0"
+  },
+  "screen": {
+    "width": 1536,
+    "height": 864,
+    "devicePixelRatio": 1.25
+  },
+  "lines": 10000,
+  "scrollbackProbe": [
+    {
+      "scrollbackBytes": 10000000,
+      "totalRows": 7801,
+      "firstLineKept": false
+    },
+    {
+      "scrollbackBytes": 64000000,
+      "totalRows": 13159,
+      "firstLineKept": true
+    }
+  ],
+  "results": [
+    {
+      "engine": "ghostty",
+      "info": {
+        "cols": 145,
+        "rows": 37,
+        "devicePixelRatio": 1.25,
+        "wasmLoadMs": 0,
+        "renderer": "canvas2d",
+        "scrollbackBytes": 64000000
+      },
+      "stream": {
+        "frames": 100,
+        "durationMs": 1750.6,
+        "avgFps": 57.12,
+        "p5Fps": 59.52,
+        "p50IntervalMs": 16.7,
+        "p95IntervalMs": 16.8,
+        "maxIntervalMs": 83.3,
+        "framesOver50ms": 1,
+        "maxIntervalIndex": 0,
+        "workP50Ms": 4.9,
+        "workP95Ms": 10.2,
+        "workMaxMs": 15,
+        "workMaxIndex": 1
+      },
+      "streamTotalMs": 1757,
+      "streamLongTasks": {
+        "count": 1,
+        "maxMs": 76,
+        "totalMs": 76
+      },
+      "bytes": 1875077,
+      "bulkWriteMs": 37,
+      "bulkFirstPaintMs": 42,
+      "bulkLongTasks": {
+        "count": 1,
+        "maxMs": 53,
+        "totalMs": 53
+      },
+      "buffer": {
+        "totalRows": 13159,
+        "viewportRows": 37
+      },
+      "lastLineVisible": true,
+      "paintedPixels": 147034,
+      "memoryBytesAfterBulk": 20316160,
+      "scroll10": {
+        "frames": 1313,
+        "durationMs": 22475.2,
+        "avgFps": 58.42,
+        "p5Fps": 59.52,
+        "p50IntervalMs": 16.7,
+        "p95IntervalMs": 16.8,
+        "maxIntervalMs": 450.3,
+        "framesOver50ms": 2,
+        "maxIntervalIndex": 3,
+        "workP50Ms": 4.1,
+        "workP95Ms": 7.8,
+        "workMaxMs": 18,
+        "workMaxIndex": 1305,
+        "rowsPerFrame": 10,
+        "startTop": 0,
+        "endTop": 13122,
+        "max": 13122
+      },
+      "scroll10LongTasks": {
+        "count": 0,
+        "maxMs": 0,
+        "totalMs": 0
+      },
+      "scrollPage": {
+        "frames": 355,
+        "durationMs": 5919,
+        "avgFps": 59.98,
+        "p5Fps": 59.52,
+        "p50IntervalMs": 16.7,
+        "p95IntervalMs": 16.8,
+        "maxIntervalMs": 16.9,
+        "framesOver50ms": 0,
+        "maxIntervalIndex": 81,
+        "workP50Ms": 3.1,
+        "workP95Ms": 8.3,
+        "workMaxMs": 15.3,
+        "workMaxIndex": 353,
+        "rowsPerFrame": 37,
+        "startTop": 0,
+        "endTop": 13122,
+        "max": 13122
+      },
+      "scrollPageLongTasks": {
+        "count": 0,
+        "maxMs": 0,
+        "totalMs": 0
+      },
+      "firstLineVisible": true
+    },
+    {
+      "engine": "xterm-webgl",
+      "info": {
+        "cols": 149,
+        "rows": 44,
+        "devicePixelRatio": 1.25,
+        "renderer": "webgl",
+        "version": "6.0.0"
+      },
+      "stream": {
+        "frames": 100,
+        "durationMs": 1867.3,
+        "avgFps": 53.55,
+        "p5Fps": 59.52,
+        "p50IntervalMs": 16.7,
+        "p95IntervalMs": 16.8,
+        "maxIntervalMs": 166.7,
+        "framesOver50ms": 2,
+        "maxIntervalIndex": 1,
+        "workP50Ms": 0,
+        "workP95Ms": 0.1,
+        "workMaxMs": 0.3,
+        "workMaxIndex": 75
+      },
+      "streamTotalMs": 1872,
+      "streamLongTasks": {
+        "count": 2,
+        "maxMs": 160,
+        "totalMs": 225
+      },
+      "bytes": 1875077,
+      "bulkWriteMs": 192,
+      "bulkFirstPaintMs": 257,
+      "bulkLongTasks": {
+        "count": 2,
+        "maxMs": 191,
+        "totalMs": 257
+      },
+      "buffer": {
+        "totalRows": 12501,
+        "viewportRows": 44
+      },
+      "lastLineVisible": true,
+      "paintedPixels": null,
+      "memoryBytesAfterBulk": 71035336,
+      "scroll10": {
+        "frames": 1246,
+        "durationMs": 20774.5,
+        "avgFps": 59.98,
+        "p5Fps": 59.52,
+        "p50IntervalMs": 16.7,
+        "p95IntervalMs": 16.8,
+        "maxIntervalMs": 16.9,
+        "framesOver50ms": 0,
+        "maxIntervalIndex": 192,
+        "workP50Ms": 0.1,
+        "workP95Ms": 0.2,
+        "workMaxMs": 1,
+        "workMaxIndex": 319,
+        "rowsPerFrame": 10,
+        "startTop": 0,
+        "endTop": 12457,
+        "max": 12457
+      },
+      "scroll10LongTasks": {
+        "count": 0,
+        "maxMs": 0,
+        "totalMs": 0
+      },
+      "scrollPage": {
+        "frames": 284,
+        "durationMs": 4735.1,
+        "avgFps": 59.98,
+        "p5Fps": 59.52,
+        "p50IntervalMs": 16.7,
+        "p95IntervalMs": 16.8,
+        "maxIntervalMs": 16.8,
+        "framesOver50ms": 0,
+        "maxIntervalIndex": 3,
+        "workP50Ms": 0.1,
+        "workP95Ms": 0.2,
+        "workMaxMs": 1,
+        "workMaxIndex": 76,
+        "rowsPerFrame": 44,
+        "startTop": 0,
+        "endTop": 12457,
+        "max": 12457
+      },
+      "scrollPageLongTasks": {
+        "count": 0,
+        "maxMs": 0,
+        "totalMs": 0
+      },
+      "firstLineVisible": true
+    }
+  ]
+}
