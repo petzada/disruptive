@@ -15,6 +15,7 @@ import * as RpcServer from "effect/rpc/RpcServer";
 
 import { DiffService } from "./diff/DiffService.ts";
 import { subscribeFrom } from "./events/EventFeed.ts";
+import { FilesService } from "./files/FilesService.ts";
 import { GitService } from "./git/GitService.ts";
 import { GitHubAuth } from "./github/GitHubAuth.ts";
 import { GitHubRepos } from "./github/GitHubRepos.ts";
@@ -40,6 +41,7 @@ export const rpcHandlers = (info: ServerInfo) =>
     const live = yield* ProjectEvents;
     const git = yield* GitService;
     const diff = yield* DiffService;
+    const files = yield* FilesService;
     const orchestrator = yield* Orchestrator;
     const prWatch = yield* PrWatcher;
     const setup = yield* WorktreeSetup;
@@ -113,6 +115,9 @@ export const rpcHandlers = (info: ServerInfo) =>
       "pr.fixFailures": ({ threadId }) => prWatch.fixFailures(threadId),
       "diff.get": (input) => diff.get(input),
       "diff.discardFile": (input) => diff.discardFile(input).pipe(Effect.as({})),
+      "files.tree": (input) => files.tree(input),
+      "files.read": (input) => files.read(input),
+      "files.write": (input) => files.write(input),
     });
   });
 
