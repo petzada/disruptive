@@ -284,6 +284,7 @@ async function boot(dataDir: string, options: WorktreeSetupOptions = {}): Promis
       send: () => Effect.die("not in these tests"),
       sendInitial: (threadId, parts) => Effect.sync(() => void sent.push({ threadId, parts })),
       interrupt: () => Effect.void,
+      release: () => Effect.void,
       decide: () => Effect.void,
       status: () => Effect.die("not in these tests"),
       queueList: () => Effect.die("not in these tests"),

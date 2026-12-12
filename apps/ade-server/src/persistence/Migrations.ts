@@ -13,6 +13,7 @@ import Migration0004 from "./migrations/0004_agent_turns.ts";
 import Migration0005 from "./migrations/0005_thread_queue.ts";
 import Migration0006 from "./migrations/0006_thread_setup.ts";
 import Migration0007 from "./migrations/0007_pr_watch.ts";
+import Migration0008 from "./migrations/0008_thread_cleanup.ts";
 
 /** Control table of the applied migrations. */
 export const MIGRATIONS_TABLE = "schema_migrations";
@@ -26,6 +27,7 @@ export const migrations = {
   "5_thread_queue": Migration0005,
   "6_thread_setup": Migration0006,
   "7_pr_watch": Migration0007,
+  "8_thread_cleanup": Migration0008,
 };
 
 const migrator = Migrator.make({});

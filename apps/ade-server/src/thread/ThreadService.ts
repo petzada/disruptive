@@ -1,6 +1,7 @@
 /**
  * Threads: conversations with an agent, each in its own git worktree (ADR 0003 §Thread = worktree,
- * spec m1/02 §Criação items 1–6). Setup (items 7–8) is `worktreeSetup/`; the life cycle is #31.
+ * spec m1/02 §Criação items 1–6). Setup (items 7–8) is `worktreeSetup/`; archiving, reopening and the
+ * cleanup after a merge are `lifecycle.ts` (#31), over `markArchived`/`markUnarchived` here.
  *
  * `thread.create`, in order:
  * 1. The provisional title is the first 40 characters of the message. Title generation starts at once,
@@ -24,6 +25,7 @@ import { basename, dirname, join } from "node:path";
 import {
   type ContextUsage,
   GitError,
+  type Message,
   NotFound,
   type Part,
   type PermissionMode,
@@ -157,7 +159,26 @@ export interface ThreadServiceShape {
   }) => Effect.Effect<Thread, NotFound>;
   /** Records the PR of the thread (`git.shipIt`), or clears it with `null`. Sends `thread.updated`. */
   readonly setPr: (input: { readonly id: string; readonly pr: ThreadPr | null }) => Effect.Effect<Thread, NotFound>;
+  /**
+   * Marks the thread `archived` (with `archivedAt`), and records whether the cleanup must leave its
+   * worktree alone (`keep`). Sends `thread.updated` and `thread.archived` in one transaction.
+   */
+  readonly markArchived: (
+    id: string,
+    input: { readonly reason: "manual" | "merged"; readonly worktreeRemoved: boolean; readonly keep: boolean },
+  ) => Effect.Effect<Thread, NotFound>;
+  /** Back from the archive: `idle`, without `archivedAt` and without the cleanup state. Sends `thread.updated`. */
+  readonly markUnarchived: (id: string) => Effect.Effect<Thread, NotFound>;
+  /** What the cleanup after a merge knows (`notified`, `kept`, or `null`). Sends `thread.updated`. */
+  readonly setCleanup: (id: string, cleanup: ThreadCleanup | null) => Effect.Effect<Thread, NotFound>;
+  /** The cleanup state of the thread. */
+  readonly cleanupOf: (id: string) => Effect.Effect<ThreadCleanup | null, NotFound>;
+  /** Appends a system message with one part to the timeline (`message.added`). */
+  readonly addSystemPart: (id: string, part: Part) => Effect.Effect<Message, NotFound>;
 }
+
+/** `threads.cleanup` (migration 0008). */
+export type ThreadCleanup = "notified" | "kept";
 
 export class ThreadService extends Context.Service<ThreadService, ThreadServiceShape>()(
   "disruptive/ade/ThreadService",
@@ -184,6 +205,7 @@ interface ThreadRow {
   readonly created_at: string;
   readonly updated_at: string;
   readonly archived_at: string | null;
+  readonly cleanup?: ThreadCleanup | null;
 }
 
 interface ProjectRow {
@@ -212,6 +234,7 @@ const toThread = (row: ThreadRow): Thread => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   ...(row.archived_at === null ? {} : { archivedAt: row.archived_at }),
+  ...(row.cleanup === null || row.cleanup === undefined ? {} : { cleanup: row.cleanup }),
 });
 
 /** Text of the first message: `text`, else the text parts joined. */
@@ -239,7 +262,16 @@ export function issueUrl(remoteUrl: string | null, issueNumber: number): string 
 /** Thread events written to the `EventStore` (`type` + `payload`). */
 type ThreadEvent =
   | { readonly type: "thread.created"; readonly payload: { readonly thread: Thread } }
-  | { readonly type: "thread.updated"; readonly payload: { readonly thread: Thread } };
+  | { readonly type: "thread.updated"; readonly payload: { readonly thread: Thread } }
+  | {
+      readonly type: "thread.archived";
+      readonly payload: {
+        readonly thread: Thread;
+        readonly reason: "manual" | "merged";
+        readonly worktreeRemoved: boolean;
+      };
+    }
+  | { readonly type: "message.added"; readonly payload: { readonly threadId: string; readonly message: Message } };
 
 export const make = (options: ThreadServiceOptions = {}) =>
   Effect.gen(function* () {
@@ -274,12 +306,17 @@ export const make = (options: ThreadServiceOptions = {}) =>
         Effect.map((rows) => rows[0]),
       );
 
-    /** Runs `write`, appends `event(result)` in the same transaction, then broadcasts it. */
-    const commit = <A>(write: Effect.Effect<A>, event: (result: A) => ThreadEvent, aggregateId: string) =>
+    /** Runs `write`, appends `event(result)` (one or more) in the same transaction, then broadcasts them. */
+    const commit = <A>(
+      write: Effect.Effect<A>,
+      event: (result: A) => ThreadEvent | ReadonlyArray<ThreadEvent>,
+      aggregateId: string,
+    ) =>
       Effect.gen(function* () {
         const result = yield* write;
-        const ev = event(result);
-        const stored = yield* store.append([{ type: ev.type, aggregateId, payload: ev.payload }]);
+        const produced = event(result);
+        const list: ReadonlyArray<ThreadEvent> = Array.isArray(produced) ? produced : [produced as ThreadEvent];
+        const stored = yield* store.append(list.map((ev) => ({ type: ev.type, aggregateId, payload: ev.payload })));
         return { result, stored };
       }).pipe(
         sql.withTransaction,
@@ -604,7 +641,101 @@ export const make = (options: ThreadServiceOptions = {}) =>
         ).pipe(Effect.map(toThread));
       }).pipe(Effect.withSpan("ThreadService.setPr"));
 
+    const markArchived: ThreadServiceShape["markArchived"] = (id, input) =>
+      Effect.gen(function* () {
+        const row = yield* selectThread(id);
+        if (!row) return yield* Effect.fail(new NotFound());
+        const now = yield* nowIso;
+        const next: ThreadRow = {
+          ...row,
+          status: "archived",
+          archived_at: row.archived_at ?? now,
+          cleanup: input.keep ? "kept" : null,
+          updated_at: now,
+        };
+        return yield* commit(
+          sql`
+            UPDATE threads SET status = 'archived', archived_at = ${next.archived_at}, cleanup = ${next.cleanup ?? null},
+              updated_at = ${next.updated_at}
+            WHERE id = ${id}
+          `.pipe(Effect.orDie, Effect.as(next)),
+          (saved) => [
+            { type: "thread.updated", payload: { thread: toThread(saved) } },
+            {
+              type: "thread.archived",
+              payload: { thread: toThread(saved), reason: input.reason, worktreeRemoved: input.worktreeRemoved },
+            },
+          ],
+          id,
+        ).pipe(Effect.map(toThread));
+      }).pipe(Effect.withSpan("ThreadService.markArchived"));
+
+    const markUnarchived: ThreadServiceShape["markUnarchived"] = (id) =>
+      Effect.gen(function* () {
+        const row = yield* selectThread(id);
+        if (!row) return yield* Effect.fail(new NotFound());
+        if (row.status !== "archived" && row.archived_at === null) return toThread(row);
+        const next: ThreadRow = { ...row, status: "idle", archived_at: null, cleanup: null, updated_at: yield* nowIso };
+        return yield* commit(
+          sql`
+            UPDATE threads SET status = 'idle', archived_at = NULL, cleanup = NULL, updated_at = ${next.updated_at}
+            WHERE id = ${id}
+          `.pipe(Effect.orDie, Effect.as(next)),
+          (saved) => ({ type: "thread.updated", payload: { thread: toThread(saved) } }),
+          id,
+        ).pipe(Effect.map(toThread));
+      }).pipe(Effect.withSpan("ThreadService.markUnarchived"));
+
+    const setCleanup: ThreadServiceShape["setCleanup"] = (id, cleanup) =>
+      Effect.gen(function* () {
+        const row = yield* selectThread(id);
+        if (!row) return yield* Effect.fail(new NotFound());
+        if ((row.cleanup ?? null) === cleanup) return toThread(row);
+        const next: ThreadRow = { ...row, cleanup, updated_at: yield* nowIso };
+        return yield* commit(
+          sql`UPDATE threads SET cleanup = ${cleanup}, updated_at = ${next.updated_at} WHERE id = ${id}`.pipe(
+            Effect.orDie,
+            Effect.as(next),
+          ),
+          (saved) => ({ type: "thread.updated", payload: { thread: toThread(saved) } }),
+          id,
+        ).pipe(Effect.map(toThread));
+      });
+
+    const cleanupOf: ThreadServiceShape["cleanupOf"] = (id) =>
+      Effect.gen(function* () {
+        const row = yield* selectThread(id);
+        if (!row) return yield* Effect.fail(new NotFound());
+        return row.cleanup ?? null;
+      });
+
+    const addSystemPart: ThreadServiceShape["addSystemPart"] = (id, part) =>
+      Effect.gen(function* () {
+        const row = yield* selectThread(id);
+        if (!row) return yield* Effect.fail(new NotFound());
+        const message: Message = {
+          id: randomUUID(),
+          threadId: id,
+          role: "system",
+          parts: [part],
+          createdAt: yield* nowIso,
+        };
+        return yield* commit(
+          sql`
+            INSERT INTO messages (id, thread_id, role, parts, created_at, turn_id, usage)
+            VALUES (${message.id}, ${id}, 'system', ${JSON.stringify(message.parts)}, ${message.createdAt}, NULL, NULL)
+          `.pipe(Effect.orDie, Effect.as(message)),
+          (saved) => ({ type: "message.added", payload: { threadId: id, message: saved } }),
+          id,
+        );
+      }).pipe(Effect.withSpan("ThreadService.addSystemPart"));
+
     return ThreadService.of({
+      markArchived,
+      markUnarchived,
+      setCleanup,
+      cleanupOf,
+      addSystemPart,
       list,
       create,
       get,
