@@ -1,0 +1,7 @@
+/*
+ * Fontes do disruptive, empacotadas no app (ADR 0001): nada vem da rede.
+ * Registram as famílias "Geist Variable" e "Geist Mono Variable", usadas em --font-sans e --font-mono (tokens.css).
+ * Licença: SIL Open Font License 1.1 (ver THIRD_PARTY_NOTICES.md).
+ */
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
