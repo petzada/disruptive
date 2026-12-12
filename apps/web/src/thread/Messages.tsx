@@ -1,0 +1,360 @@
+/**
+ * The rows of the timeline (design/guide-mensagem.html): your message in a bubble on the right; the
+ * agent's message without a bubble, with who it is on top (avatar, name, model and time) and its
+ * blocks (Markdown, thinking folded, tool steps, approval card); the system lines (stopped by you,
+ * other markers) and the error card of a turn.
+ */
+import type { Approval } from "@disruptive/contracts";
+import { type TranslationKey, useI18n } from "@disruptive/i18n";
+import { Avatar, Button, Icon, type IconName } from "@disruptive/ui";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
+
+import { modelLabel, totalTokens } from "../lib/thread/format.ts";
+import type { Block, ErrorPart, MarkerKind, TimelineItem } from "../lib/thread/timeline.ts";
+import { Markdown } from "./Markdown.tsx";
+import { type ApprovalSlotProps, useTimelineSlots } from "./slots.ts";
+import { ToolRun, useDuration } from "./ToolRun.tsx";
+
+type UserItem = Extract<TimelineItem, { kind: "user" }>;
+type AgentItem = Extract<TimelineItem, { kind: "agent" }>;
+
+/** A pasted message of 20 thousand characters comes folded. */
+const LONG_MESSAGE_CHARS = 1500;
+const LONG_MESSAGE_LINES = 12;
+
+export function UserMessage(props: { readonly item: UserItem }): JSX.Element {
+  const i18n = useI18n();
+  const long = createMemo(
+    () => props.item.text.length > LONG_MESSAGE_CHARS || props.item.text.split("\n").length > LONG_MESSAGE_LINES,
+  );
+  const [expanded, setExpanded] = createSignal(false);
+  return (
+    <div class="msg msg-user">
+      <Show when={props.item.text !== ""}>
+        <div class={["bubble", { clamped: long() && !expanded() }]}>{props.item.text}</div>
+      </Show>
+      <Show when={long()}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-expanded={expanded() ? "true" : "false"}
+          onClick={() => setExpanded(!expanded())}
+        >
+          {expanded() ? i18n.t("thread.user.showLess") : i18n.t("thread.user.showAll")}
+        </Button>
+      </Show>
+      <Show when={props.item.blocks.length > 0}>
+        <div class="atts">
+          <For each={props.item.blocks} keyed={(block) => block.key}>
+            {(block) => (
+              <Switch>
+                <Match when={block().kind === "fileRef" ? (block() as Extract<Block, { kind: "fileRef" }>) : undefined}>
+                  {(file) => (
+                    <span class="chip" title={i18n.t("thread.user.file", { path: file().path })}>
+                      <Icon name="file-text" />
+                      <span class="mono">{file().path}</span>
+                    </span>
+                  )}
+                </Match>
+                <Match when={block().kind === "image"}>
+                  <span class="chip">
+                    <Icon name="paperclip" />
+                    <span>{i18n.t("thread.user.image")}</span>
+                  </span>
+                </Match>
+              </Switch>
+            )}
+          </For>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+function Thinking(props: { readonly text: string; readonly streaming: boolean }): JSX.Element {
+  const i18n = useI18n();
+  const [open, setOpen] = createSignal(false);
+  return (
+    <div class="thinking">
+      <button
+        type="button"
+        class="thinking-toggle"
+        aria-expanded={open() ? "true" : "false"}
+        title={open() ? i18n.t("thread.thinking.hide") : i18n.t("thread.thinking.show")}
+        onClick={() => setOpen(!open())}
+      >
+        <Icon name="brain" />
+        {props.streaming ? i18n.t("thread.thinking.live") : i18n.t("thread.thinking.done")}
+        <Icon name={open() ? "chevron-down" : "chevron-right"} />
+      </button>
+      <Show when={open()}>
+        <p class="thinking-text">{props.text}</p>
+      </Show>
+    </div>
+  );
+}
+
+const APPROVAL_ICON: Readonly<Record<Approval["status"], IconName>> = {
+  pending: "hand-stop",
+  approved: "shield-check",
+  denied: "ban",
+};
+
+const APPROVAL_TITLE = {
+  command: "thread.approval.title.command",
+  "file-write": "thread.approval.title.file-write",
+  tool: "thread.approval.title.tool",
+  other: "thread.approval.title.generic",
+  question: "thread.approval.title.question",
+} as const satisfies Readonly<Record<Approval["kind"], TranslationKey>>;
+
+/** Title of the error card of each kind. */
+export const ERROR_TITLE = {
+  rate_limit: "thread.error.rate_limit",
+  auth: "thread.error.auth",
+  overloaded: "thread.error.overloaded",
+  not_installed: "thread.error.not_installed",
+  other: "thread.error.unknown",
+} as const satisfies Readonly<Record<ErrorPart["kind"], TranslationKey>>;
+
+/** Read-only approval card, until the 1.3.3 brings the interactive one (see `slots.ts`). */
+export function ReadOnlyApprovalCard(props: ApprovalSlotProps): JSX.Element {
+  const i18n = useI18n();
+  return (
+    <Show when={props.approval}>
+      {(approval) => (
+        <div class={["card", "approval", { resolved: approval().status !== "pending" }]}>
+          <div class="card-head">
+            <Icon name={APPROVAL_ICON[approval().status]} />
+            <b>{i18n.t(APPROVAL_TITLE[approval().kind])}</b>
+            <span class="cap head-end">
+              <Switch>
+                <Match when={approval().status === "pending"}>{i18n.t("thread.approval.pending")}</Match>
+                <Match when={approval().decidedAt}>
+                  {(at) => (
+                    <>
+                      {i18n.t(
+                        approval().status === "approved" ? "thread.approval.approved" : "thread.approval.denied",
+                        {
+                          time: i18n.format.time(new Date(at())),
+                        },
+                      )}
+                    </>
+                  )}
+                </Match>
+              </Switch>
+            </span>
+          </div>
+          <div class="card-body">
+            <div class="cmd">{approval().summary}</div>
+            <Show when={approval().status === "pending"}>
+              <p class="cap">{i18n.t("thread.approval.soon")}</p>
+            </Show>
+          </div>
+        </div>
+      )}
+    </Show>
+  );
+}
+
+function ApprovalBlock(props: ApprovalSlotProps): JSX.Element {
+  const slots = useTimelineSlots();
+  return (
+    <Show when={slots.approval} fallback={<ReadOnlyApprovalCard {...props} />}>
+      {(render) => render()(props)}
+    </Show>
+  );
+}
+
+const ERROR_ICON: Readonly<Record<ErrorPart["kind"], IconName>> = {
+  rate_limit: "clock-hour-4",
+  auth: "key",
+  overloaded: "alert-triangle",
+  not_installed: "plug-x",
+  other: "alert-circle",
+};
+
+const sameDay = (a: Date, b: Date): boolean =>
+  a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+/** Error card of a turn: what happened, the provider's message, when a usage limit frees up, "Tentar de novo". */
+export function ErrorCard(props: {
+  readonly error: ErrorPart;
+  /** Shows "Tentar de novo" (only on the last error, and only when the error is retryable). */
+  readonly canRetry: boolean;
+  readonly onRetry?: (() => void) | undefined;
+  readonly busy?: boolean | undefined;
+}): JSX.Element {
+  const i18n = useI18n();
+  const resets = createMemo(() => {
+    const at = props.error.resetsAt;
+    if (at === undefined) return undefined;
+    const date = new Date(at);
+    if (Number.isNaN(date.getTime())) return undefined;
+    return sameDay(date, new Date())
+      ? i18n.t("thread.error.resetsAt", { time: i18n.format.time(date) })
+      : i18n.t("thread.error.resetsOn", { date: i18n.format.dateTime(date) });
+  });
+  const tone = () => (props.error.kind === "rate_limit" || props.error.kind === "auth" ? "warn" : "danger");
+  return (
+    <div class={["notice", tone()]}>
+      <Icon name={ERROR_ICON[props.error.kind]} />
+      <span class="notice-text">
+        <b>{i18n.t(ERROR_TITLE[props.error.kind])}</b>
+        <Show when={resets()}>{(text) => <> {text()}</>}</Show>
+        <Switch>
+          <Match when={props.error.kind === "auth"}> {i18n.t("thread.error.authHint")}</Match>
+          <Match when={props.error.kind === "not_installed"}> {i18n.t("thread.error.installHint")}</Match>
+        </Switch>
+      </span>
+      <Show when={props.canRetry && props.error.retryable && props.onRetry !== undefined}>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="refresh"
+          loading={props.busy === true}
+          onClick={() => props.onRetry?.()}
+        >
+          {i18n.t("thread.error.retry")}
+        </Button>
+      </Show>
+      <Show when={props.error.message !== ""}>
+        <span class="notice-detail">{props.error.message}</span>
+      </Show>
+    </div>
+  );
+}
+
+const MARKER_ICON: Readonly<Record<MarkerKind, IconName>> = {
+  interrupted: "player-stop",
+  compacted: "arrows-minimize",
+  "agent-switched": "switch-horizontal",
+  "worktree-removed": "git-branch",
+};
+
+const MARKER_KEY = {
+  interrupted: "thread.marker.interrupted",
+  compacted: "thread.marker.compacted",
+  "agent-switched": "thread.marker.agentSwitched",
+  "worktree-removed": "thread.marker.worktreeRemoved",
+} as const;
+
+/** "Parada por você às 14h21" in gray under the message; the other markers as a gray notice. */
+export function MarkerLine(props: { readonly marker: MarkerKind; readonly at: string }): JSX.Element {
+  const i18n = useI18n();
+  const text = () => i18n.t(MARKER_KEY[props.marker], { time: i18n.format.time(new Date(props.at)) });
+  return (
+    <Show
+      when={props.marker === "interrupted"}
+      fallback={
+        <div class="notice sys-line">
+          <Icon name={MARKER_ICON[props.marker]} />
+          <span class="notice-text">{text()}</span>
+        </div>
+      }
+    >
+      <div class="stopped">
+        <Icon name="player-stop" />
+        {text()}
+      </div>
+    </Show>
+  );
+}
+
+export interface AgentMessageProps {
+  readonly item: AgentItem;
+  readonly approvals: Readonly<Record<string, Approval>>;
+  /** The thread waits for an answer (approval pending). */
+  readonly waiting: boolean;
+  /** Model of the thread, when the message does not say which one answered. */
+  readonly model: string | undefined;
+  readonly cwd: string | undefined;
+}
+
+/** Footer of a finished turn: "6m 12s · 41,2 mil tokens · US$ 0,12". */
+function TurnFoot(props: { readonly item: AgentItem }): JSX.Element {
+  const i18n = useI18n();
+  const duration = useDuration();
+  const text = createMemo(() => {
+    const usage = props.item.usage;
+    if (usage === undefined) return undefined;
+    const tokens = totalTokens(usage);
+    const parts = [
+      duration(usage.durationMs),
+      i18n.t("thread.turnFoot.tokens", {
+        count: tokens,
+        tokens: i18n.format.number(tokens, { notation: "compact", maximumFractionDigits: 1 }),
+      }),
+    ];
+    if (usage.costUsd !== undefined) parts.push(i18n.format.currency(usage.costUsd, "USD"));
+    return parts.join(" · ");
+  });
+  return (
+    <Show when={text()}>
+      {(value) => (
+        <div class="turn-foot cap" title={i18n.t("thread.turnFoot.label")}>
+          {value()}
+        </div>
+      )}
+    </Show>
+  );
+}
+
+export function AgentMessage(props: AgentMessageProps): JSX.Element {
+  const i18n = useI18n();
+  const model = createMemo(
+    () => modelLabel(props.item.usage?.model) ?? modelLabel(props.model) ?? i18n.t("thread.defaultModel"),
+  );
+  const time = () => i18n.format.time(new Date(props.item.message.createdAt));
+  const presence = () => (props.item.live ? (props.waiting ? "wait" : "working") : undefined);
+  return (
+    <article class="msg msg-agent" aria-label={i18n.t("thread.agentName")}>
+      <div class="who">
+        <Avatar kind="agent" size="lg" icon="sparkles" label={i18n.t("thread.agentName")} presence={presence()} />
+        <b class="who-name">{i18n.t("thread.agentName")}</b>
+        <Switch fallback={<span class="cap">{i18n.t("thread.who.meta", { model: model(), time: time() })}</span>}>
+          <Match when={props.item.live && props.waiting}>
+            <span class="cap wait">{i18n.t("thread.who.waiting")}</span>
+          </Match>
+          <Match when={props.item.live}>
+            <span class="cap">{i18n.t("thread.who.writing")}</span>
+          </Match>
+        </Switch>
+      </div>
+      <div class="body">
+        <For each={props.item.blocks} keyed={(block) => block.key}>
+          {(block) => (
+            <Switch>
+              <Match when={block().kind === "text" ? (block() as Extract<Block, { kind: "text" }>) : undefined}>
+                {(text) => <Markdown text={text().text} streaming={text().streaming} />}
+              </Match>
+              <Match when={block().kind === "thinking" ? (block() as Extract<Block, { kind: "thinking" }>) : undefined}>
+                {(thinking) => <Thinking text={thinking().text} streaming={thinking().streaming} />}
+              </Match>
+              <Match when={block().kind === "tools" ? (block() as Extract<Block, { kind: "tools" }>) : undefined}>
+                {(tools) => <ToolRun calls={tools().calls} cwd={props.cwd} live={props.item.live} />}
+              </Match>
+              <Match when={block().kind === "approval" ? (block() as Extract<Block, { kind: "approval" }>) : undefined}>
+                {(approval) => (
+                  <ApprovalBlock
+                    approvalId={approval().approvalId}
+                    approval={props.approvals[approval().approvalId]}
+                    live={props.item.live}
+                  />
+                )}
+              </Match>
+              <Match when={block().kind === "error" ? (block() as Extract<Block, { kind: "error" }>) : undefined}>
+                {(error) => <ErrorCard error={error().error} canRetry={false} />}
+              </Match>
+              <Match when={block().kind === "marker" ? (block() as Extract<Block, { kind: "marker" }>) : undefined}>
+                {(marker) => <MarkerLine marker={marker().marker} at={props.item.message.createdAt} />}
+              </Match>
+            </Switch>
+          )}
+        </For>
+      </div>
+      <TurnFoot item={props.item} />
+    </article>
+  );
+}

@@ -116,10 +116,349 @@
   "thread": {
     "newTitle": "Nova thread",
     "newIn": "em {project}",
-    "newPlaceholder": "Aqui você vai escrever a primeira mensagem. O composer chega na próxima versão.",
     "newNoProject": "Adicione um projeto para começar uma thread.",
-    "placeholder": "A conversa desta thread aparece aqui na próxima versão.",
-    "notFound": "Não encontrei esta thread."
+    "newHint": "Descreva a tarefa. A conversa ganha uma worktree própria quando o agente começar.",
+    "notFound": "Não encontrei esta thread.",
+    "loadFailed": "Não consegui carregar esta conversa.",
+    "loadFailedText": "O servidor do app não respondeu a tempo. A conversa continua salva.",
+    "noServer": "Sem servidor do app: a conversa aparece quando ele estiver no ar.",
+    "retry": "Tentar de novo",
+    "loading": "Carregando a conversa",
+    "timeline": "Conversa",
+    "empty": "Nenhuma mensagem ainda. Escreva abaixo para começar.",
+    "agentName": "Claude Code",
+    "defaultModel": "Padrão do Claude Code",
+    "branch": "Branch desta thread",
+    "folder": "Sem worktree: direto na pasta do projeto",
+    "who": {
+      "writing": "escrevendo…",
+      "waiting": "aguardando você",
+      "meta": "{model} · {time}",
+      "time": "{time}"
+    },
+    "turnFoot": {
+      "tokens": {
+        "one": "{tokens} token",
+        "other": "{tokens} tokens"
+      },
+      "label": "Uso do turno"
+    },
+    "duration": {
+      "ms": "{s}s",
+      "s": "{s}s",
+      "m": "{m}m {s}s",
+      "h": "{h}h {m}m"
+    },
+    "user": {
+      "showAll": "Mostrar tudo",
+      "showLess": "Recolher",
+      "file": "Arquivo citado: {path}",
+      "image": "Imagem anexada"
+    },
+    "thinking": {
+      "done": "Pensou",
+      "live": "Pensando…",
+      "show": "Mostrar o raciocínio",
+      "hide": "Ocultar o raciocínio"
+    },
+    "code": {
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "copyLabel": "Copiar o código",
+      "showAll": {
+        "one": "Mostrar tudo ({count} linha)",
+        "other": "Mostrar tudo ({count} linhas)"
+      },
+      "showLess": "Recolher"
+    },
+    "tool": {
+      "one": {
+        "read": {
+          "done": "Leu",
+          "running": "Lendo"
+        },
+        "edit": {
+          "done": "Editou",
+          "running": "Editando"
+        },
+        "write": {
+          "done": "Criou",
+          "running": "Criando"
+        },
+        "command": {
+          "done": "Rodou",
+          "running": "Rodando"
+        },
+        "search": {
+          "done": "Buscou",
+          "running": "Buscando"
+        },
+        "web": {
+          "done": "Consultou",
+          "running": "Consultando"
+        },
+        "agent": {
+          "done": "Subagente",
+          "running": "Subagente"
+        },
+        "todo": {
+          "done": "Atualizou a lista de tarefas",
+          "running": "Atualizando a lista de tarefas"
+        },
+        "mcp": {
+          "done": "Usou",
+          "running": "Usando"
+        },
+        "other": {
+          "done": "Usou",
+          "running": "Usando"
+        }
+      },
+      "many": {
+        "read": {
+          "done": {
+            "one": "Leu {count} arquivo",
+            "other": "Leu {count} arquivos"
+          },
+          "running": {
+            "one": "Lendo {count} arquivo",
+            "other": "Lendo {count} arquivos"
+          }
+        },
+        "edit": {
+          "done": {
+            "one": "Editou {count} arquivo",
+            "other": "Editou {count} arquivos"
+          },
+          "running": {
+            "one": "Editando {count} arquivo",
+            "other": "Editando {count} arquivos"
+          }
+        },
+        "write": {
+          "done": {
+            "one": "Criou {count} arquivo",
+            "other": "Criou {count} arquivos"
+          },
+          "running": {
+            "one": "Criando {count} arquivo",
+            "other": "Criando {count} arquivos"
+          }
+        },
+        "command": {
+          "done": {
+            "one": "Rodou {count} comando",
+            "other": "Rodou {count} comandos"
+          },
+          "running": {
+            "one": "Rodando {count} comando",
+            "other": "Rodando {count} comandos"
+          }
+        },
+        "search": {
+          "done": {
+            "one": "Fez {count} busca",
+            "other": "Fez {count} buscas"
+          },
+          "running": {
+            "one": "Fazendo {count} busca",
+            "other": "Fazendo {count} buscas"
+          }
+        },
+        "web": {
+          "done": {
+            "one": "Consultou {count} página",
+            "other": "Consultou {count} páginas"
+          },
+          "running": {
+            "one": "Consultando {count} página",
+            "other": "Consultando {count} páginas"
+          }
+        },
+        "agent": {
+          "done": {
+            "one": "Abriu {count} subagente",
+            "other": "Abriu {count} subagentes"
+          },
+          "running": {
+            "one": "Rodando {count} subagente",
+            "other": "Rodando {count} subagentes"
+          }
+        },
+        "todo": {
+          "done": {
+            "one": "Atualizou a lista de tarefas",
+            "other": "Atualizou a lista de tarefas"
+          },
+          "running": {
+            "one": "Atualizando a lista de tarefas",
+            "other": "Atualizando a lista de tarefas"
+          }
+        },
+        "mcp": {
+          "done": {
+            "one": "Usou {count} ferramenta",
+            "other": "Usou {count} ferramentas"
+          },
+          "running": {
+            "one": "Usando {count} ferramenta",
+            "other": "Usando {count} ferramentas"
+          }
+        },
+        "other": {
+          "done": {
+            "one": "Usou {count} ferramenta",
+            "other": "Usou {count} ferramentas"
+          },
+          "running": {
+            "one": "Usando {count} ferramenta",
+            "other": "Usando {count} ferramentas"
+          }
+        }
+      },
+      "summary": {
+        "read": {
+          "one": "leu {count} arquivo",
+          "other": "leu {count} arquivos"
+        },
+        "edit": {
+          "one": "editou {count} arquivo",
+          "other": "editou {count} arquivos"
+        },
+        "write": {
+          "one": "criou {count} arquivo",
+          "other": "criou {count} arquivos"
+        },
+        "command": {
+          "one": "rodou {count} comando",
+          "other": "rodou {count} comandos"
+        },
+        "search": {
+          "one": "fez {count} busca",
+          "other": "fez {count} buscas"
+        },
+        "web": {
+          "one": "consultou {count} página",
+          "other": "consultou {count} páginas"
+        },
+        "agent": {
+          "one": "abriu {count} subagente",
+          "other": "abriu {count} subagentes"
+        },
+        "todo": {
+          "one": "atualizou a lista de tarefas",
+          "other": "atualizou a lista de tarefas"
+        },
+        "mcp": {
+          "one": "usou {count} ferramenta",
+          "other": "usou {count} ferramentas"
+        },
+        "other": {
+          "one": "usou {count} ferramenta",
+          "other": "usou {count} ferramentas"
+        }
+      },
+      "summaryJoin": ", ",
+      "summaryError": {
+        "one": "{count} falhou",
+        "other": "{count} falharam"
+      },
+      "now": "agora",
+      "failed": "falhou",
+      "running": "Rodando",
+      "done": "Feito",
+      "error": "Falhou",
+      "showDetail": "Mostrar detalhes",
+      "earlier": {
+        "one": "Mostrar {count} passo anterior",
+        "other": "Mostrar {count} passos anteriores"
+      },
+      "hideEarlier": "Ocultar passos anteriores",
+      "output": "Saída",
+      "noOutput": "Sem saída.",
+      "input": "Entrada",
+      "showAll": {
+        "one": "Ver tudo ({count} linha a mais)",
+        "other": "Ver tudo ({count} linhas a mais)"
+      },
+      "showLess": "Ver menos"
+    },
+    "marker": {
+      "interrupted": "Parada por você às {time}",
+      "compacted": "Conversa compactada às {time}",
+      "agentSwitched": "Agente trocado às {time}",
+      "worktreeRemoved": "Worktree removida às {time}"
+    },
+    "error": {
+      "rate_limit": "O Claude atingiu o limite de uso.",
+      "auth": "Sua sessão do Claude expirou.",
+      "overloaded": "O Claude está sobrecarregado agora.",
+      "not_installed": "O Claude Code não está instalado.",
+      "unknown": "O Claude parou com erro.",
+      "resetsAt": "Libera às {time}.",
+      "resetsOn": "Libera em {date}.",
+      "authHint": "Entre de novo com claude login no terminal e tente outra vez.",
+      "installHint": "Instale o Claude Code e tente de novo.",
+      "retry": "Tentar de novo"
+    },
+    "approval": {
+      "title": {
+        "command": "Claude Code quer rodar um comando",
+        "file-write": "Claude Code quer alterar um arquivo",
+        "tool": "Claude Code quer usar uma ferramenta",
+        "generic": "Claude Code quer usar uma ferramenta",
+        "question": "Claude Code tem uma pergunta"
+      },
+      "pending": "aguardando você",
+      "approved": "Aprovado às {time}",
+      "denied": "Negado às {time}",
+      "soon": "Aprovar e negar por aqui chega na próxima versão."
+    },
+    "working": {
+      "label": "Trabalhando",
+      "text": "Trabalhando… {duration}",
+      "slow": "Ainda trabalhando: {activity} ({duration})",
+      "thinking": "pensando",
+      "waiting": "Aguardando você há {duration}"
+    },
+    "jump": {
+      "label": "Ir para o fim",
+      "unseen": {
+        "one": "Ir para o fim · {count} nova",
+        "other": "Ir para o fim · {count} novas"
+      }
+    },
+    "live": {
+      "working": "Claude Code está respondendo.",
+      "waiting": "Claude Code está aguardando você.",
+      "done": "Claude Code respondeu: {text}",
+      "stopped": "Claude Code parou.",
+      "failed": "Claude Code parou com erro: {text}"
+    },
+    "composer": {
+      "label": "Mensagem",
+      "placeholder": "Mensagem para o Claude Code",
+      "placeholderBusy": "Mensagem para o Claude Code. Ela entra na fila enquanto ele trabalha.",
+      "placeholderNew": "Descreva a tarefa.",
+      "noServer": "Sem servidor: mensagens não podem ser enviadas agora.",
+      "noProject": "Abra um projeto para começar a conversar.",
+      "send": "Enviar",
+      "sendHint": "Enviar (Enter)",
+      "stop": "Parar",
+      "stopHint": "Parar (Esc duas vezes)",
+      "queued": "Na fila: {text}",
+      "queuedMore": {
+        "one": "+{count} na fila",
+        "other": "+{count} na fila"
+      }
+    },
+    "footer": {
+      "label": "Estado da thread",
+      "model": "Modelo: {model}",
+      "context": "Contexto usado: {percent}%",
+      "contextTitle": "{used} de {window} tokens",
+      "lastTurn": "Último turno: {usage}"
+    }
   },
   "settings": {
     "title": "Ajustes",
