@@ -4,6 +4,7 @@ export const packageName = "@disruptive/contracts";
 export {
   AdeError,
   type AdeErrorTag,
+  AttachmentRejected,
   adeErrorTags,
   Busy,
   errorMessageKey,
@@ -26,6 +27,17 @@ export {
   WorktreeDirty,
 } from "./errors.ts";
 export { ApprovalDecideRpc, ApprovalRpcs } from "./groups/approval.ts";
+export {
+  ATTACHMENT_IMAGE_MIMES,
+  ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_MAX_PER_MESSAGE,
+  AttachmentData,
+  AttachmentGetRpc,
+  AttachmentImageMime,
+  AttachmentRpcs,
+  AttachmentUploaded,
+  AttachmentUploadRpc,
+} from "./groups/attachment.ts";
 export {
   DiffBase,
   DiffDiscardFileRpc,

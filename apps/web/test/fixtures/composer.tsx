@@ -3,6 +3,7 @@ import { I18nProvider } from "@disruptive/i18n";
 import { createSignal } from "solid-js";
 
 import { mount } from "../../../../packages/ui/test/fixtures/mount.tsx";
+import type { AttachmentApi } from "../../src/lib/composer/attachments.ts";
 import type { DraftScope } from "../../src/lib/composer/drafts.ts";
 import type { KeyValueStore } from "../../src/lib/prefs/storage.ts";
 import { Composer } from "../../src/thread/Composer.tsx";
@@ -21,6 +22,7 @@ export function mountComposer(options: {
   busy?: boolean;
   files?: ReadonlyArray<WorkspaceEntry>;
   accept?: boolean;
+  attachments?: AttachmentApi;
 }) {
   const sent: Sent[] = [];
   const searches: string[] = [];
@@ -38,6 +40,7 @@ export function mountComposer(options: {
         placeholder="Mensagem"
         busy={busy()}
         search={search}
+        attachments={options.attachments}
         onStop={() => {}}
         sendOptions={[{ id: "folder", label: "Trabalhar na pasta atual" }]}
         onSend={async (parts, delivery, option) => {

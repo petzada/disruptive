@@ -41,6 +41,8 @@ export function QueueList(props: QueueListProps): JSX.Element {
   const [editing, setEditing] = createSignal<string | undefined>(undefined);
   const [busyId, setBusyId] = createSignal<string | undefined>(undefined);
   const steer = () => props.canSteer !== false;
+  const preview = (parts: ReadonlyArray<Part>) =>
+    partsPreview(parts, (count) => i18n.t("thread.queue.images", { count }));
 
   const act = async (id: string, run: () => Promise<boolean>) => {
     if (busyId() !== undefined) return false;
@@ -106,8 +108,8 @@ export function QueueList(props: QueueListProps): JSX.Element {
                   when={editing() === item.id}
                   fallback={
                     <>
-                      <span class="queued-text" title={partsPreview(item.parts)}>
-                        {partsPreview(item.parts)}
+                      <span class="queued-text" title={preview(item.parts)}>
+                        {preview(item.parts)}
                       </span>
                       <Button
                         variant="ghost"

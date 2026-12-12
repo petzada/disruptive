@@ -472,6 +472,43 @@ describe("a turn", () => {
     expect(second?.usage?.costUsd).toBeCloseTo(0.005);
   });
 
+  test("an image of the message goes to Claude as an image block, read from the thread's attachments", async () => {
+    const sdk = new FakeSdk(async (ctx) => {
+      streamText(ctx, "msg-1", ["Um quadrado."]);
+      result(ctx);
+    });
+    const data = freshDir("data");
+    const app = await boot(data, sdk);
+    const thread = await newThread(app, freshDir("project"));
+    const id = `${"ab".repeat(32)}.png`;
+    mkdirSync(join(data, "attachments", thread.id), { recursive: true });
+    writeFileSync(join(data, "attachments", thread.id, id), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+
+    await app.run(
+      withOrch((o) =>
+        o.send({
+          threadId: thread.id,
+          parts: [
+            { type: "text", text: "o que tem aqui?" },
+            { type: "image", attachmentId: id, mime: "image/png" },
+            // Another thread's id (or a missing one) is skipped, never read.
+            { type: "image", attachmentId: `${"cd".repeat(32)}.png`, mime: "image/png" },
+            { type: "image", attachmentId: `../${thread.id}/${id}`, mime: "image/png" },
+          ],
+          delivery: "auto",
+        }),
+      ),
+    );
+    await waitFor(eventOf(app, "turn.finished"));
+    expect(sdk.prompts[0]?.message.content).toEqual([
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw==" } },
+      { type: "text", text: "o que tem aqui?" },
+    ]);
+    // The message keeps only the id.
+    const user = (await detail(app, thread)).messages[0];
+    expect(user?.parts).toContainEqual({ type: "image", attachmentId: id, mime: "image/png" });
+  });
+
   test("a message sent during a turn goes to the queue, with queue.updated", async () => {
     const gate = deferred();
     const sdk = new FakeSdk(async (ctx, _user, turn) => {
