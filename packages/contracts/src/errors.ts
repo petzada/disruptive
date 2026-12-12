@@ -59,6 +59,11 @@ export class GitHubRateLimited extends Schema.TaggedError<GitHubRateLimited>()("
   resetAt: Schema.String,
 }) {}
 
+/** `settings.update`: `key` has a value out of range; nothing was saved. */
+export class InvalidSetting extends Schema.TaggedError<InvalidSetting>()("InvalidSetting", {
+  key: Schema.String,
+}) {}
+
 /**
  * `attachment.upload`: the bytes are not an accepted image (`type`: png, jpg, gif, webp, checked by
  * their content) or go over the limit (`size`: 10 MB).
@@ -98,6 +103,7 @@ export const AdeError = Schema.Union([
   HookFailed,
   MergeConflict,
   GitHubRateLimited,
+  InvalidSetting,
   AttachmentRejected,
   InvalidPath,
   FileConflict,
@@ -122,6 +128,7 @@ export const adeErrorTags: ReadonlyArray<AdeErrorTag> = [
   "HookFailed",
   "MergeConflict",
   "GitHubRateLimited",
+  "InvalidSetting",
   "AttachmentRejected",
   "InvalidPath",
   "FileConflict",
@@ -147,6 +154,8 @@ export function errorMessageKey(error: AdeError): {
       return { key: "errors.MergeConflict", vars: { files: error.files.join(", "), count: error.files.length } };
     case "GitHubRateLimited":
       return { key: "errors.GitHubRateLimited", vars: { resetAt: error.resetAt } };
+    case "InvalidSetting":
+      return { key: "errors.InvalidSetting", vars: { key: error.key } };
     case "InvalidPath":
       return { key: "errors.InvalidPath", vars: { path: error.path } };
     default:

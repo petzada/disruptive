@@ -15,6 +15,7 @@ import type { GitChanged } from "./diff.ts";
 import type { GitShipProgress } from "./git.ts";
 import type { PrUpdated } from "./pr.ts";
 import type { CloneProgress, Project } from "./project.ts";
+import type { SettingsState } from "./settings.ts";
 import type { Thread } from "./thread.ts";
 
 export const AdeEvent = Schema.Struct({
@@ -59,6 +60,8 @@ export interface AdeEventPayloads {
   readonly "git.progress": GitShipProgress;
   readonly "pr.updated": PrUpdated;
   readonly "git.changed": GitChanged;
+  /** Ephemeral: `settings.update` changed the Ajustes (any client); the whole new state. */
+  readonly "settings.updated": SettingsState;
 }
 
 export const EventsSubscribeRpc = Rpc.make("events.subscribe", {

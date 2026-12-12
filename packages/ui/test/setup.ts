@@ -90,6 +90,12 @@ export function setupDom(): void {
         contents: rewrite(await Bun.file(args.path).text(), targets),
         loader: "ts",
       }));
+      // Plain `.ts` of `apps/web` that hold reactive state shared with components (the prefs
+      // context, the Ajustes controller): on the server build their signals would never update the DOM.
+      build.onLoad(
+        { filter: /[\\/]apps[\\/]web[\\/]src[\\/](lib[\\/]prefs[\\/]context|settings[\\/][^\\/]+)\.ts$/ },
+        async (args) => ({ contents: rewrite(await Bun.file(args.path).text(), targets), loader: "ts" }),
+      );
       build.onLoad({ filter: /[\\/]packages[\\/]i18n[\\/]src[\\/][^\\/]+\.ts\?dom$/ }, async (args) => {
         const source = await Bun.file(args.path.slice(0, -DOM_QUERY.length)).text();
         const local = source.replace(

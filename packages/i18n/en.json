@@ -531,19 +531,6 @@
       "emptyFolder": "No files in this folder.",
       "none": "No files with \"{query}\"."
     },
-    "attach": {
-      "button": "Attach image or file",
-      "chips": "Attachments",
-      "remove": "Remove {name}",
-      "image": "Image",
-      "uploading": "{name} · uploading",
-      "failed": "{name} · not sent",
-      "waiting": "Waiting for the attachments to finish uploading",
-      "drop": "Drop to attach",
-      "rejectedType": "Can't attach {name}: images must be png, jpg, gif or webp.",
-      "rejectedSize": "Can't attach {name}: it's over 10 MB.",
-      "rejectedCount": "Can't attach {name}: up to {max} images per message."
-    },
     "queue": {
       "label": {
         "one": "Queue: {count} message",
@@ -592,6 +579,19 @@
         "xhigh": "Very high",
         "max": "Max"
       }
+    },
+    "attach": {
+      "button": "Attach image or file",
+      "chips": "Attachments",
+      "remove": "Remove {name}",
+      "image": "Image",
+      "uploading": "{name} · uploading",
+      "failed": "{name} · not sent",
+      "waiting": "Waiting for the attachments to finish uploading",
+      "drop": "Drop to attach",
+      "rejectedType": "Can't attach {name}: images must be png, jpg, gif or webp.",
+      "rejectedSize": "Can't attach {name}: it's over 10 MB.",
+      "rejectedCount": "Can't attach {name}: up to {max} images per message."
     }
   },
   "issues": {
@@ -913,6 +913,270 @@
     "loadFailed": "The terminal couldn't be loaded.",
     "hint": "Ctrl Shift C copies and Ctrl Shift V pastes. Right click copies the selection or pastes."
   },
+  "settings": {
+    "title": "Settings",
+    "back": "Back to the app (Esc)",
+    "savesNow": "Everything here saves right away.",
+    "unavailable": "No connection to the app server. These settings show up when it is back.",
+    "loadFailed": "Couldn't read the settings.",
+    "retry": "Try again",
+    "useDefault": "Use the default",
+    "cancel": "Cancel",
+    "nav": {
+      "label": "Settings sections",
+      "app": "App",
+      "agents": "Agents",
+      "connections": "Connections and security",
+      "more": "More",
+      "general": "General",
+      "shortcuts": "Shortcuts",
+      "agentsAccounts": "Agents and accounts",
+      "keys": "Keys",
+      "github": "GitHub",
+      "about": "About",
+      "attention": "needs attention"
+    },
+    "invalid": {
+      "path": "Use a full path, like C:\\dev\\worktrees.",
+      "roots": "Use 1 to 20 full paths, one per line.",
+      "shell": "Couldn't find that shell. Use the full path or a command on the PATH."
+    },
+    "theme": {
+      "label": "Theme",
+      "help": "System follows Windows and switches by itself.",
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "language": {
+      "label": "Language",
+      "help": "Of the interface. Agents answer in the language you write in.",
+      "system": "System language",
+      "ptBR": "Português (Brasil)",
+      "en": "English"
+    },
+    "general": {
+      "title": "General",
+      "start": "Basics",
+      "notifications": "Windows notifications",
+      "notify": {
+        "label": "When an agent finishes or waits for you",
+        "help": "Approval, question, a turn that ends or fails.",
+        "always": "Always",
+        "unfocused": "Only outside the app",
+        "never": "Never"
+      },
+      "folders": "Folders",
+      "worktrees": {
+        "label": "Worktrees folder",
+        "help": "Each new thread gets a copy of the repository here. Existing ones stay where they are."
+      },
+      "clone": {
+        "label": "Default clone folder",
+        "help": "Where \"Clone from GitHub\" puts repositories."
+      },
+      "detect": {
+        "label": "Folders to detect repositories",
+        "help": "One per line. \"Detect\" looks for git repositories inside them."
+      },
+      "terminal": "Terminal",
+      "shell": {
+        "label": "Default shell",
+        "help": "Full path or a command on the PATH. Applies to terminals you open from now on."
+      }
+    },
+    "agents": {
+      "title": "Agents and accounts",
+      "intro": "The command-line agents the app uses, each with its own account. The app charges nothing extra: usage comes out of each agent's account.",
+      "claude": {
+        "name": "Claude Code",
+        "cli": "Anthropic's command-line agent",
+        "version": "v{version}",
+        "ok": "connected",
+        "checking": "checking",
+        "missing": "not installed",
+        "outdated": "outdated",
+        "signedOut": "signed out",
+        "failed": "not checked",
+        "missingHelp": "Couldn't find Claude Code on this PC. Install it from the official page and check again.",
+        "outdatedHelp": "Version {version} is too old. Update to {minVersion} or newer and check again.",
+        "signedOutHelp": "Run claude in a terminal and sign in. Then check again.",
+        "failedHelp": "Couldn't check Claude Code right now.",
+        "install": "Install",
+        "recheck": "Check again"
+      },
+      "defaults": "New threads",
+      "model": {
+        "label": "Default model",
+        "help": "Threads already open keep their model.",
+        "default": "Claude Code's default",
+        "opus": "Opus",
+        "sonnet": "Sonnet",
+        "haiku": "Haiku"
+      },
+      "effort": {
+        "label": "Default effort",
+        "help": "How much the model thinks before answering.",
+        "default": "Model's default",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "xhigh": "Very high",
+        "max": "Maximum"
+      },
+      "permission": {
+        "label": "Default permission",
+        "help": "Applies to projects you add from now on. Each project can have its own."
+      },
+      "sessions": "Agent sessions",
+      "compact": {
+        "label": "Automatic compaction",
+        "help": "Claude Code summarizes the conversation by itself when the context fills up.",
+        "percentLabel": "Compact from",
+        "percent": "at {percent}% of the context"
+      },
+      "connectors": {
+        "label": "claude.ai connectors",
+        "help": "Loads the connectors of your claude.ai account (Gmail, Drive and others) in the sessions.",
+        "cost": "When on, connectors add hundreds of thousands of tokens to every turn. Turn them on only if the agent needs them."
+      },
+      "nextSession": "These settings apply to sessions that open from now on."
+    },
+    "keys": {
+      "title": "Keys",
+      "intro": "Kept in the Windows vault (Credential Manager). Once saved, a key never shows again.",
+      "vaultSoon": "In M2, keys move to the VPS Vault.",
+      "desktopOnly": "The vault only exists in the desktop app. Open disruptive to store keys.",
+      "anthropic": {
+        "section": "Anthropic",
+        "label": "Anthropic API key (optional)",
+        "help": "Used for the compaction summary and generated texts, when present.",
+        "placeholder": "sk-ant-...",
+        "save": "Save key",
+        "saved": "Key saved",
+        "replace": "Replace",
+        "remove": "Delete",
+        "saveFailed": "Couldn't save the key in the system vault.",
+        "removeFailed": "Couldn't delete the key from the vault.",
+        "readFailed": "Couldn't read the system vault."
+      }
+    },
+    "github": {
+      "title": "GitHub",
+      "intro": "The app uses GitHub to clone repositories, list issues and open PRs.",
+      "ok": "connected",
+      "connectedAs": "Connected as {login}",
+      "notConnected": "Not connected",
+      "tokenRefused": "GitHub refused the token in use",
+      "source": {
+        "env": "Token from an environment variable (GH_TOKEN or GITHUB_TOKEN)",
+        "gh": "Token from GitHub CLI (gh auth token)",
+        "keyring": "Token pasted here, in the Windows vault"
+      },
+      "external": {
+        "env": "This token comes from an environment variable, which wins over a token pasted here. To change it, edit GH_TOKEN or GITHUB_TOKEN.",
+        "gh": "This token comes from GitHub CLI, which wins over a token pasted here. To change it, run gh auth login."
+      },
+      "scopes": "Scopes: {scopes}",
+      "replace": "Replace",
+      "disconnect": "Disconnect",
+      "connect": "Connect",
+      "connected": "Connected as {login}.",
+      "disconnected": "Disconnected. The token left the vault.",
+      "refusedToken": "GitHub refused this token. Nothing was saved.",
+      "statusFailed": "Couldn't reach GitHub.",
+      "token": {
+        "section": "Token",
+        "label": "GitHub token",
+        "help": "A classic token with the repo scope, or a fine-grained one with access to the repositories. It is checked on GitHub before it is saved.",
+        "placeholder": "ghp_... or github_pat_..."
+      }
+    },
+    "shortcuts": {
+      "title": "Shortcuts",
+      "intro": "Read only for now: changing shortcuts comes in a later version.",
+      "search": "Search action or key",
+      "empty": "No shortcut for “{query}”.",
+      "to": "to",
+      "groups": {
+        "general": "General",
+        "tabs": "Sessions and tabs",
+        "conversation": "Conversation",
+        "approvals": "Approvals",
+        "review": "Review"
+      },
+      "actions": {
+        "search": "Search and actions",
+        "newSession": "New session",
+        "approvals": "Open Approvals",
+        "settings": "Settings",
+        "sidebar": "Show or hide the sidebar",
+        "panel": "Show or hide the panel",
+        "nextTab": "Next tab",
+        "previousTab": "Previous tab",
+        "closeTab": "Close tab",
+        "goToTab": "Go to tab 1 to 9",
+        "send": "Send message",
+        "newLine": "New line",
+        "stop": "Stop the agent",
+        "switchModel": "Switch model",
+        "mention": "Mention bot or file",
+        "approve": "Approve",
+        "deny": "Deny",
+        "nextPrevious": "Next and previous",
+        "markSeen": "Mark file as seen",
+        "comment": "Comment on the line",
+        "openPr": "Open PR"
+      }
+    },
+    "about": {
+      "title": "About",
+      "appVersion": "App version: {version}",
+      "serverVersion": "Server version: {version}",
+      "attribution": "Based on agentes.chat by AGENTESCHAT, LLC"
+    }
+  },
+  "ui": {
+    "close": "Close",
+    "loading": "Loading",
+    "more": "More actions",
+    "toast": {
+      "region": "Notifications",
+      "dismiss": "Dismiss notification"
+    },
+    "splitPane": {
+      "resize": "Resize panels"
+    },
+    "select": {
+      "placeholder": "Choose an option"
+    },
+    "field": {
+      "optional": "optional"
+    }
+  },
+  "errors": {
+    "unknown": "Something went wrong. Try again.",
+    "NotFound": "Not found.",
+    "NotAFolder": "This path is not a folder.",
+    "GitError": "git failed: {stderr}",
+    "GitHubAuthMissing": "Connect your GitHub account to continue.",
+    "GitHubError": "GitHub returned error {status}: {message}",
+    "ProviderNotInstalled": "This agent is not installed.",
+    "ProviderNotLoggedIn": "You are not signed in to this agent. Sign in and try again.",
+    "WorktreeDirty": "The worktree has changes that are not saved yet.",
+    "Busy": "Still busy with another task. Try again in a moment.",
+    "NoChanges": "There are no changes to send.",
+    "NoRemote": "This repository has no origin remote. Add a remote to send the changes.",
+    "PushNonFastForward": "The remote has commits this branch does not have yet. Pull or rebase, then push again.\n{stderr}",
+    "PushRejected": "The remote refused the push: {stderr}",
+    "HookFailed": "The {hook} hook failed:\n{output}",
+    "MergeConflict": "There are conflicts to resolve in: {files}",
+    "GitHubRateLimited": "GitHub rate-limited the API calls. Try again later. {resetAt}",
+    "InvalidSetting": "Invalid value for this setting. Nothing was saved.",
+    "InvalidPath": "This path is outside the thread's folder: {path}",
+    "FileConflict": "The file changed on disk since it was opened.",
+    "AttachmentRejected": "This file can't be attached."
+  },
   "files": {
     "panel": {
       "tab": "Files",
@@ -1025,66 +1289,5 @@
       "foldLine": "Fold line",
       "unfoldLine": "Unfold line"
     }
-  },
-  "settings": {
-    "title": "Settings",
-    "theme": {
-      "label": "Theme",
-      "system": "System",
-      "light": "Light",
-      "dark": "Dark"
-    },
-    "language": {
-      "label": "Language",
-      "system": "System language",
-      "ptBR": "Português (Brasil)",
-      "en": "English"
-    },
-    "about": {
-      "title": "About",
-      "appVersion": "App version: {version}",
-      "serverVersion": "Server version: {version}",
-      "attribution": "Based on agentes.chat by AGENTESCHAT, LLC"
-    }
-  },
-  "ui": {
-    "close": "Close",
-    "loading": "Loading",
-    "more": "More actions",
-    "toast": {
-      "region": "Notifications",
-      "dismiss": "Dismiss notification"
-    },
-    "splitPane": {
-      "resize": "Resize panels"
-    },
-    "select": {
-      "placeholder": "Choose an option"
-    },
-    "field": {
-      "optional": "optional"
-    }
-  },
-  "errors": {
-    "unknown": "Something went wrong. Try again.",
-    "NotFound": "Not found.",
-    "NotAFolder": "This path is not a folder.",
-    "GitError": "git failed: {stderr}",
-    "GitHubAuthMissing": "Connect your GitHub account to continue.",
-    "GitHubError": "GitHub returned error {status}: {message}",
-    "ProviderNotInstalled": "This agent is not installed.",
-    "ProviderNotLoggedIn": "You are not signed in to this agent. Sign in and try again.",
-    "WorktreeDirty": "The worktree has changes that are not saved yet.",
-    "Busy": "Still busy with another task. Try again in a moment.",
-    "NoChanges": "There are no changes to send.",
-    "NoRemote": "This repository has no origin remote. Add a remote to send the changes.",
-    "PushNonFastForward": "The remote has commits this branch does not have yet. Pull or rebase, then push again.\n{stderr}",
-    "PushRejected": "The remote refused the push: {stderr}",
-    "HookFailed": "The {hook} hook failed:\n{output}",
-    "MergeConflict": "There are conflicts to resolve in: {files}",
-    "GitHubRateLimited": "GitHub rate-limited the API calls. Try again later. {resetAt}",
-    "AttachmentRejected": "This file can't be attached.",
-    "InvalidPath": "This path is outside the thread's folder: {path}",
-    "FileConflict": "The file changed on disk since it was opened."
   }
 }

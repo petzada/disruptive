@@ -1,5 +1,5 @@
 /**
- * UI preferences in Solid: theme, language and panels, persisted in `localStorage` and applied to
+ * UI preferences in Solid: theme, language, notifications and panels, persisted in `localStorage` and applied to
  * the document (`data-theme`, `lang`) and to the tray. Shared through `<PrefsProvider>` / `usePrefs()`.
  */
 import type { I18n } from "@disruptive/i18n";
@@ -25,6 +25,11 @@ import {
   resolveLocale,
   saveLocalePreference,
 } from "./locale.ts";
+import {
+  loadNotificationPreference,
+  type NotificationPreference,
+  saveNotificationPreference,
+} from "./notifications.ts";
 import { browserStore, type KeyValueStore } from "./storage.ts";
 import {
   applyTheme,
@@ -42,6 +47,9 @@ export interface Prefs {
   readonly setTheme: (preference: ThemePreference) => void;
   readonly locale: Accessor<LocalePreference>;
   readonly setLocale: (preference: LocalePreference) => void;
+  /** System notifications: always, only with the window unfocused, or never. */
+  readonly notifications: Accessor<NotificationPreference>;
+  readonly setNotifications: (preference: NotificationPreference) => void;
   /** Which panels are open. */
   readonly panels: Store<PanelsOpen>;
   readonly setPanel: (panel: Panel, open: boolean) => void;
@@ -87,6 +95,10 @@ export function createPrefs(
   };
   globalThis.addEventListener?.("languagechange", onLanguageChange);
 
+  const [notifications, setNotificationsSignal] = createSignal<NotificationPreference>(
+    loadNotificationPreference(store),
+  );
+
   // Panels. `current` mirrors the store, so toggles never depend on when the store write lands.
   let current = loadPanelsOpen(store);
   const [panels, setPanels] = createStore<PanelsOpen>({ ...current });
@@ -111,6 +123,11 @@ export function createPrefs(
       saveLocalePreference(store, preference);
       setLocaleSignal(() => preference);
       i18n.setLocale(resolveLocale(preference));
+    },
+    notifications,
+    setNotifications: (preference) => {
+      saveNotificationPreference(store, preference);
+      setNotificationsSignal(() => preference);
     },
     panels,
     setPanel,
