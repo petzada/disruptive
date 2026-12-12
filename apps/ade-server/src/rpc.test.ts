@@ -1,0 +1,131 @@
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+import { type AdeClient, type ConnectionState, createAdeClient, localEndpoint } from "@disruptive/contracts/client";
+
+import { loadConfig, SERVER_VERSION } from "./config.ts";
+import { type RunningServer, startServer } from "./server.ts";
+
+const TOKEN = "ab".repeat(32);
+const OTHER_TOKEN = "cd".repeat(32);
+
+let dataDir: string;
+const servers: RunningServer[] = [];
+const clients: AdeClient[] = [];
+
+const start = async (port: number, token = TOKEN) => {
+  const config = loadConfig(["--port", String(port), "--token", token, "--data-dir", dataDir], {
+    NODE_ENV: "production",
+  });
+  const server = await startServer(config);
+  servers.push(server);
+  return server;
+};
+
+const stop = async (server: RunningServer) => {
+  servers.splice(servers.indexOf(server), 1);
+  await server.close();
+};
+
+const track = (client: AdeClient) => {
+  clients.push(client);
+  return client;
+};
+
+/** Resolves when the client reaches `target` (or is already there). */
+const reach = (client: AdeClient, target: ConnectionState, timeoutMs = 15_000) =>
+  new Promise<void>((resolvePromise, reject) => {
+    if (client.state.get() === target) return resolvePromise();
+    const timer = setTimeout(() => {
+      stopListening();
+      reject(new Error(`state ${client.state.get()} never became ${target}`));
+    }, timeoutMs);
+    const stopListening = client.state.subscribe((state) => {
+      if (state !== target) return;
+      clearTimeout(timer);
+      stopListening();
+      resolvePromise();
+    });
+  });
+
+beforeAll(() => {
+  dataDir = mkdtempSync(join(tmpdir(), "disruptive-ade-rpc-test-"));
+});
+
+afterEach(async () => {
+  await Promise.all(clients.splice(0).map((client) => client.close()));
+  await Promise.all(servers.splice(0).map((server) => server.close()));
+});
+
+afterAll(() => {
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+describe("RPC over /ws", () => {
+  test("the client calls server.info", async () => {
+    const server = await start(0);
+    const client = track(createAdeClient({ endpoint: localEndpoint(server.port, TOKEN) }));
+    expect(client.state.get()).toBe("connecting");
+
+    const info = await client.serverInfo();
+    expect(info).toEqual({ version: SERVER_VERSION, dataDir: resolve(dataDir), platform: process.platform });
+    expect(client.state.get()).toBe("open");
+  }, 20_000);
+
+  test("a wrong token never opens and keeps retrying", async () => {
+    const server = await start(0);
+    const client = track(
+      createAdeClient({ endpoint: localEndpoint(server.port, OTHER_TOKEN), backoff: { initialMs: 20, maxMs: 50 } }),
+    );
+    await reach(client, "reconnecting");
+    await Bun.sleep(200);
+    expect(client.state.get()).not.toBe("open");
+  }, 20_000);
+
+  test("reconnects by itself when the server restarts on the same port", async () => {
+    const first = await start(0);
+    const port = first.port;
+    const client = track(createAdeClient({ endpoint: localEndpoint(port, TOKEN) }));
+    expect((await client.serverInfo()).version).toBe(SERVER_VERSION);
+
+    const seen: ConnectionState[] = [];
+    client.state.subscribe((state) => seen.push(state));
+
+    await stop(first);
+    await reach(client, "reconnecting");
+
+    await start(port);
+    await reach(client, "open");
+    expect((await client.serverInfo()).version).toBe(SERVER_VERSION);
+    expect(seen).toContain("reconnecting");
+    expect(seen.at(-1)).toBe("open");
+  }, 30_000);
+
+  test("applies a new {port, token} when the shell restarts the server elsewhere", async () => {
+    const first = await start(0);
+    let endpoint = localEndpoint(first.port, TOKEN);
+    const client = track(createAdeClient({ endpoint: () => endpoint }));
+    await client.serverInfo();
+
+    await stop(first);
+    await reach(client, "reconnecting");
+
+    // What the desktop adapter does on `ade-restarted`: new port and token, reconnect now.
+    const second = await start(0, OTHER_TOKEN);
+    endpoint = localEndpoint(second.port, OTHER_TOKEN);
+    client.setEndpoint(() => endpoint);
+    await reach(client, "open");
+    expect((await client.serverInfo()).version).toBe(SERVER_VERSION);
+  }, 30_000);
+
+  test("close stops reconnecting and fails pending calls", async () => {
+    const server = await start(0);
+    const client = createAdeClient({ endpoint: localEndpoint(server.port, OTHER_TOKEN) });
+    const pending = client.serverInfo();
+    await client.close();
+    expect(client.state.get()).toBe("closed");
+    await expect(pending).rejects.toThrow();
+  }, 20_000);
+});
