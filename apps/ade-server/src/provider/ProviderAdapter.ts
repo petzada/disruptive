@@ -3,7 +3,7 @@
  * (`claude/ClaudeAdapter.ts`); Codex and ACP come in M5 behind the same interface.
  *
  * A session is one live conversation with the provider, bound to a thread: the user messages go in
- * (`send`, an input stream so a message can later be steered into a running turn, 1.4.4) and the
+ * (`send`, an input stream, so `steer` can deliver a message into a running turn) and the
  * provider's output comes back as normalized `ProviderEvent`s, which the orchestrator turns into
  * `Message`/`Part`, approvals and events. The adapter keeps no database state: the orchestrator
  * persists the provider session id and passes it back as `resumeSessionId`.
@@ -122,6 +122,12 @@ export interface ProviderSession {
   readonly events: AsyncIterable<ProviderEvent>;
   /** Queues a user message: it starts a turn when the provider is idle. */
   readonly send: (input: ProviderUserInput) => void;
+  /**
+   * Steer ("Enviar agora", 1.4.4): delivers a user message into the running turn, which goes on to
+   * answer it and still ends with a single `turn.completed`. Returns false when it cannot (no turn
+   * running, session closed); the message is then not sent. Absent: the provider cannot steer.
+   */
+  readonly steer?: (input: ProviderUserInput) => boolean;
   /** Stops the running turn; it still ends with `turn.completed` (`interrupted`). */
   readonly interrupt: () => Promise<void>;
   /** Answers an open request. Unknown or already answered ids are ignored (returns false). */

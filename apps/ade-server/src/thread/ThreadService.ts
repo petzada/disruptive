@@ -464,7 +464,7 @@ export const make = (options: ThreadServiceOptions = {}) =>
           SELECT * FROM messages WHERE thread_id = ${id} ORDER BY created_at ASC, rowid ASC
         `.pipe(Effect.orDie);
         const queue = yield* sql<QueuedMessageRow>`
-          SELECT * FROM queued_messages WHERE thread_id = ${id} ORDER BY created_at ASC, rowid ASC
+          SELECT * FROM queued_messages WHERE thread_id = ${id} ORDER BY position ASC, created_at ASC, rowid ASC
         `.pipe(Effect.orDie);
         const approvals = yield* sql<ApprovalRow>`
           SELECT * FROM approvals WHERE thread_id = ${id} ORDER BY created_at ASC, rowid ASC

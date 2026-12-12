@@ -10,6 +10,7 @@ import { GitHubRpcs } from "./groups/github.ts";
 import { MessageRpcs } from "./groups/message.ts";
 import { ProjectRpcs } from "./groups/project.ts";
 import { ProvidersRpcs } from "./groups/providers.ts";
+import { QueueRpcs } from "./groups/queue.ts";
 import { ServerRpcs } from "./groups/server.ts";
 import { ThreadRpcs } from "./groups/thread.ts";
 
@@ -22,6 +23,7 @@ export const AdeRpcGroup = ServerRpcs.merge(
   GitHubRpcs,
   ThreadRpcs,
   MessageRpcs,
+  QueueRpcs,
   ApprovalRpcs,
   ProvidersRpcs,
 );

@@ -17,6 +17,7 @@ import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as References from "effect/References";
 import * as Scope from "effect/Scope";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import { layerServices as layerPersistenceServices } from "../persistence/index.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
@@ -50,6 +51,8 @@ interface TurnContext {
     extra?: { readonly toolUseID?: string; readonly suggestions?: unknown },
   ) => Promise<PermissionResult>;
   readonly interrupted: () => Promise<void>;
+  /** The next user message, read in the middle of the turn (a steer the CLI folds into it). */
+  readonly next: () => Promise<SDKUserMessage | undefined>;
 }
 
 type Script = (ctx: TurnContext, user: SDKUserMessage, turn: number) => Promise<void>;
@@ -70,7 +73,7 @@ class FakeSdk {
     const sessionId = options.resume ?? `session-${++this.#sessions}`;
     let turnAbort = new AbortController();
     let waiters: Array<() => void> = [];
-    const ctx = (): TurnContext => ({
+    const ctx = (): Omit<TurnContext, "next"> => ({
       options,
       sessionId,
       signal: turnAbort.signal,
@@ -94,13 +97,21 @@ class FakeSdk {
       interrupted: () =>
         turnAbort.signal.aborted ? Promise.resolve() : new Promise<void>((resolve) => waiters.push(resolve)),
     });
+    const input = prompt[Symbol.asyncIterator]();
+    const next = async () => {
+      const read = await input.next();
+      if (read.done === true) return undefined;
+      this.prompts.push(read.value);
+      return read.value;
+    };
     void (async () => {
       let turn = 0;
-      for await (const user of prompt) {
-        this.prompts.push(user);
+      for (;;) {
+        const user = await next();
+        if (user === undefined) break;
         turnAbort = new AbortController();
         out.push(init(sessionId) as unknown as SDKMessage);
-        await this.script(ctx(), user, turn++);
+        await this.script({ ...ctx(), next }, user, turn++);
       }
       out.close();
     })().catch((error) => out.fail(error));
@@ -231,7 +242,7 @@ const fakeRun =
     return { code: 0, stdout: JSON.stringify({ loggedIn: claude.loggedIn ?? true }) };
   };
 
-type Services = Orchestrator | ThreadService | ProjectService | ProjectEvents;
+type Services = Orchestrator | ThreadService | ProjectService | ProjectEvents | SqlClient.SqlClient;
 
 interface App {
   readonly run: <A, E>(effect: Effect.Effect<A, E, Services>) => Promise<A>;
@@ -328,6 +339,36 @@ const send = (app: App, thread: Thread, value: string, delivery: "auto" | "now" 
   app.run(withOrch((o) => o.send({ threadId: thread.id, parts: text(value), delivery })));
 
 const detail = (app: App, thread: Thread) => app.run(withThreads((t) => t.get(thread.id)));
+
+const deferred = () => {
+  let resolve: () => void = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+};
+
+/** Texts of the user messages the fake CLI read, in order. */
+const promptTexts = (sdk: FakeSdk) =>
+  sdk.prompts.map((prompt) => {
+    const content = prompt.message.content;
+    if (typeof content === "string") return content;
+    return content.map((block) => (block.type === "text" ? block.text : "")).join("");
+  });
+
+const queueOf = (app: App, thread: Thread) => app.run(withOrch((o) => o.queueList(thread.id)));
+
+/** `turn.started` and `turn.finished` strictly alternate: never two turns of the thread at once. */
+const expectOneTurnAtATime = (app: App) => {
+  const turns = app.events.filter((event) => event.type === "turn.started" || event.type === "turn.finished");
+  turns.forEach((event, index) => {
+    expect(event.type).toBe(index % 2 === 0 ? "turn.started" : "turn.finished");
+    if (index % 2 === 1) {
+      const started = (turns[index - 1]?.payload as { turnId?: string } | undefined)?.turnId;
+      expect((event.payload as { turnId?: string }).turnId).toBe(started as string);
+    }
+  });
+};
 
 const failureTag = (exit: Exit.Exit<unknown, unknown>) => {
   if (Exit.isSuccess(exit)) return "success";
@@ -431,26 +472,28 @@ describe("a turn", () => {
     expect(second?.usage?.costUsd).toBeCloseTo(0.005);
   });
 
-  test("a message sent during a turn is queued; `now` is Busy until steer exists", async () => {
-    const sdk = new FakeSdk(async (ctx) => {
-      await ctx.interrupted();
-      interruptedResult(ctx);
+  test("a message sent during a turn goes to the queue, with queue.updated", async () => {
+    const gate = deferred();
+    const sdk = new FakeSdk(async (ctx, _user, turn) => {
+      if (turn === 0) await gate.promise;
+      result(ctx);
     });
     const app = await boot(freshDir("data"), sdk);
     const thread = await newThread(app, freshDir("project"));
     await send(app, thread, "primeira");
     const queued = await send(app, thread, "segunda");
     expect(queued.queued).toBe(true);
-    const now = await app.exit(withOrch((o) => o.send({ threadId: thread.id, parts: text("x"), delivery: "now" })));
-    expect(failureTag(now)).toBe("Busy");
     const { queue, messages } = await detail(app, thread);
     expect(queue).toMatchObject([{ id: queued.messageId, parts: text("segunda") }]);
     expect(messages).toHaveLength(1);
-    expect((await waitFor(eventOf(app, "queue.updated"))).payload).toMatchObject({
+    expect((await waitFor(eventOf(app, "queue.updated"))).payload).toEqual({
       threadId: thread.id,
-      queue: [{ id: queued.messageId }],
+      queue: [expect.objectContaining({ id: queued.messageId })],
+      paused: false,
     });
     expect(sdk.prompts).toHaveLength(1);
+    gate.resolve();
+    await waitFor(eventOf(app, "turn.finished", 1));
   });
 
   test("a provider error ends the turn with turn.error, an error part and the thread in error", async () => {
@@ -820,6 +863,438 @@ describe("provider checks", () => {
       },
       git: { installed: true, version: "2.52.0" },
     });
+  });
+});
+
+describe("queue", () => {
+  test("FIFO: three messages sent during a turn go one per turn, in order", async () => {
+    const gate = deferred();
+    const sdk = new FakeSdk(async (ctx, user, turn) => {
+      if (turn === 0) await gate.promise;
+      const said = (user.message.content as Array<{ text: string }>)[0]?.text ?? "";
+      streamText(ctx, `msg-${turn}`, [`ok ${said}`]);
+      result(ctx);
+    });
+    const app = await boot(freshDir("data"), sdk);
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "primeira");
+    for (const value of ["a", "b", "c"]) expect((await send(app, thread, value)).queued).toBe(true);
+    expect((await queueOf(app, thread)).queue.map((item) => item.parts)).toEqual([text("a"), text("b"), text("c")]);
+    gate.resolve();
+    await waitFor(eventOf(app, "turn.finished", 3));
+    expect(promptTexts(sdk)).toEqual(["primeira", "a", "b", "c"]);
+    const { messages, queue, thread: saved } = await detail(app, thread);
+    expect(queue).toEqual([]);
+    expect(saved.status).toBe("idle");
+    expect(messages.filter((m) => m.role === "user").map((m) => m.parts)).toEqual([
+      text("primeira"),
+      text("a"),
+      text("b"),
+      text("c"),
+    ]);
+    // Each queued message is the user message of its own turn, answered in that turn.
+    const turnIds = messages.filter((m) => m.role === "user").map((m) => m.turnId);
+    expect(new Set(turnIds).size).toBe(4);
+    for (const [index, value] of ["a", "b", "c"].entries()) {
+      const assistant = messages.find((m) => m.role === "assistant" && m.turnId === turnIds[index + 1]);
+      expect(assistant?.parts).toMatchObject([{ type: "text", text: `ok ${value}` }]);
+    }
+    expectOneTurnAtATime(app);
+    expect(sdk.calls).toHaveLength(1);
+    expect(app.events.filter((event) => event.type === "queue.updated").at(-1)?.payload).toEqual({
+      threadId: thread.id,
+      queue: [],
+      paused: false,
+    });
+  });
+
+  test("reorder, edit and remove change what goes next; unknown items are NotFound", async () => {
+    const gate = deferred();
+    const sdk = new FakeSdk(async (ctx, _user, turn) => {
+      if (turn === 0) await gate.promise;
+      result(ctx);
+    });
+    const app = await boot(freshDir("data"), sdk);
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "primeira");
+    const a = await send(app, thread, "a");
+    const b = await send(app, thread, "b");
+    const c = await send(app, thread, "c");
+    const item = (queued: { messageId: string }) => ({ threadId: thread.id, queuedId: queued.messageId });
+
+    await app.run(withOrch((o) => o.queueReorder({ ...item(c), toIndex: 0 })));
+    expect((await queueOf(app, thread)).queue.map((q) => q.id)).toEqual([c.messageId, a.messageId, b.messageId]);
+    await app.run(withOrch((o) => o.queueReorder({ ...item(a), toIndex: 99 })));
+    expect((await queueOf(app, thread)).queue.map((q) => q.id)).toEqual([c.messageId, b.messageId, a.messageId]);
+    // thread.get shows the same order.
+    expect((await detail(app, thread)).queue.map((q) => q.id)).toEqual([c.messageId, b.messageId, a.messageId]);
+
+    await app.run(withOrch((o) => o.queueEdit({ ...item(b), parts: text("b editada") })));
+    await app.run(withOrch((o) => o.queueRemove(item(a))));
+    expect((await queueOf(app, thread)).queue).toMatchObject([
+      { id: c.messageId, parts: text("c") },
+      { id: b.messageId, parts: text("b editada") },
+    ]);
+    // The last queue.updated has the state after the removal.
+    const removed = await waitFor(
+      () => app.events.filter((event) => event.type === "queue.updated").length === 7 && app.events,
+    );
+    expect(removed.filter((event) => event.type === "queue.updated").at(-1)?.payload).toMatchObject({
+      queue: [{ id: c.messageId }, { id: b.messageId, parts: text("b editada") }],
+    });
+
+    for (const effect of [
+      withOrch((o) => o.queueRemove(item(a))),
+      withOrch((o) => o.queueEdit({ ...item(a), parts: text("x") })),
+      withOrch((o) => o.queueReorder({ ...item(a), toIndex: 0 })),
+      withOrch((o) => o.queueSendNow(item(a))),
+      withOrch((o) => o.queueList("nope")),
+      withOrch((o) => o.queuePause("nope")),
+    ]) {
+      expect(failureTag(await app.exit(effect))).toBe("NotFound");
+    }
+
+    gate.resolve();
+    await waitFor(eventOf(app, "turn.finished", 2));
+    expect(promptTexts(sdk)).toEqual(["primeira", "c", "b editada"]);
+    expectOneTurnAtATime(app);
+  });
+
+  test("a paused queue sends nothing; resume sends the next item", async () => {
+    const gate = deferred();
+    const sdk = new FakeSdk(async (ctx, _user, turn) => {
+      if (turn === 0) await gate.promise;
+      result(ctx);
+    });
+    const app = await boot(freshDir("data"), sdk);
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "primeira");
+    await send(app, thread, "a");
+    await send(app, thread, "b");
+    await app.run(withOrch((o) => o.queuePause(thread.id)));
+    expect(await queueOf(app, thread)).toMatchObject({ paused: true, pausedReason: "user" });
+    gate.resolve();
+    await waitFor(eventOf(app, "turn.finished"));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sdk.prompts).toHaveLength(1);
+    expect(app.events.filter((event) => event.type === "turn.started")).toHaveLength(1);
+    expect((await detail(app, thread)).thread.status).toBe("idle");
+
+    await app.run(withOrch((o) => o.queueResume(thread.id)));
+    await waitFor(eventOf(app, "turn.finished", 2));
+    expect(promptTexts(sdk)).toEqual(["primeira", "a", "b"]);
+    // Resuming a queue that is not paused, or empty, does nothing.
+    await app.run(withOrch((o) => o.queueResume(thread.id)));
+    expect(await queueOf(app, thread)).toEqual({ threadId: thread.id, queue: [], paused: false });
+    expectOneTurnAtATime(app);
+  });
+
+  test("a turn that ends with an error pauses the queue; resume sends the next item", async () => {
+    const gate = deferred();
+    const sdk = new FakeSdk(async (ctx, _user, turn) => {
+      if (turn === 0) {
+        await gate.promise;
+        result(ctx, { subtype: "error_during_execution", is_error: true, errors: ["boom"] });
+        return;
+      }
+      result(ctx);
+    });
+    const app = await boot(freshDir("data"), sdk);
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "primeira");
+    const a = await send(app, thread, "a");
+    gate.resolve();
+    await waitFor(eventOf(app, "turn.finished"));
+    expect(await queueOf(app, thread)).toMatchObject({
+      paused: true,
+      pausedReason: "error",
+      queue: [{ id: a.messageId }],
+    });
+    await waitFor(() =>
+      app.events.some(
+        (event) =>
+          event.type === "queue.updated" && (event.payload as { pausedReason?: string }).pausedReason === "error",
+      ),
+    );
+    const current = await detail(app, thread);
+    expect(current.thread.status).toBe("error");
+    expect(current.messages.at(-1)).toMatchObject({ role: "system", parts: [{ type: "error", message: "boom" }] });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sdk.prompts).toHaveLength(1);
+
+    await app.run(withOrch((o) => o.queueResume(thread.id)));
+    await waitFor(eventOf(app, "turn.finished", 1));
+    expect(promptTexts(sdk)).toEqual(["primeira", "a"]);
+    expect((await detail(app, thread)).thread.status).toBe("idle");
+  });
+
+  test("an interrupted turn, or one that ends with an approval pending, pauses the queue", async () => {
+    const sdk = new FakeSdk(async (ctx, _user, turn) => {
+      if (turn === 0) {
+        await ctx.interrupted();
+        interruptedResult(ctx);
+        return;
+      }
+      if (turn === 1) {
+        // The CLI ends the turn while its request is still open.
+        void ctx.ask("Bash", { command: "ls" }, { toolUseID: "call-1" });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        result(ctx);
+        return;
+      }
+      result(ctx);
+    });
+    const app = await boot(freshDir("data"), sdk);
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "primeira");
+    await send(app, thread, "a");
+    await send(app, thread, "b");
+    await app.run(withOrch((o) => o.interrupt(thread.id)));
+    await waitFor(eventOf(app, "turn.finished"));
+    expect(await queueOf(app, thread)).toMatchObject({ paused: true, pausedReason: "interrupted" });
+
+    await app.run(withOrch((o) => o.queueResume(thread.id)));
+    await waitFor(eventOf(app, "approval.requested"));
+    await waitFor(eventOf(app, "turn.finished", 1));
+    expect(await queueOf(app, thread)).toMatchObject({ paused: true, pausedReason: "approval", queue: [{}] });
+    expect(promptTexts(sdk)).toEqual(["primeira", "a"]);
+    expect((await detail(app, thread)).approvals[0]).toMatchObject({ status: "denied" });
+  });
+
+  test("sendNow of an item with the thread idle starts a turn at once, even with the queue paused", async () => {
+    const gate = deferred();
+    const sdk = new FakeSdk(async (ctx, _user, turn) => {
+      if (turn === 0) await gate.promise;
+      result(ctx);
+    });
+    const app = await boot(freshDir("data"), sdk);
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "primeira");
+    await send(app, thread, "a");
+    const b = await send(app, thread, "b");
+    await app.run(withOrch((o) => o.queuePause(thread.id)));
+    gate.resolve();
+    await waitFor(eventOf(app, "turn.finished"));
+    const sent = await app.run(withOrch((o) => o.queueSendNow({ threadId: thread.id, queuedId: b.messageId })));
+    expect(sent.steered).toBe(false);
+    await waitFor(eventOf(app, "turn.finished", 1));
+    expect(promptTexts(sdk)).toEqual(["primeira", "b"]);
+    expect((await detail(app, thread)).messages.find((m) => m.id === sent.messageId)?.parts).toEqual(text("b"));
+    // The rest of the queue stays paused.
+    expect(await queueOf(app, thread)).toMatchObject({ paused: true, queue: [{ parts: text("a") }] });
+  });
+
+  test("no double turn under a race: concurrent sends, resumes and a repeated result", async () => {
+    const sdk = new FakeSdk(async (ctx, user, turn) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      result(ctx);
+      // The first turn's result comes twice: the repeat must not end the next turn.
+      if (turn === 0) result(ctx, { user_message_uuid: user.uuid });
+    });
+    const app = await boot(freshDir("data"), sdk);
+    const thread = await newThread(app, freshDir("project"));
+    const values = ["m0", "m1", "m2", "m3", "m4", "m5"];
+    const sends = values.map((value) => send(app, thread, value));
+    const resumes = [0, 1, 2].map(() => app.run(withOrch((o) => o.queueResume(thread.id))));
+    const sent = await Promise.all(sends);
+    await Promise.all(resumes);
+    expect(sent.filter((s) => !s.queued)).toHaveLength(1);
+    await waitFor(eventOf(app, "turn.finished", values.length - 1));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(app.events.filter((event) => event.type === "turn.started")).toHaveLength(values.length);
+    expect(app.events.filter((event) => event.type === "turn.finished")).toHaveLength(values.length);
+    expectOneTurnAtATime(app);
+    expect([...promptTexts(sdk)].sort()).toEqual(values);
+    // The queued ones went in the order they were queued.
+    const queuedOrder = sent.flatMap((s, index) => (s.queued ? [values[index]] : []));
+    expect(promptTexts(sdk).slice(1)).toEqual(queuedOrder as Array<string>);
+    expect((await queueOf(app, thread)).queue).toEqual([]);
+  });
+});
+
+describe("steer", () => {
+  test("now: the message goes into the running turn (folded), saved in the turn, one turn.finished", async () => {
+    const steered = deferred();
+    const sdk = new FakeSdk(async (ctx, user) => {
+      streamText(ctx, "msg-1", ["Lendo"]);
+      await steered.promise;
+      const steer = await ctx.next();
+      streamText(ctx, "msg-2", ["Entendi, mudando"]);
+      result(ctx, { user_message_uuids: [user.uuid, steer?.uuid] });
+    });
+    const app = await boot(freshDir("data"), sdk);
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "leia tudo");
+    await waitFor(eventOf(app, "message.added", 1));
+    const now = await send(app, thread, "só o README", "now");
+    expect(now.queued).toBe(false);
+    steered.resolve();
+    await waitFor(eventOf(app, "turn.finished"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(app.events.filter((event) => event.type === "turn.started")).toHaveLength(1);
+    expect(app.events.filter((event) => event.type === "turn.finished")).toHaveLength(1);
+    expect(sdk.prompts[1]).toMatchObject({ priority: "next", message: { content: text("só o README") } });
+    expect(typeof sdk.prompts[1]?.uuid).toBe("string");
+    const { messages, queue, thread: saved } = await detail(app, thread);
+    expect(queue).toEqual([]);
+    expect(saved.status).toBe("idle");
+    expect(messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
+    const turnId = messages[0]?.turnId;
+    expect(messages.every((m) => m.turnId === turnId)).toBe(true);
+    expect(messages[2]).toMatchObject({ id: now.messageId, parts: text("só o README") });
+    expect(messages[1]?.parts).toMatchObject([{ type: "text", text: "Lendo" }]);
+    expect(messages[3]?.parts).toMatchObject([{ type: "text", text: "Entendi, mudando" }]);
+    expect(messages[3]?.usage).toBeDefined();
+    expect(messages[1]?.usage).toBeUndefined();
+  });
+
+  test("a steer answered as its own segment: the turn holds until it is answered, usage added up", async () => {
+    const steered = deferred();
+    const sdk = new FakeSdk(async (ctx, user, turn) => {
+      if (turn === 0) {
+        streamText(ctx, "msg-1", ["Parte 1"]);
+        await steered.promise;
+        // The steer cut this segment short; Claude Code answers it next, as another result.
+        result(ctx, { user_message_uuids: [user.uuid], terminal_reason: "aborted_streaming", duration_ms: 100 });
+        return;
+      }
+      streamText(ctx, "msg-2", ["Parte 2"]);
+      result(ctx, { user_message_uuids: [user.uuid], duration_ms: 50 });
+    });
+    const app = await boot(freshDir("data"), sdk);
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "comece");
+    await waitFor(eventOf(app, "message.added", 1));
+    await send(app, thread, "mude de rumo", "now");
+    steered.resolve();
+    const finished = await waitFor(eventOf(app, "turn.finished"));
+    expect(finished.payload).toMatchObject({ outcome: "success", usage: { outputTokens: 40, durationMs: 150 } });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(app.events.filter((event) => event.type === "turn.finished")).toHaveLength(1);
+    const { messages } = await detail(app, thread);
+    expect(messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
+    expect(messages[3]?.parts).toMatchObject([{ type: "text", text: "Parte 2" }]);
+    expect(messages[3]?.usage).toMatchObject({ outputTokens: 40 });
+  });
+
+  test("sendNow of a queue item during a turn steers it and takes it out of the queue", async () => {
+    const steered = deferred();
+    const sdk = new FakeSdk(async (ctx, user, turn) => {
+      if (turn === 0) {
+        await steered.promise;
+        const steer = await ctx.next();
+        result(ctx, { user_message_uuids: [user.uuid, steer?.uuid] });
+        return;
+      }
+      result(ctx);
+    });
+    const app = await boot(freshDir("data"), sdk);
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "primeira");
+    const a = await send(app, thread, "a");
+    const b = await send(app, thread, "b");
+    const sent = await app.run(withOrch((o) => o.queueSendNow({ threadId: thread.id, queuedId: b.messageId })));
+    expect(sent.steered).toBe(true);
+    expect((await queueOf(app, thread)).queue.map((q) => q.id)).toEqual([a.messageId]);
+    steered.resolve();
+    await waitFor(eventOf(app, "turn.finished", 1));
+    expect(promptTexts(sdk)).toEqual(["primeira", "b", "a"]);
+    expectOneTurnAtATime(app);
+  });
+
+  test("Busy when the turn is being interrupted; the item stays in the queue", async () => {
+    const release = deferred();
+    const sdk = new FakeSdk(async (ctx) => {
+      await ctx.interrupted();
+      await release.promise;
+      interruptedResult(ctx);
+    });
+    const app = await boot(freshDir("data"), sdk, { interruptTimeoutMs: 60_000 });
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "primeira");
+    const a = await send(app, thread, "a");
+    await app.run(withOrch((o) => o.interrupt(thread.id)));
+    const now = await app.exit(withOrch((o) => o.send({ threadId: thread.id, parts: text("x"), delivery: "now" })));
+    expect(failureTag(now)).toBe("Busy");
+    const item = await app.exit(withOrch((o) => o.queueSendNow({ threadId: thread.id, queuedId: a.messageId })));
+    expect(failureTag(item)).toBe("Busy");
+    expect((await queueOf(app, thread)).queue.map((q) => q.id)).toEqual([a.messageId]);
+    expect(sdk.prompts).toHaveLength(1);
+    release.resolve();
+    await waitFor(eventOf(app, "turn.finished"));
+  });
+
+  test("interrupting a turn with a steer not yet answered closes the session; the next message resumes it", async () => {
+    // Turns count per session (query); the second session is told apart by its prompt.
+    const sdk = new FakeSdk(async (ctx, user) => {
+      if (promptTexts(sdk).at(-1) === "primeira" || user.priority === "next") {
+        await ctx.interrupted();
+        interruptedResult(ctx);
+        return;
+      }
+      result(ctx);
+    });
+    const app = await boot(freshDir("data"), sdk);
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "primeira");
+    await send(app, thread, "mude", "now");
+    await app.run(withOrch((o) => o.interrupt(thread.id)));
+    await waitFor(eventOf(app, "turn.finished"));
+    await waitFor(() => sdk.closes === 1);
+    await send(app, thread, "de novo");
+    await waitFor(eventOf(app, "turn.finished", 1));
+    expect(sdk.calls).toHaveLength(2);
+    expect(sdk.calls[1]?.resume).toBe("session-1");
+    expect(app.events.filter((event) => event.type === "turn.finished")).toHaveLength(2);
+  });
+});
+
+describe("queue after a restart", () => {
+  test("an idle thread with a queue that is not paused sends its next item", async () => {
+    const dataDir = freshDir("data");
+    const sdk = new FakeSdk(async (ctx) => result(ctx));
+    let app = await boot(dataDir, sdk);
+    const thread = await newThread(app, freshDir("project"));
+    // A server that went down between two turns: the thread idle, an item still queued.
+    await app.run(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          INSERT INTO queued_messages (id, thread_id, parts, created_at, position)
+          VALUES ('q1', ${thread.id}, ${JSON.stringify(text("pendente"))}, '2026-12-12T00:00:00.000Z', 1)
+        `;
+      }),
+    );
+    await app.close();
+
+    app = await boot(dataDir, sdk);
+    await waitFor(eventOf(app, "turn.finished"));
+    expect(promptTexts(sdk)).toEqual(["pendente"]);
+    const { messages, queue } = await detail(app, thread);
+    expect(queue).toEqual([]);
+    expect(messages).toMatchObject([{ role: "user", parts: text("pendente") }]);
+  });
+
+  test("a thread cut mid-turn comes back with its queue paused (interrupted); resume sends it", async () => {
+    const dataDir = freshDir("data");
+    const sdk = new FakeSdk(async (ctx) => {
+      if (promptTexts(sdk).at(-1) === "primeira") await new Promise(() => {});
+      result(ctx);
+    });
+    let app = await boot(dataDir, sdk);
+    const thread = await newThread(app, freshDir("project"));
+    await send(app, thread, "primeira");
+    await send(app, thread, "a");
+    await app.close();
+
+    app = await boot(dataDir, sdk);
+    expect(await queueOf(app, thread)).toMatchObject({ paused: true, pausedReason: "interrupted" });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sdk.prompts).toHaveLength(1);
+    await app.run(withOrch((o) => o.queueResume(thread.id)));
+    await waitFor(eventOf(app, "turn.finished"));
+    expect(promptTexts(sdk)).toEqual(["primeira", "a"]);
   });
 });
 
