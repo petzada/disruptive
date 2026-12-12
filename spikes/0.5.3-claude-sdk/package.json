@@ -1,0 +1,17 @@
+{
+  "name": "spike-0.5.3-claude-sdk",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun run spike.ts",
+    "typecheck": "tsc -p .",
+    "compile": "bun build --compile --target=bun-windows-x64 spike.ts --outfile dist/spike.exe"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.346"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}
