@@ -108,12 +108,23 @@ function ThreadWithReview(props: { readonly threadId: string }): JSX.Element {
   window.addEventListener("keydown", onKeyDown);
   onCleanup(() => window.removeEventListener("keydown", onKeyDown));
 
+  // The header keeps its own right-side items (e.g. the waiting chip); reserve room for the floating button.
+  let observer: ResizeObserver | undefined;
+  const measureEntry = (entry: HTMLDivElement) => {
+    if (typeof ResizeObserver === "undefined") return;
+    observer = new ResizeObserver(() => {
+      entry.parentElement?.style.setProperty("--review-entry-w", `${entry.offsetWidth}px`);
+    });
+    observer.observe(entry);
+  };
+  onCleanup(() => observer?.disconnect());
+
   return (
     <>
       <div class="thread-page" hidden={reviewing()}>
         <ThreadView threadId={props.threadId} />
         {/* Until the thread header (M1-03/M1-07) takes the button, it sits at the header's right end. */}
-        <div class="thread-review-entry">
+        <div class="thread-review-entry" ref={measureEntry}>
           <ReviewButton threadId={props.threadId} onOpen={() => setReviewing(true)} />
         </div>
       </div>
