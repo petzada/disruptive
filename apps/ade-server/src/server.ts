@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import * as Context from "effect/Context";
@@ -15,6 +15,9 @@ import { layerRoutes } from "./http.ts";
 import { layerLogging } from "./logging.ts";
 import { layerPersistence } from "./persistence/index.ts";
 import * as ProjectService from "./project/ProjectService.ts";
+import * as ClaudeTitleGenerator from "./textGeneration/ClaudeTitleGenerator.ts";
+import type { TitleGenerator } from "./textGeneration/TitleGenerator.ts";
+import * as ThreadService from "./thread/ThreadService.ts";
 
 export interface AppOptions {
   readonly now?: () => Date;
@@ -22,11 +25,18 @@ export interface AppOptions {
   readonly projects?: ProjectService.ProjectServiceOptions;
   /** Default owners, API URL, `fetch`... Defaults in `GitHubRepos`. */
   readonly github?: GitHubRepos.GitHubReposOptions;
+  /** Worktrees folder, git limits, title wait... Defaults in `ThreadService`. */
+  readonly threads?: ThreadService.ThreadServiceOptions;
+  /** Thread titles. Default: Claude (`claude-haiku-5-5`) through the installed Claude Code. */
+  readonly titleGenerator?: Layer.Layer<TitleGenerator>;
 }
 
-/** Domain services over the database: projects (and their live events) and GitHub. */
+/** Domain services over the database: projects (and their live events), threads and GitHub. */
 export const layerServices = (options: AppOptions = {}) =>
-  Layer.mergeAll(ProjectService.layer(options.projects), GitHubRepos.layer(options.github));
+  ThreadService.layer(options.threads).pipe(
+    Layer.provide(options.titleGenerator ?? ClaudeTitleGenerator.layer()),
+    Layer.provideMerge(Layer.mergeAll(ProjectService.layer(options.projects), GitHubRepos.layer(options.github))),
+  );
 
 /** TCP port of a listening address, if it has one. */
 export const portOf = (address: NetAddress.SocketAddress): number | undefined =>
@@ -83,7 +93,12 @@ export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
   });
   return layerLifecycleLog(config).pipe(
     Layer.provideMerge(layerServer(config)),
-    Layer.provideMerge(layerServices(options)),
+    Layer.provideMerge(
+      layerServices({
+        ...options,
+        threads: { worktreesDir: join(config.dataDir, "worktrees"), ...options.threads },
+      }),
+    ),
     Layer.provideMerge(layerPersistence(config.dataDir)),
     Layer.provideMerge(logging),
   );
