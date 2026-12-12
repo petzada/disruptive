@@ -116,10 +116,349 @@
   "thread": {
     "newTitle": "New thread",
     "newIn": "in {project}",
-    "newPlaceholder": "This is where you'll write the first message. The composer arrives in the next version.",
     "newNoProject": "Add a project to start a thread.",
-    "placeholder": "This thread's conversation shows up here in the next version.",
-    "notFound": "I couldn't find this thread."
+    "newHint": "Describe the task. The conversation gets its own worktree when the agent starts.",
+    "notFound": "I couldn't find this thread.",
+    "loadFailed": "I couldn't load this conversation.",
+    "loadFailedText": "The app server didn't answer in time. The conversation is still saved.",
+    "noServer": "No app server: the conversation shows up once it is running.",
+    "retry": "Try again",
+    "loading": "Loading the conversation",
+    "timeline": "Conversation",
+    "empty": "No messages yet. Write below to start.",
+    "agentName": "Claude Code",
+    "defaultModel": "Claude Code default",
+    "branch": "Branch of this thread",
+    "folder": "No worktree: straight in the project folder",
+    "who": {
+      "writing": "writing…",
+      "waiting": "waiting for you",
+      "meta": "{model} · {time}",
+      "time": "{time}"
+    },
+    "turnFoot": {
+      "tokens": {
+        "one": "{tokens} token",
+        "other": "{tokens} tokens"
+      },
+      "label": "Turn usage"
+    },
+    "duration": {
+      "ms": "{s}s",
+      "s": "{s}s",
+      "m": "{m}m {s}s",
+      "h": "{h}h {m}m"
+    },
+    "user": {
+      "showAll": "Show all",
+      "showLess": "Collapse",
+      "file": "Referenced file: {path}",
+      "image": "Attached image"
+    },
+    "thinking": {
+      "done": "Thought",
+      "live": "Thinking…",
+      "show": "Show the reasoning",
+      "hide": "Hide the reasoning"
+    },
+    "code": {
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyLabel": "Copy the code",
+      "showAll": {
+        "one": "Show all ({count} line)",
+        "other": "Show all ({count} lines)"
+      },
+      "showLess": "Collapse"
+    },
+    "tool": {
+      "one": {
+        "read": {
+          "done": "Read",
+          "running": "Reading"
+        },
+        "edit": {
+          "done": "Edited",
+          "running": "Editing"
+        },
+        "write": {
+          "done": "Created",
+          "running": "Creating"
+        },
+        "command": {
+          "done": "Ran",
+          "running": "Running"
+        },
+        "search": {
+          "done": "Searched",
+          "running": "Searching"
+        },
+        "web": {
+          "done": "Fetched",
+          "running": "Fetching"
+        },
+        "agent": {
+          "done": "Subagent",
+          "running": "Subagent"
+        },
+        "todo": {
+          "done": "Updated the task list",
+          "running": "Updating the task list"
+        },
+        "mcp": {
+          "done": "Used",
+          "running": "Using"
+        },
+        "other": {
+          "done": "Used",
+          "running": "Using"
+        }
+      },
+      "many": {
+        "read": {
+          "done": {
+            "one": "Read {count} file",
+            "other": "Read {count} files"
+          },
+          "running": {
+            "one": "Reading {count} file",
+            "other": "Reading {count} files"
+          }
+        },
+        "edit": {
+          "done": {
+            "one": "Edited {count} file",
+            "other": "Edited {count} files"
+          },
+          "running": {
+            "one": "Editing {count} file",
+            "other": "Editing {count} files"
+          }
+        },
+        "write": {
+          "done": {
+            "one": "Created {count} file",
+            "other": "Created {count} files"
+          },
+          "running": {
+            "one": "Creating {count} file",
+            "other": "Creating {count} files"
+          }
+        },
+        "command": {
+          "done": {
+            "one": "Ran {count} command",
+            "other": "Ran {count} commands"
+          },
+          "running": {
+            "one": "Running {count} command",
+            "other": "Running {count} commands"
+          }
+        },
+        "search": {
+          "done": {
+            "one": "Ran {count} search",
+            "other": "Ran {count} searches"
+          },
+          "running": {
+            "one": "Running {count} search",
+            "other": "Running {count} searches"
+          }
+        },
+        "web": {
+          "done": {
+            "one": "Fetched {count} page",
+            "other": "Fetched {count} pages"
+          },
+          "running": {
+            "one": "Fetching {count} page",
+            "other": "Fetching {count} pages"
+          }
+        },
+        "agent": {
+          "done": {
+            "one": "Opened {count} subagent",
+            "other": "Opened {count} subagents"
+          },
+          "running": {
+            "one": "Running {count} subagent",
+            "other": "Running {count} subagents"
+          }
+        },
+        "todo": {
+          "done": {
+            "one": "Updated the task list",
+            "other": "Updated the task list"
+          },
+          "running": {
+            "one": "Updating the task list",
+            "other": "Updating the task list"
+          }
+        },
+        "mcp": {
+          "done": {
+            "one": "Used {count} tool",
+            "other": "Used {count} tools"
+          },
+          "running": {
+            "one": "Using {count} tool",
+            "other": "Using {count} tools"
+          }
+        },
+        "other": {
+          "done": {
+            "one": "Used {count} tool",
+            "other": "Used {count} tools"
+          },
+          "running": {
+            "one": "Using {count} tool",
+            "other": "Using {count} tools"
+          }
+        }
+      },
+      "summary": {
+        "read": {
+          "one": "read {count} file",
+          "other": "read {count} files"
+        },
+        "edit": {
+          "one": "edited {count} file",
+          "other": "edited {count} files"
+        },
+        "write": {
+          "one": "created {count} file",
+          "other": "created {count} files"
+        },
+        "command": {
+          "one": "ran {count} command",
+          "other": "ran {count} commands"
+        },
+        "search": {
+          "one": "ran {count} search",
+          "other": "ran {count} searches"
+        },
+        "web": {
+          "one": "fetched {count} page",
+          "other": "fetched {count} pages"
+        },
+        "agent": {
+          "one": "opened {count} subagent",
+          "other": "opened {count} subagents"
+        },
+        "todo": {
+          "one": "updated the task list",
+          "other": "updated the task list"
+        },
+        "mcp": {
+          "one": "used {count} tool",
+          "other": "used {count} tools"
+        },
+        "other": {
+          "one": "used {count} tool",
+          "other": "used {count} tools"
+        }
+      },
+      "summaryJoin": ", ",
+      "summaryError": {
+        "one": "{count} failed",
+        "other": "{count} failed"
+      },
+      "now": "now",
+      "failed": "failed",
+      "running": "Running",
+      "done": "Done",
+      "error": "Failed",
+      "showDetail": "Show details",
+      "earlier": {
+        "one": "Show {count} earlier step",
+        "other": "Show {count} earlier steps"
+      },
+      "hideEarlier": "Hide earlier steps",
+      "output": "Output",
+      "noOutput": "No output.",
+      "input": "Input",
+      "showAll": {
+        "one": "Show all ({count} more line)",
+        "other": "Show all ({count} more lines)"
+      },
+      "showLess": "Show less"
+    },
+    "marker": {
+      "interrupted": "Stopped by you at {time}",
+      "compacted": "Conversation compacted at {time}",
+      "agentSwitched": "Agent switched at {time}",
+      "worktreeRemoved": "Worktree removed at {time}"
+    },
+    "error": {
+      "rate_limit": "Claude hit its usage limit.",
+      "auth": "Your Claude session expired.",
+      "overloaded": "Claude is overloaded right now.",
+      "not_installed": "Claude Code is not installed.",
+      "unknown": "Claude stopped with an error.",
+      "resetsAt": "Frees up at {time}.",
+      "resetsOn": "Frees up on {date}.",
+      "authHint": "Sign in again with claude login in the terminal and try once more.",
+      "installHint": "Install Claude Code and try again.",
+      "retry": "Try again"
+    },
+    "approval": {
+      "title": {
+        "command": "Claude Code wants to run a command",
+        "file-write": "Claude Code wants to change a file",
+        "tool": "Claude Code wants to use a tool",
+        "generic": "Claude Code wants to use a tool",
+        "question": "Claude Code has a question"
+      },
+      "pending": "waiting for you",
+      "approved": "Approved at {time}",
+      "denied": "Denied at {time}",
+      "soon": "Approving and denying here comes in the next version."
+    },
+    "working": {
+      "label": "Working",
+      "text": "Working… {duration}",
+      "slow": "Still working: {activity} ({duration})",
+      "thinking": "thinking",
+      "waiting": "Waiting for you for {duration}"
+    },
+    "jump": {
+      "label": "Jump to the end",
+      "unseen": {
+        "one": "Jump to the end · {count} new",
+        "other": "Jump to the end · {count} new"
+      }
+    },
+    "live": {
+      "working": "Claude Code is answering.",
+      "waiting": "Claude Code is waiting for you.",
+      "done": "Claude Code answered: {text}",
+      "stopped": "Claude Code stopped.",
+      "failed": "Claude Code stopped with an error: {text}"
+    },
+    "composer": {
+      "label": "Message",
+      "placeholder": "Message to Claude Code",
+      "placeholderBusy": "Message to Claude Code. It goes to the queue while it works.",
+      "placeholderNew": "Describe the task.",
+      "noServer": "No server: messages can't be sent right now.",
+      "noProject": "Open a project to start talking.",
+      "send": "Send",
+      "sendHint": "Send (Enter)",
+      "stop": "Stop",
+      "stopHint": "Stop (Esc twice)",
+      "queued": "Queued: {text}",
+      "queuedMore": {
+        "one": "+{count} queued",
+        "other": "+{count} queued"
+      }
+    },
+    "footer": {
+      "label": "Thread status",
+      "model": "Model: {model}",
+      "context": "Context used: {percent}%",
+      "contextTitle": "{used} of {window} tokens",
+      "lastTurn": "Last turn: {usage}"
+    }
   },
   "settings": {
     "title": "Settings",
