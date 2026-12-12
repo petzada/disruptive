@@ -162,7 +162,8 @@ describe("RPC over /ws", () => {
       title: "Título fixo",
       slug: "titulo-fixo",
       status: "idle",
-      workspace: { kind: "folder", path: folder },
+      // The project path is canonical (on the Windows runner the temp dir is an 8.3 short path).
+      workspace: { kind: "folder", path: project.path },
     });
     const renamed = await client.run((rpc) => rpc["thread.rename"]({ id: thread.id, title: "Login" }));
     expect(renamed.title).toBe("Login");
