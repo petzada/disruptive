@@ -75,8 +75,8 @@ Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 | files | `files.tree` | `{threadId, dir?}` → `{name, path, kind}[]` |
 | | `files.read` | `{threadId, path}` → `{content, encoding}` |
 | | `files.write` | `{threadId, path, content}` → `{}` |
-| diff | `diff.get` | `{threadId, base?: "merge-base"|"head"}` → `{files: {path, status, additions, deletions, patch}[]}` |
-| | `diff.discardFile` | `{threadId, path}` → `{}` |
+| diff | `diff.get` | `{threadId, base?: "merge-base"|"head", path?, patches?}` → `{base, baseSha, baseRef?, files: {path, status: "A"|"M"|"D"|"R", from?, additions, deletions, binary, patch?, truncated?}[]}` (erros: `NotFound`, `GitError`). Ver [Diff (1.5.1)](#diff-151) |
+| | `diff.discardFile` | `{threadId, path, from?}` → `{}` (descarta o que não foi commitado do arquivo; erros: `NotFound`, `GitError`, inclusive caminho fora da worktree) |
 | git | `git.status` | `{threadId}` → `{branch, ahead, behind, dirty, files: {path, status, from?}[], hasUpstream, hasRemote, pr?}` (erros: `NotFound`, `GitError`). Ver [Git (1.7.2)](#git-172) |
 | | `git.prepareShip` | `{threadId}` → `{branch, baseBranch, hasChanges, commitMessage?, prTitle, prBody, pr?, generated}`: os textos sugeridos para o popover, sem efeito colateral (erros: `NotFound`, `GitError`, `NoChanges`, `MergeConflict`) |
 | | `git.commit` | `{threadId, message?}` → `{sha, message}` (sem mensagem, ela é gerada; erros: `NotFound`, `GitError`, `NoChanges`, `HookFailed`, `MergeConflict`) |
@@ -118,7 +118,7 @@ O canal é o `ProjectEvents` (`apps/ade-server/src/project/ProjectEvents.ts`), u
 - `approval.requested` `{threadId, approval}`; `approval.resolved` `{threadId, approvalId, status}`
 - `turn.started` `{threadId, turnId}`; `turn.finished` `{threadId, turnId, outcome: "success"|"interrupted"|"error", usage?}` (todo turno que começou termina com ele); `turn.error` `{threadId, turnId, kind, message, retryable, resetsAt?}` (vem antes do `turn.finished` de um turno com erro, ou sozinho quando o turno nem começou, como sem Claude Code instalado)
 - `terminal.output` `{id, data}`; `terminal.exited` `{id, exitCode}`: chegam pelo stream `terminal.subscribe`, e não pelo `events.subscribe`. Terminais não são persistidos e a saída tem volume alto, então não ganham `seq` nem replay. A saída vem agrupada a cada ~12 ms.
-- `git.changed` `{threadId}` (debounce de 500 ms, a partir de um watcher da worktree)
+- `git.changed` `{threadId}`: a worktree mudou, a UI recarrega o diff. Efêmero (`seq: null`). Vem do watcher da worktree (debounce de 500 ms), depois de `turn.finished`, de `git.progress {step: "done"}` e de `diff.discardFile`. Ver [Diff (1.5.1)](#diff-151)
 - `git.progress` `{threadId, step: "staging"|"committing"|"pushing"|"pullRequest"|"done"|"failed"}`: passos do `git.shipIt`. Efêmero, como o `clone.progress` (`seq: null`)
 - `pr.updated` `{threadId, pr}` (polling do GitHub a cada 60 s enquanto há PR aberta)
 - `notification` `{level, titleKey, bodyKey, vars, threadId?}`: a UI decide se vira notificação do sistema (só com a janela sem foco)
@@ -182,6 +182,16 @@ Erros tipados com `_tag`: `NotFound`, `NotAFolder`, `GitError {stderr}`, `GitHub
   4. procura a PR aberta da branch (`GET /repos/{o}/{r}/pulls?head=o:dsr/<slug>&state=open`). Existe: atualiza só o título e o corpo enviados (`PATCH`; sem textos, fica como está). Não existe: cria (`POST`) com `base` = branch padrão do projeto (senão a do `baseRef`), `draft` opcional e os textos editados ou gerados;
   5. grava `pr = {number, url, state, checks}` na thread (`thread.updated`). Rate limit do GitHub vira `GitHubRateLimited`.
 - `git.commit`, `git.push` e `git.createPr` são os passos 2, 3 e 4 sozinhos (para o menu ▾).
+
+## Diff (1.5.1)
+- **Onde:** `apps/ade-server/src/diff/DiffService.ts` (e `diffGit.ts`, `worktreeWatcher.ts`). Serve threads com worktree e de pasta com git.
+- **Base:** `merge-base` (padrão) é `git merge-base HEAD origin/<padrão>` (o padrão do projeto; sem ele, o do `baseRef`); sem esse ref, o `baseRef` da thread; sem nenhum, `HEAD`. `baseRef` na resposta diz de onde veio. `head` compara só com o que não foi commitado. Repositório sem commits: a árvore vazia.
+- **Como:** `git diff <base>` num índice temporário (`GIT_INDEX_FILE`, cópia do índice real para aproveitar o cache de stat) onde `git add -A -N` marca os não rastreados como "intent to add". Resultado: exatamente o `git diff <base>` da worktree mais os arquivos novos não rastreados, respeitando o `.gitignore`, sem gravar blobs e sem tocar no índice real. Flags: `--no-ext-diff --no-textconv --no-color -M` (renomes detectados), `core.quotePath=false`. A lista sai de um `--raw --numstat -z` só.
+- **Arquivo:** `path` (com `/`), `status` A, M (inclui mudança de tipo), D ou R (com `from`), `additions`/`deletions` (0 em binário) e `binary`.
+- **Patch sob demanda:** sem `path` nem `patches`, só a lista. Com `path`, só aquele arquivo (o renome vem inteiro, com o caminho antigo) e o patch dele. Com `patches: true`, todos com patch. Limites: 512 Ki caracteres por arquivo (corta no fim de uma linha e marca `truncated`) e 8 Mi no total (um patch que não cabe no que sobrou fica de fora inteiro: sem `patch` e com `truncated`). Binário vem sem patch.
+- **`diff.discardFile`:** descarta o que não foi commitado. Arquivo que existe no `HEAD`: `git restore --source=HEAD --staged --worktree`. Arquivo novo (não rastreado ou só no índice): sai do índice e é apagado. Com `from` (renome), o caminho antigo é restaurado também. Mudanças já commitadas na branch não são desfeitas. Antes de tudo, cada caminho é validado: nada absoluto, `..`, `.git/`, NUL, nem link simbólico que saia da worktree (`GitError`). Pathspecs sempre `:(literal)`.
+- **Watcher (`git.changed`):** começa no primeiro `diff.get` da thread. `fs.watch` recursivo na worktree e, no git dir (que numa worktree fica fora dela), só `HEAD` e `index` (commit, checkout, stage). Ignora `.git/` interno; os caminhos de cada lote passam por `git check-ignore` e um lote só de ignorados não emite. Debounce de 500 ms (com espera máxima de 2 s sob escrita contínua). No máximo 16 worktrees observadas (sai a usada há mais tempo); a thread arquivada (`thread.updated` com `status: "archived"`) ou removida (`thread.removed`) solta o watcher, e o desligamento do servidor fecha todos.
+- **Fora daqui (por ora):** descartar hunks. A spec pede só descartar o arquivo.
 
 ## Persistência (SQLite)
 - `events(seq INTEGER PK, at, type, aggregate_id, payload JSON)`: só inserção, base do `events.subscribe`.

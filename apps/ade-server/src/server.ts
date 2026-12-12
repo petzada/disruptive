@@ -10,6 +10,7 @@ import type { NetAddress } from "effect/net";
 import * as Scope from "effect/Scope";
 
 import type { ServerConfig } from "./config.ts";
+import * as DiffService from "./diff/DiffService.ts";
 import * as GitService from "./git/GitService.ts";
 import { makeGitHubClient } from "./github/client.ts";
 import * as GitHubAuth from "./github/GitHubAuth.ts";
@@ -47,6 +48,8 @@ export interface AppOptions {
   readonly orchestrator?: Orchestrator.OrchestratorOptions;
   /** Git limits and generation wait of `git.*`. Defaults in `GitService`. */
   readonly git?: GitService.GitServiceOptions;
+  /** Git limits, debounce and patch limits of `diff.*`. Defaults in `DiffService`. */
+  readonly diff?: DiffService.DiffServiceOptions;
   /** Commit and PR texts. Default: Claude (`claude-haiku-5-5`) through the installed Claude Code. */
   readonly shipTextGenerator?: Layer.Layer<ShipTextGenerator>;
 }
@@ -77,6 +80,10 @@ export const layerServices = (options: AppOptions = {}) => {
   return Layer.mergeAll(
     Orchestrator.layer(options.orchestrator).pipe(Layer.provide(options.provider ?? ClaudeAdapter.layer())),
     git,
+    DiffService.layer({
+      ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
+      ...options.diff,
+    }),
   ).pipe(
     Layer.provideMerge(
       ThreadService.layer(options.threads).pipe(Layer.provide(options.titleGenerator ?? ClaudeTitleGenerator.layer())),
