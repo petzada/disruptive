@@ -107,6 +107,10 @@ export function Sidebar(): JSX.Element {
   // "A partir de uma issue" (spec m1/07): from the project menu or "Nova thread ▾".
   const ade = useAde();
   const [issuesFor, setIssuesFor] = createSignal<Project | undefined>(undefined);
+  /** After the menu that asked for it has closed (and given focus back), so the dialog keeps the focus. */
+  const openIssues = (project: Project | undefined) => {
+    if (project !== undefined) setTimeout(() => setIssuesFor(project), 0);
+  };
   const loadIssues = (query: string, page: number) => {
     const project = issuesFor();
     const client = ade.client;
@@ -203,7 +207,7 @@ export function Sidebar(): JSX.Element {
                 <MenuItem
                   icon="circle-dot"
                   disabled={activeProject() === undefined}
-                  onSelect={() => setIssuesFor(activeProject())}
+                  onSelect={() => openIssues(activeProject())}
                 >
                   {i18n.t("sidebar.fromIssue")}
                 </MenuItem>
@@ -332,7 +336,7 @@ export function Sidebar(): JSX.Element {
                   revealFolder:
                     actions.revealFolder === undefined ? undefined : (project) => actions.revealFolder?.(project.path),
                   remove: (project) => setRemoving(project),
-                  newFromIssue: (project) => setIssuesFor(project),
+                  newFromIssue: (project) => openIssues(project),
                   focusProject: (projectId) => setActiveProjectId(projectId),
                 }}
               />

@@ -58,6 +58,17 @@ export function IssuePicker(props: IssuePickerProps): JSX.Element {
   const [state, setState] = createStore<PickerState>(initial());
   /** Answers of older searches are dropped. */
   let generation = 0;
+  let searchInput: HTMLInputElement | undefined;
+
+  // The search field takes the focus once the dialog has settled (Kobalte moves it on open).
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (!open) return;
+      const timer = setTimeout(() => searchInput?.focus(), 50);
+      return () => clearTimeout(timer);
+    },
+  );
 
   const fetchPage = async (text: string, page: number) => {
     const mine = ++generation;
@@ -176,6 +187,9 @@ export function IssuePicker(props: IssuePickerProps): JSX.Element {
         <input
           type="search"
           class="issue-search-input"
+          ref={(element) => {
+            searchInput = element;
+          }}
           role="combobox"
           aria-label={i18n.t("issues.searchLabel")}
           aria-expanded={state.issues.length > 0 ? "true" : "false"}

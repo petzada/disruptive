@@ -254,6 +254,8 @@ export function ProjectTree(props: ProjectTreeProps): JSX.Element {
                 data-row-id={rowId()}
                 tabindex={tabStop() === rowId() ? 0 : -1}
                 onClick={(event) => {
+                  // Clicks inside the menu (a portal) bubble here through the component tree: not the row.
+                  if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
                   if (event.target instanceof Element && event.target.closest(".tree-menu") !== null) return;
                   props.handlers.setCollapsed(projectId(), node().expanded);
                 }}
@@ -300,7 +302,13 @@ export function ProjectTree(props: ProjectTreeProps): JSX.Element {
                     <Show when={props.handlers.newFromIssue}>
                       {(newFromIssue) => (
                         <>
-                          <MenuItem icon="circle-dot" onSelect={() => newFromIssue()(node().project)}>
+                          <MenuItem
+                            icon="circle-dot"
+                            onSelect={() => {
+                              setMenuFor(undefined);
+                              newFromIssue()(node().project);
+                            }}
+                          >
                             {props.t("sidebar.fromIssue")}
                           </MenuItem>
                           <MenuSeparator />
