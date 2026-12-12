@@ -1,0 +1,370 @@
+/*
+ * Casca do app (tela 01, design/screens/01-conversa-padrao.html): barra de título própria,
+ * sidebar | centro sobre o painel inferior | painel direito. Só tokens de @disruptive/tokens;
+ * as classes .sidebar, .sb-*, .main, .panel, .banner e .empty vêm de design/components.css.
+ */
+
+#root {
+  height: 100%;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Barra de título: a janela do Tauri não tem moldura. */
+.titlebar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: var(--control-h-lg);
+  padding-left: var(--space-3);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-divider);
+  user-select: none;
+}
+
+.titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Logo: o D é uma tela escura com o cursor anil (design/brand/). */
+.titlebar-mark {
+  width: var(--space-5);
+  height: var(--space-5);
+  flex: none;
+  background: url("../../../../design/brand/logo-mark.svg") center / contain no-repeat;
+}
+
+[data-theme="dark"] .titlebar-mark {
+  background-image: url("../../../../design/brand/logo-mark-dark.svg");
+}
+
+.titlebar-name {
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+}
+
+.titlebar-drag {
+  flex: 1;
+  align-self: stretch;
+}
+
+.titlebar-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-right: var(--space-2);
+}
+
+.titlebar-window {
+  display: flex;
+  align-self: stretch;
+}
+
+/* Botões de janela no padrão do Windows: largos, sem raio, o Fechar fica vermelho no hover. */
+.titlebar-button {
+  display: grid;
+  place-items: center;
+  width: calc(var(--control-h-lg) + var(--space-2));
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.titlebar-button:hover {
+  background: var(--color-tint-hover);
+  color: var(--color-text);
+}
+
+.titlebar-button:active {
+  background: var(--color-tint-pressed);
+}
+
+.titlebar-button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.titlebar-close:hover,
+.titlebar-close:active {
+  background: var(--color-danger-action);
+  color: var(--color-on-dark);
+}
+
+/* Indicador discreto da conexão com o ade-server. */
+.connection {
+  display: grid;
+  place-items: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+}
+
+.connection-dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-text-placeholder);
+}
+
+.connection[data-tone="ok"] .connection-dot {
+  background: var(--color-success);
+}
+
+.connection[data-tone="busy"] .connection-dot {
+  background: var(--color-warn);
+}
+
+.connection[data-tone="error"] .connection-dot {
+  background: var(--color-danger);
+}
+
+/* Faixa de erro do servidor (tela 01, estado "servidor caiu"). */
+.banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-small);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.banner.danger {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.banner b {
+  font-weight: var(--weight-medium);
+}
+
+.banner-spacer {
+  flex: 1;
+}
+
+.shell-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* Painel fechado: continua montado (o centro não remonta), só some com a divisória. */
+.shell-split.is-collapsed > .split-sized,
+.shell-split.is-collapsed > .split-handle {
+  display: none;
+}
+
+/* Sidebar */
+.sidebar {
+  height: 100%;
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sb-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-2);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar button.nav-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.sidebar .nav-item:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.sb-empty {
+  margin: var(--space-4) var(--space-2) 0;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-muted);
+}
+
+.sb-foot {
+  border-top: 1px solid var(--color-divider);
+  padding: var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sb-foot-spacer {
+  flex: 1;
+}
+
+/* Centro */
+.main {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-canvas);
+}
+
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.empty {
+  text-align: center;
+  max-width: 520px;
+  margin: 22vh auto 0;
+  padding: 0 var(--space-6);
+}
+
+.empty-ico {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-fill-1);
+  color: var(--color-text-muted);
+  display: grid;
+  place-items: center;
+}
+
+.empty-ico .ti {
+  font-size: 22px;
+}
+
+.empty-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  font-weight: var(--weight-medium);
+}
+
+.empty-text {
+  margin: 0;
+  color: var(--color-text-muted);
+  text-wrap: balance;
+}
+
+/* Painéis direito e inferior */
+.panel,
+.bottom-panel {
+  height: 100%;
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panel-head {
+  height: var(--control-h-lg);
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.panel-title {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.panel-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.panel-empty {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--color-text-muted);
+}
+
+/* Ajustes (provisório, até a tela 12) */
+.settings {
+  max-width: var(--layout-conversation);
+  margin: 0 auto;
+  padding: var(--space-6);
+}
+
+.settings-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.settings-back:hover {
+  color: var(--color-text);
+}
+
+.settings-back:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.settings-title {
+  margin: var(--space-4) 0 var(--space-6);
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  font-weight: var(--weight-medium);
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 360px;
+  padding-bottom: var(--space-6);
+  margin-bottom: var(--space-6);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.settings-section:last-child {
+  border-bottom: 0;
+}
+
+.settings-subtitle {
+  margin: 0;
+  font-size: var(--text-subtitle);
+  line-height: var(--leading-subtitle);
+  font-weight: var(--weight-medium);
+}
+
+.settings-section p {
+  margin: 0;
+}
+
+.settings-attribution {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-muted);
+}

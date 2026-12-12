@@ -1,9 +1,13 @@
 import "@disruptive/tokens/tokens.css";
 import "@disruptive/tokens/fonts.css";
 import "@disruptive/ui/styles.css";
-import { I18nProvider } from "@disruptive/i18n";
+import "./shell/shell.css";
+import { createI18n, I18nProvider } from "@disruptive/i18n";
 import { render } from "@solidjs/web";
+
 import { App } from "./App.tsx";
+import { AdeProvider } from "./lib/ade/index.ts";
+import { applyInitialTheme, createPrefs, initialLocale, PrefsProvider } from "./lib/prefs/context.ts";
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("#root is missing from index.html");
@@ -13,10 +17,19 @@ if (root === null) throw new Error("#root is missing from index.html");
 if (import.meta.env.DEV && location.hash.startsWith("#/dev/gallery")) {
   void import("./dev/gallery.tsx").then((gallery) => gallery.mount(root));
 } else {
+  // Before the first render, so the page never shows the wrong theme or language.
+  applyInitialTheme();
+  const i18n = createI18n({ locale: initialLocale() });
+  document.documentElement.lang = i18n.locale();
+  const prefs = createPrefs(i18n);
   render(
     () => (
-      <I18nProvider>
-        <App />
+      <I18nProvider i18n={i18n}>
+        <PrefsProvider prefs={prefs} i18n={i18n}>
+          <AdeProvider>
+            <App />
+          </AdeProvider>
+        </PrefsProvider>
       </I18nProvider>
     ),
     root,

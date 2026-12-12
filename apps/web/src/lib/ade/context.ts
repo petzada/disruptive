@@ -1,6 +1,7 @@
 /**
- * Solid binding of the ade-server client: `<AdeProvider>` and `useAde()`, with the connection state
- * and `server.info` as signals. The client itself (`@disruptive/contracts/client`) has no UI.
+ * Solid binding of the ade-server client: `<AdeProvider>` and `useAde()`, with the connection state,
+ * the last failure and `server.info` as signals. The client itself (`@disruptive/contracts/client`)
+ * has no UI.
  */
 import type { ServerInfo } from "@disruptive/contracts";
 import { type AdeClient, type ConnectionState, createAdeClient } from "@disruptive/contracts/client";
@@ -16,20 +17,29 @@ import {
 
 import { type AdeSource, followRestarts, resolveAdeSource } from "./source.ts";
 
+/** The client's states, plus `unavailable`: there is no server to connect to (web dev without `VITE_ADE_URL`). */
+export type AdeStatus = ConnectionState | "unavailable";
+
 export interface Ade {
-  readonly client: AdeClient;
-  /** `connecting`, `open`, `reconnecting` or `closed`. */
-  readonly state: Accessor<ConnectionState>;
+  /** Undefined when there is no server to connect to. */
+  readonly client: AdeClient | undefined;
+  /** `connecting`, `open`, `reconnecting`, `closed` or `unavailable`. */
+  readonly state: Accessor<AdeStatus>;
   /** Last `server.info`, read again on every (re)connection. Undefined until the first answer. */
   readonly serverInfo: Accessor<ServerInfo | undefined>;
+  /** Why the server gave up (sidecar `ade-failed`). Cleared when it is ready again or on `retry()`. */
+  readonly failure: Accessor<string | undefined>;
+  /** Clears the failure and dials again right away, with the backoff reset. */
+  readonly retry: () => void;
 }
 
 export const AdeContext = createContext<Ade>();
 
-/** Follows `client` with signals for as long as the current owner lives. */
-export function createAde(client: AdeClient): Ade {
-  const [state, setState] = createSignal<ConnectionState>(client.state.get());
+/** Follows `client` (and, when given, the failures of `source`) with signals for as long as the current owner lives. */
+export function createAde(client: AdeClient, source?: AdeSource): Ade {
+  const [state, setState] = createSignal<AdeStatus>(client.state.get());
   const [serverInfo, setServerInfo] = createSignal<ServerInfo | undefined>(undefined);
+  const [failure, setFailure] = createSignal<string | undefined>(undefined);
   let disposed = false;
 
   const refreshInfo = () => {
@@ -43,17 +53,47 @@ export function createAde(client: AdeClient): Ade {
     );
   };
 
-  const stop = client.state.subscribe((next) => {
+  const stopState = client.state.subscribe((next) => {
     setState(next);
-    if (next === "open") refreshInfo();
+    if (next === "open") {
+      setFailure(undefined);
+      refreshInfo();
+    }
   });
   if (client.state.get() === "open") refreshInfo();
 
+  const stopReady = source?.onReady?.(() => setFailure(undefined));
+  const stopFailed = source?.onFailed?.((reason) => {
+    if (!disposed) setFailure(reason);
+  });
+
   onCleanup(() => {
     disposed = true;
-    stop();
+    stopState();
+    stopReady?.();
+    stopFailed?.();
   });
-  return { client, state, serverInfo };
+  return {
+    client,
+    state,
+    serverInfo,
+    failure,
+    retry: () => {
+      setFailure(undefined);
+      client.reconnect();
+    },
+  };
+}
+
+/** No server to talk to: the shell still renders, with the connection shown as unavailable. */
+function unavailableAde(): Ade {
+  return {
+    client: undefined,
+    state: () => "unavailable",
+    serverInfo: () => undefined,
+    failure: () => undefined,
+    retry: () => {},
+  };
 }
 
 export interface AdeProviderProps {
@@ -67,24 +107,23 @@ export interface AdeProviderProps {
 /** Makes the ade-server connection available to `useAde()` in the subtree. */
 export function AdeProvider(props: AdeProviderProps): SolidElement {
   const given = props.client;
-  let client: AdeClient;
-  if (given === undefined) {
-    const source = props.source ?? resolveAdeSource();
-    if (source === undefined) {
-      throw new Error("No ade-server to connect to: run inside the desktop shell or set VITE_ADE_URL.");
-    }
+  const source = props.source ?? (given === undefined ? resolveAdeSource() : undefined);
+  let ade: Ade;
+  if (given !== undefined) {
+    ade = createAde(given, source);
+  } else if (source === undefined) {
+    ade = unavailableAde();
+  } else {
     const created = createAdeClient({ endpoint: source.endpoint });
     const stopFollowing = followRestarts(created, source);
     onCleanup(() => {
       stopFollowing();
       void created.close();
     });
-    client = created;
-  } else {
-    client = given;
+    ade = createAde(created, source);
   }
   return createComponent(AdeContext, {
-    value: createAde(client),
+    value: ade,
     get children() {
       return props.children;
     },
