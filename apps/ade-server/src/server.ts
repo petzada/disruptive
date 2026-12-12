@@ -10,6 +10,7 @@ import type { NetAddress } from "effect/net";
 import * as Scope from "effect/Scope";
 
 import type { ServerConfig } from "./config.ts";
+import * as GitService from "./git/GitService.ts";
 import { makeGitHubClient } from "./github/client.ts";
 import * as GitHubAuth from "./github/GitHubAuth.ts";
 import * as GitHubRepos from "./github/GitHubRepos.ts";
@@ -18,7 +19,9 @@ import { layerRoutes } from "./http.ts";
 import { layerLogging } from "./logging.ts";
 import { layerPersistence } from "./persistence/index.ts";
 import * as ProjectService from "./project/ProjectService.ts";
+import * as ClaudeShipTextGenerator from "./textGeneration/ClaudeShipTextGenerator.ts";
 import * as ClaudeTitleGenerator from "./textGeneration/ClaudeTitleGenerator.ts";
+import type { ShipTextGenerator } from "./textGeneration/ShipTextGenerator.ts";
 import type { TitleGenerator } from "./textGeneration/TitleGenerator.ts";
 import * as ThreadService from "./thread/ThreadService.ts";
 
@@ -34,10 +37,14 @@ export interface AppOptions {
   readonly threads?: ThreadService.ThreadServiceOptions;
   /** Thread titles. Default: Claude (`claude-haiku-5-5`) through the installed Claude Code. */
   readonly titleGenerator?: Layer.Layer<TitleGenerator>;
+  /** Git limits and generation wait of `git.*`. Defaults in `GitService`. */
+  readonly git?: GitService.GitServiceOptions;
+  /** Commit and PR texts. Default: Claude (`claude-haiku-5-5`) through the installed Claude Code. */
+  readonly shipTextGenerator?: Layer.Layer<ShipTextGenerator>;
 }
 
 /**
- * Domain services over the database: projects (and their live events), threads and GitHub. One
+ * Domain services over the database: projects (and their live events), threads, git and GitHub. One
  * GitHub client and one keyring are shared, so a token saved by `github.setToken` is seen by
  * `github.listRepos` and `project.clone` at once.
  */
@@ -51,7 +58,15 @@ export const layerServices = (options: AppOptions = {}) => {
       ...(github.fetch === undefined ? {} : { fetch: github.fetch }),
     });
   const projects = options.projects ?? {};
-  return ThreadService.layer(options.threads).pipe(
+  const gitOptions = options.git ?? {};
+  return GitService.layer({
+    ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
+    ...gitOptions,
+    client: gitOptions.client ?? client,
+    token: { keyring, ...(github.token ?? {}), ...(gitOptions.token ?? {}) },
+  }).pipe(
+    Layer.provide(options.shipTextGenerator ?? ClaudeShipTextGenerator.layer()),
+    Layer.provideMerge(ThreadService.layer(options.threads)),
     Layer.provide(options.titleGenerator ?? ClaudeTitleGenerator.layer()),
     Layer.provideMerge(
       Layer.mergeAll(

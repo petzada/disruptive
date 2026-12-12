@@ -103,6 +103,13 @@
     "ProviderNotInstalled": "Esse agente não está instalado.",
     "ProviderNotLoggedIn": "Você não entrou nesse agente. Faça login e tente de novo.",
     "WorktreeDirty": "A worktree tem mudanças que ainda não foram salvas.",
-    "Busy": "Ainda estou ocupado com outra tarefa. Tente de novo em instantes."
+    "Busy": "Ainda estou ocupado com outra tarefa. Tente de novo em instantes.",
+    "NoChanges": "Não há mudanças para enviar.",
+    "NoRemote": "Este repositório não tem o remoto origin. Adicione um remoto para enviar as mudanças.",
+    "PushNonFastForward": "O remoto tem commits que esta branch ainda não tem. Faça pull ou rebase e envie de novo.\n{stderr}",
+    "PushRejected": "O remoto recusou o push: {stderr}",
+    "HookFailed": "O hook {hook} falhou:\n{output}",
+    "MergeConflict": "Há conflitos para resolver em: {files}",
+    "GitHubRateLimited": "O GitHub limitou as chamadas à API. Tente de novo mais tarde. {resetAt}"
   }
 }

@@ -11,6 +11,7 @@ import { HttpServerRequest, type HttpServerResponse } from "effect/http";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 
+import { GitService } from "./git/GitService.ts";
 import { GitHubAuth } from "./github/GitHubAuth.ts";
 import { GitHubRepos } from "./github/GitHubRepos.ts";
 import { ProjectService } from "./project/ProjectService.ts";
@@ -24,6 +25,7 @@ export const rpcHandlers = (info: ServerInfo) =>
     const github = yield* GitHubRepos;
     const githubAuth = yield* GitHubAuth;
     const threads = yield* ThreadService;
+    const git = yield* GitService;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
       "project.list": () => projects.list,
@@ -42,6 +44,12 @@ export const rpcHandlers = (info: ServerInfo) =>
       "thread.rename": (input) => threads.rename(input),
       "thread.setPermissionMode": (input) => threads.setPermissionMode(input),
       "thread.setModel": (input) => threads.setModel(input),
+      "git.status": ({ threadId }) => git.status(threadId),
+      "git.prepareShip": ({ threadId }) => git.prepareShip(threadId),
+      "git.commit": (input) => git.commit(input),
+      "git.push": ({ threadId }) => git.push(threadId).pipe(Effect.as({})),
+      "git.createPr": (input) => git.createPr(input),
+      "git.shipIt": (input) => git.shipIt(input),
     });
   });
 

@@ -27,6 +27,13 @@ describe("catalog parity", () => {
       "ProviderNotLoggedIn",
       "WorktreeDirty",
       "Busy",
+      "NoChanges",
+      "NoRemote",
+      "PushNonFastForward",
+      "PushRejected",
+      "HookFailed",
+      "MergeConflict",
+      "GitHubRateLimited",
     ]) {
       expect(keys).toContain(`errors.${tag}`);
     }

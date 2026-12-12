@@ -29,6 +29,7 @@ import {
   type Thread,
   type ThreadDetail,
   type ThreadIssue,
+  type ThreadPr,
   type ThreadStatus,
   type ThreadWorkspace,
 } from "@disruptive/contracts";
@@ -112,6 +113,8 @@ export interface ThreadServiceShape {
     readonly model: string;
     readonly effort?: string;
   }) => Effect.Effect<Thread, NotFound>;
+  /** Records the PR of the thread (`git.shipIt`), or clears it with `null`. Sends `thread.updated`. */
+  readonly setPr: (input: { readonly id: string; readonly pr: ThreadPr | null }) => Effect.Effect<Thread, NotFound>;
 }
 
 export class ThreadService extends Context.Service<ThreadService, ThreadServiceShape>()(
@@ -448,7 +451,24 @@ export const make = (options: ThreadServiceOptions = {}) =>
         return row.model === input.model && row.effort === effort ? row : { ...row, model: input.model, effort };
       }).pipe(Effect.withSpan("ThreadService.setModel"));
 
-    return ThreadService.of({ list, create, get, rename, setPermissionMode, setModel });
+    const setPr: ThreadServiceShape["setPr"] = (input) =>
+      Effect.gen(function* () {
+        const row = yield* selectThread(input.id);
+        if (!row) return yield* Effect.fail(new NotFound());
+        const pr = input.pr === null ? null : JSON.stringify(input.pr);
+        if (pr === row.pr) return toThread(row);
+        const next: ThreadRow = { ...row, pr, updated_at: yield* nowIso };
+        return yield* commit(
+          sql`UPDATE threads SET pr = ${next.pr}, updated_at = ${next.updated_at} WHERE id = ${next.id}`.pipe(
+            Effect.orDie,
+            Effect.as(next),
+          ),
+          (saved) => ({ type: "thread.updated", payload: { thread: toThread(saved) } }),
+          next.id,
+        ).pipe(Effect.map(toThread));
+      }).pipe(Effect.withSpan("ThreadService.setPr"));
+
+    return ThreadService.of({ list, create, get, rename, setPermissionMode, setModel, setPr });
   });
 
 /** `ThreadService` over the database, the event store, the projects and a `TitleGenerator`. */
