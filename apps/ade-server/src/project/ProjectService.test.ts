@@ -13,6 +13,7 @@ import * as PubSub from "effect/PubSub";
 import * as References from "effect/References";
 import * as TestClock from "effect/testing/TestClock";
 
+import { memoryTokenStore } from "../github/keyring.ts";
 import { EventStore } from "../persistence/EventStore.ts";
 import { layerServices } from "../persistence/index.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
@@ -331,6 +332,20 @@ describe("project.clone", () => {
     );
     expect(failureTag(exit)).toBe("GitHubAuthMissing");
   });
+
+  test("uses the token pasted in the keyring when env and gh have none", async () => {
+    const parent = freshDir("keyring-auth");
+    const exit = await run(
+      withProjects((projects) => projects.clone({ repo: "petzada/app", parentDir: parent })),
+      {
+        cloneUrl: () => pathToFileURL(join(base, "missing-remote.git")).href,
+        token: { env: {}, ghToken: async () => null, keyring: memoryTokenStore(SECRET) },
+      },
+    );
+    // The token was found (no GitHubAuthMissing); the clone itself fails on the missing remote.
+    expect(failureTag(exit)).toBe("GitError");
+    expect(JSON.stringify(exit)).not.toContain(SECRET);
+  }, 60_000);
 
   test("a failing clone is a GitError; an invalid repo name too", async () => {
     const parent = freshDir("broken");

@@ -11,6 +11,7 @@ import { HttpServerRequest, type HttpServerResponse } from "effect/http";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 
+import { GitHubAuth } from "./github/GitHubAuth.ts";
 import { GitHubRepos } from "./github/GitHubRepos.ts";
 import { ProjectService } from "./project/ProjectService.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
@@ -21,6 +22,7 @@ export const rpcHandlers = (info: ServerInfo) =>
   Effect.gen(function* () {
     const projects = yield* ProjectService;
     const github = yield* GitHubRepos;
+    const githubAuth = yield* GitHubAuth;
     const threads = yield* ThreadService;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
@@ -31,6 +33,9 @@ export const rpcHandlers = (info: ServerInfo) =>
       "project.update": (input) => projects.update(input),
       "project.remove": ({ id }) => projects.remove(id).pipe(Effect.as({})),
       "github.listRepos": ({ owner }) => github.listRepos(owner),
+      "github.authStatus": () => githubAuth.status,
+      "github.setToken": ({ token }) => githubAuth.setToken(token),
+      "github.clearToken": () => githubAuth.clearToken,
       "thread.list": (input) => threads.list(input),
       "thread.create": (input) => threads.create(input),
       "thread.get": ({ id }) => threads.get(id),

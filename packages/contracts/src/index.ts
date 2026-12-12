@@ -16,7 +16,16 @@ export {
   ProviderNotLoggedIn,
   WorktreeDirty,
 } from "./errors.ts";
-export { GitHubListReposRpc, GitHubRepo, GitHubRpcs } from "./groups/github.ts";
+export {
+  GitHubAuthSource,
+  GitHubAuthStatus,
+  GitHubAuthStatusRpc,
+  GitHubClearTokenRpc,
+  GitHubListReposRpc,
+  GitHubRepo,
+  GitHubRpcs,
+  GitHubSetTokenRpc,
+} from "./groups/github.ts";
 export {
   ClonePhase,
   CloneProgress,

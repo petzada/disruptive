@@ -10,7 +10,10 @@ import type { NetAddress } from "effect/net";
 import * as Scope from "effect/Scope";
 
 import type { ServerConfig } from "./config.ts";
+import { makeGitHubClient } from "./github/client.ts";
+import * as GitHubAuth from "./github/GitHubAuth.ts";
 import * as GitHubRepos from "./github/GitHubRepos.ts";
+import { defaultTokenStore, type TokenStore } from "./github/keyring.ts";
 import { layerRoutes } from "./http.ts";
 import { layerLogging } from "./logging.ts";
 import { layerPersistence } from "./persistence/index.ts";
@@ -25,18 +28,40 @@ export interface AppOptions {
   readonly projects?: ProjectService.ProjectServiceOptions;
   /** Default owners, API URL, `fetch`... Defaults in `GitHubRepos`. */
   readonly github?: GitHubRepos.GitHubReposOptions;
+  /** Keyring with the pasted GitHub token. Default: the Credential Manager on Windows. */
+  readonly keyring?: TokenStore;
   /** Worktrees folder, git limits, title wait... Defaults in `ThreadService`. */
   readonly threads?: ThreadService.ThreadServiceOptions;
   /** Thread titles. Default: Claude (`claude-haiku-5-5`) through the installed Claude Code. */
   readonly titleGenerator?: Layer.Layer<TitleGenerator>;
 }
 
-/** Domain services over the database: projects (and their live events), threads and GitHub. */
-export const layerServices = (options: AppOptions = {}) =>
-  ThreadService.layer(options.threads).pipe(
+/**
+ * Domain services over the database: projects (and their live events), threads and GitHub. One
+ * GitHub client and one keyring are shared, so a token saved by `github.setToken` is seen by
+ * `github.listRepos` and `project.clone` at once.
+ */
+export const layerServices = (options: AppOptions = {}) => {
+  const keyring = options.keyring ?? defaultTokenStore();
+  const github = options.github ?? {};
+  const client =
+    github.client ??
+    makeGitHubClient({
+      ...(github.apiUrl === undefined ? {} : { apiUrl: github.apiUrl }),
+      ...(github.fetch === undefined ? {} : { fetch: github.fetch }),
+    });
+  const projects = options.projects ?? {};
+  return ThreadService.layer(options.threads).pipe(
     Layer.provide(options.titleGenerator ?? ClaudeTitleGenerator.layer()),
-    Layer.provideMerge(Layer.mergeAll(ProjectService.layer(options.projects), GitHubRepos.layer(options.github))),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        ProjectService.layer({ ...projects, token: { keyring, ...(projects.token ?? {}) } }),
+        GitHubRepos.layer({ ...github, client, token: { keyring, ...(github.token ?? {}) } }),
+        GitHubAuth.layer({ client, keyring, ...(github.token === undefined ? {} : { token: github.token }) }),
+      ),
+    ),
   );
+};
 
 /** TCP port of a listening address, if it has one. */
 export const portOf = (address: NetAddress.SocketAddress): number | undefined =>
