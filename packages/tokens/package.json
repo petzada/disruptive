@@ -5,11 +5,21 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./tokens.css": "./tokens.css",
+    "./fonts.css": "./fonts.css"
   },
+  "sideEffects": [
+    "*.css"
+  ],
   "scripts": {
     "dev": "echo \"@disruptive/tokens: dev ainda não configurado\"",
     "build": "echo \"@disruptive/tokens: build ainda não configurado\"",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "gen": "bun ../../scripts/gen-tokens.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1"
   }
 }

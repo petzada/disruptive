@@ -1,0 +1,17 @@
+# Finais de linha LF em todo texto, inclusive no Windows (o Biome reprova CRLF).
+* text=auto eol=lf
+
+# Binários
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.wasm binary
+*.exe binary
+*.msi binary
