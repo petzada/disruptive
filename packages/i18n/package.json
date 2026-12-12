@@ -5,11 +5,16 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./pt-BR.json": "./pt-BR.json",
+    "./en.json": "./en.json"
   },
   "scripts": {
     "dev": "echo \"@disruptive/i18n: dev ainda não configurado\"",
     "build": "echo \"@disruptive/i18n: build ainda não configurado\"",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "solid-js": "^2.0.5"
   }
 }

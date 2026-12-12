@@ -1,0 +1,58 @@
+{
+  "app": {
+    "name": "disruptive"
+  },
+  "shell": {
+    "newProject": "New project",
+    "projectCount": {
+      "one": "{count} project",
+      "other": "{count} projects"
+    },
+    "panels": {
+      "sidebar": "Sidebar",
+      "right": "Right panel",
+      "bottom": "Bottom panel",
+      "show": "Show {panel}",
+      "hide": "Hide {panel}"
+    },
+    "window": {
+      "minimize": "Minimize",
+      "maximize": "Maximize",
+      "restore": "Restore",
+      "close": "Close"
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "theme": {
+      "label": "Theme",
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "language": {
+      "label": "Language",
+      "system": "System language",
+      "ptBR": "Português (Brasil)",
+      "en": "English"
+    },
+    "about": {
+      "title": "About",
+      "appVersion": "App version: {version}",
+      "serverVersion": "Server version: {version}",
+      "attribution": "Based on agentes.chat by AGENTESCHAT, LLC"
+    }
+  },
+  "errors": {
+    "unknown": "Something went wrong. Try again.",
+    "NotFound": "Not found.",
+    "NotAFolder": "This path is not a folder.",
+    "GitError": "git failed: {stderr}",
+    "GitHubAuthMissing": "Connect your GitHub account to continue.",
+    "GitHubError": "GitHub returned error {status}: {message}",
+    "ProviderNotInstalled": "This agent is not installed.",
+    "ProviderNotLoggedIn": "You are not signed in to this agent. Sign in and try again.",
+    "WorktreeDirty": "The worktree has changes that are not saved yet.",
+    "Busy": "Still busy with another task. Try again in a moment."
+  }
+}
