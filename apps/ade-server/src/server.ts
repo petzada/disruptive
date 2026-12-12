@@ -25,7 +25,8 @@ import * as ProjectService from "./project/ProjectService.ts";
 import * as ClaudeAdapter from "./provider/claude/ClaudeAdapter.ts";
 import type { ProviderAdapter } from "./provider/ProviderAdapter.ts";
 import * as PrWatcher from "./prWatch/PrWatcher.ts";
-import { layerTerminalManagerBun } from "./terminal/index.ts";
+import * as SettingsService from "./settings/Settings.ts";
+import { layerTerminalManagerBun, resolveDefaultShell } from "./terminal/index.ts";
 import * as ClaudeShipTextGenerator from "./textGeneration/ClaudeShipTextGenerator.ts";
 import * as ClaudeTitleGenerator from "./textGeneration/ClaudeTitleGenerator.ts";
 import type { ShipTextGenerator } from "./textGeneration/ShipTextGenerator.ts";
@@ -62,6 +63,8 @@ export interface AppOptions {
   readonly lifecycle?: ThreadLifecycle.ThreadLifecycleOptions;
   /** PR watch: interval, `onPrMerged` hook... Defaults in `PrWatcher`. */
   readonly prWatch?: PrWatcher.PrWatchOptions;
+  /** Ajustes: how a shell is found on the PATH (validation). Default `Bun.which`. */
+  readonly settings?: Pick<SettingsService.SettingsOptions, "which">;
 }
 
 /**
@@ -188,6 +191,17 @@ export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
       if (callerHook !== undefined) await callerHook(threadId);
     },
   };
+  // Ajustes (1.8.2): read from the database before the services, which consult them when they act.
+  const cloneDir = options.projects?.defaultCloneDir ?? ProjectService.defaultCloneDir();
+  const settings = SettingsService.layer({
+    ...options.settings,
+    defaults: {
+      worktreesDir: threads.worktreesDir,
+      cloneDir,
+      detectRoots: options.projects?.detectRoots ?? ProjectService.defaultDetectRoots(cloneDir),
+      terminalShell: resolveDefaultShell().shell,
+    },
+  });
   return layerLifecycleLog(config).pipe(
     Layer.provideMerge(layerServer(config)),
     Layer.provideMerge(merged.bind),
@@ -207,6 +221,7 @@ export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
         orchestrator: { attachmentsDir: join(config.dataDir, "attachments"), ...options.orchestrator },
       }),
     ),
+    Layer.provideMerge(settings),
     Layer.provideMerge(layerPersistence(config.dataDir)),
     Layer.provideMerge(logging),
   );
