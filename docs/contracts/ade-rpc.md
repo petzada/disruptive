@@ -7,7 +7,7 @@ Base: o contrato do T3 (`T3/packages/contracts/src/{rpc,orchestrationV2}.ts`), p
 ## Transporte (0.4.3)
 - **Endpoint:** `ws://127.0.0.1:<port>/ws?token=<token>`. O token é conferido em tempo constante antes do upgrade (401 sem ele) e nunca vai para logs.
 - **Serialização:** JSON (`RpcSerialization.layerJson`). O heartbeat do servidor (`{"_tag":"Pong"}` a cada 20 s ocioso) e o ping do cliente já são texto JSON, o socket é só de loopback (o msgpack não economiza nada que importe) e os frames ficam legíveis no devtools.
-- **Código:** um arquivo por grupo em `packages/contracts/src/groups/` (hoje só `server.ts`), unidos em `AdeRpcGroup` (`src/rpc.ts`). Erros em `src/errors.ts`.
+- **Código:** um arquivo por grupo em `packages/contracts/src/groups/` (hoje `server.ts`, `project.ts` e `github.ts`), unidos em `AdeRpcGroup` (`src/rpc.ts`). Erros em `src/errors.ts`.
 - **Cliente:** `@disruptive/contracts/client`, sem UI e sem framework: `createAdeClient({ endpoint: {url, token} | () => Promise<{url, token}> })` expõe o cliente RPC e o estado da conexão (`connecting | open | reconnecting | closed`) como um observável simples. Reconecta sozinho com backoff exponencial (250 ms, dobrando, teto de 5 s), relendo o endpoint a cada tentativa. A ligação com Solid (`useAde()`) e a origem de `{port, token}` (comando `ade_connection` e evento `ade-restarted` do Tauri, ou `VITE_ADE_URL` em dev web) ficam em `apps/web/src/lib/ade/`.
 
 ## Modelo
@@ -37,12 +37,12 @@ Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 |---|---|---|
 | server | `server.info` | `{}` → `{version, dataDir, platform}` (`version` do package.json do servidor, `dataDir` já resolvido, `platform` = `process.platform`) |
 | project | `project.list` | `{}` → `Project[]` |
-| | `project.addFolder` | `{path}` → `Project` (erro: `NotAFolder`) |
-| | `project.clone` | `{repo: "owner/name", parentDir?}` → `Project` (progresso via evento `clone.progress`) |
+| | `project.addFolder` | `{path}` → `Project` (erro: `NotAFolder`). Idempotente: a mesma pasta (no Windows, sem diferenciar maiúsculas nem `/` e `\`) devolve o projeto existente |
+| | `project.clone` | `{repo: "owner/name", parentDir?}` → `Project` (progresso via evento `clone.progress`; erros: `GitHubAuthMissing`, `GitError`, `NotAFolder`). Destino `<parentDir ou C:\dev>/<name>`; se já houver um clone lá, só adiciona |
 | | `project.detect` | `{roots?: string[]}` → `{path, name, remoteUrl?}[]` (ignora os já adicionados) |
-| | `project.update` | `{id, pinned?, collapsed?, name?, permissionModeDefault?}` → `Project` |
-| | `project.remove` | `{id}` → `{}` (não apaga nada do disco) |
-| github | `github.listRepos` | `{owner?}` → `{fullName, private, updatedAt}[]` |
+| | `project.update` | `{id, pinned?, collapsed?, name?, permissionModeDefault?}` → `Project` (erro: `NotFound`; nome vazio volta ao nome da pasta) |
+| | `project.remove` | `{id}` → `{}` (erro: `NotFound`; não apaga nada do disco) |
+| github | `github.listRepos` | `{owner?}` → `{fullName, private, updatedAt}[]`, do mais recente ao mais antigo (erros: `GitHubAuthMissing`, `GitHubError`). Sem `owner`, junta `petzada` e `marct-tecnologia` |
 | | `github.listIssues` | `{projectId, query?}` → `{number, title, url, labels}[]` |
 | thread | `thread.list` | `{projectId, includeArchived?}` → `Thread[]` |
 | | `thread.create` | `{projectId, text?, parts?, mode?: "worktree"|"folder", issueNumber?}` → `Thread` |
@@ -84,7 +84,10 @@ Ainda não implementado (M1): o stream precisa de uma cauda ao vivo sobre o `Eve
 
 Cada evento tem `{seq, at, type, ...}`. A UI guarda o último `seq` e, ao reconectar, pede `events.subscribe({fromSeq})`.
 
-- `project.updated` `{project}`; `project.removed` `{id}`; `clone.progress` `{repo, percent, phase}`
+- `project.added` `{project}`; `project.updated` `{project}`; `project.removed` `{id}`: gravados no `EventStore` (com `seq`) na mesma transação da tabela `projects`
+- `clone.progress` `{repo, percent, phase}`: `percent` é o clone inteiro (0 a 100) e `phase` é `starting | counting | receiving | resolving | checkout | done | failed`. Efêmero: não é gravado, vem com `seq: null` e não é reenviado ao reconectar
+
+Hoje esses eventos já são publicados num `PubSub` (`apps/ade-server/src/project/ProjectEvents.ts`); o `events.subscribe` vai ler o log a partir de `fromSeq` e depois seguir esse `PubSub`.
 - `thread.updated` `{thread}`
 - `message.added` `{message}`; `message.delta` `{messageId, partIndex, textDelta}`; `message.partUpdated` `{messageId, partIndex, part}`
 - `queue.updated` `{threadId, queue}`
@@ -97,6 +100,13 @@ Cada evento tem `{seq, at, type, ...}`. A UI guarda o último `seq` e, ao recone
 
 ## Erros
 Erros tipados com `_tag`: `NotFound`, `NotAFolder`, `GitError {stderr}`, `GitHubAuthMissing`, `GitHubError {status, message}`, `ProviderNotInstalled`, `ProviderNotLoggedIn`, `WorktreeDirty`, `Busy`. Cada um tem uma chave i18n `errors.<tag>`, e os campos são as variáveis da mensagem (`errorMessageKey(error)` devolve `{key, vars}`). Os schemas já existem (0.4.3); cada RPC declara os que pode devolver.
+
+## Projetos (1.1.1)
+- **Git:** `defaultBranch` é `origin/HEAD`, senão `main`, senão `master`, senão a branch atual. `remoteUrl` é o `origin`, sempre sem usuário nem token.
+- **Clone:** o token vem de `GH_TOKEN`, `GITHUB_TOKEN` ou `gh auth token` (a 1.7.1 acrescenta o keyring). Vai para o git só pelo ambiente (`GIT_CONFIG_KEY_0=http.https://github.com/.extraHeader`), nunca na URL, nos argumentos, no `.git/config` ou em logs.
+- **Detectar:** varre as raízes até a profundidade 3 (a raiz é 0), só lendo diretórios: uma pasta com uma pasta `.git` é um repositório, e a busca não entra nela. Não entra em `node_modules`, `.git` e `reference`, não segue links simbólicos e não sugere worktrees nem submódulos (`.git` como arquivo). O `origin` sai do `.git/config`, sem rodar o git.
+- **Ordem do `project.list`:** fixados primeiro, na ordem em que foram fixados (`pinned_at`), depois por `lastActivityAt`. A cada `project.list`, um projeto aberto e sem atividade há 7 dias recolhe sozinho, uma vez (guarda em `auto_collapsed_activity_at` o `lastActivityAt` em que recolheu); se o usuário expandir, só recolhe de novo depois de nova atividade.
+- **Remover:** o serviço tem o gancho `beforeRemove`, onde as threads vão pedir confirmação quando houver threads rodando.
 
 ## Persistência (SQLite)
 - `events(seq INTEGER PK, at, type, aggregate_id, payload JSON)`: só inserção, base do `events.subscribe`.

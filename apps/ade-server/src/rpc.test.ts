@@ -1,9 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { type AdeClient, type ConnectionState, createAdeClient, localEndpoint } from "@disruptive/contracts/client";
+import * as Effect from "effect/Effect";
 
 import { loadConfig, SERVER_VERSION } from "./config.ts";
 import { type RunningServer, startServer } from "./server.ts";
@@ -118,6 +119,30 @@ describe("RPC over /ws", () => {
     client.setEndpoint(() => endpoint);
     await reach(client, "open");
     expect((await client.serverInfo()).version).toBe(SERVER_VERSION);
+  }, 30_000);
+
+  test("project.* over the socket: typed errors, and projects survive a restart", async () => {
+    const folder = join(dataDir, "workspace", "my-app");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(dataDir, "workspace", "file.txt"), "x");
+
+    const first = await start(0);
+    const client = track(createAdeClient({ endpoint: localEndpoint(first.port, TOKEN) }));
+    const added = await client.run((rpc) => rpc["project.addFolder"]({ path: folder }));
+    expect(added).toMatchObject({ name: "my-app", pinned: false, collapsed: false });
+    const error = await client.run((rpc) =>
+      Effect.flip(rpc["project.addFolder"]({ path: join(dataDir, "workspace", "file.txt") })),
+    );
+    expect(error._tag).toBe("NotAFolder");
+    const pinned = await client.run((rpc) => rpc["project.update"]({ id: added.id, pinned: true }));
+    expect(pinned.pinned).toBe(true);
+
+    await stop(first);
+    const second = await start(0);
+    client.setEndpoint(localEndpoint(second.port, TOKEN));
+    const listed = await client.run((rpc) => rpc["project.list"]({}));
+    expect(listed.find((project) => project.id === added.id)).toEqual(pinned);
+    expect(await client.run((rpc) => rpc["project.remove"]({ id: added.id }))).toEqual({});
   }, 30_000);
 
   test("close stops reconnecting and fails pending calls", async () => {
