@@ -132,11 +132,16 @@ export function ReadOnlyApprovalCard(props: ApprovalSlotProps): JSX.Element {
               <Switch>
                 <Match when={approval().status === "pending"}>{i18n.t("thread.approval.pending")}</Match>
                 <Match when={approval().decidedAt}>
-                  {(at) =>
-                    i18n.t(approval().status === "approved" ? "thread.approval.approved" : "thread.approval.denied", {
-                      time: i18n.format.time(new Date(at())),
-                    })
-                  }
+                  {(at) => (
+                    <>
+                      {i18n.t(
+                        approval().status === "approved" ? "thread.approval.approved" : "thread.approval.denied",
+                        {
+                          time: i18n.format.time(new Date(at())),
+                        },
+                      )}
+                    </>
+                  )}
                 </Match>
               </Switch>
             </span>

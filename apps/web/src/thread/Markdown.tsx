@@ -15,7 +15,7 @@ function Inlines(props: { readonly nodes: ReadonlyArray<Inline> }): JSX.Element 
       {(node) => (
         <Switch>
           <Match when={node().type === "text" ? (node() as Extract<Inline, { type: "text" }>) : undefined}>
-            {(text) => text().text}
+            {(text) => <>{text().text}</>}
           </Match>
           <Match when={node().type === "code" ? (node() as Extract<Inline, { type: "code" }>) : undefined}>
             {(code) => <code class="inline">{code().text}</code>}
