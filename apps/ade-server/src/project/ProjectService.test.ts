@@ -1,6 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,12 +17,14 @@ import { pathToFileURL } from "node:url";
 import type { CloneProgress } from "@disruptive/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as References from "effect/References";
 import * as TestClock from "effect/testing/TestClock";
 
 import { memoryTokenStore } from "../github/keyring.ts";
+import { runCapturingLogs } from "../github/testing.ts";
 import { EventStore } from "../persistence/EventStore.ts";
 import { layerServices } from "../persistence/index.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
@@ -318,6 +329,10 @@ describe("project.clone", () => {
     expect(progress[0]).toEqual({ repo: "petzada/clone-me", phase: "starting", percent: 0 });
     expect(progress.at(-1)).toEqual({ repo: "petzada/clone-me", phase: "done", percent: 100 });
     for (const event of progress) expect(event.percent).toBeGreaterThanOrEqual(0);
+    // The bar never goes back.
+    for (const [index, event] of progress.entries()) {
+      expect(event.percent).toBeGreaterThanOrEqual(progress[index - 1]?.percent ?? 0);
+    }
     expect(result.live.some((event) => event.type === "project.added" && event.seq !== null)).toBe(true);
     const config = readFileSync(join(parent, "clone-me", ".git", "config"), "utf8");
     expect(config).not.toContain(SECRET);
@@ -365,4 +380,140 @@ describe("project.clone", () => {
     );
     expect(failureTag(invalid)).toBe("GitError");
   }, 60_000);
+  test("clones a file:// URL without the token; clone.progress carries the repo as sent", async () => {
+    const remoteUrl = makeBareRemote();
+    const parent = freshDir("url-clones");
+    const result = await ok(
+      Effect.gen(function* () {
+        const subscription = yield* (yield* ProjectEvents).subscribe;
+        const project = yield* (yield* ProjectService).clone({ repo: ` ${remoteUrl} `, parentDir: parent });
+        return { project, live: yield* PubSub.takeAll(subscription) };
+      }).pipe(Effect.scoped),
+      { token: { env: { GH_TOKEN: SECRET } } },
+    );
+    expect(result.project).toMatchObject({ name: "remote", path: join(parent, "remote"), remoteUrl });
+    const repos = new Set(
+      result.live
+        .filter((event) => event.type === "clone.progress")
+        .map((event) => (event.payload as CloneProgress).repo),
+    );
+    expect([...repos]).toEqual([remoteUrl]);
+    expect(readFileSync(join(parent, "remote", ".git", "config"), "utf8")).not.toContain(SECRET);
+  }, 60_000);
+
+  test("cancelClone kills git, removes the half-made folder and fails with Cancelled; meanwhile it is Busy", async () => {
+    // A remote that accepts the connection and never answers: git waits until it is killed.
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Promise<Response>(() => {}) });
+    const repo = `http://127.0.0.1:${server.port}/slow/hanging.git`;
+    const parent = freshDir("cancel");
+    try {
+      const result = await ok(
+        Effect.gen(function* () {
+          const projects = yield* ProjectService;
+          const subscription = yield* (yield* ProjectEvents).subscribe;
+          const fiber = yield* Effect.forkChild(Effect.exit(projects.clone({ repo, parentDir: parent })));
+          // Wait for git to start.
+          for (;;) {
+            const event = yield* PubSub.take(subscription);
+            if (event.type === "clone.progress") break;
+          }
+          yield* Effect.sleep("300 millis");
+          const second = yield* Effect.exit(projects.clone({ repo, parentDir: parent }));
+          const cancelled = yield* projects.cancelClone(repo);
+          const exit = yield* Fiber.join(fiber);
+          const again = yield* projects.cancelClone(repo);
+          return { second, cancelled, exit, again };
+        }).pipe(Effect.scoped),
+      );
+      expect(failureTag(result.second)).toBe("Busy");
+      expect(result.cancelled).toBe(true);
+      expect(failureTag(result.exit)).toBe("Cancelled");
+      expect(result.again).toBe(false);
+      expect(existsSync(join(parent, "hanging"))).toBe(false);
+    } finally {
+      server.stop(true);
+    }
+  }, 60_000);
+
+  test("interrupting the clone (client gone) stops git and cleans up too", async () => {
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Promise<Response>(() => {}) });
+    const parent = freshDir("interrupt");
+    try {
+      await ok(
+        Effect.gen(function* () {
+          const projects = yield* ProjectService;
+          const fiber = yield* Effect.forkChild(
+            projects.clone({ repo: `http://127.0.0.1:${server.port}/x/gone.git`, parentDir: parent }),
+          );
+          yield* Effect.sleep("500 millis");
+          yield* Fiber.interrupt(fiber);
+          // The slot is free again.
+          return yield* projects.cancelClone(`http://127.0.0.1:${server.port}/x/gone.git`);
+        }),
+      );
+      expect(existsSync(join(parent, "gone"))).toBe(false);
+    } finally {
+      server.stop(true);
+    }
+  }, 60_000);
+
+  test("a destination with files is DestinationExists; an empty folder is used", async () => {
+    const remoteUrl = makeBareRemote();
+    const parent = freshDir("occupied");
+    mkdirSync(join(parent, "remote"));
+    writeFileSync(join(parent, "remote", "notes.txt"), "mine\n");
+    const occupied = await run(withProjects((projects) => projects.clone({ repo: remoteUrl, parentDir: parent })));
+    expect(failureTag(occupied)).toBe("DestinationExists");
+    expect(readdirSync(join(parent, "remote"))).toEqual(["notes.txt"]);
+
+    const emptyParent = freshDir("empty-dest");
+    mkdirSync(join(emptyParent, "remote"));
+    const project = await ok(withProjects((projects) => projects.clone({ repo: remoteUrl, parentDir: emptyParent })));
+    expect(project.path).toBe(join(emptyParent, "remote"));
+  }, 60_000);
+
+  test("an unreachable host is a NetworkError", async () => {
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
+    const port = server.port;
+    server.stop(true);
+    const parent = freshDir("offline");
+    const exit = await run(
+      withProjects((projects) => projects.clone({ repo: `http://127.0.0.1:${port}/a/offline.git`, parentDir: parent })),
+    );
+    expect(failureTag(exit)).toBe("NetworkError");
+    expect(existsSync(join(parent, "offline"))).toBe(false);
+  }, 60_000);
+
+  test("the token never reaches the logs, even when git fails", async () => {
+    const parent = freshDir("logs");
+    const { exit, lines } = await runCapturingLogs(
+      withProjects((projects) => projects.clone({ repo: "petzada/app", parentDir: parent })).pipe(
+        Effect.provide(
+          layer({
+            env: testEnv,
+            cloneUrl: () => pathToFileURL(join(base, "missing-for-logs.git")).href,
+            token: { env: { GH_TOKEN: SECRET } },
+          }).pipe(Layer.provideMerge(layerServices), Layer.provideMerge(Sqlite.layerMemory)),
+        ),
+      ),
+    );
+    expect(failureTag(exit)).toBe("GitError");
+    const basic = Buffer.from(`x-access-token:${SECRET}`).toString("base64");
+    expect(lines.some((line) => line.includes("project.clone.failed"))).toBe(true);
+    for (const line of lines) {
+      expect(line).not.toContain(SECRET);
+      expect(line).not.toContain(basic);
+    }
+    expect(JSON.stringify(exit)).not.toContain(basic);
+  }, 60_000);
+});
+
+describe("project.defaults", () => {
+  test("the clone folder and the detect roots the dialogs start from", async () => {
+    const defaults = await ok(
+      withProjects((projects) => projects.defaults),
+      { defaultCloneDir: "D:\\code", detectRoots: ["D:\\a", "D:\\b"] },
+    );
+    expect(defaults).toEqual({ cloneDir: "D:\\code", detectRoots: ["D:\\a", "D:\\b"] });
+  });
 });

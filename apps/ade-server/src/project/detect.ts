@@ -4,8 +4,9 @@
  * Walks each root down to `maxDepth` levels (the root is level 0) and reads the directory entries
  * only: a folder with a `.git` directory is a repository, and the walk does not go inside it (so
  * submodules and nested `.git` are not suggested). Worktrees and submodules (a `.git` file) are not
- * suggested either. `node_modules`, `.git` and `reference` are never entered, and symlinks are not
- * followed. `origin` comes from `.git/config`, read directly, without spawning git.
+ * suggested either. `node_modules`, `.git`, `reference` and hidden folders (`.name`) are never entered,
+ * and symlinks are not followed. After `timeoutMs` the walk stops and returns what it found so far.
+ * `origin` comes from `.git/config`, read directly, without spawning git.
  */
 import type { Dirent } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
@@ -14,6 +15,9 @@ import { join } from "node:path";
 import { folderName, pathKey, withoutRemoteUrlCredentials } from "./paths.ts";
 
 export const DEFAULT_DETECT_DEPTH = 3;
+
+/** The spec asks for under 5 s on 3 typical roots: stop walking at 4 s and answer with what was found. */
+export const DEFAULT_DETECT_TIMEOUT_MS = 4000;
 
 /** Folder names never entered (compared case-insensitively). */
 export const IGNORED_FOLDERS: ReadonlySet<string> = new Set(["node_modules", ".git", "reference", "$recycle.bin"]);
@@ -32,6 +36,13 @@ export interface DetectOptions {
   /** `pathKey`s to leave out (projects already added). */
   readonly exclude?: ReadonlySet<string>;
   readonly platform?: NodeJS.Platform;
+  /** Stop walking after this many ms. Default `DEFAULT_DETECT_TIMEOUT_MS`. */
+  readonly timeoutMs?: number;
+}
+
+/** Folders the walk never enters: the ignored names and hidden folders. */
+export function isSkippedFolder(name: string): boolean {
+  return name.startsWith(".") || IGNORED_FOLDERS.has(name.toLowerCase());
 }
 
 /** URL of `[remote "origin"]` in a git config file, if any. */
@@ -75,8 +86,10 @@ export async function detectRepositories(
   const limit = makeLimiter(CONCURRENCY);
   const found = new Map<string, string>();
   const visited = new Set<string>();
+  const deadline = Date.now() + (options.timeoutMs ?? DEFAULT_DETECT_TIMEOUT_MS);
 
   const walk = async (dir: string, depth: number): Promise<void> => {
+    if (Date.now() > deadline) return;
     const key = pathKey(dir, platform);
     if (visited.has(key)) return;
     visited.add(key);
@@ -93,7 +106,7 @@ export async function detectRepositories(
     if (depth >= maxDepth) return;
     await Promise.all(
       entries
-        .filter((entry) => entry.isDirectory() && !IGNORED_FOLDERS.has(entry.name.toLowerCase()))
+        .filter((entry) => entry.isDirectory() && !isSkippedFolder(entry.name))
         .map((entry) => walk(join(dir, entry.name), depth + 1)),
     );
   };

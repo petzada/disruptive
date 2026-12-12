@@ -56,6 +56,8 @@ export const rpcHandlers = (info: ServerInfo) =>
       "project.list": () => projects.list,
       "project.addFolder": ({ path }) => projects.addFolder(path),
       "project.clone": (input) => projects.clone(input),
+      "project.cancelClone": ({ repo }) => projects.cancelClone(repo).pipe(Effect.map((cancelled) => ({ cancelled }))),
+      "project.defaults": () => projects.defaults,
       "project.detect": (input) => projects.detect(input),
       "project.update": (input) => projects.update(input),
       "project.remove": ({ id }) => projects.remove(id).pipe(Effect.as({})),
