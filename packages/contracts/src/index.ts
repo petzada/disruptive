@@ -63,6 +63,20 @@ export {
 } from "./groups/github.ts";
 export { MessageDelivery, MessageRpcs, MessageSendRpc, TurnInterruptRpc } from "./groups/message.ts";
 export {
+  PrCheck,
+  PrChecksState,
+  PrFixFailuresRpc,
+  PrNotify,
+  PrReview,
+  PrReviewComment,
+  PrReviewState,
+  PrRpcs,
+  PrState,
+  PrStatus,
+  PrStatusRpc,
+  PrUpdated,
+} from "./groups/pr.ts";
+export {
   ClonePhase,
   CloneProgress,
   DetectedProject,
@@ -125,10 +139,13 @@ export {
   TextPart,
   ThinkingPart,
   Thread,
+  ThreadArchiveRpc,
+  ThreadCleanupRpc,
   ThreadCreateRpc,
   ThreadDetail,
   ThreadGetRpc,
   ThreadIssue,
+  ThreadKeepWorktreeRpc,
   ThreadListRpc,
   ThreadPr,
   ThreadRenameRpc,
@@ -141,6 +158,7 @@ export {
   ThreadSetupStatus,
   ThreadSkipSetupRpc,
   ThreadStatus,
+  ThreadUnarchiveRpc,
   ThreadWorkspace,
   ToolCallPart,
   TurnErrorKind,

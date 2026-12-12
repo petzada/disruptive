@@ -412,7 +412,34 @@
       "pending": "aguardando você",
       "approved": "Aprovado às {time}",
       "denied": "Negado às {time}",
-      "soon": "Aprovar e negar por aqui chega na próxima versão."
+      "kind": {
+        "command": "comando local",
+        "file-write": "edição",
+        "tool": "ferramenta",
+        "question": "pergunta"
+      },
+      "approve": "Aprovar",
+      "approveKeys": "Ctrl ↵",
+      "deny": "Negar",
+      "denyHint": "Negar (Ctrl+Backspace)",
+      "remember": "Sempre permitir isto neste projeto",
+      "rememberBefore": "Sempre permitir ",
+      "rememberAfter": " neste projeto",
+      "answer": "Responder",
+      "skip": "Não responder",
+      "otherLabel": "Outra resposta",
+      "otherPlaceholder": "Outra resposta (opcional)",
+      "noAnswer": "sem resposta",
+      "approvedAt": "Aprovado por você às {time}",
+      "deniedAt": "Negado por você às {time} · o agente seguiu sem esta ação",
+      "answered": "Respondida às {time}",
+      "skipped": "Sem resposta às {time} · o agente seguiu sem ela",
+      "expired": "Este pedido expirou: o turno acabou antes da resposta e o agente cancelou a ação.",
+      "failed": "Não consegui entregar a resposta: {reason} O agente continua esperando.",
+      "gone": "Este pedido não está mais esperando: já foi respondido ou o turno acabou.",
+      "offline": "Sem conexão com o servidor do app. Os botões voltam quando ela voltar.",
+      "arrived": "Claude Code precisa de você: {title}. Ctrl+Enter aprova.",
+      "arrivedQuestion": "Claude Code tem uma pergunta: {question}"
     },
     "working": {
       "label": "Trabalhando",
@@ -458,6 +485,29 @@
       "context": "Contexto usado: {percent}%",
       "contextTitle": "{used} de {window} tokens",
       "lastTurn": "Último turno: {usage}"
+    },
+    "waitingYou": {
+      "label": "Esperando você",
+      "count": {
+        "one": "Esperando você",
+        "other": "{count} pedidos esperando você"
+      },
+      "hint": "Ir para o pedido (Ctrl+Shift+A)"
+    },
+    "permission": {
+      "trigger": "Permissões desta thread",
+      "group": "Permissões desta thread",
+      "auto": "Automático",
+      "bypass": "Pular permissões",
+      "default": "padrão",
+      "offDefault": "Permissão fora do padrão do projeto: {mode}",
+      "current": "Permissão desta thread: {mode}",
+      "confirm": {
+        "title": "Pular as permissões nesta thread?",
+        "description": "O Claude Code vai rodar comandos, instalar pacotes e editar ou apagar arquivos sem perguntar antes. As perguntas dele continuam chegando. Use só em código em que você confia.",
+        "cancel": "Cancelar",
+        "confirm": "Pular permissões"
+      }
     }
   },
   "diff": {

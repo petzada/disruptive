@@ -3,18 +3,44 @@
  * timeline, the queue, the minimal composer and the footer. Owns the thread's store
  * (`createThreadController`): `thread.get` and its own `events.subscribe`, reloaded on every
  * reconnection.
+ *
+ * Approvals (spec m1/03 §Permissão): the timeline renders `ApprovalCard` through its slot; the
+ * header shows "Esperando você" while a request waits (click or Ctrl+Shift+A goes to it). A request
+ * that arrives while the thread is open is announced (assertive) and takes the focus, unless you are
+ * typing. The "+" of the footer changes the permission mode of the thread.
  */
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Button, Icon, IconButton } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
 
 import { useAde } from "../lib/ade/context.ts";
+import { type Projects, useProjects } from "../lib/projects/store.ts";
+import { isGoToApprovalShortcut, waitingApprovals } from "../lib/thread/approvals.ts";
 import { isBusy } from "../lib/thread/state.ts";
 import { createThreadController, type ThreadController } from "../lib/thread/store.ts";
+import { ApprovalCard } from "./ApprovalCard.tsx";
 import { MiniComposer } from "./MiniComposer.tsx";
+import { PermissionMenu } from "./PermissionMenu.tsx";
+import { type ApprovalSlotProps, TimelineSlotsContext } from "./slots.ts";
 import { ThreadFooter } from "./ThreadFooter.tsx";
 import { Timeline, type TimelineControls } from "./Timeline.tsx";
+
+/** The projects store when there is one (the app); tests and galleries may render without it. */
+function maybeProjects(): Projects | undefined {
+  try {
+    return useProjects();
+  } catch {
+    return undefined;
+  }
+}
+
+/** True when the focus is in a field with text: a new request must not steal it. */
+function typing(): boolean {
+  const active = document.activeElement;
+  if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) return active.value.trim() !== "";
+  return active instanceof HTMLElement && active.isContentEditable;
+}
 
 /** First load: skeleton in the final layout of the conversation (no jump when it arrives). */
 export function TimelineSkeleton(): JSX.Element {
@@ -75,6 +101,56 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
   const busy = createMemo(() => isBusy(state));
   const [retrying, setRetrying] = createSignal(false);
   let timeline: TimelineControls | undefined;
+  let root: HTMLDivElement | undefined;
+  const projects = maybeProjects();
+  const projectDefault = () => {
+    const projectId = state.thread?.projectId;
+    return projectId === undefined ? undefined : projects?.state.projects[projectId]?.permissionModeDefault;
+  };
+
+  // Requests that wait for you, in the order of the timeline.
+  const waiting = createMemo(() => waitingApprovals(state.messages, state.approvals, state.turn?.turnId));
+  const [announcement, setAnnouncement] = createSignal("");
+
+  const cardOf = (approvalId: string): HTMLElement | undefined =>
+    root?.querySelector<HTMLElement>(`[data-approval-id="${CSS.escape(approvalId)}"]`) ?? undefined;
+
+  /** Scrolls to the request and focuses its card (Ctrl+Enter approves from there). */
+  const goToApproval = (approvalId: string | undefined = waiting()[0]) => {
+    if (approvalId === undefined) return;
+    const card = cardOf(approvalId);
+    if (card === undefined) return;
+    card.scrollIntoView({ block: "center", behavior: "smooth" });
+    card.focus({ preventScroll: true });
+  };
+
+  // A request that arrives while the thread is open: announce it and bring the focus to it. Not
+  // the ones already there when the thread loads (or reloads after a reconnection).
+  createEffect(
+    () => ({ ready: state.status === "ready", ids: waiting() }),
+    (current, previous) => {
+      if (!current.ready || previous?.ready !== true) return;
+      const arrived = current.ids.find((id) => !previous.ids.includes(id));
+      if (arrived === undefined) return;
+      const approval = state.approvals[arrived];
+      if (approval === undefined) return;
+      const question = approval.questions?.[0]?.question;
+      setAnnouncement(
+        approval.kind === "question" && question !== undefined
+          ? i18n.t("thread.approval.arrivedQuestion", { question })
+          : i18n.t("thread.approval.arrived", { title: approval.summary }),
+      );
+      if (!typing()) requestAnimationFrame(() => goToApproval(arrived));
+    },
+  );
+
+  const onWindowKeyDown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || !isGoToApprovalShortcut(event) || waiting().length === 0) return;
+    event.preventDefault();
+    goToApproval();
+  };
+  window.addEventListener("keydown", onWindowKeyDown);
+  onCleanup(() => window.removeEventListener("keydown", onWindowKeyDown));
 
   const send = async (text: string): Promise<boolean> => {
     const accepted = await controller.send([{ type: "text", text }]);
@@ -97,8 +173,26 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
     return busy() ? i18n.t("thread.composer.placeholderBusy") : i18n.t("thread.composer.placeholder");
   };
 
+  const offlineOrNoServer = () => ade.client === undefined || offline();
+  const slots = {
+    approval: (slot: ApprovalSlotProps) => (
+      <ApprovalCard
+        approval={slot.approval}
+        approvalId={slot.approvalId}
+        live={slot.live}
+        offline={offlineOrNoServer()}
+        onDecide={controller.decide}
+      />
+    ),
+  };
+
   return (
-    <div class="thread-view">
+    <div
+      class="thread-view"
+      ref={(element) => {
+        root = element;
+      }}
+    >
       <header class="thread-head">
         <h1 class="thread-title" title={state.thread?.title}>
           {state.thread?.title ?? ""}
@@ -111,7 +205,23 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
             </span>
           )}
         </Show>
+        <span class="head-spacer" />
+        <Show when={waiting().length > 0}>
+          <button
+            type="button"
+            class="chip waiting-chip"
+            title={i18n.t("thread.waitingYou.hint")}
+            aria-keyshortcuts="Control+Shift+A"
+            onClick={() => goToApproval()}
+          >
+            <Icon name="hand-stop" />
+            <span>{i18n.t("thread.waitingYou.count", { count: waiting().length })}</span>
+          </button>
+        </Show>
       </header>
+      <div class="visually-hidden" aria-live="assertive" aria-atomic="true">
+        {announcement()}
+      </div>
       <Switch>
         <Match when={state.status === "loading"}>
           <TimelineSkeleton />
@@ -144,15 +254,17 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
           </div>
         </Match>
         <Match when={state.status === "ready"}>
-          <Timeline
-            state={state}
-            onRetry={() => void retry()}
-            retrying={retrying()}
-            onStop={() => void controller.interrupt()}
-            controls={(controls) => {
-              timeline = controls;
-            }}
-          />
+          <TimelineSlotsContext value={slots}>
+            <Timeline
+              state={state}
+              onRetry={() => void retry()}
+              retrying={retrying()}
+              onStop={() => void controller.interrupt()}
+              controls={(controls) => {
+                timeline = controls;
+              }}
+            />
+          </TimelineSlotsContext>
         </Match>
       </Switch>
       <MiniComposer
@@ -176,7 +288,24 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
             <QueueStrip queue={state.queue} />
           </>
         }
-        footer={<ThreadFooter thread={state.thread} lastUsage={state.lastUsage} />}
+        footer={
+          <ThreadFooter
+            thread={state.thread}
+            lastUsage={state.lastUsage}
+            actions={
+              <Show when={state.thread}>
+                {(thread) => (
+                  <PermissionMenu
+                    mode={thread().permissionMode}
+                    projectDefault={projectDefault()}
+                    disabled={offlineOrNoServer()}
+                    onChange={controller.setPermissionMode}
+                  />
+                )}
+              </Show>
+            }
+          />
+        }
       />
     </div>
   );

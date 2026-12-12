@@ -118,7 +118,7 @@ export const ERROR_TITLE = {
   other: "thread.error.unknown",
 } as const satisfies Readonly<Record<ErrorPart["kind"], TranslationKey>>;
 
-/** Read-only approval card, until the 1.3.3 brings the interactive one (see `slots.ts`). */
+/** Read-only approval card: the fallback without a renderer in `slots.ts` (the thread uses `ApprovalCard`). */
 export function ReadOnlyApprovalCard(props: ApprovalSlotProps): JSX.Element {
   const i18n = useI18n();
   return (
@@ -148,9 +148,6 @@ export function ReadOnlyApprovalCard(props: ApprovalSlotProps): JSX.Element {
           </div>
           <div class="card-body">
             <div class="cmd">{approval().summary}</div>
-            <Show when={approval().status === "pending"}>
-              <p class="cap">{i18n.t("thread.approval.soon")}</p>
-            </Show>
           </div>
         </div>
       )}

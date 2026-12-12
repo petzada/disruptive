@@ -5,6 +5,8 @@
  * `makeProtocolWithHttpEffectWebsocket`, with the socket wrapped by the heartbeat), pruned: no
  * sessions, scopes, analytics, ack windows or frame splitting.
  */
+import { randomUUID } from "node:crypto";
+
 import { AdeRpcGroup, type ServerInfo } from "@disruptive/contracts";
 import * as Effect from "effect/Effect";
 import { HttpServerRequest, type HttpServerResponse } from "effect/http";
@@ -20,8 +22,10 @@ import { Orchestrator } from "./orchestration/Orchestrator.ts";
 import { EventStore } from "./persistence/EventStore.ts";
 import { ProjectEvents } from "./project/ProjectEvents.ts";
 import { ProjectService } from "./project/ProjectService.ts";
+import { PrWatcher } from "./prWatch/PrWatcher.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
+import { ThreadLifecycle } from "./thread/lifecycle.ts";
 import { messageParts, ThreadService } from "./thread/ThreadService.ts";
 import { WorktreeSetup } from "./worktreeSetup/WorktreeSetup.ts";
 
@@ -37,8 +41,10 @@ export const rpcHandlers = (info: ServerInfo) =>
     const git = yield* GitService;
     const diff = yield* DiffService;
     const orchestrator = yield* Orchestrator;
+    const prWatch = yield* PrWatcher;
     const setup = yield* WorktreeSetup;
     const terminal = yield* makeTerminalHandlers;
+    const lifecycle = yield* ThreadLifecycle;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
       "project.list": () => projects.list,
@@ -68,9 +74,23 @@ export const rpcHandlers = (info: ServerInfo) =>
       "thread.setModel": (input) => threads.setModel(input),
       "thread.rerunSetup": ({ id }) => setup.rerun(id),
       "thread.skipSetup": ({ id }) => setup.skip(id),
+      "thread.archive": (input) => lifecycle.archive(input).pipe(Effect.as({})),
+      "thread.unarchive": ({ id }) => lifecycle.unarchive({ id }).pipe(Effect.map((reopened) => reopened.thread)),
+      "thread.keepWorktree": ({ id }) => lifecycle.keepWorktree(id),
+      "thread.cleanup": () => lifecycle.sweep,
       "events.subscribe": ({ fromSeq }) => subscribeFrom(store, live, fromSeq),
-      // The agent waits for the setup (spec m1/02 §Criação item 8).
-      "message.send": (input) => setup.guardSend(input.threadId).pipe(Effect.andThen(orchestrator.send(input))),
+      // The agent waits for the setup (spec m1/02 §Criação item 8). An archived thread is reopened first
+      // (spec m1/02 §Ciclo de vida); while its setup runs, the message is held and goes after it.
+      "message.send": (input) =>
+        Effect.gen(function* () {
+          const thread = yield* threads.find(input.threadId);
+          if (thread.status === "archived") {
+            const reopened = yield* lifecycle.unarchive({ id: thread.id, pending: input.parts });
+            if (reopened.held) return { messageId: randomUUID(), queued: true };
+          }
+          yield* setup.guardSend(input.threadId);
+          return yield* orchestrator.send(input);
+        }),
       "turn.interrupt": ({ threadId }) => orchestrator.interrupt(threadId).pipe(Effect.as({})),
       "queue.list": ({ threadId }) => orchestrator.queueList(threadId),
       "queue.edit": (input) => orchestrator.queueEdit(input).pipe(Effect.as({})),
@@ -89,6 +109,8 @@ export const rpcHandlers = (info: ServerInfo) =>
       "git.push": ({ threadId }) => git.push(threadId).pipe(Effect.as({})),
       "git.createPr": (input) => git.createPr(input),
       "git.shipIt": (input) => git.shipIt(input),
+      "pr.status": ({ threadId }) => prWatch.status(threadId),
+      "pr.fixFailures": ({ threadId }) => prWatch.fixFailures(threadId),
       "diff.get": (input) => diff.get(input),
       "diff.discardFile": (input) => diff.discardFile(input).pipe(Effect.as({})),
     });

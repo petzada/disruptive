@@ -8,7 +8,7 @@
  * arrived while the snapshot was loading are dropped (they may already be in it); the final
  * `message.partUpdated` of each part brings the whole text anyway.
  */
-import type { Part } from "@disruptive/contracts";
+import type { Approval, Part, PermissionMode } from "@disruptive/contracts";
 import type { AdeClient } from "@disruptive/contracts/client";
 import { type Accessor, createSignal, createStore, onCleanup, type Store } from "solid-js";
 
@@ -38,6 +38,30 @@ export interface ThreadController {
   readonly interrupt: () => Promise<void>;
   /** Sends the last message of the user again (error card). */
   readonly retry: () => Promise<boolean>;
+  /**
+   * Answers an approval (`approval.decide`). Resolves `undefined` when the server took it, or the
+   * failure to show inside the card (the card waits again). `NotFound`: the request is no longer
+   * pending (answered elsewhere, or its turn ended); the thread is reloaded to show how it ended.
+   */
+  readonly decide: (approvalId: string, decision: Decision) => Promise<Failure | undefined>;
+  /** Changes the permission mode of the thread (`thread.setPermissionMode`). Resolves true when it changed. */
+  readonly setPermissionMode: (mode: PermissionMode) => Promise<boolean>;
+}
+
+export interface Decision {
+  readonly decision: "approve" | "deny";
+  /** "Sempre permitir isto neste projeto". */
+  readonly remember?: boolean | undefined;
+  /** Answers of a question: question text → answer. */
+  readonly answers?: Readonly<Record<string, string>> | undefined;
+}
+
+/** The answer the card shows right away (the server confirms with `approval.resolved`). */
+function decided(approval: Approval, decision: Decision, at: string): void {
+  const draft = approval as { -readonly [K in keyof Approval]: Approval[K] };
+  draft.status = decision.decision === "approve" ? "approved" : "denied";
+  draft.decidedAt = at;
+  if (decision.answers !== undefined) draft.answers = { ...decision.answers };
 }
 
 const isNotFound = (error: unknown): boolean =>
@@ -108,9 +132,46 @@ export function createThreadController(client: RpcClient | undefined, threadId: 
     return result !== undefined;
   };
 
+  const decide = async (approvalId: string, decision: Decision): Promise<Failure | undefined> => {
+    if (client === undefined) return { key: "errors.unknown", vars: {} };
+    try {
+      await client.run((api) =>
+        api["approval.decide"]({
+          approvalId,
+          decision: decision.decision,
+          ...(decision.remember === true ? { remember: true } : {}),
+          ...(decision.answers !== undefined ? { answers: { ...decision.answers } } : {}),
+        }),
+      );
+      const at = new Date().toISOString();
+      setState((draft) => {
+        const approval = draft.approvals[approvalId];
+        if (approval !== undefined && approval.status === "pending") decided(approval, decision, at);
+      });
+      return undefined;
+    } catch (error) {
+      if (isNotFound(error)) {
+        void load().catch(() => {});
+        return { key: "thread.approval.gone", vars: {} };
+      }
+      return failureOf(error);
+    }
+  };
+
+  const setPermissionMode = async (mode: PermissionMode): Promise<boolean> => {
+    const thread = await call((rpc) => rpc.run((api) => api["thread.setPermissionMode"]({ id: threadId, mode })));
+    if (thread === undefined) return false;
+    setState((draft) => {
+      draft.thread = thread;
+    });
+    return true;
+  };
+
   return {
     state,
     failure,
+    decide,
+    setPermissionMode,
     dismissFailure: () => setFailure(undefined),
     reload: async () => {
       setState((draft) => {

@@ -49,6 +49,11 @@ export interface GitHubRequest {
   readonly body?: unknown;
   /** Default `application/vnd.github+json`. */
   readonly accept?: string;
+  /**
+   * ETag of the last answer (`If-None-Match`). A `304 Not Modified` then succeeds with `status: 304`
+   * and a `null` body (conditional requests that hit do not count against the rate limit).
+   */
+  readonly ifNoneMatch?: string;
 }
 
 export interface GitHubResponse {
@@ -74,6 +79,16 @@ export interface GitHubClient {
     query: string,
     variables?: Readonly<Record<string, unknown>>,
   ) => Effect.Effect<unknown, GitHubError>;
+  /**
+   * A text download (Actions job logs): a `GET` that may redirect to a signed URL on another origin.
+   * The redirect is followed by hand, without the `Authorization` header. `null` on 404 or 410
+   * (logs expired or never kept). The text is cut to the last `maxBytes` characters.
+   */
+  readonly download: (
+    token: string,
+    path: string,
+    options?: { readonly maxBytes?: number },
+  ) => Effect.Effect<string | null, GitHubError>;
 }
 
 /** Safety net against a `Link` loop. */
@@ -184,7 +199,7 @@ export function makeGitHubClient(options: GitHubClientOptions = {}): GitHubClien
     }
   };
 
-  const attempt = async (url: string, token: string, request: GitHubRequest): Promise<Attempt> => {
+  const attempt = async (url: string, token: string, request: GitHubRequest, redirect?: "manual"): Promise<Attempt> => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -194,7 +209,9 @@ export function makeGitHubClient(options: GitHubClientOptions = {}): GitHubClien
         "User-Agent": GITHUB_USER_AGENT,
         "X-GitHub-Api-Version": GITHUB_API_VERSION,
       };
+      if (request.ifNoneMatch !== undefined) headers["If-None-Match"] = request.ifNoneMatch;
       const init: RequestInit = { method: request.method ?? "GET", headers, signal: controller.signal };
+      if (redirect !== undefined) init.redirect = redirect;
       if (request.body !== undefined) {
         headers["Content-Type"] = "application/json";
         init.body = JSON.stringify(request.body);
@@ -213,6 +230,10 @@ export function makeGitHubClient(options: GitHubClientOptions = {}): GitHubClien
       clearTimeout(timer);
     }
   };
+
+  /** Like `attempt`, without following redirects (the token must not travel to the redirect target). */
+  const attemptManual = (url: string, token: string, request: GitHubRequest): Promise<Attempt> =>
+    attempt(url, token, request, "manual");
 
   const parse = (text: string): unknown => {
     if (text.trim() === "") return null;
@@ -252,6 +273,9 @@ export function makeGitHubClient(options: GitHubClientOptions = {}): GitHubClien
         }
         const { response, text } = result;
         const body = parse(text);
+        if (request.ifNoneMatch !== undefined && response.status === 304) {
+          return { status: 304, headers: response.headers, body: null } satisfies GitHubResponse;
+        }
         if (response.ok || (allowNotFound && response.status === 404)) {
           if (body === undefined) {
             return yield* Effect.fail(new GitHubError({ status: response.status, message: "invalid JSON" }));
@@ -311,5 +335,77 @@ export function makeGitHubClient(options: GitHubClientOptions = {}): GitHubClien
       return body?.data ?? null;
     }).pipe(Effect.withSpan("GitHubClient.graphql"));
 
-  return { apiUrl, request, paginate, graphql };
+  /** One attempt at a URL outside the API (the signed log URL): no token, no retry. */
+  const fetchPlain = async (url: string): Promise<Attempt> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await doFetch(url, {
+        method: "GET",
+        headers: { "User-Agent": GITHUB_USER_AGENT },
+        signal: controller.signal,
+      });
+      return { _tag: "Answer", response, text: await response.text() };
+    } catch (cause) {
+      const message = controller.signal.aborted
+        ? `request timed out after ${timeoutMs} ms`
+        : cause instanceof Error
+          ? cause.message
+          : "network error";
+      return { _tag: "NetworkFailure", message };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const download: GitHubClient["download"] = (token, path, downloadOptions) =>
+    Effect.gen(function* () {
+      const url = urlOf(path);
+      if (url === null) {
+        return yield* Effect.fail(new GitHubError({ status: 0, message: "refused a URL outside the GitHub API" }));
+      }
+      const cut = (text: string) => {
+        const max = downloadOptions?.maxBytes;
+        return max !== undefined && text.length > max ? text.slice(text.length - max) : text;
+      };
+      const first = yield* Effect.promise(() =>
+        attemptManual(url, token, { path, accept: "application/vnd.github+json" }),
+      );
+      if (first._tag === "NetworkFailure") {
+        return yield* Effect.fail(new GitHubError({ status: 0, message: first.message }));
+      }
+      const { response } = first;
+      if (response.status === 404 || response.status === 410) return null;
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get("location");
+        if (location === null)
+          return yield* Effect.fail(
+            new GitHubError({ status: response.status, message: "redirect without a location" }),
+          );
+        const target = yield* Effect.promise(() => fetchPlain(location));
+        if (target._tag === "NetworkFailure") {
+          return yield* Effect.fail(new GitHubError({ status: 0, message: redactToken(target.message, token) }));
+        }
+        if (target.response.status === 404 || target.response.status === 410) return null;
+        if (!target.response.ok) {
+          return yield* Effect.fail(
+            new GitHubError({ status: target.response.status, message: `HTTP ${target.response.status}` }),
+          );
+        }
+        return cut(target.text);
+      }
+      if (response.ok) return cut(first.text);
+      const message = errorMessageOf(parse(first.text));
+      if (isRateLimited(response.status, response.headers, message ?? first.text)) {
+        return yield* Effect.fail(rateLimitError(response.status, response.headers, now()));
+      }
+      return yield* Effect.fail(
+        new GitHubError({
+          status: response.status,
+          message: redactToken(message ?? (response.statusText || `HTTP ${response.status}`), token),
+        }),
+      );
+    }).pipe(Effect.withSpan("GitHubClient.download"));
+
+  return { apiUrl, request, paginate, graphql, download };
 }

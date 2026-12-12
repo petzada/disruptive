@@ -9,7 +9,8 @@
  *   cached, so the plugin rewrites the import specifiers of the modules it loads (our `.tsx`,
  *   Kobalte, its primitives and Solid's own browser files) to the absolute browser paths.
  *
- * The `.tsx` of `packages/ui` and of `apps/web` (its presentational components) are compiled.
+ * The `.tsx` of `packages/ui` and of `apps/web` (its presentational components) are compiled, and
+ * the i18n context gets the browser build too.
  * The plugin only affects modules loaded after it is registered: tests call `setupDom()` and
  * then load components with `await import()`.
  */
@@ -76,6 +77,12 @@ export function setupDom(): void {
         const result = transform(source, { filename: args.path, generate: "dom" });
         return { contents: rewrite(result.code, targets), loader: "ts" };
       });
+      // The i18n context (`I18nProvider`, `useI18n`) is plain `.ts`: without the browser build, a
+      // provider around a component breaks Kobalte's portals (dialogs, menus) under it.
+      build.onLoad({ filter: /[\\/]packages[\\/]i18n[\\/]src[\\/]context\.ts$/ }, async (args) => ({
+        contents: rewrite(await Bun.file(args.path).text(), targets),
+        loader: "ts",
+      }));
       build.onLoad(
         {
           filter:

@@ -412,7 +412,34 @@
       "pending": "waiting for you",
       "approved": "Approved at {time}",
       "denied": "Denied at {time}",
-      "soon": "Approving and denying here comes in the next version."
+      "kind": {
+        "command": "local command",
+        "file-write": "edit",
+        "tool": "tool",
+        "question": "question"
+      },
+      "approve": "Approve",
+      "approveKeys": "Ctrl ↵",
+      "deny": "Deny",
+      "denyHint": "Deny (Ctrl+Backspace)",
+      "remember": "Always allow this in this project",
+      "rememberBefore": "Always allow ",
+      "rememberAfter": " in this project",
+      "answer": "Answer",
+      "skip": "Don't answer",
+      "otherLabel": "Other answer",
+      "otherPlaceholder": "Other answer (optional)",
+      "noAnswer": "no answer",
+      "approvedAt": "Approved by you at {time}",
+      "deniedAt": "Denied by you at {time} · the agent went on without this action",
+      "answered": "Answered at {time}",
+      "skipped": "Not answered at {time} · the agent went on without it",
+      "expired": "This request expired: the turn ended before an answer and the agent canceled the action.",
+      "failed": "Couldn't deliver the answer: {reason} The agent is still waiting.",
+      "gone": "This request is no longer waiting: it was already answered or the turn ended.",
+      "offline": "No connection to the app server. The buttons come back when it does.",
+      "arrived": "Claude Code needs you: {title}. Ctrl+Enter approves.",
+      "arrivedQuestion": "Claude Code has a question: {question}"
     },
     "working": {
       "label": "Working",
@@ -458,6 +485,29 @@
       "context": "Context used: {percent}%",
       "contextTitle": "{used} of {window} tokens",
       "lastTurn": "Last turn: {usage}"
+    },
+    "waitingYou": {
+      "label": "Waiting for you",
+      "count": {
+        "one": "Waiting for you",
+        "other": "{count} requests waiting for you"
+      },
+      "hint": "Go to the request (Ctrl+Shift+A)"
+    },
+    "permission": {
+      "trigger": "Permissions of this thread",
+      "group": "Permissions of this thread",
+      "auto": "Automatic",
+      "bypass": "Skip permissions",
+      "default": "default",
+      "offDefault": "Permission differs from the project default: {mode}",
+      "current": "Permission of this thread: {mode}",
+      "confirm": {
+        "title": "Skip permissions in this thread?",
+        "description": "Claude Code will run commands, install packages and edit or delete files without asking first. Its questions still come. Use it only on code you trust.",
+        "cancel": "Cancel",
+        "confirm": "Skip permissions"
+      }
     }
   },
   "diff": {

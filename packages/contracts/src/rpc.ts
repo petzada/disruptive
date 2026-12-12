@@ -11,6 +11,7 @@ import { EventsRpcs } from "./groups/events.ts";
 import { GitRpcs } from "./groups/git.ts";
 import { GitHubRpcs } from "./groups/github.ts";
 import { MessageRpcs } from "./groups/message.ts";
+import { PrRpcs } from "./groups/pr.ts";
 import { ProjectRpcs } from "./groups/project.ts";
 import { ProvidersRpcs } from "./groups/providers.ts";
 import { QueueRpcs } from "./groups/queue.ts";
@@ -33,6 +34,7 @@ export const AdeRpcGroup = ServerRpcs.merge(
   TerminalRpcs,
   EventsRpcs,
   GitRpcs,
+  PrRpcs,
   DiffRpcs,
 );
 export type AdeRpcGroup = typeof AdeRpcGroup;

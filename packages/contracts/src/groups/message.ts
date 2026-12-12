@@ -10,7 +10,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
-import { Busy, NotFound, ProviderNotInstalled, ProviderNotLoggedIn } from "../errors.ts";
+import { Busy, GitError, NotFound, ProviderNotInstalled, ProviderNotLoggedIn } from "../errors.ts";
 import { Part } from "./thread.ts";
 
 /**
@@ -28,9 +28,14 @@ export const MessageSendRpc = Rpc.make("message.send", {
     parts: Schema.Array(Part),
     delivery: MessageDelivery,
   }),
-  /** `messageId` is the message (`queued: false`) or the queue item (`queued: true`). */
+  /**
+   * `messageId` is the message (`queued: false`) or the queue item (`queued: true`). To an archived
+   * thread, the message reopens it (`thread.unarchive`); while its setup runs the message is held and
+   * goes after it (`queued: true`, provisional `messageId`). `GitError`: the worktree could not be
+   * recreated (the branch no longer exists).
+   */
   success: Schema.Struct({ messageId: Schema.String, queued: Schema.Boolean }),
-  error: Schema.Union([NotFound, ProviderNotInstalled, ProviderNotLoggedIn, Busy]),
+  error: Schema.Union([NotFound, ProviderNotInstalled, ProviderNotLoggedIn, Busy, GitError]),
 });
 
 /** Stops the running turn. The thread goes back to `idle` with an `interrupted` marker. No turn: nothing. */
