@@ -17,9 +17,9 @@
  *   no turn and no setup running, whose PR was merged (or whose branch is already in
  *   `origin/<default>`): with `git status` clean and no commit outside the remote (or outside the
  *   merged PR head, for squash merges), removes the worktree, deletes the local branch, adds the
- *   marker `worktree-removed` and archives the thread. Otherwise adds the card `merged-with-changes`
- *   ("PR mergeada; há mudanças locais", with "Remover" and "Manter") and an ephemeral `notification`,
- *   once.
+ *   marker `worktree-removed` and archives the thread. Otherwise marks the thread `cleanup: "notified"`
+ *   (the UI shows the card "PR mergeada; há mudanças locais", with "Remover" and "Manter") and sends
+ *   an ephemeral `notification`, once.
  * - **Sweep** (every 10 minutes, at start and on `thread.cleanup`, which the UI calls when the window
  *   gains focus): the cleanup above for merged threads, then the orphan worktrees: a folder of the
  *   worktrees folder that no open thread uses (no thread, or an archived thread that did not keep it),
@@ -215,7 +215,7 @@ export const make = (options: ThreadLifecycleOptions = {}) =>
           cause instanceof WorktreeHasChanges ? new WorktreeDirty() : new GitError({ stderr: gitMessage(cause) }),
       });
 
-    const marker = (id: string, kind: "worktree-removed" | "merged-with-changes") =>
+    const marker = (id: string, kind: "worktree-removed") =>
       threads.addSystemPart(id, { type: "marker", kind }).pipe(Effect.catch(() => Effect.void));
 
     const archive: ThreadLifecycleShape["archive"] = (input) =>
@@ -286,8 +286,7 @@ export const make = (options: ThreadLifecycleOptions = {}) =>
       withThreadLock(
         id,
         Effect.gen(function* () {
-          yield* threads.setCleanup(id, "kept");
-          return yield* threads.find(id);
+          return yield* threads.setCleanup(id, "kept");
         }),
       );
 
@@ -340,7 +339,6 @@ export const make = (options: ThreadLifecycleOptions = {}) =>
 
         if (cleanup === "notified") return "kept" as const;
         yield* threads.setCleanup(threadId, "notified");
-        yield* marker(thread.id, "merged-with-changes");
         yield* events.publishEphemeral("notification", {
           level: "warning",
           titleKey: "notifications.prMergedWithChanges.title",

@@ -544,13 +544,14 @@ describe("onPrMerged", () => {
     expect(existsSync(join(workspace.path, "later.txt"))).toBe(true);
     expect(hasBranch(project, workspace.branch)).toBe(true);
     expect((await find(app, thread.id)).status).not.toBe("archived");
-    expect(await markers(app, thread.id)).toEqual(["merged-with-changes"]);
+    expect((await find(app, thread.id)).cleanup).toBe("notified");
+    expect(await markers(app, thread.id)).toEqual([]);
     const notification = await waitFor(async () => app.events.find((event) => event.type === "notification"));
     expect(notification.seq).toBeNull();
 
     // Shown once.
     expect(await ok(app, (l) => l.onPrMerged(thread.id))).toBe("kept");
-    expect(await markers(app, thread.id)).toEqual(["merged-with-changes"]);
+    expect((await find(app, thread.id)).cleanup).toBe("notified");
   });
 
   test("uncommitted changes: the card, nothing removed; 'Manter' silences it", async () => {

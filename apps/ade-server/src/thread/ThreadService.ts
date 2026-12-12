@@ -169,8 +169,8 @@ export interface ThreadServiceShape {
   ) => Effect.Effect<Thread, NotFound>;
   /** Back from the archive: `idle`, without `archivedAt` and without the cleanup state. Sends `thread.updated`. */
   readonly markUnarchived: (id: string) => Effect.Effect<Thread, NotFound>;
-  /** What the cleanup after a merge knows (`notified`, `kept`, or `null`). No event: it is not in `Thread`. */
-  readonly setCleanup: (id: string, cleanup: ThreadCleanup | null) => Effect.Effect<void, NotFound>;
+  /** What the cleanup after a merge knows (`notified`, `kept`, or `null`). Sends `thread.updated`. */
+  readonly setCleanup: (id: string, cleanup: ThreadCleanup | null) => Effect.Effect<Thread, NotFound>;
   /** The cleanup state of the thread. */
   readonly cleanupOf: (id: string) => Effect.Effect<ThreadCleanup | null, NotFound>;
   /** Appends a system message with one part to the timeline (`message.added`). */
@@ -234,6 +234,7 @@ const toThread = (row: ThreadRow): Thread => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   ...(row.archived_at === null ? {} : { archivedAt: row.archived_at }),
+  ...(row.cleanup === null || row.cleanup === undefined ? {} : { cleanup: row.cleanup }),
 });
 
 /** Text of the first message: `text`, else the text parts joined. */
@@ -689,7 +690,16 @@ export const make = (options: ThreadServiceOptions = {}) =>
       Effect.gen(function* () {
         const row = yield* selectThread(id);
         if (!row) return yield* Effect.fail(new NotFound());
-        yield* sql`UPDATE threads SET cleanup = ${cleanup} WHERE id = ${id}`.pipe(Effect.orDie);
+        if ((row.cleanup ?? null) === cleanup) return toThread(row);
+        const next: ThreadRow = { ...row, cleanup, updated_at: yield* nowIso };
+        return yield* commit(
+          sql`UPDATE threads SET cleanup = ${cleanup}, updated_at = ${next.updated_at} WHERE id = ${id}`.pipe(
+            Effect.orDie,
+            Effect.as(next),
+          ),
+          (saved) => ({ type: "thread.updated", payload: { thread: toThread(saved) } }),
+          id,
+        ).pipe(Effect.map(toThread));
       });
 
     const cleanupOf: ThreadServiceShape["cleanupOf"] = (id) =>

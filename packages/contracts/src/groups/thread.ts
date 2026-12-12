@@ -111,6 +111,13 @@ export const Thread = Schema.Struct({
   updatedAt: Schema.String,
   /** ISO 8601 UTC. */
   archivedAt: Schema.optionalKey(Schema.String),
+  /**
+   * Automatic cleanup after a merge (1.2.3). `notified`: the PR was merged but there are local changes;
+   * the thread shows the card "PR mergeada; há mudanças locais" with "Remover" (`thread.archive` with
+   * `removeWorktree` and `force`) and "Manter" (`thread.keepWorktree`). `kept`: the user chose "Manter"
+   * (or archived keeping the worktree); the cleanup leaves the worktree alone.
+   */
+  cleanup: Schema.optionalKey(Schema.Literals(["notified", "kept"])),
 });
 export type Thread = typeof Thread.Type;
 
@@ -139,13 +146,11 @@ export const ApprovalPart = Schema.Struct({ type: Schema.Literal("approval"), ap
 /**
  * A line in the timeline. `interrupted`: the turn was stopped (`turn.interrupt`) or the server went
  * down in the middle of it (on the next start, a `running` thread goes back to `idle` with this marker).
- * `worktree-removed`: archiving (or the cleanup after a merge) removed the worktree. `merged-with-changes`:
- * the card "PR mergeada; há mudanças locais", with "Remover" (`thread.archive` with `force`) and
- * "Manter" (`thread.keepWorktree`).
+ * `worktree-removed`: archiving (or the cleanup after a merge) removed the worktree.
  */
 export const MarkerPart = Schema.Struct({
   type: Schema.Literal("marker"),
-  kind: Schema.Literals(["compacted", "agent-switched", "worktree-removed", "interrupted", "merged-with-changes"]),
+  kind: Schema.Literals(["compacted", "agent-switched", "worktree-removed", "interrupted"]),
 });
 
 /**
@@ -358,7 +363,7 @@ export const ThreadUnarchiveRpc = Rpc.make("thread.unarchive", {
   error: Schema.Union([NotFound, GitError]),
 });
 
-/** "Manter" on the card `merged-with-changes`: the automatic cleanup leaves this worktree alone. */
+/** "Manter" on the card (`cleanup: "notified"`): the automatic cleanup leaves this worktree alone. */
 export const ThreadKeepWorktreeRpc = Rpc.make("thread.keepWorktree", {
   payload: Schema.Struct({ id: Schema.String }),
   success: Thread,
@@ -374,7 +379,7 @@ export const ThreadCleanupRpc = Rpc.make("thread.cleanup", {
   success: Schema.Struct({
     /** Threads archived with their worktree and branch removed. */
     archived: Schema.Number,
-    /** Threads that got the card `merged-with-changes`. */
+    /** Threads that got the card (`cleanup: "notified"`). */
     notified: Schema.Number,
     /** Orphan worktree folders removed. */
     orphans: Schema.Number,
