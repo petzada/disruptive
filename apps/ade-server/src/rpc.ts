@@ -11,10 +11,13 @@ import { HttpServerRequest, type HttpServerResponse } from "effect/http";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 
+import { subscribeFrom } from "./events/EventFeed.ts";
 import { GitService } from "./git/GitService.ts";
 import { GitHubAuth } from "./github/GitHubAuth.ts";
 import { GitHubRepos } from "./github/GitHubRepos.ts";
 import { Orchestrator } from "./orchestration/Orchestrator.ts";
+import { EventStore } from "./persistence/EventStore.ts";
+import { ProjectEvents } from "./project/ProjectEvents.ts";
 import { ProjectService } from "./project/ProjectService.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
@@ -27,6 +30,8 @@ export const rpcHandlers = (info: ServerInfo) =>
     const github = yield* GitHubRepos;
     const githubAuth = yield* GitHubAuth;
     const threads = yield* ThreadService;
+    const store = yield* EventStore;
+    const live = yield* ProjectEvents;
     const git = yield* GitService;
     const orchestrator = yield* Orchestrator;
     const terminal = yield* makeTerminalHandlers;
@@ -50,6 +55,7 @@ export const rpcHandlers = (info: ServerInfo) =>
       "thread.rename": (input) => threads.rename(input),
       "thread.setPermissionMode": (input) => threads.setPermissionMode(input),
       "thread.setModel": (input) => threads.setModel(input),
+      "events.subscribe": ({ fromSeq }) => subscribeFrom(store, live, fromSeq),
       "message.send": (input) => orchestrator.send(input),
       "turn.interrupt": ({ threadId }) => orchestrator.interrupt(threadId).pipe(Effect.as({})),
       "approval.decide": (input) => orchestrator.decide(input).pipe(Effect.as({})),

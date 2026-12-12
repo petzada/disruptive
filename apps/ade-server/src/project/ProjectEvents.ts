@@ -1,14 +1,18 @@
 /**
- * Live events of projects, for the future `events.subscribe` (docs/contracts/ade-rpc.md §Eventos).
+ * The live event channel of the ade-server, read by `events.subscribe` (`src/events/`,
+ * docs/contracts/ade-rpc.md §Eventos). Projects use it today; threads, messages and turns publish here too.
  *
  * Two kinds:
  * - durable (`project.added`, `project.updated`, `project.removed`): `ProjectService` writes them to the
  *   `EventStore` in the same transaction as the `projects` row, then calls `publish` with the stored
  *   event, which already has its `seq`;
- * - ephemeral (`clone.progress`, `message.delta`, `git.progress`): not stored, `seq` is `null`, and a client that reconnects does not
- *   get them again (they only matter while the clone runs).
+ * - ephemeral (`clone.progress`, `message.delta`, `terminal.output`, `git.progress`...): not stored, `seq` is `null`, and
+ *   a client that reconnects does not get them again. Publish them with `publishEphemeral(type, payload)`.
  *
- * `events.subscribe` will read the log with `EventStore.readFrom(fromSeq)` and then follow `subscribe`
+ * To publish a durable event: append it with `EventStore.append` in the same transaction as the row
+ * it describes, and after the commit call `publish` with what `append` returned.
+ *
+ * `events.subscribe` reads the log with `EventStore.readFrom(fromSeq)` and then follows `subscribe`
  * (subscribing before the read and skipping `seq`s already sent, so nothing falls in the gap).
  */
 import type { CloneProgress, Project } from "@disruptive/contracts";

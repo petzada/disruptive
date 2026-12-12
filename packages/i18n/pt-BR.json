@@ -54,6 +54,73 @@
       "quit": "Sair"
     }
   },
+  "sidebar": {
+    "newThread": "Nova thread",
+    "search": "Buscar",
+    "searchLabel": "Buscar threads e projetos",
+    "clearSearch": "Limpar busca",
+    "noResults": "Nada encontrado para “{query}”.",
+    "projects": "Projetos",
+    "addProject": "Adicionar projeto",
+    "add": {
+      "openFolder": "Abrir pasta",
+      "clone": "Clonar do GitHub",
+      "detect": "Detectar repositórios"
+    },
+    "soon": "em breve",
+    "projectMenu": "Ações de {name}",
+    "pin": "Fixar",
+    "unpin": "Desafixar",
+    "rename": "Renomear",
+    "collapse": "Recolher",
+    "expand": "Expandir",
+    "reveal": "Abrir pasta no Explorer",
+    "permission": {
+      "title": "Padrão de permissão",
+      "auto": "Automático",
+      "bypass": "Pular permissões"
+    },
+    "remove": "Remover do disruptive",
+    "removeDialog": {
+      "title": "Remover {name} do disruptive?",
+      "description": "A pasta e os arquivos continuam no disco. O projeto só sai da lista.",
+      "running": {
+        "one": "{count} thread está rodando neste projeto.",
+        "other": "{count} threads estão rodando neste projeto."
+      },
+      "cancel": "Cancelar",
+      "confirm": "Remover projeto"
+    },
+    "running": {
+      "one": "{count} thread rodando",
+      "other": "{count} threads rodando"
+    },
+    "pinned": "Fixado",
+    "noGit": "Sem git: as threads rodam direto nesta pasta.",
+    "noThreads": "Nenhuma thread ainda.",
+    "showMore": "ver mais ({count})",
+    "showLess": "ver menos",
+    "renameProject": "Nome do projeto",
+    "renameThread": "Título da thread",
+    "status": {
+      "running": "Rodando",
+      "waiting": "Esperando você",
+      "error": "Erro"
+    },
+    "pr": "PR #{number}",
+    "loading": "Carregando projetos",
+    "loadFailed": "Não consegui carregar os projetos.",
+    "retry": "Tentar de novo",
+    "dismiss": "Fechar aviso"
+  },
+  "thread": {
+    "newTitle": "Nova thread",
+    "newIn": "em {project}",
+    "newPlaceholder": "Aqui você vai escrever a primeira mensagem. O composer chega na próxima versão.",
+    "newNoProject": "Adicione um projeto para começar uma thread.",
+    "placeholder": "A conversa desta thread aparece aqui na próxima versão.",
+    "notFound": "Não encontrei esta thread."
+  },
   "settings": {
     "title": "Ajustes",
     "theme": {

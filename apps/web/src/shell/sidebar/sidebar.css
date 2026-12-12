@@ -1,0 +1,265 @@
+/*
+ * Sidebar da tela 01 (design/screens/01-conversa-padrao.html): ações rápidas, busca, seções de
+ * projeto com threads e "ver mais". Só tokens; .nav-item, .count e .ellipsis vêm de @disruptive/ui.
+ */
+
+.sb-section {
+  margin-top: var(--space-4);
+}
+
+.sb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--control-h-sm);
+  padding: 0 var(--space-1) 0 var(--space-2);
+}
+
+.sb-title {
+  margin: 0;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+.sb-head .btn-icon {
+  width: var(--control-h-sm);
+}
+
+/* Busca (Ctrl+K): ocupa o lugar do item "Buscar". */
+.sb-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-h-md);
+  padding: 0 0 0 var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+  color: var(--color-text-muted);
+}
+
+.sb-search:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.sb-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-small);
+  outline: none;
+}
+
+.sb-search-input::placeholder {
+  color: var(--color-text-placeholder);
+}
+
+.sb-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* Estado da thread: rodando (anil), esperando você (âmbar), erro (vermelho). */
+.pip {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  flex: none;
+  margin-left: auto;
+}
+
+.pip.busy {
+  background: var(--color-primary);
+}
+
+.pip.warn {
+  background: var(--color-warn);
+}
+
+.pip.err {
+  background: var(--color-danger);
+}
+
+/* Árvore de projetos */
+.tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tree-section + .tree-section {
+  margin-top: var(--space-1);
+}
+
+.tree-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar .tree-project {
+  height: var(--control-h-sm);
+  gap: var(--space-1);
+  font-weight: var(--weight-medium);
+}
+
+.tree-chevron {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.tree-name {
+  flex: 1;
+}
+
+.tree-pin {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.tree-running {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: var(--weight-regular);
+}
+
+.tree-running .pip {
+  margin-left: 0;
+}
+
+/* O menu do projeto só aparece com o mouse em cima, com o foco na linha ou aberto. */
+.sidebar .tree-menu {
+  flex: none;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  margin-right: calc(var(--space-2) * -1);
+  opacity: 0;
+}
+
+.tree-project:hover .tree-menu,
+.tree-project:focus-within .tree-menu,
+.tree-project:focus .tree-menu,
+.tree-menu[aria-expanded="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .sidebar .tree-menu {
+    opacity: 1;
+  }
+}
+
+.sidebar .tree-thread,
+.sidebar .tree-more {
+  height: var(--control-h-sm);
+  padding-left: calc(var(--space-6) + var(--space-1));
+}
+
+.sidebar .tree-more {
+  color: var(--color-text-muted);
+}
+
+.tree-pr {
+  font-variant-numeric: tabular-nums;
+}
+
+.tree-pr + .pip {
+  margin-left: var(--space-1);
+}
+
+.tree-rename {
+  flex: 1;
+  min-width: 0;
+  height: calc(var(--control-h-sm) - var(--space-1));
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-focus);
+  border-radius: var(--radius-sm);
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-small);
+  outline: none;
+}
+
+/* Faixas discretas: "Sem git" e "Nenhuma thread ainda". */
+.sb-note {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-1) calc(var(--space-6) + var(--space-1));
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-muted);
+}
+
+.sb-empty p {
+  margin: 0 0 var(--space-2);
+}
+
+.sb-alert {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.sb-alert-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.sb-alert .btn-icon {
+  color: inherit;
+}
+
+/* Primeira carga: esqueleto no layout final. */
+.sb-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+}
+
+.sb-skel-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sb-skel {
+  display: block;
+  height: var(--space-2);
+  width: 80%;
+  margin-left: calc(var(--space-6) - var(--space-2));
+  border-radius: var(--radius-sm);
+  background: var(--color-fill-2);
+}
+
+.sb-skel-head {
+  width: 55%;
+  margin-left: 0;
+}
+
+.sb-skel-short {
+  width: 50%;
+}
+
+.sb-dialog-warn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-warn-text);
+  font-size: var(--text-small);
+}
