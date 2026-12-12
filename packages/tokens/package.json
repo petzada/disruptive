@@ -5,11 +5,16 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./tokens.css": "./tokens.css"
   },
+  "sideEffects": [
+    "*.css"
+  ],
   "scripts": {
     "dev": "echo \"@disruptive/tokens: dev ainda não configurado\"",
     "build": "echo \"@disruptive/tokens: build ainda não configurado\"",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "gen": "bun ../../scripts/gen-tokens.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
   }
 }
