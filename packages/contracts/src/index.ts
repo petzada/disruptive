@@ -193,6 +193,7 @@ export {
   Thread,
   ThreadArchiveRpc,
   ThreadCleanupRpc,
+  ThreadCompactRpc,
   ThreadCreateRpc,
   ThreadDetail,
   ThreadGetRpc,
