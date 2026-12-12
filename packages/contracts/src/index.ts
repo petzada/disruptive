@@ -17,6 +17,7 @@ export {
   WorktreeDirty,
 } from "./errors.ts";
 export { ApprovalDecideRpc, ApprovalRpcs } from "./groups/approval.ts";
+export { AdeEvent, type AdeEventPayloads, EventsRpcs, EventsSubscribeRpc } from "./groups/events.ts";
 export {
   GitHubAuthSource,
   GitHubAuthStatus,

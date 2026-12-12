@@ -11,9 +11,12 @@ import { HttpServerRequest, type HttpServerResponse } from "effect/http";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 
+import { subscribeFrom } from "./events/EventFeed.ts";
 import { GitHubAuth } from "./github/GitHubAuth.ts";
 import { GitHubRepos } from "./github/GitHubRepos.ts";
 import { Orchestrator } from "./orchestration/Orchestrator.ts";
+import { EventStore } from "./persistence/EventStore.ts";
+import { ProjectEvents } from "./project/ProjectEvents.ts";
 import { ProjectService } from "./project/ProjectService.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
@@ -27,6 +30,8 @@ export const rpcHandlers = (info: ServerInfo) =>
     const github = yield* GitHubRepos;
     const githubAuth = yield* GitHubAuth;
     const threads = yield* ThreadService;
+    const store = yield* EventStore;
+    const live = yield* ProjectEvents;
     const orchestrator = yield* Orchestrator;
     const setup = yield* WorktreeSetup;
     const terminal = yield* makeTerminalHandlers;
@@ -59,6 +64,7 @@ export const rpcHandlers = (info: ServerInfo) =>
       "thread.setModel": (input) => threads.setModel(input),
       "thread.rerunSetup": ({ id }) => setup.rerun(id),
       "thread.skipSetup": ({ id }) => setup.skip(id),
+      "events.subscribe": ({ fromSeq }) => subscribeFrom(store, live, fromSeq),
       // The agent waits for the setup (spec m1/02 §Criação item 8).
       "message.send": (input) => setup.guardSend(input.threadId).pipe(Effect.andThen(orchestrator.send(input))),
       "turn.interrupt": ({ threadId }) => orchestrator.interrupt(threadId).pipe(Effect.as({})),
