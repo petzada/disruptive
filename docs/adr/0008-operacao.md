@@ -49,4 +49,5 @@
 ### Distribuição
 - Desktop só para Windows no MVP, com instalador sem assinatura. O SmartScreen avisa uma vez.
 - Auto-update pelo updater do Tauri, a partir dos GitHub Releases. Como o repositório é privado, o endpoint do updater usa um token de leitura guardado no app.
+  - Desenho (#139): o token é um fine-grained PAT só com **Contents: read** neste repositório, embutido no binário Rust no build do release (`option_env!`, nunca no JS nem em log). O Rust acha o `latest.json` por `GET /repos/{repo}/releases/latest` e o lê pela API do asset (`Accept: application/octet-stream`); o `latest.json` aponta cada instalador também para a API do asset. O redirect da API para o armazenamento dos assets é entre hosts, e o `reqwest` tira o `Authorization` nele. Quem tem o instalador pode extrair o token: por isso só leitura e só este repositório. Sem token, vale o endpoint público.
 - A extensão é carregada sem pacote (modo desenvolvedor). O app avisa quando há versão nova e reabre a pasta da extensão atualizada.
