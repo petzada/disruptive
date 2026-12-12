@@ -11,6 +11,7 @@ import { MessageRpcs } from "./groups/message.ts";
 import { ProjectRpcs } from "./groups/project.ts";
 import { ProvidersRpcs } from "./groups/providers.ts";
 import { ServerRpcs } from "./groups/server.ts";
+import { TerminalRpcs } from "./groups/terminal.ts";
 import { ThreadRpcs } from "./groups/thread.ts";
 
 /** WebSocket path of the RPC endpoint. The token goes in `?token=`. */
@@ -24,6 +25,7 @@ export const AdeRpcGroup = ServerRpcs.merge(
   MessageRpcs,
   ApprovalRpcs,
   ProvidersRpcs,
+  TerminalRpcs,
 );
 export type AdeRpcGroup = typeof AdeRpcGroup;
 

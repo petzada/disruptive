@@ -21,6 +21,7 @@ import { layerPersistence } from "./persistence/index.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import * as ClaudeAdapter from "./provider/claude/ClaudeAdapter.ts";
 import type { ProviderAdapter } from "./provider/ProviderAdapter.ts";
+import { layerTerminalManagerBun } from "./terminal/index.ts";
 import * as ClaudeTitleGenerator from "./textGeneration/ClaudeTitleGenerator.ts";
 import type { TitleGenerator } from "./textGeneration/TitleGenerator.ts";
 import * as ThreadService from "./thread/ThreadService.ts";
@@ -117,8 +118,9 @@ const layerLifecycleLog = (config: ServerConfig) =>
   );
 
 /**
- * The whole app: database (opened and migrated first), server, lifecycle log and the daily JSON logger.
- * If the database cannot be opened, the server does not start.
+ * The whole app: database (opened and migrated first), terminals, server, lifecycle log and the daily
+ * JSON logger. If the database cannot be opened, the server does not start. Stopping the app kills
+ * every terminal.
  */
 export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
   const logging = layerLogging({
@@ -129,6 +131,7 @@ export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
   });
   return layerLifecycleLog(config).pipe(
     Layer.provideMerge(layerServer(config)),
+    Layer.provideMerge(layerTerminalManagerBun()),
     Layer.provideMerge(
       layerServices({
         ...options,

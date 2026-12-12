@@ -16,6 +16,7 @@ import { GitHubRepos } from "./github/GitHubRepos.ts";
 import { Orchestrator } from "./orchestration/Orchestrator.ts";
 import { ProjectService } from "./project/ProjectService.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
+import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
 import { messageParts, ThreadService } from "./thread/ThreadService.ts";
 
 /** Handlers of every RPC in `AdeRpcGroup`. Built once per server; they close over the services. */
@@ -26,6 +27,7 @@ export const rpcHandlers = (info: ServerInfo) =>
     const githubAuth = yield* GitHubAuth;
     const threads = yield* ThreadService;
     const orchestrator = yield* Orchestrator;
+    const terminal = yield* makeTerminalHandlers;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
       "project.list": () => projects.list,
@@ -50,6 +52,7 @@ export const rpcHandlers = (info: ServerInfo) =>
       "turn.interrupt": ({ threadId }) => orchestrator.interrupt(threadId).pipe(Effect.as({})),
       "approval.decide": (input) => orchestrator.decide(input).pipe(Effect.as({})),
       "providers.status": ({ refresh }) => orchestrator.status(refresh ?? false),
+      ...terminal,
     });
   });
 
