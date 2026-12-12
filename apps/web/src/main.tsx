@@ -2,12 +2,14 @@ import "@disruptive/tokens/tokens.css";
 import "@disruptive/tokens/fonts.css";
 import "@disruptive/ui/styles.css";
 import "./shell/shell.css";
+import "./shell/sidebar/sidebar.css";
 import { createI18n, I18nProvider } from "@disruptive/i18n";
 import { render } from "@solidjs/web";
 
 import { App } from "./App.tsx";
 import { AdeProvider } from "./lib/ade/index.ts";
 import { applyInitialTheme, createPrefs, initialLocale, PrefsProvider } from "./lib/prefs/context.ts";
+import { ProjectsProvider } from "./lib/projects/store.ts";
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("#root is missing from index.html");
@@ -27,7 +29,9 @@ if (import.meta.env.DEV && location.hash.startsWith("#/dev/gallery")) {
       <I18nProvider i18n={i18n}>
         <PrefsProvider prefs={prefs} i18n={i18n}>
           <AdeProvider>
-            <App />
+            <ProjectsProvider>
+              <App />
+            </ProjectsProvider>
           </AdeProvider>
         </PrefsProvider>
       </I18nProvider>

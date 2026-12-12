@@ -54,6 +54,73 @@
       "quit": "Quit"
     }
   },
+  "sidebar": {
+    "newThread": "New thread",
+    "search": "Search",
+    "searchLabel": "Search threads and projects",
+    "clearSearch": "Clear search",
+    "noResults": "Nothing found for “{query}”.",
+    "projects": "Projects",
+    "addProject": "Add project",
+    "add": {
+      "openFolder": "Open folder",
+      "clone": "Clone from GitHub",
+      "detect": "Detect repositories"
+    },
+    "soon": "coming soon",
+    "projectMenu": "Actions for {name}",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "rename": "Rename",
+    "collapse": "Collapse",
+    "expand": "Expand",
+    "reveal": "Open folder in Explorer",
+    "permission": {
+      "title": "Default permission",
+      "auto": "Automatic",
+      "bypass": "Skip permissions"
+    },
+    "remove": "Remove from disruptive",
+    "removeDialog": {
+      "title": "Remove {name} from disruptive?",
+      "description": "The folder and its files stay on disk. The project only leaves the list.",
+      "running": {
+        "one": "{count} thread is running in this project.",
+        "other": "{count} threads are running in this project."
+      },
+      "cancel": "Cancel",
+      "confirm": "Remove project"
+    },
+    "running": {
+      "one": "{count} thread running",
+      "other": "{count} threads running"
+    },
+    "pinned": "Pinned",
+    "noGit": "No git: threads run straight in this folder.",
+    "noThreads": "No threads yet.",
+    "showMore": "show more ({count})",
+    "showLess": "show less",
+    "renameProject": "Project name",
+    "renameThread": "Thread title",
+    "status": {
+      "running": "Running",
+      "waiting": "Waiting for you",
+      "error": "Error"
+    },
+    "pr": "PR #{number}",
+    "loading": "Loading projects",
+    "loadFailed": "I couldn't load the projects.",
+    "retry": "Try again",
+    "dismiss": "Dismiss notice"
+  },
+  "thread": {
+    "newTitle": "New thread",
+    "newIn": "in {project}",
+    "newPlaceholder": "This is where you'll write the first message. The composer arrives in the next version.",
+    "newNoProject": "Add a project to start a thread.",
+    "placeholder": "This thread's conversation shows up here in the next version.",
+    "notFound": "I couldn't find this thread."
+  },
   "settings": {
     "title": "Settings",
     "theme": {

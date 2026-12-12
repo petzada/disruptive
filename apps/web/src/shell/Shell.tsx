@@ -1,5 +1,5 @@
 import { useI18n } from "@disruptive/i18n";
-import { Icon, IconButton, SplitPane } from "@disruptive/ui";
+import { SplitPane } from "@disruptive/ui";
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { onCleanup } from "solid-js";
@@ -7,35 +7,8 @@ import { onCleanup } from "solid-js";
 import { usePrefs } from "../lib/prefs/context.ts";
 import { PANEL_SIZE_KEYS, PANEL_SIZES, panelForShortcut } from "../lib/prefs/layout.ts";
 import { ConnectionBanner } from "./ConnectionStatus.tsx";
+import { Sidebar } from "./sidebar/Sidebar.tsx";
 import { PANEL_IDS, TitleBar } from "./TitleBar.tsx";
-
-function Sidebar(): JSX.Element {
-  const i18n = useI18n();
-  const navigate = useNavigate();
-  return (
-    <nav id={PANEL_IDS.sidebar} class="sidebar" aria-label={i18n.t("shell.navigation")}>
-      <div class="sb-scroll">
-        <div class="nav">
-          {/* Projects arrive in M1: for now the action is there, but has nothing to open. */}
-          <button type="button" class="nav-item">
-            <Icon name="folder-plus" />
-            {i18n.t("shell.newProject")}
-          </button>
-        </div>
-        <p class="sb-empty">{i18n.t("shell.noProjects")}</p>
-      </div>
-      <div class="sb-foot">
-        <span class="sb-foot-spacer" />
-        <IconButton
-          size="sm"
-          icon="settings"
-          label={i18n.t("shell.shortcut", { action: i18n.t("shell.settings"), keys: "Ctrl+," })}
-          onClick={() => navigate("/settings")}
-        />
-      </div>
-    </nav>
-  );
-}
 
 function RightPanel(): JSX.Element {
   const i18n = useI18n();
