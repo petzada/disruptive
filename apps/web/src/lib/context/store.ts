@@ -47,6 +47,55 @@ export function adeContextApi(client: Pick<AdeClient, "run">): ContextApi {
   };
 }
 
+/** Wait after the last event before the changed files are read again (events come in bursts). */
+export const FILES_RELOAD_DEBOUNCE_MS = 250;
+
+/**
+ * Whether `event` makes the Context tab read the files the thread changed again (`diff.get`): any
+ * `thread.updated`/`thread.archived` of the thread (archiving, reopening, a merge cleanup move or
+ * remove the worktree) and any `git.changed` of its worktree.
+ */
+export function reloadsChangedFiles(event: AdeEvent, threadId: string): boolean {
+  const payload = event.payload as { readonly threadId?: unknown; readonly thread?: { readonly id?: unknown } } | null;
+  if (typeof payload !== "object" || payload === null) return false;
+  switch (event.type) {
+    case "git.changed":
+      return payload.threadId === threadId;
+    case "thread.updated":
+    case "thread.archived":
+      return typeof payload.thread === "object" && payload.thread !== null && payload.thread.id === threadId;
+    default:
+      return false;
+  }
+}
+
+export interface ReloadScheduler {
+  /** Runs `load` after the debounce (a new call restarts the wait). */
+  readonly schedule: () => void;
+  readonly dispose: () => void;
+}
+
+/** Debounces `load`. Call `dispose` on cleanup. */
+export function createReloadScheduler(
+  load: () => void,
+  debounceMs: number = FILES_RELOAD_DEBOUNCE_MS,
+): ReloadScheduler {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return {
+    schedule: () => {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        load();
+      }, debounceMs);
+    },
+    dispose: () => {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+    },
+  };
+}
+
 /** An action of the tab that is running (its button shows the spinner; the others wait). */
 export type ContextAction = "fix" | "rerunSetup" | "skipSetup" | "archive" | "keep" | "compact";
 

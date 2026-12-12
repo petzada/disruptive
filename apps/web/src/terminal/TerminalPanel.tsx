@@ -13,7 +13,7 @@ import { createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid
 import { usePrefs } from "../lib/prefs/context.ts";
 import { useProjects } from "../lib/projects/store.ts";
 import { terminalShortcut } from "../lib/terminal/shortcuts.ts";
-import { type TerminalTab, tabTitle } from "../lib/terminal/state.ts";
+import { type TerminalTab, type TerminalTarget, tabTitle, terminalTargetFor } from "../lib/terminal/state.ts";
 import { useTerminals } from "../lib/terminal/store.ts";
 import { readTokensFrom, TERMINAL_FONT_TOKEN, terminalThemeFromTokens } from "../lib/terminal/theme.ts";
 import { threadIdFromPath } from "../shell/sidebar/Sidebar.tsx";
@@ -51,19 +51,16 @@ export function TerminalPanel(props: { readonly headingId: string }): JSX.Elemen
   const tabs = () => terminals.state.tabs;
   const active = createMemo(() => tabs().find((tab) => tab.id === terminals.state.activeId));
 
-  /** Spec: the worktree of the active thread, else the project folder, else the server's default (home). */
-  const cwdForNew = (): { cwd?: string; threadId?: string } => {
-    const threadId = threadIdFromPath(location.pathname);
-    if (threadId !== undefined) {
-      for (const list of Object.values(projects.state.threads)) {
-        const thread = list.find((candidate) => candidate.id === threadId);
-        if (thread !== undefined) return { cwd: thread.workspace.path, threadId };
-      }
-    }
-    const projectId = /^\/new\/([^/]+)/.exec(location.pathname)?.[1];
-    const project = projectId === undefined ? undefined : projects.state.projects[decodeURIComponent(projectId)];
-    return project === undefined ? {} : { cwd: project.path };
-  };
+  /**
+   * Spec: the worktree of the active thread (sent as its id: the server resolves the folder), else the
+   * project folder of the "Nova thread", else the server's default (home).
+   */
+  const targetForNew = (): TerminalTarget =>
+    terminalTargetFor(
+      location.pathname,
+      threadIdFromPath(location.pathname),
+      (projectId) => projects.state.projects[projectId]?.path,
+    );
 
   const focusActive = () => {
     const id = terminals.state.activeId;
@@ -72,7 +69,7 @@ export function TerminalPanel(props: { readonly headingId: string }): JSX.Elemen
 
   const createNew = async () => {
     if (!terminals.available || terminals.creating()) return;
-    const id = await terminals.create(cwdForNew().cwd);
+    const id = await terminals.create(targetForNew());
     if (id !== undefined) requestAnimationFrame(() => controls.get(id)?.focus());
   };
 

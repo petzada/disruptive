@@ -12,7 +12,12 @@ import {
   prView,
   threadIdOfPath,
 } from "../src/lib/context/state.ts";
-import { type ContextApi, createContextController } from "../src/lib/context/store.ts";
+import {
+  type ContextApi,
+  createContextController,
+  createReloadScheduler,
+  reloadsChangedFiles,
+} from "../src/lib/context/store.ts";
 
 const THREAD_ID = "t1";
 const AT = "2026-12-12T10:00:00.000Z";
@@ -302,6 +307,37 @@ describe("context controller", () => {
     const controller = createContextController(undefined, THREAD_ID);
     await controller.load();
     expect(controller.state.status).toBe("error");
+  });
+});
+
+describe("changed files of the Context tab", () => {
+  const event = (type: string, payload: unknown): AdeEvent => ({ seq: 1, at: AT, type, payload }) as AdeEvent;
+
+  test("archiving, any thread.updated and git.changed of the thread reload the list; others do not", () => {
+    expect(reloadsChangedFiles(event("thread.archived", { thread: thread({ status: "archived" }) }), THREAD_ID)).toBe(
+      true,
+    );
+    expect(reloadsChangedFiles(event("thread.updated", { thread: thread() }), THREAD_ID)).toBe(true);
+    expect(reloadsChangedFiles(event("git.changed", { threadId: THREAD_ID }), THREAD_ID)).toBe(true);
+    expect(reloadsChangedFiles(event("thread.updated", { thread: thread({ id: "t2" }) }), THREAD_ID)).toBe(false);
+    expect(reloadsChangedFiles(event("git.changed", { threadId: "t2" }), THREAD_ID)).toBe(false);
+    expect(reloadsChangedFiles(event("message.added", { threadId: THREAD_ID }), THREAD_ID)).toBe(false);
+    expect(reloadsChangedFiles(event("thread.updated", null), THREAD_ID)).toBe(false);
+  });
+
+  test("a burst of events reloads once, after the debounce", async () => {
+    let loads = 0;
+    const scheduler = createReloadScheduler(() => loads++, 5);
+    scheduler.schedule();
+    scheduler.schedule();
+    scheduler.schedule();
+    expect(loads).toBe(0);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(loads).toBe(1);
+    scheduler.schedule();
+    scheduler.dispose();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(loads).toBe(1);
   });
 });
 

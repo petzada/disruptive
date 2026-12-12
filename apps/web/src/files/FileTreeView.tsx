@@ -1,8 +1,8 @@
 /**
  * The file tree (screen 15, `.ftree`): an ARIA `tree` with one roving `treeitem` focus. Arrows move
  * and open or close folders, Enter opens a file, Home/End jump. Folders load when they open; the
- * files the thread touched carry their mark (A, M, R). The filter narrows the loaded files to a flat
- * list (`Ctrl+P` focuses it).
+ * files the thread touched carry their mark (A, M, R). The filter searches the whole worktree
+ * (`workspace.searchFiles`) and shows the files found as a flat list (`Ctrl+P` focuses it).
  */
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Button, Icon, IconButton, Kbd, Spinner } from "@disruptive/ui";
@@ -142,6 +142,11 @@ export function FileTreeView(props: FileTreeViewProps): JSX.Element {
             </Button>
           </div>
         </Match>
+        <Match when={rows().length === 0 && tree().searching()}>
+          <div class="ftree-note">
+            <Spinner label={i18n.t("files.tree.searching")} />
+          </div>
+        </Match>
         <Match when={rows().length === 0}>
           <p class="ftree-note cap">
             {tree().state.filter.trim() === ""
@@ -150,7 +155,13 @@ export function FileTreeView(props: FileTreeViewProps): JSX.Element {
           </p>
         </Match>
         <Match when={true}>
-          <div id={`${props.idPrefix}-tree`} class="ftree-list" role="tree" aria-label={i18n.t("files.tree.label")}>
+          <div
+            id={`${props.idPrefix}-tree`}
+            class="ftree-list"
+            role="tree"
+            aria-label={i18n.t("files.tree.label")}
+            aria-busy={tree().searching() ? "true" : undefined}
+          >
             <For each={rows()} keyed={(row) => row.path}>
               {(row) => (
                 <div
