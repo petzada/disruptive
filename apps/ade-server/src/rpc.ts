@@ -18,6 +18,7 @@ import { subscribeFrom } from "./events/EventFeed.ts";
 import { GitService } from "./git/GitService.ts";
 import { GitHubAuth } from "./github/GitHubAuth.ts";
 import { GitHubRepos } from "./github/GitHubRepos.ts";
+import { GitHubIssues } from "./issues/GitHubIssues.ts";
 import { Orchestrator } from "./orchestration/Orchestrator.ts";
 import { EventStore } from "./persistence/EventStore.ts";
 import { ProjectEvents } from "./project/ProjectEvents.ts";
@@ -35,6 +36,7 @@ export const rpcHandlers = (info: ServerInfo) =>
     const projects = yield* ProjectService;
     const github = yield* GitHubRepos;
     const githubAuth = yield* GitHubAuth;
+    const issues = yield* GitHubIssues;
     const threads = yield* ThreadService;
     const store = yield* EventStore;
     const live = yield* ProjectEvents;
@@ -57,6 +59,8 @@ export const rpcHandlers = (info: ServerInfo) =>
       "github.authStatus": () => githubAuth.status,
       "github.setToken": ({ token }) => githubAuth.setToken(token),
       "github.clearToken": () => githubAuth.clearToken,
+      "github.listIssues": (input) => issues.listIssues(input),
+      "github.getIssue": (input) => issues.getIssue(input),
       "thread.list": (input) => threads.list(input),
       // The worktree setup runs first (in the background); then the first message goes to the agent.
       "thread.create": (input) =>
