@@ -39,6 +39,20 @@ export interface AdeEventPayloads {
   readonly "project.removed": { readonly id: string };
   readonly "thread.created": { readonly thread: Thread };
   readonly "thread.updated": { readonly thread: Thread };
+  /** Durable, right after the `thread.updated` of the archiving. */
+  readonly "thread.archived": {
+    readonly thread: Thread;
+    readonly reason: "manual" | "merged";
+    readonly worktreeRemoved: boolean;
+  };
+  /** Ephemeral: something the UI may show as a system notification (only with the window unfocused). */
+  readonly notification: {
+    readonly level: "info" | "warning" | "error";
+    readonly titleKey: string;
+    readonly bodyKey: string;
+    readonly vars: Readonly<Record<string, string | number>>;
+    readonly threadId?: string;
+  };
   /** Ephemeral: output of the worktree setup as it comes. */
   readonly "thread.setupOutput": { readonly threadId: string; readonly data: string };
   readonly "clone.progress": CloneProgress;

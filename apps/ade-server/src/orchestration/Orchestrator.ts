@@ -119,6 +119,12 @@ export interface OrchestratorShape {
    */
   readonly sendInitial: (threadId: string, parts: ReadonlyArray<Part>) => Effect.Effect<void>;
   readonly interrupt: (threadId: string) => Effect.Effect<void, NotFound>;
+  /**
+   * Archiving (1.2.3): ends the thread's live session (its process holds the worktree as its folder).
+   * A running turn ends `interrupted` at once. The next message opens a new session that resumes the
+   * saved `providerSessionId`. Nothing when the thread has no live session.
+   */
+  readonly release: (threadId: string) => Effect.Effect<void>;
   readonly decide: (input: DecideInput) => Effect.Effect<void, NotFound>;
   readonly status: (refresh?: boolean) => Effect.Effect<ProvidersStatus>;
   readonly queueList: (threadId: string) => Effect.Effect<QueueState, NotFound>;
@@ -673,7 +679,8 @@ export const make = (options: OrchestratorOptions = {}) =>
             return;
           }
           case "session.exited": {
-            lives.delete(threadId);
+            // A released session (archiving) may end after a new one was opened: never drop the new one.
+            if (lives.get(threadId) === live) lives.delete(threadId);
             live.session.close();
             if (event.error !== undefined && live.resumed && live.sessionId === undefined) {
               // The saved session could not be resumed: the next message starts a new one.
@@ -919,6 +926,22 @@ export const make = (options: OrchestratorOptions = {}) =>
         );
       }).pipe(Effect.withSpan("Orchestrator.interrupt"));
 
+    const release: OrchestratorShape["release"] = (threadId) =>
+      withLock(
+        threadId,
+        Effect.gen(function* () {
+          const live = lives.get(threadId);
+          if (live === undefined) return;
+          lives.delete(threadId);
+          if (live.turn !== null) {
+            live.turn.interrupting = true;
+            yield* Effect.promise(() => live.session.interrupt().catch(() => undefined));
+          }
+          live.session.close();
+          yield* finishTurn(threadId, live, "interrupted", undefined, undefined);
+        }),
+      ).pipe(Effect.withSpan("Orchestrator.release"));
+
     const decide: OrchestratorShape["decide"] = (input) =>
       Effect.gen(function* () {
         const rows = yield* sql<ApprovalRow>`SELECT * FROM approvals WHERE id = ${input.approvalId}`.pipe(Effect.orDie);
@@ -1107,6 +1130,7 @@ export const make = (options: OrchestratorOptions = {}) =>
       send,
       sendInitial,
       interrupt,
+      release,
       decide,
       status,
       queueList,
