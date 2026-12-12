@@ -21,7 +21,9 @@ Ela aparece em Ajustes › Sobre. "agentes", "agentes.chat" e os logos do agente
 
 | Módulo no disruptive | Origem (projeto, tag, caminho) | Licença | Modificado |
 |---|---|---|---|
-| _(vazio: preenchido a cada porte)_ | | | |
+| `apps/ade-server/src/socketHeartbeat.ts` | T3 Code, v0.1.15, `apps/server/src/socketHeartbeat.ts` | MIT | Não (cópia; só formatação) |
+| `apps/ade-server/src/http.ts` (rota `/ws`: checagem antes do upgrade e heartbeat no socket) | T3 Code, v0.1.15, `apps/server/src/ws.ts` | MIT | Sim (reescrito e podado: token local em vez de sessões, sem RPC por enquanto) |
+| `apps/ade-server/src/logging.ts` (`Logger.layer` que substitui os loggers padrão) | T3 Code, v0.1.15, `apps/server/src/serverLogger.ts` | MIT | Sim (sem OTLP; arquivo JSON diário com rotação) |
 
 ## Texto da licença MIT (T3 Code)
 
