@@ -24,6 +24,7 @@ import { PrWatcher } from "./prWatch/PrWatcher.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
 import { messageParts, ThreadService } from "./thread/ThreadService.ts";
+import { WorkspaceSearch } from "./workspace/WorkspaceSearch.ts";
 import { WorktreeSetup } from "./worktreeSetup/WorktreeSetup.ts";
 
 /** Handlers of every RPC in `AdeRpcGroup`. Built once per server; they close over the services. */
@@ -40,6 +41,7 @@ export const rpcHandlers = (info: ServerInfo) =>
     const orchestrator = yield* Orchestrator;
     const prWatch = yield* PrWatcher;
     const setup = yield* WorktreeSetup;
+    const workspace = yield* WorkspaceSearch;
     const terminal = yield* makeTerminalHandlers;
     return yield* AdeRpcGroup.toHandlers({
       "server.info": () => Effect.succeed(info),
@@ -95,6 +97,7 @@ export const rpcHandlers = (info: ServerInfo) =>
       "pr.fixFailures": ({ threadId }) => prWatch.fixFailures(threadId),
       "diff.get": (input) => diff.get(input),
       "diff.discardFile": (input) => diff.discardFile(input).pipe(Effect.as({})),
+      "workspace.searchFiles": (input) => workspace.search(input),
     });
   });
 

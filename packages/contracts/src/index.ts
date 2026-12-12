@@ -161,4 +161,11 @@ export {
   TurnUsage,
   WorktreeWorkspace,
 } from "./groups/thread.ts";
+export {
+  WORKSPACE_SEARCH_MAX,
+  WorkspaceEntry,
+  WorkspaceEntryKind,
+  WorkspaceRpcs,
+  WorkspaceSearchFilesRpc,
+} from "./groups/workspace.ts";
 export { ADE_RPC_PATH, type AdeRpcClient, AdeRpcGroup } from "./rpc.ts";
