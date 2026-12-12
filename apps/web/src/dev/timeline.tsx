@@ -15,14 +15,15 @@ import { I18nProvider } from "@disruptive/i18n";
 import { Button } from "@disruptive/ui";
 import { type JSX, render } from "@solidjs/web";
 import { createSignal, createStore, For, Show } from "solid-js";
-
+import { memoryStore } from "../lib/prefs/storage.ts";
 import { applySnapshot, emptyThreadState } from "../lib/thread/state.ts";
 import { ApprovalCard } from "../thread/ApprovalCard.tsx";
-import { MiniComposer } from "../thread/MiniComposer.tsx";
+import { Composer } from "../thread/Composer.tsx";
 import { PermissionMenu } from "../thread/PermissionMenu.tsx";
+import { QueueList } from "../thread/QueueList.tsx";
 import { TimelineSlotsContext } from "../thread/slots.ts";
 import { ThreadFooter } from "../thread/ThreadFooter.tsx";
-import { QueueStrip, TimelineSkeleton } from "../thread/ThreadView.tsx";
+import { TimelineSkeleton } from "../thread/ThreadView.tsx";
 import { Timeline } from "../thread/Timeline.tsx";
 
 const BASE = Date.parse("2026-12-01T14:00:00.000Z");
@@ -473,12 +474,32 @@ function ScenarioView(props: { readonly scenario: Scenario }): JSX.Element {
             />
           </TimelineSlotsContext>
         </Show>
-        <MiniComposer
+        <Composer
+          scope={{ threadId: props.scenario.thread.id }}
+          store={memoryStore()}
           placeholder={busy ? "Mensagem para depois deste turno" : "Mensagem para o Claude Code"}
           busy={busy}
           onSend={async () => true}
           onStop={() => {}}
-          header={<QueueStrip queue={state.queue} />}
+          search={async (query) =>
+            [
+              { path: "src/checkout/tax.ts", kind: "file" as const },
+              { path: "src/checkout", kind: "dir" as const },
+            ].filter((entry) => entry.path.includes(query))
+          }
+          header={
+            <QueueList
+              queue={state.queue}
+              paused={state.queuePaused}
+              actions={{
+                edit: async () => true,
+                remove: async () => true,
+                sendNow: async () => true,
+                pause: async () => true,
+                resume: async () => true,
+              }}
+            />
+          }
           footer={
             <ThreadFooter
               thread={state.thread}

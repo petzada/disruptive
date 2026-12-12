@@ -9,6 +9,7 @@
  * that arrives while the thread is open is announced (assertive) and takes the focus, unless you are
  * typing. The "+" of the footer changes the permission mode of the thread.
  */
+import type { MessageDelivery, Part } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Button, Icon, IconButton } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
@@ -18,10 +19,12 @@ import { useAde } from "../lib/ade/context.ts";
 import { type Projects, useProjects } from "../lib/projects/store.ts";
 import { isGoToApprovalShortcut, waitingApprovals } from "../lib/thread/approvals.ts";
 import { isBusy } from "../lib/thread/state.ts";
-import { createThreadController, type ThreadController } from "../lib/thread/store.ts";
+import { createThreadController } from "../lib/thread/store.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
-import { MiniComposer } from "./MiniComposer.tsx";
+import { Composer } from "./Composer.tsx";
+import { ModelMenu } from "./ModelMenu.tsx";
 import { PermissionMenu } from "./PermissionMenu.tsx";
+import { QueueList } from "./QueueList.tsx";
 import { type ApprovalSlotProps, TimelineSlotsContext } from "./slots.ts";
 import { ThreadFooter } from "./ThreadFooter.tsx";
 import { Timeline, type TimelineControls } from "./Timeline.tsx";
@@ -66,30 +69,6 @@ export function TimelineSkeleton(): JSX.Element {
         </For>
       </div>
     </div>
-  );
-}
-
-/** Messages sent while the agent worked (`queue.updated`). Editing and "Mandar agora" are the 1.4.4. */
-export function QueueStrip(props: { readonly queue: ThreadController["state"]["queue"] }): JSX.Element {
-  const i18n = useI18n();
-  const first = createMemo(() => {
-    const item = props.queue[0];
-    if (item === undefined) return undefined;
-    return item.parts
-      .filter((part) => part.type === "text")
-      .map((part) => (part.type === "text" ? part.text : ""))
-      .join(" ");
-  });
-  return (
-    <Show when={first() !== undefined}>
-      <div class="queued">
-        <Icon name="clock-hour-4" />
-        <span>{i18n.t("thread.composer.queued", { text: first() ?? "" })}</span>
-        <Show when={props.queue.length > 1}>
-          <span class="cap">{i18n.t("thread.composer.queuedMore", { count: props.queue.length - 1 })}</span>
-        </Show>
-      </div>
-    </Show>
   );
 }
 
@@ -152,8 +131,8 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
   window.addEventListener("keydown", onWindowKeyDown);
   onCleanup(() => window.removeEventListener("keydown", onWindowKeyDown));
 
-  const send = async (text: string): Promise<boolean> => {
-    const accepted = await controller.send([{ type: "text", text }]);
+  const send = async (parts: Part[], delivery: MessageDelivery): Promise<boolean> => {
+    const accepted = await controller.send(parts, delivery);
     if (accepted) timeline?.jumpToEnd();
     return accepted;
   };
@@ -267,13 +246,28 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
           </TimelineSlotsContext>
         </Match>
       </Switch>
-      <MiniComposer
+      <Composer
+        scope={{ threadId: props.threadId }}
         placeholder={placeholder()}
         disabled={ade.client === undefined || offline() || state.status !== "ready"}
         busy={busy()}
         autofocus
         onSend={send}
         onStop={() => void controller.interrupt()}
+        search={controller.searchFiles}
+        actions={
+          <Show when={state.thread}>
+            {(thread) => (
+              <ModelMenu
+                model={thread().model}
+                effort={thread().effort}
+                lastModel={state.lastUsage?.model}
+                disabled={offlineOrNoServer()}
+                onChange={controller.setModel}
+              />
+            )}
+          </Show>
+        }
         header={
           <>
             <Show when={controller.failure()}>
@@ -285,7 +279,12 @@ export function ThreadView(props: { readonly threadId: string }): JSX.Element {
                 </div>
               )}
             </Show>
-            <QueueStrip queue={state.queue} />
+            <QueueList
+              queue={state.queue}
+              paused={state.queuePaused}
+              disabled={offlineOrNoServer()}
+              actions={controller.queue}
+            />
           </>
         }
         footer={

@@ -33,6 +33,7 @@ import type { ShipTextGenerator } from "./textGeneration/ShipTextGenerator.ts";
 import type { TitleGenerator } from "./textGeneration/TitleGenerator.ts";
 import * as ThreadLifecycle from "./thread/lifecycle.ts";
 import * as ThreadService from "./thread/ThreadService.ts";
+import * as WorkspaceSearch from "./workspace/WorkspaceSearch.ts";
 import * as WorktreeSetup from "./worktreeSetup/WorktreeSetup.ts";
 
 export interface AppOptions {
@@ -65,6 +66,8 @@ export interface AppOptions {
   readonly lifecycle?: ThreadLifecycle.ThreadLifecycleOptions;
   /** PR watch: interval, `onPrMerged` hook... Defaults in `PrWatcher`. */
   readonly prWatch?: PrWatcher.PrWatchOptions;
+  /** Engine and limits of `workspace.searchFiles`. Defaults in `WorkspaceSearch`. */
+  readonly workspaceSearch?: WorkspaceSearch.WorkspaceSearchOptions;
 }
 
 /**
@@ -113,6 +116,10 @@ export const layerServices = (options: AppOptions = {}) => {
         DiffService.layer({
           ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
           ...options.diff,
+        }),
+        WorkspaceSearch.layer({
+          ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
+          ...options.workspaceSearch,
         }),
       ),
     ),

@@ -5,7 +5,9 @@ import { createSignal } from "solid-js";
 import { mount } from "../../../../packages/ui/test/fixtures/mount.tsx";
 import { type IssuePage, IssuePicker } from "../../src/issues/IssuePicker.tsx";
 import { createIssueDraft, threadCreateInput } from "../../src/issues/issueDraft.tsx";
-import { MiniComposer } from "../../src/thread/MiniComposer.tsx";
+import { partsToDraft } from "../../src/lib/composer/draft.ts";
+import { memoryStore } from "../../src/lib/prefs/storage.ts";
+import { Composer } from "../../src/thread/Composer.tsx";
 
 export const summary = (number: number, over: Partial<GitHubIssueSummary> = {}): GitHubIssueSummary => ({
   number,
@@ -52,11 +54,13 @@ export function mountIssueComposer(getIssue: (projectId: string, number: number)
     const draft = createIssueDraft({ projectId: () => "p1", number: () => 54, load: () => getIssue });
     const linked = () => (draft.status === "ready" ? draft.issue : undefined);
     return (
-      <MiniComposer
+      <Composer
+        scope={{ newInProject: "p1" }}
+        store={memoryStore()}
         placeholder="Mensagem"
         initialText={linked()?.message}
-        onSend={async (text) => {
-          created.push(threadCreateInput("p1", text, linked()));
+        onSend={async (parts) => {
+          created.push(threadCreateInput("p1", partsToDraft(parts).text, linked()));
           return true;
         }}
       />

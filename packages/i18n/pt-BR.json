@@ -468,7 +468,7 @@
     },
     "composer": {
       "label": "Mensagem",
-      "placeholder": "Mensagem para o Claude Code",
+      "placeholder": "Mensagem para o Claude Code. Use @ para citar arquivos.",
       "placeholderBusy": "Mensagem para o Claude Code. Ela entra na fila enquanto ele trabalha.",
       "placeholderNew": "Descreva a tarefa.",
       "noServer": "Sem servidor: mensagens não podem ser enviadas agora.",
@@ -476,12 +476,10 @@
       "send": "Enviar",
       "sendHint": "Enviar (Enter)",
       "stop": "Parar",
-      "stopHint": "Parar (Esc duas vezes)",
-      "queued": "Na fila: {text}",
-      "queuedMore": {
-        "one": "+{count} na fila",
-        "other": "+{count} na fila"
-      }
+      "stopHint": "Parar (Esc duas vezes ou Ctrl+.)",
+      "queueHint": "Pôr na fila (Enter) · Enviar agora (Ctrl+Enter)",
+      "sendOptions": "Outras formas de enviar",
+      "workInFolder": "Trabalhar na pasta atual"
     },
     "footer": {
       "label": "Estado da thread",
@@ -511,6 +509,61 @@
         "description": "O Claude Code vai rodar comandos, instalar pacotes e editar ou apagar arquivos sem perguntar antes. As perguntas dele continuam chegando. Use só em código em que você confia.",
         "cancel": "Cancelar",
         "confirm": "Pular permissões"
+      }
+    },
+    "mention": {
+      "label": "Arquivos e pastas",
+      "title": "Arquivos e pastas",
+      "titleQuery": "Arquivos com \"{query}\"",
+      "chips": "Arquivos citados",
+      "remove": "Remover {path}",
+      "failed": "Não consegui buscar os arquivos agora.",
+      "emptyFolder": "Nenhum arquivo nesta pasta.",
+      "none": "Nenhum arquivo com \"{query}\"."
+    },
+    "queue": {
+      "label": {
+        "one": "Fila: {count} mensagem",
+        "other": "Fila: {count} mensagens"
+      },
+      "title": {
+        "one": "{count} na fila: sai quando o turno acabar",
+        "other": "{count} na fila: saem uma por turno"
+      },
+      "pause": "Pausar a fila",
+      "resume": "Continuar",
+      "pausedUser": "Fila pausada por você",
+      "pausedError": "Fila pausada: o turno terminou com erro",
+      "pausedInterrupted": "Fila pausada: o turno foi interrompido",
+      "pausedApproval": "Fila pausada: há uma aprovação esperando você",
+      "sendNow": "Mandar agora",
+      "sendNowHint": "Mandar agora: entra no turno atual e redireciona o agente",
+      "cannotSteer": "Este agente não aceita mensagens no meio do turno",
+      "edit": "Editar",
+      "remove": "Remover da fila",
+      "editLabel": "Editar a mensagem da fila",
+      "cancel": "Cancelar",
+      "save": "Salvar"
+    },
+    "model": {
+      "default": "Padrão do Claude Code",
+      "opus": "Opus",
+      "sonnet": "Sonnet",
+      "haiku": "Haiku",
+      "hint": "Modelo: {model} · esforço: {effort}",
+      "effortDefault": "Esforço padrão",
+      "effortGroup": "Esforço",
+      "claude": "Claude Code",
+      "otherAgents": "Outros agentes",
+      "soon": "em breve",
+      "codex": "Codex",
+      "gemini": "Gemini",
+      "effort": {
+        "low": "Baixo",
+        "medium": "Médio",
+        "high": "Alto",
+        "xhigh": "Muito alto",
+        "max": "Máximo"
       }
     }
   },

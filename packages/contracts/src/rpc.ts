@@ -19,6 +19,7 @@ import { QueueRpcs } from "./groups/queue.ts";
 import { ServerRpcs } from "./groups/server.ts";
 import { TerminalRpcs } from "./groups/terminal.ts";
 import { ThreadRpcs } from "./groups/thread.ts";
+import { WorkspaceRpcs } from "./groups/workspace.ts";
 
 /** WebSocket path of the RPC endpoint. The token goes in `?token=`. */
 export const ADE_RPC_PATH = "/ws";
@@ -38,6 +39,7 @@ export const AdeRpcGroup = ServerRpcs.merge(
   PrRpcs,
   DiffRpcs,
   FilesRpcs,
+  WorkspaceRpcs,
 );
 export type AdeRpcGroup = typeof AdeRpcGroup;
 
