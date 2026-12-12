@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
 import { loadConfig, SERVER_VERSION } from "./config.ts";
+import { ProviderAdapter } from "./provider/ProviderAdapter.ts";
 import { type RunningServer, startServer } from "./server.ts";
 import { TitleGenerator } from "./textGeneration/TitleGenerator.ts";
 
@@ -22,11 +23,26 @@ const clients: AdeClient[] = [];
 /** Thread titles in these tests: fixed, never a real model. */
 const fakeTitles = Layer.succeed(TitleGenerator, TitleGenerator.of({ generate: () => Effect.succeed("Título fixo") }));
 
+/** The agent in these tests: "not installed", so no CLI is ever started. */
+const fakeProvider = Layer.succeed(
+  ProviderAdapter,
+  ProviderAdapter.of({
+    provider: "claude",
+    status: async () => ({
+      claude: { installed: false, loggedIn: false, outdated: false, minVersion: "2.1.326" },
+      git: { installed: true, version: "2.52.0" },
+    }),
+    open: () => {
+      throw new Error("not installed");
+    },
+  }),
+);
+
 const start = async (port: number, token = TOKEN) => {
   const config = loadConfig(["--port", String(port), "--token", token, "--data-dir", dataDir], {
     NODE_ENV: "production",
   });
-  const server = await startServer(config, { titleGenerator: fakeTitles });
+  const server = await startServer(config, { titleGenerator: fakeTitles, provider: fakeProvider });
   servers.push(server);
   return server;
 };
@@ -166,6 +182,33 @@ describe("RPC over /ws", () => {
       // The project path is canonical (on the Windows runner the temp dir is an 8.3 short path).
       workspace: { kind: "folder", path: project.path },
     });
+    // The first message is saved and sent to the agent in the background; with no Claude Code, the
+    // turn fails at once and the thread goes to `error`.
+    let created = await client.run((rpc) => rpc["thread.get"]({ id: thread.id }));
+    for (let i = 0; i < 200 && created.thread.status !== "error"; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      created = await client.run((rpc) => rpc["thread.get"]({ id: thread.id }));
+    }
+    expect(created.thread.status).toBe("error");
+    expect(created.messages).toMatchObject([
+      { role: "user", parts: [{ type: "text", text: "conserta o login" }] },
+      { role: "system", parts: [{ type: "error", kind: "not_installed" }] },
+    ]);
+    const send = await client.run((rpc) =>
+      Effect.flip(
+        rpc["message.send"]({ threadId: thread.id, parts: [{ type: "text", text: "oi" }], delivery: "auto" }),
+      ),
+    );
+    expect(send._tag).toBe("ProviderNotInstalled");
+    expect(await client.run((rpc) => rpc["turn.interrupt"]({ threadId: thread.id }))).toEqual({});
+    const decide = await client.run((rpc) =>
+      Effect.flip(rpc["approval.decide"]({ approvalId: "nope", decision: "approve" })),
+    );
+    expect(decide._tag).toBe("NotFound");
+    expect(await client.run((rpc) => rpc["providers.status"]({}))).toMatchObject({
+      claude: { installed: false },
+      git: { installed: true },
+    });
     const renamed = await client.run((rpc) => rpc["thread.rename"]({ id: thread.id, title: "Login" }));
     expect(renamed.title).toBe("Login");
     const mode = await client.run((rpc) => rpc["thread.setPermissionMode"]({ id: thread.id, mode: "bypass" }));
@@ -175,7 +218,7 @@ describe("RPC over /ws", () => {
     expect(await client.run((rpc) => rpc["thread.list"]({ projectId: project.id }))).toEqual([model]);
     expect(await client.run((rpc) => rpc["thread.get"]({ id: thread.id }))).toEqual({
       thread: model,
-      messages: [],
+      messages: created.messages,
       queue: [],
       approvals: [],
     });

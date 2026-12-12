@@ -102,9 +102,30 @@ export const ToolCallPart = Schema.Struct({
 });
 export const ThinkingPart = Schema.Struct({ type: Schema.Literal("thinking"), text: Schema.String });
 export const ApprovalPart = Schema.Struct({ type: Schema.Literal("approval"), approvalId: Schema.String });
+/**
+ * A line in the timeline. `interrupted`: the turn was stopped (`turn.interrupt`) or the server went
+ * down in the middle of it (on the next start, a `running` thread goes back to `idle` with this marker).
+ */
 export const MarkerPart = Schema.Struct({
   type: Schema.Literal("marker"),
-  kind: Schema.Literals(["compacted", "agent-switched", "worktree-removed"]),
+  kind: Schema.Literals(["compacted", "agent-switched", "worktree-removed", "interrupted"]),
+});
+
+/**
+ * Why a turn ended with an error. `rate_limit` comes with `resetsAt` when the provider says it.
+ * `not_installed` ("Instale o Claude Code") and `auth` ("Entre no Claude Code") get their own cards.
+ */
+export const TurnErrorKind = Schema.Literals(["rate_limit", "auth", "overloaded", "not_installed", "other"]);
+export type TurnErrorKind = typeof TurnErrorKind.Type;
+
+/** The provider error that ended a turn, kept in the timeline (card with "Tentar de novo"). */
+export const ErrorPart = Schema.Struct({
+  type: Schema.Literal("error"),
+  kind: TurnErrorKind,
+  message: Schema.String,
+  retryable: Schema.Boolean,
+  /** ISO 8601 UTC: when a usage limit frees up. */
+  resetsAt: Schema.optionalKey(Schema.String),
 });
 
 /** A piece of a message. The user sends `text`, `image` and `fileRef`; the rest comes from the agent. */
@@ -116,8 +137,23 @@ export const Part = Schema.Union([
   ThinkingPart,
   ApprovalPart,
   MarkerPart,
+  ErrorPart,
 ]);
 export type Part = typeof Part.Type;
+
+/** Usage of one turn (footer of the turn: duration, tokens, estimated cost, model). */
+export const TurnUsage = Schema.Struct({
+  inputTokens: Schema.Number,
+  outputTokens: Schema.Number,
+  cacheReadTokens: Schema.Number,
+  cacheWriteTokens: Schema.Number,
+  /** Estimate in USD from the provider's list prices. Absent when it is not known for this turn. */
+  costUsd: Schema.optionalKey(Schema.Number),
+  durationMs: Schema.Number,
+  /** Model that answered, as the provider names it. */
+  model: Schema.optionalKey(Schema.String),
+});
+export type TurnUsage = typeof TurnUsage.Type;
 
 export const Message = Schema.Struct({
   id: Schema.String,
@@ -126,6 +162,8 @@ export const Message = Schema.Struct({
   parts: Schema.Array(Part),
   createdAt: Schema.String,
   turnId: Schema.optionalKey(Schema.String),
+  /** On the assistant message of a finished turn. */
+  usage: Schema.optionalKey(TurnUsage),
 });
 export type Message = typeof Message.Type;
 
@@ -137,14 +175,42 @@ export const QueuedMessage = Schema.Struct({
 });
 export type QueuedMessage = typeof QueuedMessage.Type;
 
+/** One question of the agent (Claude's `AskUserQuestion`), with 2 to 4 options. */
+export const ApprovalQuestion = Schema.Struct({
+  question: Schema.String,
+  /** Short label (chip). */
+  header: Schema.String,
+  options: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.String })),
+  multiSelect: Schema.Boolean,
+});
+export type ApprovalQuestion = typeof ApprovalQuestion.Type;
+
+/**
+ * A request of the agent waiting for the user: a permission to run a tool (`tool`, `command`,
+ * `file-write`, `other`) or questions (`question`, answered with `answers` in `approval.decide`).
+ * While one is pending, the thread is `waiting`.
+ */
 export const Approval = Schema.Struct({
   id: Schema.String,
   threadId: Schema.String,
-  kind: Schema.Literals(["tool", "command", "file-write", "other"]),
+  kind: Schema.Literals(["tool", "command", "file-write", "other", "question"]),
+  /** One line: the command, the file, or the tool name. */
   summary: Schema.String,
+  /** Longer text: the reason the provider gave, or the tool input as JSON (truncated). */
   detail: Schema.String,
   status: Schema.Literals(["pending", "approved", "denied"]),
   decidedAt: Schema.optionalKey(Schema.String),
+  turnId: Schema.optionalKey(Schema.String),
+  /** Name of the tool in the provider (`Bash`, `Edit`, `mcp__server__tool`...). */
+  toolName: Schema.optionalKey(Schema.String),
+  /** The tool input as the provider sent it. */
+  input: Schema.optionalKey(Schema.Unknown),
+  /** `question` only. */
+  questions: Schema.optionalKey(Schema.Array(ApprovalQuestion)),
+  /** `question` only, once answered: question text → chosen label(s), comma-separated. */
+  answers: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  /** False when the provider forbids a persistent "Sempre neste projeto" for this request. */
+  canRemember: Schema.optionalKey(Schema.Boolean),
 });
 export type Approval = typeof Approval.Type;
 

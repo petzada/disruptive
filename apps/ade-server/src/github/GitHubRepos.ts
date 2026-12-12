@@ -12,20 +12,19 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { type GitHubTokenSource, resolveGitHubToken } from "./auth.ts";
+import { type Fetch, GITHUB_API_URL, type GitHubClient, makeGitHubClient } from "./client.ts";
+
+export { type Fetch, GITHUB_API_URL, nextLink } from "./client.ts";
 
 export const DEFAULT_GITHUB_OWNERS: ReadonlyArray<string> = ["petzada", "marct-tecnologia"];
-export const GITHUB_API_URL = "https://api.github.com";
-
-/** Safety net against a `Link` loop: 50 pages of 100 repos. */
-const MAX_PAGES = 50;
-
-export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface GitHubReposOptions {
   readonly owners?: ReadonlyArray<string>;
   readonly apiUrl?: string;
   /** Replaces the global `fetch` (tests never reach the network). */
   readonly fetch?: Fetch;
+  /** A ready client (the server shares one); otherwise built from `apiUrl` and `fetch`. */
+  readonly client?: GitHubClient;
   readonly token?: GitHubTokenSource;
 }
 
@@ -41,96 +40,51 @@ interface ApiRepo {
   readonly updated_at: string;
 }
 
-/** URL of `rel="next"` in a `Link` header. */
-export function nextLink(header: string | null): string | null {
-  if (!header) return null;
-  for (const part of header.split(",")) {
-    const match = /<([^>]+)>\s*;\s*rel="?next"?/.exec(part);
-    if (match?.[1]) return match[1];
-  }
-  return null;
-}
-
 const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
 export const make = (options: GitHubReposOptions = {}) => {
   const owners = options.owners ?? DEFAULT_GITHUB_OWNERS;
-  const apiUrl = (options.apiUrl ?? GITHUB_API_URL).replace(/\/+$/, "");
-  const doFetch: Fetch = options.fetch ?? ((input, init) => fetch(input, init));
-
-  const request = (url: string, token: string) =>
-    Effect.tryPromise({
-      try: () =>
-        doFetch(url, {
-          headers: {
-            Accept: "application/vnd.github+json",
-            Authorization: `Bearer ${token}`,
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "disruptive-ade",
-          },
-        }),
-      catch: (cause) =>
-        new GitHubError({ status: 0, message: cause instanceof Error ? cause.message : "network error" }),
+  const client =
+    options.client ??
+    makeGitHubClient({
+      apiUrl: options.apiUrl ?? GITHUB_API_URL,
+      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     });
+  const apiUrl = client.apiUrl;
 
-  const failure = (response: Response) =>
-    Effect.promise(() => response.json().catch(() => null)).pipe(
-      Effect.flatMap((body: unknown) => {
-        const message =
-          typeof body === "object" && body !== null && "message" in body && typeof body.message === "string"
-            ? body.message
-            : response.statusText;
-        return Effect.fail(new GitHubError({ status: response.status, message }));
-      }),
+  /** Every repo from `firstUrl`; `null` when the first page is a 404. */
+  const listAll = (firstUrl: string, token: string) =>
+    client.paginate(token, firstUrl).pipe(
+      Effect.map((items) =>
+        items === null
+          ? null
+          : (items as ReadonlyArray<ApiRepo>).map(
+              (repo): GitHubRepo => ({
+                fullName: repo.full_name,
+                private: repo.private === true,
+                updatedAt: repo.updated_at,
+              }),
+            ),
+      ),
     );
 
-  const getJson = (url: string, token: string) =>
-    Effect.gen(function* () {
-      const response = yield* request(url, token);
-      if (!response.ok) return yield* failure(response);
-      const body: unknown = yield* Effect.tryPromise({
-        try: () => response.json(),
-        catch: () => new GitHubError({ status: response.status, message: "invalid JSON" }),
-      });
-      return { body, response };
-    });
-
-  /** Every page from `firstUrl`; `null` when the first page is a 404. */
-  const listAll = (firstUrl: string, token: string) =>
-    Effect.gen(function* () {
-      const repos: Array<GitHubRepo> = [];
-      let url: string | null = firstUrl;
-      for (let page = 0; url !== null && page < MAX_PAGES; page++) {
-        const response: Response = yield* request(url, token);
-        if (response.status === 404 && page === 0) return null;
-        if (!response.ok) return yield* failure(response);
-        const body: unknown = yield* Effect.tryPromise({
-          try: () => response.json(),
-          catch: () => new GitHubError({ status: response.status, message: "invalid JSON" }),
-        });
-        if (!Array.isArray(body)) return yield* Effect.fail(new GitHubError({ status: 200, message: "invalid JSON" }));
-        for (const repo of body as ReadonlyArray<ApiRepo>) {
-          repos.push({ fullName: repo.full_name, private: repo.private === true, updatedAt: repo.updated_at });
-        }
-        url = nextLink(response.headers.get("link"));
-      }
-      return repos;
-    });
-
-  let viewerLogin: string | null = null;
-  const viewer = (token: string) =>
-    viewerLogin !== null
-      ? Effect.succeed(viewerLogin)
-      : getJson(`${apiUrl}/user`, token).pipe(
+  /** Login of each token seen (a pasted token may replace another while the server runs). */
+  const viewerLogins = new Map<string, string>();
+  const viewer = (token: string) => {
+    const cached = viewerLogins.get(token);
+    return cached !== undefined
+      ? Effect.succeed(cached)
+      : client.request(token, { path: "/user" }).pipe(
           Effect.map(({ body }) => {
             const login =
               typeof body === "object" && body !== null && "login" in body && typeof body.login === "string"
                 ? body.login
                 : "";
-            viewerLogin = login;
+            viewerLogins.set(token, login);
             return login;
           }),
         );
+  };
 
   const reposOf = (owner: string, token: string) =>
     Effect.gen(function* () {

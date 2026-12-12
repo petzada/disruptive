@@ -5,9 +5,12 @@
 import type * as RpcClient from "effect/rpc/RpcClient";
 import type * as RpcClientError from "effect/rpc/RpcClientError";
 
+import { ApprovalRpcs } from "./groups/approval.ts";
 import { EventsRpcs } from "./groups/events.ts";
 import { GitHubRpcs } from "./groups/github.ts";
+import { MessageRpcs } from "./groups/message.ts";
 import { ProjectRpcs } from "./groups/project.ts";
+import { ProvidersRpcs } from "./groups/providers.ts";
 import { ServerRpcs } from "./groups/server.ts";
 import { ThreadRpcs } from "./groups/thread.ts";
 
@@ -15,7 +18,15 @@ import { ThreadRpcs } from "./groups/thread.ts";
 export const ADE_RPC_PATH = "/ws";
 
 /** Every RPC the ade-server serves. New groups are merged here (`ServerRpcs.merge(ProjectRpcs, ...)`). */
-export const AdeRpcGroup = ServerRpcs.merge(ProjectRpcs, GitHubRpcs, ThreadRpcs, EventsRpcs);
+export const AdeRpcGroup = ServerRpcs.merge(
+  ProjectRpcs,
+  GitHubRpcs,
+  ThreadRpcs,
+  MessageRpcs,
+  ApprovalRpcs,
+  ProvidersRpcs,
+  EventsRpcs,
+);
 export type AdeRpcGroup = typeof AdeRpcGroup;
 
 /** Typed client of the whole group: `client["server.info"]({})`. */

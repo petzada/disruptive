@@ -50,14 +50,21 @@ describe("events.subscribe", () => {
         yield* emit("project.updated", { n: 2 });
         yield* emit("project.updated", { n: 3 });
 
-        const fiber = yield* collect(subscribeFrom(store, live, 1), 4);
+        const fiber = yield* collect(subscribeFrom(store, live, 1), 5);
         yield* Effect.yieldNow;
         yield* emit("thread.created", { n: 4 });
         yield* live.publishCloneProgress({ repo: "petzada/x", percent: 50, phase: "receiving" });
+        yield* live.publishEphemeral("message.delta", { threadId: "t", messageId: "m", partIndex: 0, textDelta: "oi" });
         return yield* Fiber.join(fiber);
       }),
     );
-    expect(seen).toEqual(["2:project.updated", "3:project.updated", "4:thread.created", "-:clone.progress"]);
+    expect(seen).toEqual([
+      "2:project.updated",
+      "3:project.updated",
+      "4:thread.created",
+      "-:clone.progress",
+      "-:message.delta",
+    ]);
   });
 
   test("an event committed while the log is read comes once, not twice and not lost", async () => {
