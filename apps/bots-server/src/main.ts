@@ -8,6 +8,14 @@ import { errorCode, isTransient, log } from "./log.ts";
 const MIGRATE_ATTEMPTS = 30;
 const RETRY_MS = 2000;
 
+// Nenhum erro chega cru à saída: a mensagem de um driver ou do parser de URL pode trazer a senha.
+const fatal = (err: unknown) => {
+  log("error", "falha inesperada", { code: errorCode(err) });
+  process.exit(1);
+};
+process.on("uncaughtException", fatal);
+process.on("unhandledRejection", fatal);
+
 let config: ReturnType<typeof loadConfig>;
 try {
   config = loadConfig(process.env);
@@ -16,7 +24,13 @@ try {
   process.exit(1);
 }
 
-const client = createPostgresClient(connectPostgres(config.databaseUrl));
+let client: ReturnType<typeof createPostgresClient>;
+try {
+  client = createPostgresClient(connectPostgres(config.databaseUrl));
+} catch (err) {
+  log("error", "DATABASE_URL inválida", { code: errorCode(err) });
+  process.exit(1);
+}
 const migrations = loadMigrations();
 const latest = latestMigrationId(migrations);
 let migrated = false;

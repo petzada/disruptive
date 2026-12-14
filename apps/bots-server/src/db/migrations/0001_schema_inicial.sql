@@ -36,16 +36,48 @@ CREATE TABLE project (
 -- Um único projeto Pessoal por workspace.
 CREATE UNIQUE INDEX project_one_personal_idx ON project (workspace_id) WHERE personal;
 
+-- Campos de bot no formato do contrato (Bot = {name, face:{color, accessory}, brain:{kind, model}, fallback?}).
+-- Cada CHECK termina em IS TRUE: um campo ausente, JSON null ou de outro tipo dá NULL e precisa reprovar.
 CREATE TABLE bot (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL REFERENCES workspace (id),
-  name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 1 AND 60),
-  face jsonb NOT NULL CHECK (jsonb_typeof(face) = 'object'),
+  name text NOT NULL CONSTRAINT bot_name_check CHECK (
+    (char_length(name) <= 40 AND char_length(btrim(name)) >= 1) IS TRUE
+  ),
+  face jsonb NOT NULL CONSTRAINT bot_face_check CHECK (
+    (
+      jsonb_typeof(face) = 'object'
+      AND jsonb_typeof(face -> 'color') = 'string'
+      AND char_length(btrim(face ->> 'color')) BETWEEN 1 AND 64
+      AND jsonb_typeof(face -> 'accessory') = 'string'
+      AND char_length(btrim(face ->> 'accessory')) BETWEEN 1 AND 64
+    ) IS TRUE
+  ),
   description text NOT NULL DEFAULT '',
   instructions text NOT NULL DEFAULT '',
-  brain jsonb NOT NULL CHECK (jsonb_typeof(brain) = 'object' AND brain ->> 'kind' IN ('claude', 'acp', 'api')),
-  fallback jsonb CHECK (fallback IS NULL OR (jsonb_typeof(fallback) = 'object' AND fallback ->> 'kind' IN ('claude', 'acp', 'api'))),
-  status text NOT NULL DEFAULT 'stopped' CHECK (status IN ('starting', 'idle', 'busy', 'waiting', 'stopped', 'failed')),
+  brain jsonb NOT NULL CONSTRAINT bot_brain_check CHECK (
+    (
+      jsonb_typeof(brain) = 'object'
+      AND jsonb_typeof(brain -> 'kind') = 'string'
+      AND brain ->> 'kind' IN ('claude', 'acp', 'api')
+      AND jsonb_typeof(brain -> 'model') = 'string'
+      AND char_length(btrim(brain ->> 'model')) BETWEEN 1 AND 200
+    ) IS TRUE
+  ),
+  -- Opcional: SQL NULL quando não há reserva. JSON null, objeto vazio ou campos inválidos reprovam.
+  fallback jsonb CONSTRAINT bot_fallback_check CHECK (
+    fallback IS NULL
+    OR (
+      jsonb_typeof(fallback) = 'object'
+      AND jsonb_typeof(fallback -> 'kind') = 'string'
+      AND fallback ->> 'kind' IN ('claude', 'acp', 'api')
+      AND jsonb_typeof(fallback -> 'model') = 'string'
+      AND char_length(btrim(fallback ->> 'model')) BETWEEN 1 AND 200
+    ) IS TRUE
+  ),
+  status text NOT NULL DEFAULT 'stopped' CONSTRAINT bot_status_check CHECK (
+    status IN ('starting', 'idle', 'busy', 'waiting', 'stopped', 'failed')
+  ),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT bot_workspace_id_id_key UNIQUE (workspace_id, id),

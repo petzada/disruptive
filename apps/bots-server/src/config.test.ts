@@ -23,6 +23,11 @@ describe("configuração", () => {
       {},
       { DATABASE_URL: URL, DATABASE_URL_FILE: "/x" },
       { DATABASE_URL: "mysql://segredo@host/db" },
+      { DATABASE_URL: "segredo" },
+      { DATABASE_URL: "postgres://app:segredo@db:porta/disruptive" },
+      { DATABASE_URL: "postgres://app:segredo@[::1/disruptive" },
+      { DATABASE_URL: "postgres://app:segredo@/disruptive" },
+      { DATABASE_URL: "postgres:///disruptive?password=segredo" },
       { DATABASE_URL: URL, PORT: "70000" },
     ];
     for (const env of cases) {

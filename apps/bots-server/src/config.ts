@@ -33,10 +33,24 @@ export function loadConfig(env: Env, readFile: (path: string) => string = (p) =>
   } else {
     throw new ConfigError("DATABASE_URL ausente");
   }
-  if (!/^postgres(?:ql)?:\/\//.test(databaseUrl)) throw new ConfigError("DATABASE_URL precisa usar postgres://");
+  validateDatabaseUrl(databaseUrl);
 
   const port = Number(env.PORT ?? "3000");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ConfigError("PORT inválida");
   const hostname = env.HOST?.trim() || "0.0.0.0";
   return { databaseUrl, port, hostname };
+}
+
+/** Confere a forma da URL sem nunca repetir o valor (que contém a senha) numa mensagem. */
+function validateDatabaseUrl(value: string): void {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ConfigError("DATABASE_URL inválida");
+  }
+  if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") {
+    throw new ConfigError("DATABASE_URL precisa usar postgres://");
+  }
+  if (url.hostname === "") throw new ConfigError("DATABASE_URL sem host");
 }

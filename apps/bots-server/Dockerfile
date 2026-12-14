@@ -15,6 +15,9 @@ ENV NODE_ENV=production \
     PORT=3000
 # Arquivos do root e só leitura para o usuário do processo.
 COPY --from=build /repo/apps/bots-server/dist/ ./
+# Ponto de montagem do volume de logs. Existir com dono bun:bun na imagem faz o volume vazio
+# herdar essas permissões no primeiro uso, já que a raiz roda read_only e o processo é o usuário bun.
+RUN mkdir -p /var/log/disruptive && chown bun:bun /var/log/disruptive && chmod 0750 /var/log/disruptive
 USER bun
 EXPOSE 3000
 # Pronto só depois das migrações e com o banco respondendo (GET /healthz = 200).

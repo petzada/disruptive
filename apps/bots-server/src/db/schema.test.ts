@@ -10,6 +10,7 @@ import { bot, botProject, device, member, project, tables, workspace } from "./s
 const FK_VIOLATION = "23503";
 const UNIQUE_VIOLATION = "23505";
 const CHECK_VIOLATION = "23514";
+const NOT_NULL_VIOLATION = "23502";
 
 const face = { color: "violet", accessory: "none" };
 const brain = { kind: "claude" as const, model: "claude-sonnet-5-5" };
@@ -95,7 +96,7 @@ describe("schema 0001", () => {
     expect(await sqlState(db.insert(project).values({ workspaceId: wsA, name: "   " }))).toBe(CHECK_VIOLATION);
   });
 
-  test("nome de bot único por workspace e campos validados", async () => {
+  test("nome de bot único por workspace", async () => {
     await db.insert(bot).values({ workspaceId: wsA, name: "Ana", face, brain });
     expect(await sqlState(db.insert(bot).values({ workspaceId: wsA, name: "Ana", face, brain }))).toBe(
       UNIQUE_VIOLATION,
@@ -103,29 +104,90 @@ describe("schema 0001", () => {
     expect(await sqlState(db.insert(bot).values({ workspaceId: wsB, name: "Ana", face, brain }))).toBe(undefined);
     const [created] = await db.select().from(bot).limit(1);
     expect(created?.status).toBe("stopped");
-    expect(
-      await sqlState(
-        client.query(
-          `INSERT INTO bot (workspace_id, name, face, brain, status) VALUES ($1, 'Status', '{}', '{"kind":"claude"}', 'dormindo')`,
-          [wsA],
-        ),
+    expect(created?.fallback).toBe(null);
+  });
+
+  // Cada caso parte de um bot válido e quebra um só campo. Os valores vão como texto JSON cru,
+  // para cobrir ausência, JSON null e tipos errados que o tipo do Drizzle não deixaria escrever.
+  interface BotRow {
+    name: string | null;
+    face: string | null;
+    brain: string | null;
+    fallback: string | null;
+    status: string | null;
+  }
+  const VALID: BotRow = {
+    name: "Válido",
+    face: JSON.stringify(face),
+    brain: JSON.stringify(brain),
+    fallback: JSON.stringify({ kind: "api", model: "modelo-reserva" }),
+    status: "idle",
+  };
+  let seq = 0;
+  async function insertBot(override: Partial<BotRow>): Promise<string | undefined> {
+    seq += 1;
+    const row: BotRow = { ...VALID, name: `${VALID.name} ${seq}`, ...override };
+    return sqlState(
+      client.query(
+        `INSERT INTO bot (workspace_id, name, face, brain, fallback, status)
+         VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6)`,
+        [wsA, row.name, row.face, row.brain, row.fallback, row.status],
       ),
-    ).toBe(CHECK_VIOLATION);
-    expect(
-      await sqlState(
-        client.query(
-          `INSERT INTO bot (workspace_id, name, face, brain) VALUES ($1, 'Cérebro', '{}', '{"kind":"outro"}')`,
-          [wsA],
-        ),
-      ),
-    ).toBe(CHECK_VIOLATION);
-    expect(
-      await sqlState(
-        client.query(`INSERT INTO bot (workspace_id, name, face, brain) VALUES ($1, 'Rosto', '[]', '{"kind":"api"}')`, [
-          wsA,
-        ]),
-      ),
-    ).toBe(CHECK_VIOLATION);
+    );
+  }
+
+  test("o bot de base dos casos negativos é válido, com e sem reserva", async () => {
+    expect(await insertBot({})).toBe(undefined);
+    expect(await insertBot({ fallback: null })).toBe(undefined);
+    expect(await insertBot({ name: "x".repeat(40) })).toBe(undefined);
+    expect(await insertBot({ brain: JSON.stringify({ kind: "acp", model: "gemini" }) })).toBe(undefined);
+  });
+
+  const invalidCases: [string, Partial<BotRow>][] = [
+    ["nome com 41 caracteres", { name: "x".repeat(41) }],
+    ["nome vazio", { name: "" }],
+    ["nome só com espaços", { name: "   " }],
+    ["face vazia", { face: "{}" }],
+    ["face JSON null", { face: "null" }],
+    ["face lista", { face: "[]" }],
+    ["face texto", { face: '"violet"' }],
+    ["face sem color", { face: '{"accessory":"none"}' }],
+    ["face sem accessory", { face: '{"color":"violet"}' }],
+    ["face color null", { face: '{"color":null,"accessory":"none"}' }],
+    ["face color número", { face: '{"color":7,"accessory":"none"}' }],
+    ["face color vazia", { face: '{"color":"","accessory":"none"}' }],
+    ["face accessory em branco", { face: '{"color":"violet","accessory":"  "}' }],
+    ["face accessory lista", { face: '{"color":"violet","accessory":[]}' }],
+    ["brain vazio", { brain: "{}" }],
+    ["brain JSON null", { brain: "null" }],
+    ["brain lista", { brain: "[]" }],
+    ["brain sem kind", { brain: '{"model":"m"}' }],
+    ["brain sem model", { brain: '{"kind":"claude"}' }],
+    ["brain kind desconhecido", { brain: '{"kind":"outro","model":"m"}' }],
+    ["brain kind null", { brain: '{"kind":null,"model":"m"}' }],
+    ["brain kind lista", { brain: '{"kind":["claude"],"model":"m"}' }],
+    ["brain model vazio", { brain: '{"kind":"claude","model":""}' }],
+    ["brain model null", { brain: '{"kind":"claude","model":null}' }],
+    ["brain model número", { brain: '{"kind":"claude","model":5}' }],
+    ["fallback vazio", { fallback: "{}" }],
+    ["fallback JSON null", { fallback: "null" }],
+    ["fallback texto", { fallback: '"api"' }],
+    ["fallback sem kind", { fallback: '{"model":"m"}' }],
+    ["fallback sem model", { fallback: '{"kind":"api"}' }],
+    ["fallback kind desconhecido", { fallback: '{"kind":"outro","model":"m"}' }],
+    ["fallback model em branco", { fallback: '{"kind":"api","model":" "}' }],
+    ["status desconhecido", { status: "dormindo" }],
+  ];
+  for (const [label, override] of invalidCases) {
+    test(`recusa bot com ${label}`, async () => {
+      expect(await insertBot(override)).toBe(CHECK_VIOLATION);
+    });
+  }
+
+  test("recusa bot sem face ou sem brain (SQL NULL)", async () => {
+    expect(await insertBot({ face: null })).toBe(NOT_NULL_VIOLATION);
+    expect(await insertBot({ brain: null })).toBe(NOT_NULL_VIOLATION);
+    expect(await insertBot({ name: null })).toBe(NOT_NULL_VIOLATION);
   });
 
   test("bot_project exige bot e projeto do mesmo workspace", async () => {
@@ -221,9 +283,11 @@ describe("schema 0001", () => {
 
   test("consultas por workspace não enxergam o outro", async () => {
     const { eq } = await import("drizzle-orm");
-    const botsA = await db.select({ name: bot.name }).from(bot).where(eq(bot.workspaceId, wsA));
-    const botsB = await db.select({ name: bot.name }).from(bot).where(eq(bot.workspaceId, wsB));
-    expect(botsB.map((b) => b.name)).toEqual(["Ana"]);
-    expect(botsA.map((b) => b.name).sort()).toEqual(["Ana", "Bia", "Duda"]);
+    await db.insert(bot).values({ workspaceId: wsB, name: "Só no B", face, brain });
+    const botsA = (await db.select({ name: bot.name }).from(bot).where(eq(bot.workspaceId, wsA))).map((b) => b.name);
+    const botsB = (await db.select({ name: bot.name }).from(bot).where(eq(bot.workspaceId, wsB))).map((b) => b.name);
+    expect(botsB.sort()).toEqual(["Ana", "Só no B"]);
+    expect(botsA).toContain("Ana");
+    expect(botsA).not.toContain("Só no B");
   });
 });

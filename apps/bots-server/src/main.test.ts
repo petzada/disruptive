@@ -21,6 +21,18 @@ async function waitFor(check: () => Promise<boolean>, timeoutMs: number): Promis
   return false;
 }
 
+async function fetchWhenUp(url: string, timeoutMs: number): Promise<Response | undefined> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      return await fetch(url);
+    } catch {
+      await Bun.sleep(100);
+    }
+  }
+  return undefined;
+}
+
 describe("bots-server (processo)", () => {
   let pg: PGlite;
   let socket: PGLiteSocketServer;
@@ -74,6 +86,58 @@ describe("bots-server (processo)", () => {
     const rows = await pg.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
     expect(rows.rows[0]?.n).toBe(1);
   }, 90_000);
+
+  async function output(proc: Bun.Subprocess<"ignore", "pipe", "pipe">): Promise<string> {
+    return (await new Response(proc.stdout).text()) + (await new Response(proc.stderr).text());
+  }
+
+  test("URL inválida sai com erro sem expor o valor", async () => {
+    const urls = [
+      "segredo-total",
+      "postgres://app:segredo@db:porta/disruptive",
+      "postgres://app:segredo@[::1/disruptive",
+      "postgres://app:segredo@/disruptive",
+      "mysql://app:segredo@db/disruptive",
+    ];
+    for (const url of urls) {
+      const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts")], {
+        env: { PATH: process.env.PATH ?? "", DATABASE_URL: url, PORT: String(freePort()), HOST: "127.0.0.1" },
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(await proc.exited).toBe(1);
+      const text = await output(proc);
+      expect(text).toContain("DATABASE_URL");
+      expect(text).not.toContain("segredo");
+    }
+  }, 60_000);
+
+  test("banco recusando conexão: tenta de novo sem expor a URL e segue não pronto", async () => {
+    const port = freePort();
+    const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts")], {
+      env: {
+        PATH: process.env.PATH ?? "",
+        DATABASE_URL: `postgres://app:segredo@127.0.0.1:${freePort()}/disruptive`,
+        PORT: String(port),
+        HOST: "127.0.0.1",
+      },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const health = await fetchWhenUp(`http://127.0.0.1:${port}/healthz`, 15_000);
+    expect(health?.status).toBe(503);
+    expect(await health?.json()).toEqual({ ready: false });
+    // Espera ao menos uma nova tentativa registrada.
+    await Bun.sleep(2500);
+    proc.kill();
+    await proc.exited;
+    const text = await output(proc);
+    expect(text).toContain("tentando de novo");
+    expect(text).not.toContain("segredo");
+    expect(text).not.toContain("127.0.0.1:");
+  }, 60_000);
 
   test("com DATABASE_URL ausente sai com erro sem subir", async () => {
     const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts")], {

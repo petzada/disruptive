@@ -1,5 +1,6 @@
 # Contexto da imagem do bots-server (o build parte da raiz do repositório).
 .git
+.claude
 **/node_modules
 **/dist
 **/target

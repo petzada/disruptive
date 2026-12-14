@@ -23,10 +23,10 @@ Uma migração já aplicada nunca muda (o checksum é conferido). Migrações s�
 
 ## Schema 0001
 
-`workspace`, `member` (um dono por workspace), `project` (um Pessoal por workspace), `bot`, `bot_project` e `device` (só o resumo SHA-256 do token). Nomes são únicos por workspace, e chaves estrangeiras compostas `(workspace_id, id)` impedem vínculos entre workspaces. O workspace único do MVP, o dono e o Pessoal nascem no bootstrap da conta (#158). `src/db/schema.ts` espelha a migração para o Drizzle, e um teste confere as colunas.
+`workspace`, `member` (um dono por workspace), `project` (um Pessoal por workspace), `bot`, `bot_project` e `device` (só o resumo SHA-256 do token). Nomes são únicos por workspace, e chaves estrangeiras compostas `(workspace_id, id)` impedem vínculos entre workspaces. O workspace único do MVP, o dono e o Pessoal nascem no bootstrap da conta (#158). No `bot`, o nome tem até 40 caracteres, `face` exige `color` e `accessory`, e `brain` (e `fallback`, quando houver) exige `kind` (`claude`, `acp` ou `api`) e `model`: strings não vazias. Campo ausente, JSON null ou de outro tipo é recusado. `src/db/schema.ts` espelha a migração para o Drizzle, e um teste confere as colunas.
 
 ## Desenvolvimento
 
 - `bun test apps/bots-server` roda os testes contra Postgres real em WASM (PGlite), sem Docker.
 - `bun run build` gera `dist/main.js` e `dist/migrations`.
-- Imagem: `docker build -f apps/bots-server/Dockerfile .` a partir da raiz.
+- Imagem: `docker build -f apps/bots-server/Dockerfile .` a partir da raiz. Roda como `bun`, com `/var/log/disruptive` já criado e de `bun:bun` para o volume de logs.
