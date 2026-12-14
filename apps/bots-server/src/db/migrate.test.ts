@@ -20,6 +20,8 @@ describe("migrações", () => {
   test("lista as migrações em ordem, começando pela 0001", () => {
     const migrations = loadMigrations();
     expect(migrations[0]?.id).toBe("0001_schema_inicial");
+    // A 0001_sessoes_dono (#158) vem logo depois e antes da reserva 0002 do M2-04.
+    expect(migrations[1]?.id).toBe("0001_sessoes_dono");
     expect(latestMigrationId(migrations)).toBe(migrations.at(-1)?.id ?? "");
     expect(checksum("a\r\nb")).toBe(checksum("a\nb"));
   });
@@ -28,7 +30,7 @@ describe("migrações", () => {
     "banco vazio migra, reinicia e migra de novo sem duplicar registros",
     async () => {
       const first = await createPgliteClient(dir);
-      expect(await migrate(first.client)).toEqual(["0001_schema_inicial"]);
+      expect(await migrate(first.client)).toEqual(loadMigrations().map((m) => m.id));
       expect(await migrate(first.client)).toEqual([]);
       const [ws] = await first.client.query<{ id: string }>("INSERT INTO workspace (name) VALUES ('w') RETURNING id");
       await first.client.query("INSERT INTO project (workspace_id, name, personal) VALUES ($1, 'Pessoal', true)", [
@@ -44,7 +46,7 @@ describe("migrações", () => {
           (SELECT count(*)::int FROM workspace) AS workspaces,
           (SELECT count(*)::int FROM project) AS projects`,
       );
-      expect(counts[0]).toEqual({ migrations: 1, workspaces: 1, projects: 1 });
+      expect(counts[0]).toEqual({ migrations: loadMigrations().length, workspaces: 1, projects: 1 });
       await second.client.close();
     },
     TIMEOUT,
@@ -59,7 +61,7 @@ describe("migrações", () => {
       const changed = original.map((m) => ({ ...m, checksum: checksum(`${m.sql}\n-- mudou`) }));
       await expect(migrate(client, changed)).rejects.toBeInstanceOf(MigrationError);
       const rows = await client.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-      expect(rows[0]?.n).toBe(1);
+      expect(rows[0]?.n).toBe(original.length);
       await client.close();
     },
     TIMEOUT,

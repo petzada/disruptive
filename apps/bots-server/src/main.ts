@@ -1,4 +1,5 @@
 import { createApp } from "./app.ts";
+import { createPasswordHasher } from "./auth/password.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { connectPostgres, createPostgresClient } from "./db/client.ts";
 import { latestMigrationId, loadMigrations, MigrationError, migrate } from "./db/migrate.ts";
@@ -35,13 +36,19 @@ const migrations = loadMigrations();
 const latest = latestMigrationId(migrations);
 let migrated = false;
 
-// O servidor escuta desde já, mas /healthz só responde 200 depois das migrações.
+const app = createApp({
+  isReady: async () => migrated && (await isDatabaseReady(client, latest)),
+  auth: { client, hasher: createPasswordHasher(), webOrigin: config.webOrigin },
+});
+// O servidor escuta desde já, mas /healthz só responde 200 depois das migrações. O endereço da conexão vem
+// do próprio Bun (para o limite de tentativas), nunca de um cabeçalho.
 const server = Bun.serve({
   port: config.port,
   hostname: config.hostname,
-  fetch: createApp({ isReady: async () => migrated && (await isDatabaseReady(client, latest)) }).fetch,
+  fetch: (req, srv) => app.fetch(req, { remoteAddress: srv.requestIP(req)?.address }),
 });
 log("info", "bots-server ouvindo", { port: config.port });
+if (config.webOrigin === undefined) log("warn", "BOTS_WEB_ORIGIN ausente: login web desativado");
 
 async function shutdown(signal: string): Promise<never> {
   log("info", "encerrando", { signal });

@@ -12,6 +12,7 @@ Só por ambiente, nunca por argumento:
 | `DATABASE_URL_FILE` | Alternativa: caminho de um arquivo com a URL (segredo do compose). Não use as duas. |
 | `PORT` | Porta HTTP. Padrão `3000`. |
 | `HOST` | Interface. Padrão `0.0.0.0` (dentro do container). |
+| `BOTS_WEB_ORIGIN` | Origem HTTPS exata da web do dono, por exemplo `https://<máquina>.<tailnet>.ts.net`. Só `https://host[:porta]`, sem caminho. Sem ela, login e logout respondem 403. |
 
 ## Ciclo de vida
 
@@ -25,8 +26,38 @@ Uma migração já aplicada nunca muda (o checksum é conferido). Migrações s�
 
 `workspace`, `member` (um dono por workspace), `project` (um Pessoal por workspace), `bot`, `bot_project` e `device` (só o resumo SHA-256 do token). Nomes são únicos por workspace, e chaves estrangeiras compostas `(workspace_id, id)` impedem vínculos entre workspaces. O workspace único do MVP, o dono e o Pessoal nascem no bootstrap da conta (#158). No `bot`, o nome tem até 40 caracteres, `face` exige `color` e `accessory`, e `brain` (e `fallback`, quando houver) exige `kind` (`claude`, `acp` ou `api`) e `model`: strings não vazias. Campo ausente, JSON null ou de outro tipo é recusado. `src/db/schema.ts` espelha a migração para o Drizzle, e um teste confere as colunas.
 
+## Schema 0001_sessoes_dono
+
+Migração aditiva da #158, entre a `0001_schema_inicial` e a reserva 0002 do M2-04. `member_credential` guarda só o hash Argon2id (formato PHC `$argon2id$`) da senha do dono. `web_session` guarda só o resumo SHA-256 do token da sessão web, com vencimento e revogação.
+
+## Criar o dono
+
+Não existe cadastro pela web. O dono nasce de um comando local dentro da imagem, que lê e-mail e senha do stdin, nunca de argumento nem de variável de ambiente:
+
+```sh
+docker compose exec bots-server bun bootstrap-owner.js
+```
+
+- Num terminal, o comando desliga o eco e pede e-mail e senha duas vezes. A senha tem de 12 a 256 caracteres.
+- Sem terminal (`docker compose exec -T`), lê duas linhas do stdin: e-mail e senha, sem confirmação. Serve para o instalador, que deve passar os valores por pipe, nunca na linha de comando.
+- Aplica as migrações pendentes antes. Numa transação só, sob advisory lock, cria o workspace (se ainda não houver um), o dono, a credencial Argon2id (64 MiB, 3 passagens) e o projeto Pessoal. Recusa um banco com mais de um workspace.
+- Idempotente: com um dono já criado, sai antes de ler a entrada e não altera nada, nem com outro e-mail ou outra senha. O banco também impede um segundo dono.
+- Códigos de saída: `0` dono criado, `3` já existia (o instalador trata como sucesso), `2` entrada inválida ou cancelada, `1` falha de banco ou configuração. Nos casos 1 a 3, nada foi alterado. As mensagens vão para o stderr e nunca trazem e-mail, senha ou URL.
+
+## Sessão web do dono
+
+Rotas de [M2-02 no contrato](../../docs/contracts/bots-rpc.md), sob `/api/v1`:
+
+- `POST /session` com `{email, password}` responde 201 `{memberId}` e o cookie `__Host-dsr_session` (HttpOnly, Secure, SameSite=Strict, Path=/, 12 h). O token é aleatório, de 256 bits, e só o resumo vai para o banco.
+- `DELETE /session` revoga a sessão do cookie, apaga o cookie e responde 204, mesmo sem sessão ativa.
+- Toda operação web exige `Origin` igual a `BOTS_WEB_ORIGIN` e, se o navegador mandar, `Sec-Fetch-Site: same-origin`. `Host` e `X-Forwarded-*` nunca são usados. Sem CORS.
+- Conta inexistente e senha errada dão a mesma resposta 401, com o mesmo custo de Argon2id. Entrada fora do formato dá 400 sem efeito.
+- Limite em memória, em janela de 15 min: 5 tentativas por conta (exista ou não) e 20 por endereço da conexão, que vem do Bun e nunca de cabeçalho. Atrás do Tailscale Serve todos chegam pelo mesmo endereço, então o limite por endereço vale para o conjunto. Passou do limite, 429 com `retryAfterMs` e `Retry-After`. Login certo zera as falhas da conta.
+- `requireOwnerSession` (em `src/auth/routes.ts`) protege as rotas de pareamento e dispositivos da #159.
+- Logs registram só o resultado (`origin`, `rate_limited`, `credentials`), nunca e-mail, senha, token ou endereço.
+
 ## Desenvolvimento
 
 - `bun test apps/bots-server` roda os testes contra Postgres real em WASM (PGlite), sem Docker.
-- `bun run build` gera `dist/main.js` e `dist/migrations`.
+- `bun run build` gera `dist/main.js`, `dist/bootstrap-owner.js` e `dist/migrations`.
 - Imagem: `docker build -f apps/bots-server/Dockerfile .` a partir da raiz. Roda como `bun`, com `/var/log/disruptive` já criado e de `bun:bun` para o volume de logs.

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
+import { loadMigrations } from "./db/migrate.ts";
 
 // Ponta a ponta: o processo real (postgres.js + Hono) contra um Postgres 17 em WASM servido por socket.
 
@@ -84,7 +85,7 @@ describe("bots-server (processo)", () => {
     await second.proc.exited;
 
     const rows = await pg.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-    expect(rows.rows[0]?.n).toBe(1);
+    expect(rows.rows[0]?.n).toBe(loadMigrations().length);
   }, 90_000);
 
   async function output(proc: Bun.Subprocess<"ignore", "pipe", "pipe">): Promise<string> {

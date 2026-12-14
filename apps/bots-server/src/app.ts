@@ -1,17 +1,17 @@
 import { Hono } from "hono";
+import { type AuthDeps, type AuthEnv, createAuthRoutes } from "./auth/routes.ts";
+import { fail } from "./http.ts";
 
 export interface AppDeps {
   /** Verdadeiro só depois das migrações e com o banco saudável. */
   isReady: () => Promise<boolean>;
+  /** Login e logout do dono em `/api/v1/session`. Sem isso, só `/healthz` existe. */
+  auth?: AuthDeps;
 }
 
-export type ErrorCode = "not_found" | "unavailable";
-
-const STATUS: Record<ErrorCode, 404 | 503> = { not_found: 404, unavailable: 503 };
-
-/** App HTTP do ingresso privado. Por enquanto só `/healthz`; as rotas de `/api/v1` chegam nas próximas issues. */
-export function createApp(deps: AppDeps): Hono {
-  const app = new Hono();
+/** App HTTP do ingresso privado: `/healthz` e as rotas de `/api/v1`. */
+export function createApp(deps: AppDeps): Hono<AuthEnv> {
+  const app = new Hono<AuthEnv>();
 
   app.use(async (c, next) => {
     await next();
@@ -24,9 +24,10 @@ export function createApp(deps: AppDeps): Hono {
     return c.json({ ready }, ready ? 200 : 503);
   });
 
-  const fail = (code: ErrorCode) => ({ error: { code, requestId: crypto.randomUUID() } });
-  app.notFound((c) => c.json(fail("not_found"), STATUS.not_found));
-  app.onError((_err, c) => c.json(fail("unavailable"), STATUS.unavailable));
+  if (deps.auth !== undefined) app.route("/api/v1", createAuthRoutes(deps.auth));
+
+  app.notFound((c) => fail(c, "not_found"));
+  app.onError((_err, c) => fail(c, "unavailable"));
 
   return app;
 }

@@ -1,9 +1,15 @@
 import { readFileSync } from "node:fs";
+import { parseWebOrigin } from "./auth/origin.ts";
 
 export interface Config {
   databaseUrl: string;
   port: number;
   hostname: string;
+  /**
+   * Origem HTTPS exata da web do dono (por exemplo, o endereço do Tailscale Serve). Sem ela, login e logout
+   * recusam toda requisição: o servidor nunca deduz a origem de `Host`.
+   */
+  webOrigin?: string;
 }
 
 export class ConfigError extends Error {
@@ -38,7 +44,11 @@ export function loadConfig(env: Env, readFile: (path: string) => string = (p) =>
   const port = Number(env.PORT ?? "3000");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ConfigError("PORT inválida");
   const hostname = env.HOST?.trim() || "0.0.0.0";
-  return { databaseUrl, port, hostname };
+  const rawOrigin = env.BOTS_WEB_ORIGIN?.trim();
+  if (!rawOrigin) return { databaseUrl, port, hostname };
+  const webOrigin = parseWebOrigin(rawOrigin);
+  if (webOrigin === null) throw new ConfigError("BOTS_WEB_ORIGIN precisa ser https://host[:porta], sem caminho");
+  return { databaseUrl, port, hostname, webOrigin };
 }
 
 /** Confere a forma da URL sem nunca repetir o valor (que contém a senha) numa mensagem. */
