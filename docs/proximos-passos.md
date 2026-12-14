@@ -19,6 +19,14 @@ Estado em 14/12/2026. Atualize este arquivo quando um passo for feito.
 
 ## Parte 1. O que você faz agora, em ordem
 
+### 0. Reinstalar o app você mesmo (5 min)
+A v0.1.2 que está neste PC foi instalada e aberta por dentro do app do Claude. No Windows, isso pode guardar o app, o banco e as worktrees numa pasta virtual que só o Claude vê. Um sinal disso: o git registrou a worktree em `...\Packages\Claude_...\LocalCache\Local\disruptive\...`. É provável que isso também cause a falha do `bun install` no setup.
+
+1. Feche o disruptive: ícone da bandeja › **Sair**.
+2. Baixe `disruptive_0.1.2_x64-setup.exe` no [release v0.1.2](https://github.com/petzada/disruptive/releases/tag/v0.1.2) pelo seu navegador.
+3. Rode o instalador e abra o app pelo menu Iniciar.
+4. Se o projeto `Reinvent` não aparecer, adicione de novo por **Abrir pasta**.
+
 ### 1. Guardar a chave do updater (5 min)
 A chave privada e a senha estão em `C:\Users\Marcio\.tauri\`:
 - `disruptive.key`
@@ -48,6 +56,8 @@ Enquanto o repositório for privado, o app só acha atualizações com este toke
 O token vai dentro do instalador, e qualquer um com o instalador pode extraí-lo. Por isso ele é só de leitura e só deste repositório.
 
 ### 3. Testar a correção do setup na v0.1.2 (10 min)
+Faça este passo depois do passo 0, com o app aberto pelo menu Iniciar.
+
 1. No app, crie uma **Nova thread** no projeto `Reinvent`.
 2. Veja se o bloco do setup aparece na conversa e se o `bun install` passa.
 3. Se falhar, me avise: o log em `%LOCALAPPDATA%\disruptive\logs` agora grava o comando completo, e com isso eu acho a causa.
