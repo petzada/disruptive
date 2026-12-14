@@ -44,6 +44,11 @@ export class FakeCli implements CliProcess {
     return i === -1 ? undefined : this.opts.args[i + 1];
   }
 
+  /** The session the CLI was started with (`--session-id` or `--resume`). */
+  get session(): string {
+    return this.flag("--session-id") ?? this.flag("--resume") ?? "";
+  }
+
   line(event: Record<string, unknown>): void {
     if (!this.exited) this.opts.onLine(JSON.stringify(event));
   }
@@ -68,6 +73,23 @@ export class FakeCli implements CliProcess {
 
   error(session: string, text: string): void {
     this.line({ type: "result", subtype: "error_during_execution", is_error: true, session_id: session, result: text });
+  }
+
+  /**
+   * What Claude Code 2.1.346 printed without an account (seen on a throwaway container, no network): `init`, `status`,
+   * an `assistant` error from the CLI itself and a `result` with `subtype: success` but `is_error: true`.
+   */
+  refused(error: string, text: string, session = this.session): void {
+    this.line({ type: "system", subtype: "init", session_id: session, tools: [] });
+    this.line({ type: "system", subtype: "status", session_id: session });
+    this.line({
+      type: "assistant",
+      error,
+      session_id: session,
+      parent_tool_use_id: null,
+      message: { model: "<synthetic>", role: "assistant", content: [{ type: "text", text }] },
+    });
+    this.line({ type: "result", subtype: "success", is_error: true, session_id: session, result: text });
   }
 
   exit(code: number | null): void {

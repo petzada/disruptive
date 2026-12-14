@@ -1,10 +1,5 @@
 // Leitura do stream-json do Claude Code (#164): só a conversa principal, falhas como códigos curtos.
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
-import { SessionJournal } from "./journal.ts";
 import { claudeEnv, claudePaths } from "./launch.ts";
 import { ClaudeStreamParser, classify, userMessageLine } from "./stream.ts";
 
@@ -42,7 +37,7 @@ describe("ClaudeStreamParser", () => {
       p.push(
         line({ type: "assistant", message: { model: "claude-opus-5-5", content: [{ type: "text", text: "a" }] } }),
       ),
-    ).toEqual([]);
+    ).toEqual([{ kind: "reply" }]);
     expect(
       p.push(
         line({
@@ -68,6 +63,7 @@ describe("ClaudeStreamParser", () => {
     const p = new ClaudeStreamParser();
     p.beginTurn();
     expect(p.push(line({ type: "assistant", message: { content: [{ type: "text", text: "olá" }] } }))).toEqual([
+      { kind: "reply" },
       { kind: "delta", text: "olá" },
     ]);
   });
@@ -76,7 +72,54 @@ describe("ClaudeStreamParser", () => {
     const p = new ClaudeStreamParser();
     expect(
       p.push(line({ type: "assistant", message: { content: [{ type: "tool_use", id: "1", name: "Bash" }] } })),
-    ).toEqual([{ kind: "tool_use", name: "Bash" }]);
+    ).toEqual([{ kind: "reply" }, { kind: "tool_use", name: "Bash" }]);
+  });
+
+  test("login recusado (sequência real da CLI 2.1.346 sem conta): nenhum sinal de aceite, falha login_required", () => {
+    const p = new ClaudeStreamParser();
+    p.beginTurn();
+    const events = [
+      ...p.push(line({ type: "system", subtype: "init", session_id: SID, tools: [] })),
+      ...p.push(line({ type: "system", subtype: "status", session_id: SID })),
+      ...p.push(
+        line({
+          type: "assistant",
+          error: "authentication_failed",
+          session_id: SID,
+          parent_tool_use_id: null,
+          message: { model: "<synthetic>", content: [{ type: "text", text: "Not logged in · Please run /login" }] },
+        }),
+      ),
+      ...p.push(line({ type: "result", subtype: "success", is_error: true, session_id: SID, result: "Not logged in" })),
+    ];
+    expect(events).toEqual([
+      { kind: "init", session: SID },
+      { kind: "result", session: SID, failure: "login_required" },
+    ]);
+  });
+
+  test("mensagem que a própria CLI escreveu (<synthetic>) não é resposta do modelo", () => {
+    const p = new ClaudeStreamParser();
+    p.beginTurn();
+    expect(
+      p.push(
+        line({
+          type: "assistant",
+          message: { model: "<synthetic>", content: [{ type: "text", text: "Claude AI usage limit reached" }] },
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  test("cada evento traz a própria sessão: o resultado não herda a do init", () => {
+    const p = new ClaudeStreamParser();
+    p.beginTurn();
+    p.push(line({ type: "system", subtype: "init", session_id: SID }));
+    const other = "bbbbbbbb-0000-4000-8000-000000000002";
+    expect(p.push(line({ type: "result", subtype: "success", session_id: other }))).toEqual([
+      { kind: "result", session: other },
+    ]);
+    expect(p.push(line({ type: "result", subtype: "success" }))).toEqual([{ kind: "result" }]);
   });
 
   test("falha de autenticação por api_retry vira login_required mesmo com texto genérico", () => {
@@ -136,47 +179,5 @@ describe("userMessageLine e ambiente", () => {
         "PATH",
       ].sort(),
     );
-  });
-});
-
-describe("SessionJournal", () => {
-  test("persiste no volume com 0600 e sobrevive a um reinício", () => {
-    const dir = mkdtempSync(join(tmpdir(), "runner-journal-"));
-    try {
-      const file = join(dir, "state", "sessions.json");
-      const j = new SessionJournal(
-        file,
-        () => 1,
-        () => SID,
-      );
-      const s = "0c9e8b7a-1d2e-4f30-8a4b-5c6d7e8f9a0b";
-      const p = "3b1f5e2d-4c6a-4d8e-9f0a-1b2c3d4e5f60";
-      expect(j.bind(s, p)).toEqual({ ok: true, cliSession: SID, resume: false });
-      j.markCreated(s, SID);
-      j.markDelivered(s, "C1000000-0000-4000-8000-000000000001");
-      if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
-      const again = new SessionJournal(file);
-      expect(again.delivered(s, "c1000000-0000-4000-8000-000000000001")).toBe(true);
-      expect(again.bind(s, p)).toEqual({ ok: true, cliSession: SID, resume: true });
-      expect(JSON.parse(readFileSync(file, "utf8"))).toBeObject();
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("arquivo corrompido começa vazio", () => {
-    const dir = mkdtempSync(join(tmpdir(), "runner-journal-"));
-    try {
-      const file = join(dir, "sessions.json");
-      writeFileSync(file, "{não é json");
-      const j = new SessionJournal(
-        file,
-        () => 1,
-        () => SID,
-      );
-      expect(j.projectOf("0c9e8b7a-1d2e-4f30-8a4b-5c6d7e8f9a0b")).toBeUndefined();
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });

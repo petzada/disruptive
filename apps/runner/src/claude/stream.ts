@@ -22,9 +22,14 @@ export type BrainFailure =
   | "brain_failed";
 
 export type StreamEvent =
-  /** The CLI started a turn and named its session. */
+  /** The CLI started and named its session (it may still refuse the turn: this is no proof of work). */
   | { readonly kind: "init"; readonly session: string }
   | { readonly kind: "delta"; readonly text: string }
+  /**
+   * The model itself answered on the main conversation (not an error, not a message the CLI made up): proof the CLI
+   * is working on the turn's message. A refused sign-in, a plan limit or an unknown model never gives this.
+   */
+  | { readonly kind: "reply" }
   /** The model asked for a tool. Tools are off in this build, so the driver stops the turn. */
   | { readonly kind: "tool_use"; readonly name: string }
   | {
@@ -80,8 +85,10 @@ export class ClaudeStreamParser {
     } catch {
       return [];
     }
+    // Each event names its own session; the driver refuses one that is not the session it started.
     const sid = str(ev.session_id);
-    if (sid && SESSION.test(sid)) this.session = sid;
+    const eventSession = sid && SESSION.test(sid) ? sid : undefined;
+    if (eventSession && this.session === undefined) this.session = eventSession;
     const main = ev.parent_tool_use_id === null || ev.parent_tool_use_id === undefined;
     switch (ev.type) {
       case "system":
@@ -89,7 +96,7 @@ export class ClaudeStreamParser {
           this.authFailed = ev.error === "authentication_failed" || ev.error_status === 401;
           if (ev.error === "rate_limit") this.limited = true;
         }
-        return ev.subtype === "init" && this.session ? [{ kind: "init", session: this.session }] : [];
+        return ev.subtype === "init" && eventSession ? [{ kind: "init", session: eventSession }] : [];
       case "stream_event": {
         if (!main) return [];
         const e = isObj(ev.event) ? ev.event : {};
@@ -106,14 +113,16 @@ export class ClaudeStreamParser {
         this.authFailed = ev.error === "authentication_failed";
         if (ev.error === "rate_limit") this.limited = true;
         const message = isObj(ev.message) ? ev.message : {};
-        if (typeof ev.error !== "string") this.model = realModel(message.model) || this.model;
+        // An error, or a message the CLI wrote itself (`<synthetic>`, as older CLIs did for a limit): not the model.
+        const fromModel = typeof ev.error !== "string" && !str(message.model).startsWith("<");
+        if (fromModel) this.model = realModel(message.model) || this.model;
         const content = Array.isArray(message.content) ? message.content : [];
-        const out: StreamEvent[] = [];
+        const out: StreamEvent[] = fromModel ? [{ kind: "reply" }] : [];
         for (const block of content) {
           if (!isObj(block)) continue;
           if (block.type === "tool_use") out.push({ kind: "tool_use", name: str(block.name).slice(0, 64) });
           // An older CLI without partial messages: the whole block at once.
-          else if (block.type === "text" && str(block.text) && !this.streamed && typeof ev.error !== "string")
+          else if (block.type === "text" && str(block.text) && !this.streamed && fromModel)
             out.push({ kind: "delta", text: str(block.text) });
         }
         this.streamed = false;
@@ -125,19 +134,18 @@ export class ClaudeStreamParser {
         return [];
       }
       case "result":
-        return [this.result(ev)];
+        return [this.result(ev, eventSession)];
       default:
         return [];
     }
   }
 
-  private result(ev: Record<string, unknown>): StreamEvent {
+  private result(ev: Record<string, unknown>, session: string | undefined): StreamEvent {
     const usage = isObj(ev.usage) ? ev.usage : {};
     const inputTokens =
       num(usage.input_tokens) + num(usage.cache_read_input_tokens) + num(usage.cache_creation_input_tokens);
     const outputTokens = num(usage.output_tokens);
     const model = this.model || realModel(isObj(ev.modelUsage) ? Object.keys(ev.modelUsage)[0] : "");
-    const session = this.session;
     const base = {
       kind: "result" as const,
       ...(session ? { session } : {}),

@@ -20,8 +20,16 @@
  *   is retried by itself: the server decides, so no effect happens twice.
  * - A `tool_use` from the model is a breach (tools are off until the M2-07 policy): the process is stopped and the run
  *   fails with `tool_blocked`.
- * - A message the CLI already read in this session (the journal says so: the runner restarted and the server sent it
- *   again) is not written again; the CLI is asked to go on from where it was instead.
+ * - Each message's fate is in the journal, so a message the server sends again (the runner restarted, the socket
+ *   fell) has no effect twice:
+ *   - accepted only on proof the model is working on it (a delta, its reply or a tool request); never on `init`, and
+ *     never when the CLI refuses the turn before the model sees it (sign-in, plan limit, unknown model). Such a
+ *     message is written again in full;
+ *   - an accepted message is not written again: the CLI is asked to go on from where it was instead;
+ *   - a completed message (its turn succeeded) asks for no other turn: the run is `done` at once.
+ * - The CLI session is the one the journal bound: an `init` or `result` naming another session id fails the run with
+ *   `session_mismatch` and stops the process, and nothing is recorded for it. Nothing is bound before the run really
+ *   starts (`session_busy`, a full runner or a failed spawn leave the journal as it was).
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -30,7 +38,7 @@ import { dirname, join } from "node:path";
 import { type Logger, silentLogger } from "../log.ts";
 import { realScheduler, type Scheduler } from "../scheduler.ts";
 import type { BrainDriver, RunInfo, RunIO } from "../sessions.ts";
-import type { SessionJournal } from "./journal.ts";
+import { type Binding, canonicalUuid, type SessionJournal } from "./journal.ts";
 import {
   type ClaudePaths,
   claudeArgs,
@@ -72,8 +80,8 @@ interface Turn {
   readonly run: RunInfo;
   readonly io: RunIO;
   readonly queue: { messageId: string; text: string }[];
-  /** The message written and not answered yet. */
-  current: { messageId: string; read: boolean } | undefined;
+  /** The message written and not answered yet; `accepted` once the model is provably working on it. */
+  current: { messageId: string; accepted: boolean } | undefined;
   silence: unknown;
 }
 
@@ -82,8 +90,8 @@ interface Proc {
   readonly parser: ClaudeStreamParser;
   readonly sessionId: string;
   readonly projectId: string;
-  /** The CLI's own session id: the one it was started with until it names one (`init`). */
-  cliSession: string;
+  /** The CLI's session id (canonical): the one it was started with. It never changes for a process. */
+  readonly cliSession: string;
   readonly model: string;
   readonly prefix: string;
   turn: Turn | undefined;
@@ -119,23 +127,24 @@ export class ClaudeCodeDriver implements BrainDriver {
       io.failed("login_required");
       return;
     }
-    const bound = this.opts.journal.bind(run.sessionId, run.projectId, run.resumeId);
-    if (!bound.ok) {
-      this.log("warn", "session refused for another project", { runId: run.runId });
-      io.failed(bound.code);
-      return;
-    }
-    const sessionKey = run.sessionId.toLowerCase();
+    // Busy first: a refused run changes nothing (not the journal, not the process).
+    const sessionKey = canonicalUuid(run.sessionId) ?? run.sessionId;
     let proc = this.procs.get(sessionKey);
     if (proc?.turn) {
       io.failed("session_busy");
       return;
     }
+    const bound = this.opts.journal.plan(run.sessionId, run.projectId, run.resumeId);
+    if (!bound.ok) {
+      this.log("warn", "session binding refused", { runId: run.runId, code: bound.code });
+      io.failed(bound.code);
+      return;
+    }
     let promptFile: string;
     let cwd: string;
     try {
-      promptFile = this.writeInstructions(run.sessionId, run.instructions);
-      cwd = projectDir(this.opts.paths, run.projectId);
+      promptFile = this.writeInstructions(bound.sessionId, run.instructions);
+      cwd = projectDir(this.opts.paths, bound.projectId);
       mkdirSync(cwd, { recursive: true, mode: 0o700 });
     } catch {
       io.failed("runner_error");
@@ -147,7 +156,7 @@ export class ClaudeCodeDriver implements BrainDriver {
       (proc.cliSession !== bound.cliSession ||
         proc.model !== run.brain.model ||
         proc.prefix !== prefix ||
-        proc.projectId !== run.projectId.toLowerCase())
+        proc.projectId !== bound.projectId)
     ) {
       this.stop(proc, "replaced");
       proc = undefined;
@@ -164,6 +173,8 @@ export class ClaudeCodeDriver implements BrainDriver {
         return;
       }
     }
+    // The run starts now: only now is its binding recorded.
+    this.opts.journal.commit(bound);
     if (proc.idle !== undefined) this.scheduler.clear(proc.idle);
     proc.idle = undefined;
     const turn: Turn = { run, io, queue: [], current: undefined, silence: undefined };
@@ -190,7 +201,7 @@ export class ClaudeCodeDriver implements BrainDriver {
 
   private spawn(
     run: RunInfo,
-    bound: { cliSession: string; resume: boolean },
+    bound: Extract<Binding, { ok: true }>,
     promptFile: string,
     cwd: string,
     prefix: string,
@@ -218,8 +229,8 @@ export class ClaudeCodeDriver implements BrainDriver {
     self = {
       cli,
       parser,
-      sessionId: run.sessionId.toLowerCase(),
-      projectId: run.projectId.toLowerCase(),
+      sessionId: bound.sessionId,
+      projectId: bound.projectId,
       cliSession: bound.cliSession,
       model: run.brain.model,
       prefix,
@@ -234,39 +245,65 @@ export class ClaudeCodeDriver implements BrainDriver {
   }
 
   private writeNext(proc: Proc, turn: Turn): void {
-    const next = turn.queue.shift();
-    if (!next) return;
-    const already = this.opts.journal.delivered(proc.sessionId, next.messageId);
-    if (already) this.log("info", "message already in the session; asking to go on", { runId: turn.run.runId });
-    proc.parser.beginTurn();
-    turn.current = { messageId: next.messageId, read: already };
-    this.armSilence(proc, turn);
-    if (!proc.cli.write(userMessageLine(already ? ALREADY_DELIVERED_NOTE : next.text)))
-      this.fail(proc, turn, "brain_exited");
+    for (;;) {
+      const next = turn.queue.shift();
+      if (!next) {
+        // Every message of the run was answered in an earlier run: done, with no other turn.
+        if (!turn.current) this.finish(proc, turn);
+        return;
+      }
+      const state = this.opts.journal.messageState(proc.sessionId, next.messageId);
+      if (state === "completed") {
+        this.log("info", "message already answered; no new turn", { runId: turn.run.runId });
+        continue;
+      }
+      const accepted = state === "accepted";
+      if (accepted) this.log("info", "message already in the session; asking to go on", { runId: turn.run.runId });
+      proc.parser.beginTurn();
+      turn.current = { messageId: next.messageId, accepted };
+      this.armSilence(proc, turn);
+      if (!proc.cli.write(userMessageLine(accepted ? ALREADY_DELIVERED_NOTE : next.text)))
+        this.fail(proc, turn, "brain_exited");
+      return;
+    }
   }
 
   private onLine(proc: Proc, line: string): void {
     const turn = proc.turn;
     for (const event of proc.parser.push(line)) {
-      if (event.kind === "init") {
-        proc.cliSession = event.session;
-        this.opts.journal.markCreated(proc.sessionId, event.session);
+      if ((event.kind === "init" || event.kind === "result") && event.session !== undefined) {
+        if (!this.sameSession(proc, event.session)) return;
+        if (event.kind === "init") this.opts.journal.markCreated(proc.sessionId, proc.cliSession);
       }
       if (!turn || proc.turn !== turn) continue;
       this.armSilence(proc, turn);
-      if (turn.current && !turn.current.read) {
-        // The CLI is working on the message: it is in the session's history now.
-        turn.current.read = true;
-        this.opts.journal.markDelivered(proc.sessionId, turn.current.messageId);
+      if (
+        turn.current &&
+        !turn.current.accepted &&
+        (event.kind === "delta" || event.kind === "reply" || event.kind === "tool_use")
+      ) {
+        // Proof the model is working on the message: it is in the session's history now.
+        turn.current.accepted = true;
+        this.opts.journal.markMessage(proc.sessionId, turn.current.messageId, "accepted");
       }
       this.onEvent(proc, turn, event);
       if (proc.turn !== turn) return;
     }
   }
 
+  /** The CLI named another session than the one it was started with: stop it, record nothing. */
+  private sameSession(proc: Proc, session: string): boolean {
+    if (canonicalUuid(session) === proc.cliSession) return true;
+    this.log("warn", "claude named another session; stopping", {});
+    if (proc.turn) this.fail(proc, proc.turn, "session_mismatch");
+    else this.stop(proc, "session_mismatch");
+    return false;
+  }
+
   private onEvent(proc: Proc, turn: Turn, event: StreamEvent): void {
     switch (event.kind) {
       case "init":
+      case "reply":
         return;
       case "delta":
         turn.io.delta(event.text);
@@ -276,20 +313,16 @@ export class ClaudeCodeDriver implements BrainDriver {
         this.fail(proc, turn, "tool_blocked");
         return;
       case "result": {
-        if (event.session) this.opts.journal.markCreated(proc.sessionId, event.session);
+        if (event.session !== undefined) this.opts.journal.markCreated(proc.sessionId, proc.cliSession);
         if (event.usage) turn.io.usage(event.usage.model, event.usage.inputTokens, event.usage.outputTokens);
         if (event.failure) {
           if (event.failure === "resume_unavailable") this.opts.journal.reset(proc.sessionId);
           this.fail(proc, turn, event.failure);
           return;
         }
+        if (turn.current) this.opts.journal.markMessage(proc.sessionId, turn.current.messageId, "completed");
         turn.current = undefined;
-        if (turn.queue.length > 0) {
-          this.writeNext(proc, turn);
-          return;
-        }
-        this.release(proc, turn);
-        turn.io.done(event.session ?? proc.parser.session ?? proc.cliSession);
+        this.writeNext(proc, turn);
         return;
       }
     }
@@ -314,6 +347,12 @@ export class ClaudeCodeDriver implements BrainDriver {
     // The turn was still open: the session host already sent its result (`interrupted`), so only stop the CLI.
     this.release(proc, turn);
     this.stop(proc, "interrupted");
+  }
+
+  /** Every message of the turn was answered: the run is done, and the next turn resumes this session. */
+  private finish(proc: Proc, turn: Turn): void {
+    this.release(proc, turn);
+    turn.io.done(proc.cliSession);
   }
 
   private fail(proc: Proc, turn: Turn, code: string): void {

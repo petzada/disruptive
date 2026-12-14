@@ -89,7 +89,14 @@ beforeAll(async () => {
   store.activate(issued.instanceId, "127.0.0.1");
   instanceId = issued.instanceId;
   home = tempHome();
-  const driver = new ClaudeCodeDriver({ paths: home.paths, journal: SessionJournal.inMemory(), spawn: claude.spawn });
+  // The CLI sessions the runner's journal makes, in order (the CLI keeps the id it is started with).
+  const clis = [CLI_A, CLI_B];
+  const nextCli = () => clis.shift() ?? crypto.randomUUID();
+  const driver = new ClaudeCodeDriver({
+    paths: home.paths,
+    journal: SessionJournal.inMemory(undefined, nextCli),
+    spawn: claude.spawn,
+  });
   const host = new SessionHost({ drivers: { claude: driver } });
   const connection = new RunnerConnection({
     url: `ws://127.0.0.1:${server.port}/api/machines/connect`,

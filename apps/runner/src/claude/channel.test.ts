@@ -38,7 +38,7 @@ async function setup() {
   const dialer = new FakeDialer();
   const driver = new ClaudeCodeDriver({
     paths: home.paths,
-    journal: SessionJournal.inMemory(),
+    journal: SessionJournal.inMemory(undefined, () => CLI),
     spawn: claude.spawn,
     scheduler,
   });

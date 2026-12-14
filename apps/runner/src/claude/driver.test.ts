@@ -1,6 +1,6 @@
 // Driver do Claude Code com uma CLI simulada (#164): sem login real, sem conta, sem rede e sem gasto.
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Brain } from "@disruptive/contracts/machine";
@@ -50,12 +50,13 @@ function setup(opts: { signedIn?: boolean; journalFile?: boolean; driver?: Parti
   const claude = new FakeClaude();
   const scheduler = new FakeScheduler();
   const journalFile = join(home.paths.stateDir, "sessions.json");
+  // The CLI sessions the journal makes, in order: CLI_A, CLI_B, then others.
   let ids = 0;
-  const newId = () => `dddddddd-0000-4000-8000-${(++ids).toString(16).padStart(12, "0")}`;
+  const newId = () => [CLI_A, CLI_B][ids++] ?? `dddddddd-0000-4000-8000-${ids.toString(16).padStart(12, "0")}`;
   const makeJournal = () =>
     opts.journalFile
       ? new SessionJournal(journalFile, scheduler.now.bind(scheduler), newId)
-      : SessionJournal.inMemory();
+      : SessionJournal.inMemory(scheduler.now.bind(scheduler), newId);
   const make = (journal = makeJournal()) =>
     new ClaudeCodeDriver({
       paths: home.paths,
@@ -285,15 +286,15 @@ describe("interrupção, queda e silêncio", () => {
   test("sessão que a CLI não encontra mais começa outra na mesma conta e projeto", () => {
     const { driver, claude } = setup();
     const { io, events } = recordingIo();
-    const run = runInfo({ resumeId: CLI_A });
+    const run = runInfo({ resumeId: CLI_B });
     driver.start(run, io);
-    expect(claude.last.flag("--resume")).toBe(CLI_A);
+    expect(claude.last.flag("--resume")).toBe(CLI_B);
     driver.message(run.runId, MSG_1, "oi");
-    claude.last.error(CLI_A, "No conversation found with session ID: x");
+    claude.last.error(CLI_B, "No conversation found with session ID: x");
     expect(events).toEqual([{ type: "failed", code: "resume_unavailable" }]);
     driver.start(runInfo(), recordingIo().io);
     expect(claude.last.args).toContain("--session-id");
-    expect(claude.last.flag("--session-id")).not.toBe(CLI_A);
+    expect(claude.last.flag("--session-id")).not.toBe(CLI_B);
   });
 
   test("sessão ocupada e limite de processos", () => {
@@ -387,5 +388,172 @@ describe("troca de projeto", () => {
     // A mesma sessão B no projeto B, sem o resume alheio, começa limpa.
     driver.start(runInfo({ sessionId: SESSION_B, projectId: PROJECT_B, resumeId: CLI_B }), recordingIo().io);
     expect(claude.last.flag("--resume")).toBe(CLI_B);
+  });
+});
+
+describe("aceite comprovado, falha antes do processamento e resultado concluído", () => {
+  test.each([
+    ["authentication_failed", "Not logged in · Please run /login", "login_required"],
+    ["rate_limit", "Claude AI usage limit reached", "plan_limit"],
+    ["invalid_request", "There's an issue with the selected model (x). It may not exist", "model_unavailable"],
+  ])(
+    "recusa da CLI (%s) antes do modelo: nada é marcado e a repetição escreve o pedido original",
+    (error, text, code) => {
+      const { driver, claude, make, makeJournal } = setup({ journalFile: true });
+      const { io, events } = recordingIo();
+      const run = runInfo();
+      driver.start(run, io);
+      driver.message(run.runId, MSG_1, "faça o relatório");
+      claude.last.refused(error, text);
+      expect(events).toEqual([{ type: "failed", code }]);
+
+      // Mesmo processo novo (sem reinício) e depois de um reinício: o pedido vai inteiro, nunca a nota.
+      const retry = runInfo({ resumeId: CLI_A });
+      driver.start(retry, recordingIo().io);
+      driver.message(retry.runId, MSG_1, "faça o relatório");
+      expect(claude.last.messages).toEqual(["faça o relatório"]);
+      driver.close();
+      const restarted = make(makeJournal());
+      const again = runInfo({ resumeId: CLI_A });
+      restarted.start(again, recordingIo().io);
+      restarted.message(again.runId, MSG_1, "faça o relatório");
+      expect(claude.last.messages).toEqual(["faça o relatório"]);
+    },
+  );
+
+  test("queda depois de um delta: a repetição pede para continuar, sem reescrever o pedido", () => {
+    const { driver, claude } = setup();
+    const run = runInfo();
+    driver.start(run, recordingIo().io);
+    driver.message(run.runId, MSG_1, "faça o relatório");
+    claude.last.init(CLI_A);
+    claude.last.delta("parcial");
+    claude.last.exit(1);
+    const again = runInfo({ resumeId: CLI_A });
+    driver.start(again, recordingIo().io);
+    driver.message(again.runId, MSG_1, "faça o relatório");
+    expect(claude.last.messages).toEqual([ALREADY_DELIVERED_NOTE]);
+  });
+
+  test("resultado já concluído: a repetição não pede outro turno, nem depois de reiniciar", () => {
+    const { driver, claude, make, makeJournal } = setup({ journalFile: true });
+    const run = runInfo();
+    driver.start(run, recordingIo().io);
+    driver.message(run.runId, MSG_1, "faça o relatório");
+    claude.last.init(CLI_A);
+    claude.last.delta("pronto");
+    claude.last.result(CLI_A);
+    const writes = claude.last.writes.length;
+
+    const repeat = runInfo({ resumeId: CLI_A });
+    const first = recordingIo();
+    driver.start(repeat, first.io);
+    driver.message(repeat.runId, MSG_1, "faça o relatório");
+    expect(claude.last.writes).toHaveLength(writes);
+    expect(first.events).toEqual([{ type: "done", resumeId: CLI_A }]);
+
+    driver.close();
+    const restarted = make(makeJournal());
+    const again = runInfo({ resumeId: CLI_A });
+    const second = recordingIo();
+    restarted.start(again, second.io);
+    restarted.message(again.runId, MSG_1, "faça o relatório");
+    expect(claude.last.writes).toHaveLength(0);
+    expect(second.events).toEqual([{ type: "done", resumeId: CLI_A }]);
+  });
+
+  test("numa execução com várias mensagens, só as não concluídas vão para a CLI", () => {
+    const { driver, claude } = setup();
+    const run = runInfo();
+    driver.start(run, recordingIo().io);
+    driver.message(run.runId, MSG_1, "um");
+    claude.last.init(CLI_A);
+    claude.last.result(CLI_A);
+    const again = runInfo({ resumeId: CLI_A });
+    const { io, events } = recordingIo();
+    driver.start(again, io);
+    driver.message(again.runId, MSG_1, "um");
+    expect(events).toEqual([{ type: "done", resumeId: CLI_A }]);
+    const third = runInfo({ resumeId: CLI_A });
+    driver.start(third, recordingIo().io);
+    driver.message(third.runId, MSG_2, "dois");
+    expect(claude.last.messages).toEqual(["um", "dois"]);
+  });
+});
+
+describe("vínculo da sessão da CLI", () => {
+  test("init ou result com outro session_id param a CLI com session_mismatch e não mudam o diário", () => {
+    for (const where of ["init", "result"] as const) {
+      const { driver, claude } = setup();
+      const { io, events } = recordingIo();
+      const run = runInfo();
+      driver.start(run, io);
+      driver.message(run.runId, MSG_1, "oi");
+      if (where === "init") claude.last.init(CLI_B);
+      else claude.last.result(CLI_B);
+      expect(events).toEqual([{ type: "failed", code: "session_mismatch" }]);
+      expect(claude.last.killed).toBe(true);
+      // A sessão continua a do diário, nunca a que a CLI inventou; nada foi marcado como criado.
+      driver.start(runInfo(), recordingIo().io);
+      expect(claude.last.flag("--session-id")).toBe(CLI_A);
+    }
+  });
+
+  test("o mesmo id em maiúsculas é o mesmo id: aceito na própria sessão, recusado em outra", () => {
+    const { driver, claude } = setup();
+    const a = runInfo();
+    driver.start(a, recordingIo().io);
+    driver.message(a.runId, MSG_1, "oi");
+    claude.last.init(CLI_A.toUpperCase());
+    claude.last.result(CLI_A.toUpperCase());
+
+    const own = recordingIo();
+    const mine = runInfo({ sessionId: SESSION_A.toUpperCase(), resumeId: CLI_A.toUpperCase() });
+    driver.start(mine, own.io);
+    expect(own.events).toEqual([]);
+    expect(claude.spawned).toHaveLength(1);
+    mine.controller.abort();
+
+    const sameProject = recordingIo();
+    driver.start(runInfo({ sessionId: SESSION_B, resumeId: CLI_A.toUpperCase() }), sameProject.io);
+    expect(sameProject.events).toEqual([{ type: "failed", code: "session_mismatch" }]);
+    const otherProject = recordingIo();
+    driver.start(
+      runInfo({ sessionId: SESSION_B, projectId: PROJECT_B, resumeId: CLI_A.toUpperCase() }),
+      otherProject.io,
+    );
+    expect(otherProject.events).toEqual([{ type: "failed", code: "project_mismatch" }]);
+  });
+
+  test("session_busy não muda o vínculo nem o processo", () => {
+    const { driver, claude } = setup({ journalFile: true });
+    const run = runInfo();
+    driver.start(run, recordingIo().io);
+    const busy = recordingIo();
+    driver.start(runInfo({ resumeId: CLI_B }), busy.io);
+    expect(busy.events).toEqual([{ type: "failed", code: "session_busy" }]);
+    driver.message(run.runId, MSG_1, "oi");
+    claude.last.init(CLI_A);
+    claude.last.result(CLI_A);
+    expect(claude.spawned).toHaveLength(1);
+    // Sem resumeId do servidor, o diário segue na sessão A da CLI, não na que veio com o pedido recusado.
+    driver.start(runInfo(), recordingIo().io);
+    expect(claude.spawned).toHaveLength(1);
+    driver.close();
+    driver.start(runInfo(), recordingIo().io);
+    expect(claude.last.flag("--resume")).toBe(CLI_A);
+  });
+
+  test("diário corrompido: nenhuma execução começa e o arquivo fica intacto", () => {
+    const { claude, make, home } = setup();
+    const file = join(home.paths.stateDir, "sessions.json");
+    mkdirSync(home.paths.stateDir, { recursive: true });
+    writeFileSync(file, "{não é json");
+    const driver = make(new SessionJournal(file));
+    const { io, events } = recordingIo();
+    driver.start(runInfo(), io);
+    expect(events).toEqual([{ type: "failed", code: "journal_unavailable" }]);
+    expect(claude.spawned).toHaveLength(0);
+    expect(readFileSync(file, "utf8")).toBe("{não é json");
   });
 });
