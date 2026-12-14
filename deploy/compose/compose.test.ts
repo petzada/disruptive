@@ -209,41 +209,46 @@ describe("deploy/compose.yaml", () => {
     }
   });
 
-  const docker = Bun.which("docker");
-  test.skipIf(!docker)("docker compose config valida com as imagens de teste", () => {
-    const deployDir = join(import.meta.dir, "..");
-    const secretsDir = mkdtempSync(join(tmpdir(), "dsr-compose-"));
-    writeFileSync(join(secretsDir, "postgres-password"), "test-only");
-    writeFileSync(join(secretsDir, "database-url"), "postgres://disruptive:test-only@postgres:5432/disruptive");
-    const result = Bun.spawnSync(
-      [
-        "docker",
-        "compose",
-        "--project-directory",
-        deployDir,
-        "-f",
-        join(deployDir, "compose.yaml"),
-        "-f",
-        join(import.meta.dir, "test", "compose.test.yaml"),
-        "-f",
-        join(import.meta.dir, "test", "compose.firecrawl-stub.yaml"),
-        "--profile",
-        "runner",
-        "config",
-        "--quiet",
-        "--no-path-resolution",
-      ],
-      {
-        env: {
-          ...process.env,
-          DISRUPTIVE_VERSION: "test",
-          DISRUPTIVE_SECRETS_DIR: secretsDir,
-          FIRECRAWL_INTERNAL_PASSWORD: "test-only",
+  // Só em Linux, o alvo do compose (a VPS). No runner Windows do CI o Docker é de containers Windows e lento.
+  const docker = process.platform === "linux" && Bun.which("docker");
+  test.skipIf(!docker)(
+    "docker compose config valida com as imagens de teste",
+    () => {
+      const deployDir = join(import.meta.dir, "..");
+      const secretsDir = mkdtempSync(join(tmpdir(), "dsr-compose-"));
+      writeFileSync(join(secretsDir, "postgres-password"), "test-only");
+      writeFileSync(join(secretsDir, "database-url"), "postgres://disruptive:test-only@postgres:5432/disruptive");
+      const result = Bun.spawnSync(
+        [
+          "docker",
+          "compose",
+          "--project-directory",
+          deployDir,
+          "-f",
+          join(deployDir, "compose.yaml"),
+          "-f",
+          join(import.meta.dir, "test", "compose.test.yaml"),
+          "-f",
+          join(import.meta.dir, "test", "compose.firecrawl-stub.yaml"),
+          "--profile",
+          "runner",
+          "config",
+          "--quiet",
+          "--no-path-resolution",
+        ],
+        {
+          env: {
+            ...process.env,
+            DISRUPTIVE_VERSION: "test",
+            DISRUPTIVE_SECRETS_DIR: secretsDir,
+            FIRECRAWL_INTERNAL_PASSWORD: "test-only",
+          },
         },
-      },
-    );
-    rmSync(secretsDir, { recursive: true, force: true });
-    if (result.exitCode !== 0) console.error(result.stderr.toString());
-    expect(result.exitCode).toBe(0);
-  });
+      );
+      rmSync(secretsDir, { recursive: true, force: true });
+      if (result.exitCode !== 0) console.error(result.stderr.toString());
+      expect(result.exitCode).toBe(0);
+    },
+    60_000,
+  );
 });
