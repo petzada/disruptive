@@ -129,6 +129,16 @@ psql -c "create table it_persist (id int primary key, embedding vector(3)); inse
 [[ "$(psql -c 'show server_version_num' | cut -c1-2)" == "17" ]] || fail "Postgres não é 17"
 ok "Postgres 17 com vector funcionando"
 
+# 6b. Com o Firecrawl real: a fila (NUQ) iniciou no banco postgres, com pg_cron, separada do banco da aplicação.
+if [[ "${FIRECRAWL_REAL:-0}" == "1" ]]; then
+  nuq_cron="$(compose exec -T firecrawl-nuq psql -U postgres -d postgres -v ON_ERROR_STOP=1 -qtAX \
+    -c "select extname from pg_extension where extname = 'pg_cron'")" || fail "consulta ao Postgres da fila do Firecrawl"
+  [[ "$nuq_cron" == "pg_cron" ]] || fail "pg_cron ausente no Postgres da fila do Firecrawl"
+  [[ -z "$(psql -c "select extname from pg_extension where extname = 'pg_cron'")" ]] ||
+    fail "pg_cron apareceu no banco da aplicação"
+  ok "fila do Firecrawl iniciada no próprio Postgres, separada do banco da aplicação"
+fi
+
 # 7. Reinício completo (down sem -v, depois up): a linha e o log sobrevivem.
 compose down >/dev/null 2>&1
 compose up -d --wait --wait-timeout 300 >/dev/null 2>&1 || {

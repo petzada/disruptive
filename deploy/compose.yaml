@@ -117,7 +117,7 @@ services:
       REDIS_URL: redis://firecrawl-redis:6379
       REDIS_RATE_LIMIT_URL: redis://firecrawl-redis:6379
       PLAYWRIGHT_MICROSERVICE_URL: http://firecrawl-playwright:3000/scrape
-      NUQ_DATABASE_URL: "postgres://firecrawl:${FIRECRAWL_INTERNAL_PASSWORD:?defina FIRECRAWL_INTERNAL_PASSWORD}@firecrawl-nuq:5432/firecrawl"
+      NUQ_DATABASE_URL: "postgres://postgres:${FIRECRAWL_INTERNAL_PASSWORD:?defina FIRECRAWL_INTERNAL_PASSWORD}@firecrawl-nuq:5432/postgres"
       NUQ_RABBITMQ_URL: "amqp://firecrawl:${FIRECRAWL_INTERNAL_PASSWORD:?defina FIRECRAWL_INTERNAL_PASSWORD}@firecrawl-rabbitmq:5672"
       BULL_AUTH_KEY: "${FIRECRAWL_INTERNAL_PASSWORD:?defina FIRECRAWL_INTERNAL_PASSWORD}"
     # crawl: só o bots-server chega aqui. crawl-deps: as dependências. crawl-egress: a internet, para ler páginas.
@@ -197,20 +197,21 @@ services:
       start_period: 30s
 
   firecrawl-nuq:
-    # Postgres próprio da fila do Firecrawl, separado do banco do disruptive.
+    # Postgres próprio da fila do Firecrawl, separado do banco do disruptive (outro container, volume e rede).
+    # O init da imagem cria a extensão pg_cron, que só existe no banco "postgres": daí usuário e banco postgres.
     <<: *hardening
     # O Firecrawl só publica esta imagem como latest: fixada por digest.
     image: "${FIRECRAWL_NUQ_IMAGE:-ghcr.io/firecrawl/nuq-postgres@sha256:c2e33ff3b8d462800132cb4d9d00ea0069fb046784a85b471293931386b35fc5}"
     environment:
-      POSTGRES_USER: firecrawl
+      POSTGRES_USER: postgres
       POSTGRES_PASSWORD: "${FIRECRAWL_INTERNAL_PASSWORD:?defina FIRECRAWL_INTERNAL_PASSWORD}"
-      POSTGRES_DB: firecrawl
+      POSTGRES_DB: postgres
     volumes:
       - firecrawl-nuq:/var/lib/postgresql/data
     networks: [crawl-deps]
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U firecrawl -d firecrawl"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 12

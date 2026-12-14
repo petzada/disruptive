@@ -17,6 +17,7 @@
 
 - `data`, `crawl`, `crawl-deps` e `machines` são internas: sem saída e sem porta. Só `edge` e `crawl-egress` saem para a internet.
 - O Firecrawl só publica `playwright-service` e `nuq-postgres` como `latest`. Por isso o compose fixa as duas por digest, com o valor completo no `compose.yaml`.
+- O `firecrawl-nuq` usa usuário e banco `postgres`, porque o init da imagem cria a extensão `pg_cron`, que só existe nesse banco. Ele continua separado do banco da aplicação: outro container, outro volume e outra rede.
 - Todos os serviços de pé têm healthcheck. O do Playwright usa o `node` da própria imagem em `GET /health`.
 - O Firecrawl e o Playwright saem para a internet. O proxy de saída anti rede privada é do M2 (#162). O conector do Firecrawl para os bots é do M4.
 - O `runner` fica no perfil `runner`: `docker compose --profile runner pull runner` baixa a imagem, e `up` não cria container dele. Os containers dos bots são do bots-server (M2-03).

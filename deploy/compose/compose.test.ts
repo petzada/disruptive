@@ -178,6 +178,23 @@ describe("deploy/compose.yaml", () => {
     expect(fc["firecrawl-playwright"]).toBeDefined();
   });
 
+  test("a fila do Firecrawl usa o banco postgres (pg_cron) e fica separada do banco da aplicação", () => {
+    const nuq = services["firecrawl-nuq"];
+    expect(nuq?.environment?.POSTGRES_DB).toBe("postgres");
+    expect(nuq?.environment?.POSTGRES_USER).toBe("postgres");
+    const check = nuq?.healthcheck?.test;
+    expect(Array.isArray(check) ? check.join(" ") : "").toContain("-U postgres -d postgres");
+    const url = services["firecrawl-api"]?.environment?.NUQ_DATABASE_URL ?? "";
+    expect(url).toMatch(
+      /^postgres:\/\/postgres:\$\{FIRECRAWL_INTERNAL_PASSWORD:\?[^}]*\}@firecrawl-nuq:5432\/postgres$/,
+    );
+    // Container, volume e redes próprios: nada em comum com o Postgres do disruptive.
+    expect(nuq?.volumes).toEqual(["firecrawl-nuq:/var/lib/postgresql/data"]);
+    const appNets = new Set(networksOf(services.postgres ?? {}));
+    for (const net of networksOf(nuq ?? {})) expect(appNets.has(net), net).toBe(false);
+    expect(url).not.toContain("@postgres:");
+  });
+
   test("o runner só é preparado: perfil próprio, sem rede e sem reinício", () => {
     const runner = services.runner;
     expect(runner?.profiles).toEqual(["runner"]);
