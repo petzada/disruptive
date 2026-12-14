@@ -9,6 +9,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -16,7 +17,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// Espelho tipado das migrações 0001. A migração em SQL é a fonte; um teste confere as colunas.
+// Espelho tipado das migrações 0001 e 0002. A migração em SQL é a fonte; um teste confere as colunas.
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -273,6 +274,34 @@ export const workspaceEvent = pgTable(
   ],
 );
 
+// 0002 (#164): referência de sessão de CLI por bot, projeto e conversa.
+export const botSession = pgTable(
+  "bot_session",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    slot: smallint("slot").notNull().default(0),
+    brainKind: text("brain_kind", { enum: ["claude", "acp", "api"] }).notNull(),
+    resumeId: text("resume_id"),
+    resumeRunId: uuid("resume_run_id"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("bot_session_workspace_id_id_key").on(t.workspaceId, t.id),
+    unique("bot_session_scope_key").on(t.workspaceId, t.botId, t.projectId, t.conversationId, t.slot),
+    foreignKey({
+      name: "bot_session_bot_project_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botProject.workspaceId, botProject.botId, botProject.projectId],
+    }).onDelete("cascade"),
+    index("bot_session_conversation_idx").on(t.workspaceId, t.conversationId),
+  ],
+);
+
 export const tables = {
   workspace,
   member,
@@ -286,4 +315,5 @@ export const tables = {
   eventTicket,
   workspaceEventSeq,
   workspaceEvent,
+  botSession,
 };

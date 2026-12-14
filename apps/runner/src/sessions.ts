@@ -9,8 +9,8 @@
  * idempotent) and a run's result is queued before the run is forgotten. When the outbox has no room for more output,
  * the run ends with `failed {code: "backlog_full"}`: `done` and `failed` always fit, so the result is never lost.
  *
- * The CLI drivers (Claude Code, ACP, API) arrive with M2-04. Until then a run of a kind without a driver fails at once
- * with `brain_unavailable`: nothing on the host runs on the server's behalf.
+ * Claude Code's driver is `claude/driver.ts` (M2-04, #164); ACP and API drivers come with #165. A run of a kind without
+ * a driver fails at once with `brain_unavailable`: nothing on the host runs on the server's behalf.
  */
 import type {
   Brain,
@@ -59,6 +59,8 @@ export interface RunIO {
 export interface BrainDriver {
   start(run: RunInfo, io: RunIO): void;
   message(runId: string, messageId: string, text: string): void;
+  /** Stops whatever the driver keeps between runs (the runner is stopping). */
+  close?(): void;
 }
 
 export type BrainDrivers = Partial<Record<BrainKind, BrainDriver>>;

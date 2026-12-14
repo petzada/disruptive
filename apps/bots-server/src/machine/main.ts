@@ -6,6 +6,7 @@
  */
 import { rmSync } from "node:fs";
 
+import { MachineChannel } from "./channel.ts";
 import { loadMachineConfig, MachineConfigError } from "./config.ts";
 import { createControlHandler } from "./control.ts";
 import { CredentialStore } from "./credentials.ts";
@@ -38,10 +39,13 @@ try {
 const store = new CredentialStore(Date.now, config.credentialTtlMs);
 // Until the first reconcile, unknown credentials are told to try again (see `reconciled` in socket.ts).
 const gate = { reconciled: () => false };
+// Typed session commands to the runners (M2-04). Tools stay denied until the M2-07 gateway.
+const channel = new MachineChannel({ log });
 const socket = createMachineSocket({
   store,
   heartbeatMs: config.heartbeatMs,
   log,
+  channel,
   reconciled: () => gate.reconciled(),
 });
 let supervisor: MachineSupervisor;

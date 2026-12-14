@@ -60,6 +60,19 @@ Rotas de [M2-02 no contrato](../../docs/contracts/bots-rpc.md), sob `/api/v1`:
 
 Migração aditiva da #159, depois da `0001_sessoes_dono` e antes da reserva 0002. `pairing_challenge` guarda só o HMAC-SHA256 do código, com chave aleatória que vive na memória do processo (reiniciar invalida os desafios pendentes). `event_ticket` guarda só o resumo SHA-256 do ticket. `workspace_event_seq` e `workspace_event` são o log de eventos v1, com `seq` crescente por workspace e os 10 000 últimos eventos guardados. O token do dispositivo continua em `device.token_hash` (SHA-256).
 
+## Schema 0002_sessoes_bots
+
+Migração aditiva da #164 (spec [M2-04](../../docs/specs/m2/04-sessoes.md)). `bot_session` guarda uma referência de sessão de CLI por bot, projeto, conversa e `slot` (o `slot` separa sessões irmãs do trabalho paralelo da #167; aqui só existe o 0). A chave estrangeira composta para `bot_project` recusa um bot fora do projeto e apaga as sessões quando o vínculo some. `resume_id` é o id de sessão da CLI no container (não é segredo), gravado pelo `done` do runner de forma idempotente por `resume_run_id`. Trocar o cérebro da sessão descarta o `resume_id`. `conversation_id` ganha a chave estrangeira na 0004 (#168). Uma imagem anterior ignora a tabela, então o rollback não precisa de migração de volta.
+
+## Sessões dos bots (M2-04)
+
+- `src/sessions/store.ts`: `resolveSession` (cria ou devolve a sessão do escopo), `recordDone` e `clearResume`.
+- `src/sessions/prefix.ts`: `buildInstructionPrefix` monta o prefixo fixo das instruções só com dados do bot e do projeto, sem data nem ids, com finais de linha normalizados. Mesmas configurações, mesmos bytes, cache quente.
+- `src/sessions/coordinator.ts`: `SessionCoordinator.startTurn` resolve a sessão e manda `session.start` (com o `resumeId` guardado) e `message` pelo canal; `interrupt` é idempotente; os eventos (`delta`, `usage`, `done`, `failed`, `lost`) saem com o workspace. É a interface que a fila (#167), a API e as DMs (#168), os juízes (#166) e os outros cérebros (#165) usam.
+- `src/machine/channel.ts`: o lado do servidor do canal de máquina. Só os quatro comandos do contrato, validados antes de entrar na outbox; `seq` por instância, reenvio a partir do `lastAck` do `hello`, ack cumulativo e deduplicação por `runId`, `messageId` e `callId`. Uma instância nova do bot nunca recebe os quadros da anterior: os runs dela viram `lost`. Todo `tool.request` é negado até a política do M2-07.
+
+O canal já está ligado ao socket da entrada de máquina (`src/machine/main.ts`). O coordenador precisa do Postgres e é ligado ao processo da API junto com as rotas de DM (#168).
+
 ## Pareamento e dispositivos
 
 Rotas de [M2-02 no contrato](../../docs/contracts/bots-rpc.md), sob `/api/v1`. Tipos em `packages/contracts/src/bots/devices.ts`.

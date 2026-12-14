@@ -1,0 +1,415 @@
+/**
+ * Typed session commands from the bots-server to each bot's runner, over the machine socket (docs/contracts/bots-rpc.md
+ * §Canal de máquina; spec M2-04). This is the server half of the reliable stream the runner already speaks:
+ *
+ * - Commands are only the contract's four: `session.start`, `message`, `interrupt` and `tool.result`. There is no
+ *   generic host command or exec. Each is validated against the contract before it is queued, so a frame the runner
+ *   would refuse never enters the outbox.
+ * - One outbox per bot instance, `seq` from 1. A frame stays there until the runner's cumulative `ack` covers it and is
+ *   sent again after a reconnect of the same instance, from the `lastAck` of its `hello`. An `ack` beyond what was sent
+ *   is a protocol error (the socket closes).
+ * - Effects are deduplicated: a run starts once (`runId`), a message goes once per run (`messageId`), an interrupt once
+ *   per run, a tool result once per call (`callId`). Runner frames for a run the server never started for this bot, or
+ *   after the run's result, are dropped (and acknowledged: the runner must not resend them).
+ * - A new instance of the bot (container replaced, runner restarted: its state is gone) or a retired one (stopped,
+ *   revoked) never gets the old frames: its runs end with a `lost` event, so the caller fails them instead of running
+ *   them twice. Reconciling first, resuming after (contract: "Após perda de estado reconciliar com o servidor").
+ * - Tools stay off until the M2-07 gateway: every `tool.request` is answered `denied` by default.
+ */
+import {
+  decodeServerFrame,
+  encodeFrame,
+  MACHINE_PROTOCOL_VERSION,
+  type RunnerSessionFrame,
+  type ServerSessionFrame,
+  type ToolOutcome,
+} from "./contracts.ts";
+import type { MachineLogger } from "./supervisor.ts";
+
+/** Most frames waiting for a bot's ack. Past it a command is refused with `backlog_full`. */
+export const MAX_SERVER_UNACKED = 10_000;
+/** Finished run ids kept per bot to refuse a repeated start or a late frame. */
+export const FINISHED_RUNS_KEPT = 2_000;
+
+type Brain = Extract<ServerSessionFrame, { type: "session.start" }>["payload"]["brain"];
+
+export interface StartRun {
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly projectId: string;
+  readonly instructions: string;
+  readonly brain: Brain;
+  readonly resumeId?: string;
+}
+
+export type Admission =
+  | { readonly ok: true; readonly duplicate: boolean }
+  | {
+      readonly ok: false;
+      readonly reason: "offline" | "backlog_full" | "unknown_run" | "finished" | "session_mismatch" | "invalid";
+    };
+
+/** What the runner reported for a run, after deduplication. `lost`: the runner that held it is gone. */
+export type ChannelEvent =
+  | {
+      readonly type: "delta";
+      readonly botId: string;
+      readonly runId: string;
+      readonly sessionId: string;
+      readonly offset: number;
+      readonly text: string;
+    }
+  | {
+      readonly type: "usage";
+      readonly botId: string;
+      readonly runId: string;
+      readonly sessionId: string;
+      readonly model: string;
+      readonly inputTokens: number;
+      readonly outputTokens: number;
+    }
+  | {
+      readonly type: "done";
+      readonly botId: string;
+      readonly runId: string;
+      readonly sessionId: string;
+      readonly resumeId?: string;
+    }
+  | {
+      readonly type: "failed";
+      readonly botId: string;
+      readonly runId: string;
+      readonly sessionId: string;
+      readonly code: string;
+    }
+  | { readonly type: "lost"; readonly botId: string; readonly runId: string; readonly sessionId: string };
+
+/** How the server settles a runner's tool request. Until M2-07 every request is denied. */
+export type ToolDecider = (call: {
+  botId: string;
+  runId: string;
+  sessionId: string;
+  callId: string;
+  name: string;
+  args: Record<string, unknown>;
+}) => { outcome: ToolOutcome; result?: unknown } | undefined;
+
+export const denyAllTools: ToolDecider = () => ({ outcome: "denied" });
+
+interface RunState {
+  readonly sessionId: string;
+  readonly messages: Set<string>;
+  /** Tool calls waiting for the server's result. */
+  readonly calls: Set<string>;
+  /** Every call id the runner asked for in this run: one decision per call. */
+  readonly requested: Set<string>;
+  interrupted: boolean;
+  /** Next byte offset of the answer: a delta must continue it. */
+  offset: number;
+}
+
+interface BotStream {
+  readonly botId: string;
+  instanceId: string;
+  nextSeq: number;
+  readonly outbox: ServerSessionFrame[];
+  /** Runner's cumulative ack of this stream. */
+  acked: number;
+  send: ((frame: ServerSessionFrame) => void) | undefined;
+  readonly runs: Map<string, RunState>;
+  readonly finished: Set<string>;
+}
+
+export interface MachineChannelOptions {
+  readonly log?: MachineLogger;
+  readonly decideTool?: ToolDecider;
+  readonly newId?: () => string;
+  readonly maxUnacked?: number;
+}
+
+export class MachineChannel {
+  private readonly bots = new Map<string, BotStream>();
+  private readonly byInstance = new Map<string, string>();
+  private readonly listeners = new Set<(event: ChannelEvent) => void>();
+  private readonly log: MachineLogger;
+  private readonly decideTool: ToolDecider;
+  private readonly newId: () => string;
+
+  constructor(private readonly opts: MachineChannelOptions = {}) {
+    this.log = opts.log ?? (() => {});
+    this.decideTool = opts.decideTool ?? denyAllTools;
+    this.newId = opts.newId ?? (() => crypto.randomUUID());
+  }
+
+  /** Receives every run event, in the order the runner sent them. Returns the unsubscribe. */
+  subscribe(listener: (event: ChannelEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** Whether the bot has a runner instance this channel can queue commands for (connected now or reconnecting). */
+  available(botId: string): boolean {
+    return this.bots.has(botId.toLowerCase());
+  }
+
+  startRun(botId: string, run: StartRun): Admission {
+    const bot = this.bots.get(botId.toLowerCase());
+    if (!bot) return { ok: false, reason: "offline" };
+    const existing = bot.runs.get(run.runId);
+    if (existing)
+      return existing.sessionId === run.sessionId
+        ? { ok: true, duplicate: true }
+        : { ok: false, reason: "session_mismatch" };
+    if (bot.finished.has(run.runId)) return { ok: false, reason: "finished" };
+    const admitted = this.enqueue(bot, "session.start", run.runId, run.sessionId, {
+      projectId: run.projectId,
+      instructions: run.instructions,
+      brain: run.brain,
+      ...(run.resumeId !== undefined ? { resumeId: run.resumeId } : {}),
+    });
+    if (!admitted.ok) return admitted;
+    bot.runs.set(run.runId, {
+      sessionId: run.sessionId,
+      messages: new Set(),
+      calls: new Set(),
+      requested: new Set(),
+      interrupted: false,
+      offset: 0,
+    });
+    return { ok: true, duplicate: false };
+  }
+
+  message(botId: string, runId: string, sessionId: string, messageId: string, text: string): Admission {
+    const found = this.run(botId, runId, sessionId);
+    if (!found.ok) return found;
+    const { bot, state } = found;
+    if (state.messages.has(messageId)) return { ok: true, duplicate: true };
+    const admitted = this.enqueue(bot, "message", runId, sessionId, { messageId, text });
+    if (!admitted.ok) return admitted;
+    state.messages.add(messageId);
+    return { ok: true, duplicate: false };
+  }
+
+  /** Idempotent: a second interrupt of the same run sends nothing. */
+  interrupt(botId: string, runId: string, sessionId: string): Admission {
+    const found = this.run(botId, runId, sessionId);
+    if (!found.ok) return found.reason === "finished" ? { ok: true, duplicate: true } : found;
+    const { bot, state } = found;
+    if (state.interrupted) return { ok: true, duplicate: true };
+    const admitted = this.enqueue(bot, "interrupt", runId, sessionId, {});
+    if (!admitted.ok) return admitted;
+    state.interrupted = true;
+    return { ok: true, duplicate: false };
+  }
+
+  toolResult(
+    botId: string,
+    runId: string,
+    sessionId: string,
+    callId: string,
+    outcome: ToolOutcome,
+    result?: unknown,
+  ): Admission {
+    const found = this.run(botId, runId, sessionId);
+    if (!found.ok) return found;
+    const { bot, state } = found;
+    if (!state.calls.has(callId)) return { ok: false, reason: "unknown_run" };
+    const admitted = this.enqueue(bot, "tool.result", runId, sessionId, {
+      callId,
+      outcome,
+      ...(outcome === "allowed" && result !== undefined ? { result } : {}),
+    });
+    if (!admitted.ok) return admitted;
+    state.calls.delete(callId);
+    return { ok: true, duplicate: false };
+  }
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Socket side
+
+  /**
+   * A runner instance passed `hello` and got `ready`. Same instance: what it has not acknowledged goes again, after
+   * `lastAck`. Another instance of the bot: the old one's runs are lost and its frames dropped. False when `lastAck`
+   * is beyond what was sent to a known instance (the socket must close).
+   */
+  attach(botId: string, instanceId: string, lastAck: number, send: (frame: ServerSessionFrame) => void): boolean {
+    const key = botId.toLowerCase();
+    let bot = this.bots.get(key);
+    if (bot && bot.instanceId !== instanceId) {
+      this.retireStream(bot, "replaced");
+      bot = undefined;
+    }
+    if (!bot) {
+      // Nothing of this instance is known here (new instance, or this process restarted and lost its streams): the
+      // numbering goes on after what the runner processed, so it never waits for frames that will not come.
+      bot = {
+        botId: key,
+        instanceId,
+        nextSeq: lastAck + 1,
+        outbox: [],
+        acked: lastAck,
+        send: undefined,
+        runs: new Map(),
+        finished: new Set(),
+      };
+      this.bots.set(key, bot);
+      this.byInstance.set(instanceId, key);
+    }
+    if (!this.ack(bot, lastAck)) return false;
+    bot.send = send;
+    for (const frame of bot.outbox) send(frame);
+    return true;
+  }
+
+  /** The socket of this instance closed; frames wait for its reconnection. */
+  detach(instanceId: string, send?: (frame: ServerSessionFrame) => void): void {
+    const bot = this.streamOf(instanceId);
+    if (bot && (send === undefined || bot.send === send)) bot.send = undefined;
+  }
+
+  /** The instance is gone for good (stopped, revoked, replaced): its runs are lost. */
+  retire(instanceId: string): void {
+    const bot = this.streamOf(instanceId);
+    if (bot) this.retireStream(bot, "retired");
+  }
+
+  /** The runner's cumulative ack. False when it acknowledges what was never sent. */
+  acknowledge(instanceId: string, seq: number): boolean {
+    const bot = this.streamOf(instanceId);
+    return bot ? this.ack(bot, seq) : seq === 0;
+  }
+
+  /**
+   * One in-order runner frame (the socket already dropped repeated seqs). Throws only if a listener threw: the frame
+   * is then not acknowledged and comes again.
+   */
+  runnerFrame(instanceId: string, frame: RunnerSessionFrame): void {
+    const bot = this.streamOf(instanceId);
+    if (!bot) return;
+    const state = bot.runs.get(frame.runId);
+    if (!state || state.sessionId !== frame.sessionId) {
+      // A run this server did not start for this bot, or one already settled: never forwarded.
+      this.log("warn", "runner frame for an unknown run dropped", { botId: bot.botId, type: frame.type });
+      return;
+    }
+    const base = { botId: bot.botId, runId: frame.runId, sessionId: frame.sessionId };
+    switch (frame.type) {
+      case "delta": {
+        const { offset, text } = frame.payload;
+        if (offset < state.offset) return; // already forwarded
+        if (offset > state.offset) {
+          this.log("warn", "runner delta out of order", { botId: bot.botId });
+          return;
+        }
+        // Listeners first: if one throws, nothing changed and the frame comes again.
+        this.emit({ type: "delta", ...base, offset, text });
+        state.offset += Buffer.byteLength(text, "utf8");
+        return;
+      }
+      case "usage":
+        this.emit({ type: "usage", ...base, ...frame.payload });
+        return;
+      case "tool.request": {
+        const { callId, name, args } = frame.payload;
+        if (state.requested.has(callId)) return;
+        state.requested.add(callId);
+        state.calls.add(callId);
+        const decision = this.decideTool({ ...base, callId, name, args });
+        if (decision)
+          this.toolResult(bot.botId, frame.runId, frame.sessionId, callId, decision.outcome, decision.result);
+        return;
+      }
+      case "done":
+        this.emit({ type: "done", ...base, ...frame.payload });
+        this.finish(bot, frame.runId);
+        return;
+      case "failed":
+        this.emit({ type: "failed", ...base, code: frame.payload.code });
+        this.finish(bot, frame.runId);
+        return;
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------------------------
+
+  private run(
+    botId: string,
+    runId: string,
+    sessionId: string,
+  ):
+    | { ok: true; bot: BotStream; state: RunState }
+    | { ok: false; reason: "offline" | "unknown_run" | "finished" | "session_mismatch" } {
+    const bot = this.bots.get(botId.toLowerCase());
+    if (!bot) return { ok: false, reason: "offline" };
+    const state = bot.runs.get(runId);
+    if (!state) return { ok: false, reason: bot.finished.has(runId) ? "finished" : "unknown_run" };
+    if (state.sessionId !== sessionId) return { ok: false, reason: "session_mismatch" };
+    return { ok: true, bot, state };
+  }
+
+  private enqueue<T extends ServerSessionFrame["type"]>(
+    bot: BotStream,
+    type: T,
+    runId: string,
+    sessionId: string,
+    payload: Extract<ServerSessionFrame, { type: T }>["payload"],
+  ): Admission {
+    if (bot.outbox.length >= (this.opts.maxUnacked ?? MAX_SERVER_UNACKED)) return { ok: false, reason: "backlog_full" };
+    const candidate = {
+      v: MACHINE_PROTOCOL_VERSION,
+      id: this.newId(),
+      seq: bot.nextSeq,
+      type,
+      runId,
+      sessionId,
+      payload,
+    };
+    // Only what the runner would accept enters the outbox: it would be resent forever otherwise.
+    const decoded = decodeServerFrame(encodeFrame(candidate as ServerSessionFrame));
+    if (!decoded.ok || !("runId" in decoded.frame)) return { ok: false, reason: "invalid" };
+    const frame = decoded.frame as ServerSessionFrame;
+    bot.nextSeq++;
+    bot.outbox.push(frame);
+    bot.send?.(frame);
+    return { ok: true, duplicate: false };
+  }
+
+  private ack(bot: BotStream, seq: number): boolean {
+    if (seq >= bot.nextSeq) return false;
+    if (seq <= bot.acked) return true;
+    bot.acked = seq;
+    while (bot.outbox.length > 0 && (bot.outbox[0]?.seq ?? Number.POSITIVE_INFINITY) <= seq) bot.outbox.shift();
+    return true;
+  }
+
+  private finish(bot: BotStream, runId: string): void {
+    bot.runs.delete(runId);
+    bot.finished.add(runId);
+    if (bot.finished.size > FINISHED_RUNS_KEPT) {
+      const oldest = bot.finished.values().next().value;
+      if (oldest !== undefined) bot.finished.delete(oldest);
+    }
+  }
+
+  private retireStream(bot: BotStream, why: string): void {
+    if (this.bots.get(bot.botId) === bot) this.bots.delete(bot.botId);
+    this.byInstance.delete(bot.instanceId);
+    bot.send = undefined;
+    bot.outbox.length = 0;
+    const runs = [...bot.runs.entries()];
+    bot.runs.clear();
+    if (runs.length > 0)
+      this.log("warn", "runner instance gone; runs lost", { botId: bot.botId, runs: runs.length, why });
+    for (const [runId, state] of runs) this.emit({ type: "lost", botId: bot.botId, runId, sessionId: state.sessionId });
+  }
+
+  private streamOf(instanceId: string): BotStream | undefined {
+    const botId = this.byInstance.get(instanceId);
+    const bot = botId ? this.bots.get(botId) : undefined;
+    return bot && bot.instanceId === instanceId ? bot : undefined;
+  }
+
+  private emit(event: ChannelEvent): void {
+    for (const listener of this.listeners) listener(event);
+  }
+}
