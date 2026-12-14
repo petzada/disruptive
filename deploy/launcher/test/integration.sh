@@ -10,7 +10,7 @@
 #     temporária;
 #   - runners reais (apps/runner/Dockerfile), que fazem hello e ready pelo canal interno.
 #
-# Confere: falha fechada sem proxy, concorrência sem container duplicado, limites reais (cgroup), usuário sem root e
+# Confere: falha fechada sem proxy (e start recusado que não sobe depois sozinho), concorrência sem container duplicado, limites reais (cgroup), usuário sem root e
 # sem capacidades, volume preservado ao parar e retomar, um bot sem acesso ao volume e à rede do outro, revogação
 # (credencial antiga recusada com 4401), reconciliação após queda da entrada de máquina e do launcher, religação do
 # proxy recriado e logs sem credencial. Nenhuma chamada externa, login ou navegador.
@@ -38,6 +38,7 @@ bot_a="$(cat /proc/sys/kernel/random/uuid)"
 bot_b="$(cat /proc/sys/kernel/random/uuid)"
 bot_c="$(cat /proc/sys/kernel/random/uuid)"
 bot_d="$(cat /proc/sys/kernel/random/uuid)"
+bot_e="$(cat /proc/sys/kernel/random/uuid)"
 
 fail() {
   printf 'FALHOU: %s\n' "$*" >&2
@@ -167,6 +168,23 @@ launcher_call() {
   curl -q -sS --noproxy '*' --unix-socket "$api/launcher.sock" -H 'content-type: application/json' \
     --data-binary @- http://launcher/v1/launcher
 }
+# Bot sem nada: nenhum container, rede ou credencial no host, e não marcado para rodar.
+assert_absent() {
+  local bot="$1" why="$2"
+  [[ "$(count_bot_containers "$bot")" == "0" ]] || fail "$why: container presente"
+  [[ -z "$(docker network ls -q --filter "name=^dsr-bot-$bot$")" ]] || fail "$why: rede presente"
+  [[ ! -e "$creds/$bot" ]] || fail "$why: credencial no host"
+  [[ "$(ctl status "$bot" | field desired)" == "stopped" ]] || fail "$why: marcado para rodar"
+}
+# Vários ciclos de reconciliação (entrada e launcher a cada 2 s) sem que os bots apareçam.
+assert_absent_for_cycles() {
+  local why="$1"
+  shift
+  for _ in 1 2 3 4 5 6; do
+    sleep 2
+    for bot in "$@"; do assert_absent "$bot" "$why"; done
+  done
+}
 # Conecta a host:porta de dentro de um container; imprime "aberto" ou "fechado". Nada sai da máquina.
 probe_tcp() {
   docker exec "$1" bun -e '
@@ -184,12 +202,13 @@ probe_tcp() {
 compose stop egress-proxy >/dev/null 2>&1
 out="$(ctl start "$bot_d")"
 [[ "$out" == *'"code":"proxy_unavailable"'* ]] || fail "bot subiu sem proxy"
-[[ "$(count_bot_containers "$bot_d")" == "0" ]] || fail "container criado sem proxy"
-[[ -z "$(docker network ls -q --filter "name=^dsr-bot-$bot_d$")" ]] || fail "rede criada sem proxy"
+assert_absent "$bot_d" "sem proxy"
 [[ -z "$(ls -A "$creds")" ]] || fail "credencial ficou no host sem proxy"
 compose start egress-proxy >/dev/null 2>&1
 wait_health "$proxy_cid" healthy
-ok "sem proxy saudável nada sobe (falha fechada)"
+# O pedido recusado não fica enfileirado: com o proxy de volta, o bot D continua ausente por vários ciclos.
+assert_absent_for_cycles "start recusado subiu depois sozinho" "$bot_d"
+ok "sem proxy saudável nada sobe (falha fechada) e o pedido recusado não sobe depois"
 
 # 5. Concorrência: pedidos simultâneos pela entrada e direto no launcher não duplicam container.
 pids=()
@@ -208,11 +227,21 @@ for _ in 1 2 3 4 5 6; do
   pids+=($!)
 done
 for p in "${pids[@]}"; do wait "$p" || true; done
-[[ "$(count_bot_containers "$bot_c")" == "1" ]] || fail "concorrência direta no launcher duplicou o container"
-[[ "$(docker network ls -q --filter "name=^dsr-bot-$bot_c$" | grep -c .)" == "1" ]] || fail "rede duplicada"
-ctl stop "$bot_c" >/dev/null
-[[ "$(count_bot_containers "$bot_c")" == "0" ]] || fail "stop não removeu o container"
-ok "concorrência: um container por bot"
+# O bot C não foi pedido pela entrada (sem registro): a reconciliação dela pode removê-lo a qualquer momento, então
+# aqui vale "no máximo um"; o "exatamente um" está no bot A, acima.
+[[ "$(count_bot_containers "$bot_c")" -le 1 ]] || fail "concorrência direta no launcher duplicou o container"
+[[ "$(docker network ls -q --filter "name=^dsr-bot-$bot_c$" | grep -c . || true)" -le 1 ]] || fail "rede duplicada"
+# Sem registro não há autorização: a entrada remove o bot C sozinha, sem adotá-lo.
+removed=0
+for _ in $(seq 1 30); do
+  if [[ "$(count_bot_containers "$bot_c")" == "0" && -z "$(docker network ls -q --filter "name=^dsr-bot-$bot_c$")" ]]; then
+    removed=1 && break
+  fi
+  sleep 1
+done
+[[ "$removed" == "1" ]] || fail "bot sem registro na entrada foi adotado"
+assert_absent "$bot_c" "bot sem registro"
+ok "concorrência: um container por bot; bot sem registro na entrada é removido, não adotado"
 
 # 6. Runner real conecta pelo canal interno (hello e ready) e fica isolado com limites reais.
 wait_state "$bot_a" connected
@@ -344,10 +373,18 @@ compose stop egress-proxy >/dev/null 2>&1
 a_cid="$(bot_container "$bot_a")"
 [[ "$(probe_tcp "$a_cid" egress 3128)" == "fechado" ]] || fail "proxy parado ainda responde"
 [[ "$(probe_tcp "$a_cid" 192.0.2.1 443)" == "fechado" ]] || fail "saída direta com o proxy parado"
-out="$(ctl start "$bot_d")"
+# Bot E nunca pedido antes: recusado, sem container nem rede.
+out="$(ctl start "$bot_e")"
 [[ "$out" == *'"code":"proxy_unavailable"'* ]] || fail "bot novo subiu com o proxy parado"
+assert_absent "$bot_e" "bot novo com o proxy parado"
+# Bot D, recusado na etapa 4: segue recusado (não ficou "ativo" por conta própria).
+out="$(ctl start "$bot_d")"
+[[ "$out" == *'"code":"proxy_unavailable"'* ]] || fail "bot recusado antes subiu com o proxy parado"
+assert_absent "$bot_d" "bot recusado antes com o proxy parado"
 compose start egress-proxy >/dev/null 2>&1
-ok "proxy parado: saída fechada e nenhum bot novo sobe"
+wait_health "$proxy_cid" healthy
+assert_absent_for_cycles "start recusado subiu quando o proxy voltou" "$bot_e" "$bot_d"
+ok "proxy parado: saída fechada, nenhum bot novo sobe, nem depois que o proxy volta"
 
 # 14. Logs sem credencial.
 # Padrão lido do arquivo (grep -f): a credencial não passa por argumento. Falha do docker logs ou inspect reprova.

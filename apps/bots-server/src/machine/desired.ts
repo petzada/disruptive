@@ -3,7 +3,8 @@
  * the entry. Credentials never go here: only bot ids and a flag. After a restart the supervisor resumes every bot that
  * should run, even one whose runner already exited because its credential was lost, and never brings back a bot that
  * was stopped on purpose. Written before acting (temporary file and rename), so a crash never leaves it behind the
- * containers.
+ * containers. A record that exists but cannot be read or parsed is never replaced: the entry stops with a diagnostic
+ * and the owner fixes or removes the file.
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -22,7 +23,13 @@ export class DesiredStateError extends Error {
 }
 
 export function parseDesired(raw: string): Map<string, boolean> {
-  const value: unknown = JSON.parse(raw);
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    // Never echo the content: the diagnostic says what, not the bytes.
+    throw new DesiredStateError("estado desejado corrompido");
+  }
   const bots = (value as { v?: unknown; bots?: unknown } | null)?.bots;
   if ((value as { v?: unknown } | null)?.v !== 1 || typeof bots !== "object" || bots === null || Array.isArray(bots))
     throw new DesiredStateError("estado desejado fora do formato");

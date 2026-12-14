@@ -3,12 +3,16 @@
  * (`packages/adapters/src/sandbox-launcher.ts`): the server starts the runner with a fresh secret per launch.
  *
  * - `start` issues a pending credential, asks the launcher for the container and activates the credential only when the
- *   launcher confirmed the isolation; on any failure the credential is revoked (fail closed).
+ *   launcher confirmed the isolation; on any failure the credential is revoked (fail closed). A bot is authorized to run
+ *   (its wish recorded) only once its first start succeeded: a refused start (no proxy, no entry) leaves nothing behind
+ *   and is never retried by the reconcile. A bot already authorized keeps its wish when a start fails, so the reconcile
+ *   brings it back.
  * - `revoke` invalidates the current credential, closes its socket with 4401 and, if the bot should run, replaces the
  *   instance with a new credential (same volume).
- * - `reconcile` (at start and on a timer) compares with what the launcher runs: an instance that exited is replaced, an
- *   instance this process does not know (it restarted and lost its memory) is adopted with a new credential, and a bot
- *   that should run but has no container is started.
+ * - `reconcile` (at start and on a timer) compares with what the launcher runs: an instance of an authorized bot that
+ *   exited, or that this process does not know (it restarted and lost its memory), is replaced with a new credential; a
+ *   bot that should run but has no container is started; a container of a bot stopped on purpose, or of a bot with no
+ *   recorded wish, is removed (its volume stays).
  * Every operation on a bot holds that bot's lock, so two calls never start two instances.
  */
 import type { LauncherInstance } from "./contracts.ts";
@@ -69,8 +73,8 @@ export class MachineSupervisor {
   private reconciledOnce = false;
 
   /**
-   * `desiredState` is read once here. If it cannot be read the supervisor starts with no wishes: bots found running or
-   * exited are then adopted, since only an explicit stop removes a container.
+   * `desiredState` is read once here. A record that exists but cannot be read or parsed throws (`DesiredStateError`):
+   * the entry must not guess (adopt everything or nothing) nor overwrite the record, so it stops with a diagnostic.
    */
   constructor(
     private readonly launcher: LauncherApi,
@@ -79,13 +83,7 @@ export class MachineSupervisor {
     private readonly log: MachineLogger = () => {},
     private readonly desiredState: DesiredState = memoryDesiredState(),
   ) {
-    let loaded = new Map<string, boolean>();
-    try {
-      loaded = desiredState.load();
-    } catch {
-      log("error", "desired state unreadable; adopting what runs");
-    }
-    this.desired = loaded;
+    this.desired = desiredState.load();
   }
 
   /**
@@ -114,14 +112,34 @@ export class MachineSupervisor {
     if (!UUID.test(botId)) throw new SupervisorError("invalid_bot");
   }
 
-  /** Marks the bot to run and makes sure one isolated instance runs. */
+  /**
+   * Makes sure one isolated instance runs. A bot not yet authorized (never started, or stopped on purpose) is recorded
+   * to run only after the launcher confirmed its instance: a refused start leaves no wish, so it never starts later on
+   * its own. An authorized bot keeps its wish on failure, and the reconcile brings it back.
+   */
   start(botId: string): Promise<BotStatus> {
     this.check(botId);
     return this.lock.run(botId, async () => {
-      this.wish(botId, true);
       const instanceId = this.current.get(botId);
       const record = instanceId ? this.store.get(instanceId) : undefined;
-      if (record?.state !== "active") await this.launch(botId);
+      if (this.desired.get(botId) === true) {
+        if (record?.state !== "active") await this.launch(botId);
+        return this.statusOf(botId);
+      }
+      const released = await this.launch(botId);
+      if (!released) {
+        // The runner exited at once: not authorized, nothing left running.
+        await this.call(() => this.launcher.stop(botId));
+        return this.statusOf(botId);
+      }
+      try {
+        this.wish(botId, true);
+      } catch (error) {
+        // Not recorded means not authorized: undo, so a restart finds the same state as the record.
+        this.retire(botId);
+        await this.launcher.stop(botId).catch(() => this.log("warn", "unrecorded bot not removed", { botId }));
+        throw error;
+      }
       return this.statusOf(botId);
     });
   }
@@ -183,20 +201,17 @@ export class MachineSupervisor {
   private async reconcileBot(botId: string, seen: LauncherInstance | undefined): Promise<void> {
     const known = this.current.get(botId);
     if (seen && seen.instanceId === known && seen.state === "running" && this.desired.get(botId)) return;
-    if (seen && seen.instanceId !== known && !this.desired.has(botId)) {
-      // A container with no recorded wish (the record was lost). Only an explicit stop removes a container, so it was
-      // meant to run: adopt it with a new credential, also when its runner already exited (for example with 2, after
-      // its credential vanished with the previous process).
-      this.log("info", "adopting a bot with a new credential", { botId, state: seen.state });
-      this.wish(botId, true);
-    }
     if (this.desired.get(botId)) {
+      // Authorized: an instance this process does not know or that exited (for example with 2, after its credential
+      // vanished with the previous process) is replaced with a new credential, in the same volume.
       if (seen?.state === "stopped")
         this.log("info", "bot instance exited; replacing", { botId, exit: seen.exitCode ?? -1 });
       await this.launch(botId);
       return;
     }
     if (seen) {
+      // Stopped on purpose, or never authorized (a start that did not finish recording): removed, the volume stays.
+      if (!this.desired.has(botId)) this.log("info", "removing a bot with no recorded wish", { botId });
       this.retire(botId);
       await this.call(() => this.launcher.stop(botId));
     }
@@ -208,7 +223,8 @@ export class MachineSupervisor {
     this.current.delete(botId);
   }
 
-  private async launch(botId: string): Promise<void> {
+  /** Returns true when the instance runs with its credential released. */
+  private async launch(botId: string): Promise<boolean> {
     this.retire(botId);
     const issued = this.store.issue(botId);
     this.current.set(botId, issued.instanceId);
@@ -225,10 +241,11 @@ export class MachineSupervisor {
       // The runner exited right away (bad image or configuration): nothing to release.
       this.store.revoke(issued.instanceId);
       this.log("warn", "bot instance exited at start", { botId, exit: instance.exitCode ?? -1 });
-      return;
+      return false;
     }
     this.store.activate(issued.instanceId, instance.address);
     this.log("info", "bot instance released", { botId, instanceId: issued.instanceId });
+    return true;
   }
 
   private async call(work: () => Promise<void>): Promise<void> {

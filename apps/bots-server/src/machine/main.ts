@@ -9,7 +9,7 @@ import { rmSync } from "node:fs";
 import { loadMachineConfig, MachineConfigError } from "./config.ts";
 import { createControlHandler } from "./control.ts";
 import { CredentialStore } from "./credentials.ts";
-import { fileDesiredState } from "./desired.ts";
+import { DesiredStateError, fileDesiredState } from "./desired.ts";
 import { LauncherClient, unixTransport } from "./launcher-client.ts";
 import { createMachineSocket, type MachineSocketData } from "./socket.ts";
 import { type MachineLogger, MachineSupervisor } from "./supervisor.ts";
@@ -44,13 +44,23 @@ const socket = createMachineSocket({
   log,
   reconciled: () => gate.reconciled(),
 });
-const supervisor = new MachineSupervisor(
-  new LauncherClient(unixTransport(config.launcherSocket)),
-  store,
-  socket.control,
-  log,
-  fileDesiredState(config.stateFile),
-);
+let supervisor: MachineSupervisor;
+try {
+  supervisor = new MachineSupervisor(
+    new LauncherClient(unixTransport(config.launcherSocket)),
+    store,
+    socket.control,
+    log,
+    fileDesiredState(config.stateFile),
+  );
+} catch (error) {
+  // Fail closed: no bot is adopted or dropped on a guess, and the record is left as it is for the owner to inspect.
+  log("error", error instanceof DesiredStateError ? error.message : "estado desejado ilegível", {
+    file: config.stateFile,
+    action: "arquivo mantido; corrija ou remova e reinicie a entrada",
+  });
+  process.exit(78);
+}
 gate.reconciled = () => supervisor.reconciled;
 
 const server = Bun.serve<MachineSocketData>({
@@ -76,7 +86,7 @@ log("info", "canal de máquina ouvindo", { port: config.port });
 const shutdown = (signal: string) => {
   log("info", "encerrando", { signal });
   clearInterval(timer);
-  // Bot containers keep running; after a restart the reconcile adopts them with new credentials.
+  // Bot containers keep running; after a restart the reconcile replaces the authorized ones with new credentials.
   void Promise.all([server.stop(), control.stop()]).then(() => process.exit(0));
 };
 process.on("SIGTERM", () => shutdown("SIGTERM"));

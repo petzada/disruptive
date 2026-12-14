@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { CredentialStore } from "../../../apps/bots-server/src/machine/credentials.ts";
+import { memoryDesiredState } from "../../../apps/bots-server/src/machine/desired.ts";
 import { LauncherClient } from "../../../apps/bots-server/src/machine/launcher-client.ts";
 import { MachineSupervisor } from "../../../apps/bots-server/src/machine/supervisor.ts";
 import { memoryCredentialFiles } from "../src/credentials.ts";
@@ -19,6 +20,8 @@ let docker: FakeDocker;
 let files: ReturnType<typeof memoryCredentialFiles>;
 let launcher: Launcher;
 let proxy: ReturnType<FakeDocker["addService"]>;
+/** The machine entry's state volume: survives a new supervisor, like the real one. */
+let desired: ReturnType<typeof memoryDesiredState>;
 
 const client = () =>
   new LauncherClient(async (body) => {
@@ -28,11 +31,12 @@ const client = () =>
 
 const newSupervisor = (store = new CredentialStore()) => ({
   store,
-  supervisor: new MachineSupervisor(client(), store, { close: () => {}, connected: () => false }),
+  supervisor: new MachineSupervisor(client(), store, { close: () => {}, connected: () => false }, () => {}, desired),
 });
 
 beforeEach(() => {
   docker = new FakeDocker();
+  desired = memoryDesiredState();
   files = memoryCredentialFiles();
   proxy = docker.addService("egress-proxy", { [Label.scope]: "disruptive", [Label.role]: Role.proxy });
   docker.addService("bots-machine", { [Label.scope]: "disruptive", [Label.role]: Role.machine });
@@ -82,6 +86,20 @@ describe("entrada de máquina + launcher", () => {
     expect(after.instanceId).not.toBe(before.instanceId);
     expect(docker.botContainers(BOT)).toHaveLength(1);
     expect(files.ids()).toEqual([after.instanceId as string]);
+  });
+
+  test("start recusado sem proxy não fica registrado: proxy de volta e nova entrada não sobem o bot", async () => {
+    proxy.health = "unhealthy";
+    const first = newSupervisor();
+    await expect(first.supervisor.start(BOT)).rejects.toMatchObject({ code: "proxy_unavailable" });
+    proxy.health = "healthy";
+    for (const s of [first.supervisor, newSupervisor().supervisor]) {
+      await s.reconcile();
+      await s.reconcile();
+    }
+    expect(docker.botContainers(BOT)).toHaveLength(0);
+    expect(await docker.network(`dsr-bot-${BOT}`)).toBeUndefined();
+    expect(files.ids()).toEqual([]);
   });
 
   test("queda do launcher com container perdido: rede órfã some e o bot volta isolado", async () => {
