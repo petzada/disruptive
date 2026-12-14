@@ -1,0 +1,265 @@
+/**
+ * Server end of the machine channel: `WS /api/machines/connect` (docs/contracts/bots-rpc.md §Canal de máquina). Only
+ * the machine entry listens on it, on the bot networks; it is never routed through Serve or Funnel.
+ *
+ * - The first frame must be `hello` within 5 s. It is never logged or stored. The credential must be active (the
+ *   launcher confirmed the isolation), unexpired and bound to the same instance, and the socket must come from that
+ *   instance's address on its bot network. Otherwise: 4401 (unknown, expired, revoked), 4403 (identity swapped),
+ *   4426 (other version), 4400 (anything else). Nothing is sent before `ready`.
+ * - A second socket of the same instance replaces the first (4409).
+ * - Runner session frames are processed in order once and acknowledged cumulatively; a repeated `seq` is acknowledged
+ *   again, a gap closes the socket so the runner resends from the last ack. Sending session commands arrives with
+ *   M2-04; until then the server stream is empty.
+ * - Heartbeat: a `ping` every `heartbeatMs`; two intervals without any frame close the socket. A credential revoked
+ *   meanwhile closes it with 4401.
+ */
+import type { Server, ServerWebSocket } from "bun";
+
+import {
+  type AckFrame,
+  decodeRunnerFrame,
+  encodeFrame,
+  isRunnerSessionFrame,
+  MACHINE_CONNECT_PATH,
+  MACHINE_PROTOCOL_VERSION,
+  MAX_MACHINE_FRAME_CHARS,
+  MachineCloseCode,
+  type ReadyFrame,
+  type RunnerSessionFrame,
+} from "./contracts.ts";
+import type { CredentialStore } from "./credentials.ts";
+import type { MachineLogger, SocketControl } from "./supervisor.ts";
+
+export const HELLO_TIMEOUT_MS = 5_000;
+/** How long `hello` with a still-pending credential waits for the launcher's confirmation. */
+export const PENDING_WAIT_MS = 8_000;
+/** Close code for "try again": the runner dials again (not a final code). */
+const CLOSE_RETRY = 1013;
+
+export interface MachineSocketData {
+  readonly remote: string;
+  state: "hello" | "auth" | "ready" | "closed";
+  instanceId?: string;
+  botId?: string;
+  timer?: ReturnType<typeof setTimeout>;
+  heartbeat?: ReturnType<typeof setInterval>;
+  lastSeen: number;
+}
+
+export interface MachineSocketOptions {
+  readonly store: CredentialStore;
+  readonly heartbeatMs: number;
+  readonly helloTimeoutMs?: number;
+  readonly pendingWaitMs?: number;
+  readonly log?: MachineLogger;
+  /** Every in-order session frame of a runner (M2-04 consumes them). Throwing closes the socket without the ack. */
+  readonly onRunnerFrame?: (botId: string, frame: RunnerSessionFrame) => void;
+  readonly now?: () => number;
+  /**
+   * False until this process reconciled with the launcher. Meanwhile an unknown credential belongs to a runner of the
+   * previous process: it is closed with "try again" (non-final), so the runner does not exit before being replaced.
+   * Nothing is accepted that would not be accepted later.
+   */
+  readonly reconciled?: () => boolean;
+}
+
+/** `::ffff:a.b.c.d` and `a.b.c.d` are the same address. */
+export function normalizeAddress(address: string): string {
+  const lower = address.toLowerCase();
+  return lower.startsWith("::ffff:") && lower.includes(".") ? lower.slice(7) : lower;
+}
+
+export function createMachineSocket(opts: MachineSocketOptions) {
+  const log = opts.log ?? (() => {});
+  const now = opts.now ?? Date.now;
+  const live = new Map<string, ServerWebSocket<MachineSocketData>>();
+  /** Last runner seq processed, per instance, across reconnects. */
+  const received = new Map<string, number>();
+
+  const close = (ws: ServerWebSocket<MachineSocketData>, code: number, why: string) => {
+    if (ws.data.state === "closed") return;
+    if (code !== MachineCloseCode.replaced) log("warn", "machine socket closed", { code, why });
+    ws.data.state = "closed";
+    clearTimeout(ws.data.timer);
+    clearInterval(ws.data.heartbeat);
+    try {
+      ws.close(code);
+    } catch {
+      // already closed
+    }
+  };
+
+  const send = (
+    ws: ServerWebSocket<MachineSocketData>,
+    frame: ReadyFrame | AckFrame | { v: 1; type: "ping"; at: number },
+  ) => {
+    if (ws.data.state === "closed") return;
+    ws.send(encodeFrame(frame));
+  };
+
+  const hello = async (ws: ServerWebSocket<MachineSocketData>, raw: string) => {
+    const decoded = decodeRunnerFrame(raw);
+    if (!decoded.ok) {
+      close(
+        ws,
+        decoded.reason === "version_mismatch" ? MachineCloseCode.versionMismatch : MachineCloseCode.protocolError,
+        decoded.reason,
+      );
+      return;
+    }
+    const frame = decoded.frame;
+    if (frame.type !== "hello") {
+      close(ws, MachineCloseCode.protocolError, "frame_before_hello");
+      return;
+    }
+    let verified = opts.store.verify(frame.instanceId, frame.credential);
+    if (!verified.ok && verified.reason === "pending") {
+      await opts.store.settled(frame.instanceId, opts.pendingWaitMs ?? PENDING_WAIT_MS);
+      if (ws.data.state === "closed") return;
+      verified = opts.store.verify(frame.instanceId, frame.credential);
+    }
+    if (!verified.ok) {
+      const early = verified.reason === "unknown" && !(opts.reconciled?.() ?? true);
+      const code =
+        verified.reason === "identity"
+          ? MachineCloseCode.identityMismatch
+          : verified.reason === "pending" || early
+            ? CLOSE_RETRY
+            : MachineCloseCode.unauthenticated;
+      close(ws, code, verified.reason);
+      return;
+    }
+    const record = verified.record;
+    if (record.address === undefined || normalizeAddress(ws.data.remote) !== normalizeAddress(record.address)) {
+      // The credential of one container presented from another place: never accepted.
+      close(ws, MachineCloseCode.identityMismatch, "address");
+      return;
+    }
+    const previous = live.get(record.instanceId);
+    if (previous && previous !== ws) close(previous, MachineCloseCode.replaced, "replaced");
+    live.set(record.instanceId, ws);
+    ws.data.instanceId = record.instanceId;
+    ws.data.botId = record.botId;
+    ws.data.state = "ready";
+    ws.data.lastSeen = now();
+    send(ws, { v: MACHINE_PROTOCOL_VERSION, type: "ready", botId: record.botId, heartbeatMs: opts.heartbeatMs });
+    ws.data.heartbeat = setInterval(() => {
+      const current = opts.store.get(record.instanceId);
+      if (current?.state !== "active") {
+        close(ws, MachineCloseCode.unauthenticated, "revoked");
+        return;
+      }
+      if (now() - ws.data.lastSeen > 2 * opts.heartbeatMs) {
+        close(ws, 1001, "heartbeat");
+        return;
+      }
+      send(ws, { v: MACHINE_PROTOCOL_VERSION, type: "ping", at: now() });
+    }, opts.heartbeatMs);
+    log("info", "runner connected", { botId: record.botId, instanceId: record.instanceId });
+  };
+
+  const onReady = (ws: ServerWebSocket<MachineSocketData>, raw: string) => {
+    ws.data.lastSeen = now();
+    const decoded = decodeRunnerFrame(raw);
+    if (!decoded.ok) {
+      close(
+        ws,
+        decoded.reason === "version_mismatch" ? MachineCloseCode.versionMismatch : MachineCloseCode.protocolError,
+        decoded.reason,
+      );
+      return;
+    }
+    const frame = decoded.frame;
+    const instanceId = ws.data.instanceId as string;
+    if (isRunnerSessionFrame(frame)) {
+      const last = received.get(instanceId) ?? 0;
+      if (frame.seq <= last) {
+        send(ws, { v: MACHINE_PROTOCOL_VERSION, type: "ack", seq: last });
+        return;
+      }
+      if (frame.seq !== last + 1) {
+        close(ws, MachineCloseCode.protocolError, "gap");
+        return;
+      }
+      try {
+        opts.onRunnerFrame?.(ws.data.botId as string, frame);
+      } catch {
+        close(ws, CLOSE_RETRY, "handler");
+        return;
+      }
+      received.set(instanceId, frame.seq);
+      send(ws, { v: MACHINE_PROTOCOL_VERSION, type: "ack", seq: frame.seq });
+      return;
+    }
+    switch (frame.type) {
+      case "pong":
+        return;
+      case "ack":
+        // No session frame was sent yet (M2-04): any ack past 0 is not ours.
+        if (frame.seq !== 0) close(ws, MachineCloseCode.protocolError, "ack_beyond_sent");
+        return;
+      case "hello":
+        close(ws, MachineCloseCode.protocolError, "second_hello");
+        return;
+    }
+  };
+
+  const control: SocketControl = {
+    close(instanceId, code) {
+      const ws = live.get(instanceId);
+      if (ws) close(ws, code, "control");
+      live.delete(instanceId);
+      received.delete(instanceId);
+    },
+    connected: (instanceId) => live.get(instanceId)?.data.state === "ready",
+  };
+
+  return {
+    control,
+    /** Upgrades `GET /api/machines/connect`. `null` for any other path (not this listener's business). */
+    upgrade(req: Request, server: Server<MachineSocketData>): Response | undefined | null {
+      const url = new URL(req.url);
+      if (url.pathname !== MACHINE_CONNECT_PATH) return null;
+      // A browser always sends Origin; the runner never does. The credential is never accepted in the URL.
+      if (req.method !== "GET" || req.headers.has("origin") || url.search !== "")
+        return new Response(null, { status: 400 });
+      const remote = server.requestIP(req)?.address ?? "";
+      const data: MachineSocketData = { remote, state: "hello", lastSeen: now() };
+      return server.upgrade(req, { data }) ? undefined : new Response(null, { status: 400 });
+    },
+    websocket: {
+      maxPayloadLength: MAX_MACHINE_FRAME_CHARS * 4,
+      open(ws: ServerWebSocket<MachineSocketData>) {
+        ws.data.timer = setTimeout(
+          () => close(ws, MachineCloseCode.protocolError, "hello_timeout"),
+          opts.helloTimeoutMs ?? HELLO_TIMEOUT_MS,
+        );
+      },
+      message(ws: ServerWebSocket<MachineSocketData>, message: string | Buffer) {
+        const raw = typeof message === "string" ? message : message.toString("utf8");
+        switch (ws.data.state) {
+          case "hello":
+            ws.data.state = "auth";
+            clearTimeout(ws.data.timer);
+            void hello(ws, raw).catch(() => close(ws, MachineCloseCode.protocolError, "hello_failed"));
+            return;
+          case "auth":
+            close(ws, MachineCloseCode.protocolError, "frame_before_ready");
+            return;
+          case "ready":
+            onReady(ws, raw);
+            return;
+          case "closed":
+            return;
+        }
+      },
+      close(ws: ServerWebSocket<MachineSocketData>) {
+        const wasLive = ws.data.instanceId !== undefined && live.get(ws.data.instanceId) === ws;
+        ws.data.state = "closed";
+        clearTimeout(ws.data.timer);
+        clearInterval(ws.data.heartbeat);
+        if (wasLive) live.delete(ws.data.instanceId as string);
+      },
+    },
+  };
+}

@@ -1,0 +1,37 @@
+# Launcher restrito dos containers dos bots (ADR 0004, spec M2-03, issue #163). Roda no host, como root, porque é o
+# único processo com acesso ao Docker; aceita só as quatro operações do contrato, pelo socket Unix abaixo.
+#
+#   install -m 0755 out/disruptive-launcher /usr/local/lib/disruptive/disruptive-launcher
+#   install -m 0644 deploy/launcher/disruptive-launcher.service /etc/systemd/system/
+#   install -m 0600 deploy/launcher/launcher.env.example /etc/disruptive/launcher.env   # e ajuste
+#   systemctl daemon-reload && systemctl enable --now disruptive-launcher
+[Unit]
+Description=disruptive: launcher restrito dos bots
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/disruptive/launcher.env
+ExecStart=/usr/local/lib/disruptive/disruptive-launcher
+Group=disruptive-launcher
+# /run/disruptive-launcher/api (socket, montada na entrada de máquina) e /run/disruptive-launcher/credentials
+# (0700, só do launcher). Mantidas entre reinícios: a montagem na entrada continua valendo.
+RuntimeDirectory=disruptive-launcher disruptive-launcher/api disruptive-launcher/credentials
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0077
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/disruptive-launcher
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
