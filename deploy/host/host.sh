@@ -335,55 +335,80 @@ DAEMON_JSON_TARGET='{
     }
   }
 }'
-# A configuração mínima que a primeira versão deste script gravava. Só ela é atualizada.
-DAEMON_JSON_LEGACY='{"ip":"127.0.0.1"}'
+# A configuração mínima que a primeira versão deste script gravava, byte a byte.
+# Só esse objeto exato ({"ip": "127.0.0.1"}) pode ser atualizado.
+DAEMON_JSON_LEGACY='{
+  "ip": "127.0.0.1"
+}'
+
+# file_is_literal ARQUIVO TEXTO: o arquivo é exatamente TEXTO seguido de uma quebra de linha.
+file_is_literal() {
+  cmp -s "$1" <(printf '%s\n' "$2")
+}
 
 # Lê o daemon.json sem alterá-lo e imprime um estado:
 #   absent      não existe;
-#   ok          JSON válido com os dois campos em 127.0.0.1 (outras chaves ficam como estão);
-#   legacy      exatamente a configuração mínima antiga;
-#   invalid     não é um objeto JSON;
-#   incomplete  JSON válido sem os dois campos certos;
-#   unverified  não há python3 para validar um arquivo diferente dos conhecidos.
+#   ok          objeto JSON com os dois campos em 127.0.0.1 (outras chaves ficam como estão);
+#   legacy      exatamente o objeto mínimo antigo {"ip": "127.0.0.1"};
+#   invalid     não é um objeto JSON válido, ou tem chave repetida;
+#   incomplete  objeto JSON válido sem os dois campos certos;
+#   unverified  sem um python3 que funcione, e o arquivo não é byte a byte um dos que
+#               este script grava.
+# Nada aqui normaliza o texto antes do parser: espaços dentro de strings contam.
 docker_config_state() {
-  local file="$ROOT$DOCKER_DAEMON_FILE" compact
+  local file="$ROOT$DOCKER_DAEMON_FILE" verdict=""
   if [ ! -e "$file" ]; then
     echo absent
     return 0
   fi
-  compact=$(tr -d ' \t\r\n' <"$file")
-  if [ "$compact" = "$(printf '%s' "$DAEMON_JSON_TARGET" | tr -d ' \t\r\n')" ]; then
+  if file_is_literal "$file" "$DAEMON_JSON_TARGET"; then
     echo ok
     return 0
   fi
-  if [ "$compact" = "$DAEMON_JSON_LEGACY" ]; then
+  if file_is_literal "$file" "$DAEMON_JSON_LEGACY"; then
     echo legacy
     return 0
   fi
-  if ! command -v python3 >/dev/null 2>&1; then
-    echo unverified
-    return 0
-  fi
-  local verdict
-  verdict=$(python3 -I -c '
+  if command -v python3 >/dev/null 2>&1; then
+    verdict=$(python3 -I -c '
 import json, sys
+
+class Duplicate(Exception):
+    pass
+
+def unique(pairs):
+    seen = {}
+    for key, value in pairs:
+        if key in seen:
+            raise Duplicate(key)
+        seen[key] = value
+    return seen
+
+def reject(value):
+    raise ValueError(value)
+
 try:
     with open(sys.argv[1], encoding="utf-8") as f:
-        data = json.load(f)
+        data = json.load(f, object_pairs_hook=unique, parse_constant=reject)
 except Exception:
-    print("invalid"); sys.exit(0)
+    print("invalid")
+    sys.exit(0)
 if not isinstance(data, dict):
-    print("invalid"); sys.exit(0)
+    print("invalid")
+    sys.exit(0)
+if list(data.keys()) == ["ip"] and type(data["ip"]) is str and data["ip"] == "127.0.0.1":
+    print("legacy")
+    sys.exit(0)
 opts = data.get("default-network-opts")
 bridge = opts.get("bridge") if isinstance(opts, dict) else None
 binding = bridge.get("com.docker.network.bridge.host_binding_ipv4") if isinstance(bridge, dict) else None
-if data == {"ip": "127.0.0.1"}:
-    print("legacy")
-elif data.get("ip") == "127.0.0.1" and binding == "127.0.0.1":
+ip = data.get("ip")
+if type(ip) is str and ip == "127.0.0.1" and type(binding) is str and binding == "127.0.0.1":
     print("ok")
 else:
     print("incomplete")
 ' "$file" 2>/dev/null) || verdict=""
+  fi
   case $verdict in
     ok | legacy | invalid | incomplete) echo "$verdict" ;;
     *) echo unverified ;;
@@ -398,9 +423,12 @@ docker_containers() {
 }
 
 # Redes criadas fora das três padrão: foram feitas antes da trava e não a herdam.
+# Devolve 1 se não deu para listar as redes; nesse caso ninguém pode supor "nenhuma".
 docker_custom_networks() {
   command -v docker >/dev/null 2>&1 || return 0
-  docker network ls --format '{{.Name}}' 2>/dev/null | grep -Ev '^(bridge|host|none)$' || true
+  local all
+  all=$(docker network ls --format '{{.Name}}' 2>/dev/null) || return 1
+  printf '%s\n' "$all" | grep -Ev '^(bridge|host|none)?$' || true
 }
 
 check_docker_daemon_config() {
@@ -421,7 +449,8 @@ check_docker_daemon_config() {
       ;;
     absent | legacy) ;;
     *)
-      block "Não consegui validar $DOCKER_DAEMON_FILE (precisa de um python3 que funcione)." "Instale o python3 (sudo apt-get install python3) e rode de novo."
+      block "Não consegui validar $DOCKER_DAEMON_FILE: ele difere do que este script grava e não há python3 que funcione." \
+        "Instale o python3 (sudo apt-get install python3) e rode de novo. Nada foi sobrescrito."
       return 0
       ;;
   esac
@@ -442,7 +471,11 @@ check_docker_daemon_config() {
       "Para não interromper nada, aplique a configuração numa janela de manutenção e rode de novo."
     return 0
   fi
-  networks=$(docker_custom_networks)
+  if ! networks=$(docker_custom_networks); then
+    block "O Docker não listou as redes (docker network ls)." \
+      "Sem saber se há redes criadas antes da trava, não altero $DOCKER_DAEMON_FILE. Confira o Docker e rode de novo."
+    return 0
+  fi
   if [ -n "$networks" ]; then
     block "Há redes Docker criadas antes da trava em 127.0.0.1: $(printf '%s' "$networks" | tr '\n' ' ')" \
       "Elas não herdam a trava. Remova-as (sudo docker network rm <nome>) e rode de novo."

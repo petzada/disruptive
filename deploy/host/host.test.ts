@@ -146,7 +146,8 @@ const WRAPPER = String.raw`
 conv() { if command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
 stubs=$(conv "$1"); script=$(conv "$2"); shift 2
 STUB_STATE=$(conv "$STUB_STATE"); DISRUPTIVE_HOST_ROOT=$(conv "$DISRUPTIVE_HOST_ROOT"); TMPDIR=$(conv "$TMPDIR")
-export STUB_STATE DISRUPTIVE_HOST_ROOT TMPDIR
+if [ -n "$REAL_PYTHON3" ]; then REAL_PYTHON3=$(conv "$REAL_PYTHON3"); fi
+export STUB_STATE DISRUPTIVE_HOST_ROOT TMPDIR REAL_PYTHON3
 PATH="$stubs:$PATH"; export PATH
 exec bash "$script" "$@"
 `;
@@ -203,6 +204,7 @@ function run(args: string[], env: Record<string, string> = {}): Run {
       DISRUPTIVE_HOST_ROOT: root,
       TMPDIR: join(dir, "tmp"),
       SSH_CONNECTION: "203.0.113.5 50000 198.51.100.7 22",
+      REAL_PYTHON3: PYTHON ?? "",
       LC_ALL: "C.UTF-8",
       ...env,
     },
@@ -229,8 +231,32 @@ function daemonJson(): unknown {
   return JSON.parse(readFileSync(join(root, "etc/docker/daemon.json"), "utf8"));
 }
 
-// Com um python3 real (Linux), arquivos fora dos dois formatos conhecidos são validados de verdade.
-const PYTHON = process.platform !== "win32" && Bun.which("python3") !== null;
+// O python3 que o script enxerga é simulado: repassa ao Python real desta máquina, ou falha
+// quando o teste pede (estado python_broken), como num host sem python3 que funcione.
+function findPython(): string | null {
+  const names = process.platform === "win32" ? ["python", "python3"] : ["python3"];
+  for (const name of names) {
+    const candidate = Bun.which(name);
+    // O "python" da Microsoft Store no Windows é só um atalho que não executa nada.
+    if (!candidate || candidate.toLowerCase().includes("windowsapps")) continue;
+    const probe = Bun.spawnSync([candidate, "-c", "print(1)"]);
+    if (probe.exitCode === 0 && probe.stdout.toString().trim() === "1") return candidate;
+  }
+  return null;
+}
+
+const PYTHON = findPython();
+
+const PYTHON_STUB = [
+  "#!/usr/bin/env bash",
+  'if [ -f "$STUB_STATE/python_broken" ] || [ -z "$REAL_PYTHON3" ]; then exit 127; fi',
+  'exec "$REAL_PYTHON3" "$@"',
+  "",
+].join("\n");
+
+// Bytes que a primeira versão desta etapa gravava, e os que a atual grava.
+const LEGACY_BYTES = '{\n  "ip": "127.0.0.1"\n}\n';
+const TARGET_BYTES = `${JSON.stringify(TARGET_DAEMON_JSON, null, 2)}\n`;
 
 // Docker já instalado e rodando, como na VPS depois da primeira versão desta etapa.
 function dockerAlreadyRunning(): void {
@@ -263,6 +289,7 @@ describe.skipIf(!BASH)("install.sh · etapa de host (simulada)", () => {
     put(join(root, "etc/ssh/sshd_config"), "Port 22\n");
     put(join(root, "etc/disruptive/dados-existentes"), "não apagar\n");
     put(join(stubs, "_stub.sh"), STUB_SCRIPT);
+    writeFileSync(join(stubs, "python3"), PYTHON_STUB, { mode: 0o755 });
     for (const name of STUBBED) {
       writeFileSync(join(stubs, name), `#!/usr/bin/env bash\nNAME=${name}\n. "$(dirname "$0")/_stub.sh"\n`, {
         mode: 0o755,
@@ -393,7 +420,31 @@ describe.skipIf(!BASH)("install.sh · etapa de host (simulada)", () => {
     }
   });
 
+  slow("sem python3, só os bytes exatos que este script grava são aceitos", () => {
+    setState("python_broken", "");
+    dockerAlreadyRunning();
+    put(join(root, "etc/docker/daemon.json"), LEGACY_BYTES);
+    const migrated = run(["--host-only"]);
+    expect(migrated.err).toBe("");
+    expect(migrated.code).toBe(0);
+    expect(readFileSync(join(root, "etc/docker/daemon.json"), "utf8")).toBe(TARGET_BYTES);
+    expect(migrated.log).toContain("systemctl restart docker");
+
+    const again = run(["--host-only"]);
+    expect(again.code).toBe(0);
+    expect(again.log).not.toContain("systemctl restart docker");
+  });
+
   if (PYTHON) {
+    slow("com python3, o objeto mínimo exato em outro formato também é atualizado", () => {
+      dockerAlreadyRunning();
+      put(join(root, "etc/docker/daemon.json"), '{"ip":"127.0.0.1"}');
+      const result = run(["--host-only"]);
+      expect(result.err).toBe("");
+      expect(result.code).toBe(0);
+      expect(readFileSync(join(root, "etc/docker/daemon.json"), "utf8")).toBe(TARGET_BYTES);
+    });
+
     slow("daemon.json válido com outras chaves e as duas travas é mantido como está", () => {
       const content = `${JSON.stringify({ ...TARGET_DAEMON_JSON, "log-driver": "local" }, null, 2)}\n`;
       put(join(root, "etc/docker/daemon.json"), content);
@@ -489,7 +540,7 @@ describe.skipIf(!BASH)("install.sh · etapa de host (simulada)", () => {
       "configuração mínima antiga com rede Docker criada antes",
       () => {
         dockerAlreadyRunning();
-        put(join(root, "etc/docker/daemon.json"), '{"ip":"127.0.0.1"}\n');
+        put(join(root, "etc/docker/daemon.json"), LEGACY_BYTES);
         setState("docker_networks", "disruptive_default\n");
       },
       "disruptive_default",
@@ -498,10 +549,60 @@ describe.skipIf(!BASH)("install.sh · etapa de host (simulada)", () => {
       "configuração mínima antiga com o Docker sem responder",
       () => {
         dockerAlreadyRunning();
-        put(join(root, "etc/docker/daemon.json"), '{"ip":"127.0.0.1"}\n');
+        put(join(root, "etc/docker/daemon.json"), LEGACY_BYTES);
         setState("fail", "docker ps -aq\n");
       },
       "não respondeu",
+    ],
+    [
+      "configuração mínima antiga sem conseguir listar as redes",
+      () => {
+        dockerAlreadyRunning();
+        put(join(root, "etc/docker/daemon.json"), LEGACY_BYTES);
+        setState("fail", "docker network ls*\n");
+      },
+      "não listou as redes",
+    ],
+    [
+      "daemon.json com espaço dentro da chave",
+      () => put(join(root, "etc/docker/daemon.json"), '{"i p":"127.0.0.1"}\n'),
+      "daemon.json",
+    ],
+    [
+      "daemon.json com espaço dentro do valor",
+      () => put(join(root, "etc/docker/daemon.json"), '{"ip":"127.0.0. 1"}\n'),
+      "daemon.json",
+    ],
+    [
+      "daemon.json com chave repetida igual",
+      () => put(join(root, "etc/docker/daemon.json"), '{"ip":"127.0.0.1","ip":"127.0.0.1"}\n'),
+      "daemon.json",
+    ],
+    [
+      "daemon.json com chave repetida que esconde 0.0.0.0",
+      () =>
+        put(
+          join(root, "etc/docker/daemon.json"),
+          '{"ip":"0.0.0.0","ip":"127.0.0.1","default-network-opts":{"bridge":{"com.docker.network.bridge.host_binding_ipv4":"127.0.0.1"}}}\n',
+        ),
+      "daemon.json",
+    ],
+    [
+      "daemon.json com chave repetida dentro da trava das redes",
+      () =>
+        put(
+          join(root, "etc/docker/daemon.json"),
+          '{"ip":"127.0.0.1","default-network-opts":{"bridge":{"com.docker.network.bridge.host_binding_ipv4":"0.0.0.0","com.docker.network.bridge.host_binding_ipv4":"127.0.0.1"}}}\n',
+        ),
+      "daemon.json",
+    ],
+    [
+      "objeto mínimo em outro formato sem python3",
+      () => {
+        setState("python_broken", "");
+        put(join(root, "etc/docker/daemon.json"), '{"ip":"127.0.0.1"}\n');
+      },
+      "python3",
     ],
     [
       "outra fonte do Docker",
