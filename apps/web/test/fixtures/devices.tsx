@@ -28,7 +28,14 @@ export function fakeNative(options: { paired?: boolean; link?: BotsLinkSnapshot;
   };
   const status = (): BotsStatus =>
     paired ? { paired: true, origin: ORIGIN, deviceId: SELF_ID, link } : { paired: false, link };
-  const native: BotsNative & { pairResult?: unknown; unpairResult: { remoteRevoked: boolean } } = {
+  /** Pending `devices` answers, when `holdDevices` is on: the test resolves them in any order. */
+  const held: Array<(list: DeviceList) => void> = [];
+  const native: BotsNative & {
+    pairResult?: unknown;
+    unpairResult: { remoteRevoked: boolean };
+    holdDevices: boolean;
+  } = {
+    holdDevices: false,
     unpairResult: { remoteRevoked: true },
     status: async () => {
       calls.push({ command: "status" });
@@ -44,6 +51,7 @@ export function fakeNative(options: { paired?: boolean; link?: BotsLinkSnapshot;
     },
     devices: async (after) => {
       calls.push({ command: "devices", args: after });
+      if (native.holdDevices) return new Promise<DeviceList>((resolve) => held.push(resolve));
       return devices;
     },
     revoke: async (deviceId) => {
@@ -80,6 +88,13 @@ export function fakeNative(options: { paired?: boolean; link?: BotsLinkSnapshot;
       for (const listener of eventListeners) listener(frame);
     },
     listeners: () => linkListeners.size + eventListeners.size,
+    devices,
+    /** Answers the oldest held `devices` call (or the one at `index`). */
+    answer: (list: DeviceList = devices, index = 0) => {
+      const [resolve] = held.splice(index, 1);
+      resolve?.(list);
+    },
+    held: () => held.length,
   };
 }
 

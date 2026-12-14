@@ -1718,6 +1718,7 @@
       }
     },
     "logout": "Sair",
+    "logoutFailed": "Não deu para confirmar a saída. Os dados saíram desta tela; tente sair de novo.",
     "cancel": "Cancelar",
     "sessionEnded": "Sua sessão terminou. Entre de novo."
   }

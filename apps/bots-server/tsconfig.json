@@ -4,5 +4,5 @@
     "types": ["bun"]
   },
   "include": ["src/**/*.ts", "scripts/**/*.ts"],
-  "exclude": ["src/web/client.ts"]
+  "exclude": ["src/web/client.ts", "src/web/app.ts", "src/web/app.test.ts"]
 }

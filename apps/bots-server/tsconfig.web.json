@@ -2,7 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": []
+    "types": ["bun"]
   },
-  "include": ["src/web/client.ts", "src/web/shared.ts"]
+  "include": ["src/web/client.ts", "src/web/app.ts", "src/web/app.test.ts", "src/web/shared.ts"]
 }

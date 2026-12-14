@@ -1,6 +1,7 @@
 //! Canal de eventos (`docs/contracts/bots-rpc.md` § Eventos e recuperação): ticket por HTTPS com o
 //! token, WSS com o ticket no primeiro quadro, repasse dos quadros à web e reconexão de 1 a 30 s.
 
+use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -36,7 +37,7 @@ pub(super) async fn run(
     mut stop: watch::Receiver<bool>,
 ) {
     let mut attempt: u32 = 0;
-    let mut after_seq: Option<u64> = None;
+    let mut cursor = Cursor::default();
     loop {
         if *stop.borrow() {
             return;
@@ -48,7 +49,7 @@ pub(super) async fn run(
                 retry_in_ms: None,
             },
         );
-        match session(&inner, &pairing, generation, &mut after_seq, &mut stop).await {
+        match session(&inner, &pairing, generation, &mut cursor, &mut stop).await {
             Outcome::Stopped => return,
             Outcome::Revoked => {
                 inner.revoked_by_server(generation).await;
@@ -97,7 +98,7 @@ async fn session(
     inner: &Inner,
     pairing: &Pairing,
     generation: u64,
-    after_seq: &mut Option<u64>,
+    cursor: &mut Cursor,
     stop: &mut watch::Receiver<bool>,
 ) -> Outcome {
     let ticket = tokio::select! {
@@ -131,7 +132,7 @@ async fn session(
     };
 
     let mut auth = serde_json::json!({ "type": "auth", "ticket": ticket });
-    if let Some(seq) = *after_seq {
+    if let Some(seq) = cursor.last() {
         auth["afterSeq"] = serde_json::json!(seq);
     }
     if socket.send(Message::text(auth.to_string())).await.is_err() {
@@ -167,11 +168,16 @@ async fn session(
                 last_frame = Instant::now();
                 match message {
                     Some(Ok(Message::Text(text))) => {
-                        match handle_frame(text.as_str(), &pairing.device_id, after_seq) {
+                        match handle_frame(text.as_str(), &pairing.device_id, cursor) {
                             Frame::Forward(value) => inner.emit_event(generation, value),
                             Frame::Revoked(value) => {
                                 inner.emit_event(generation, value);
                                 return Outcome::Revoked;
+                            }
+                            // Faltou evento: fecha e volta a pedir a partir do último aceito.
+                            Frame::Gap => {
+                                let _ = socket.close(None).await;
+                                return Outcome::Retry { stable: true };
                             }
                             Frame::Ignore => {}
                         }
@@ -195,44 +201,121 @@ async fn session(
 pub(super) enum Frame {
     Forward(serde_json::Value),
     Revoked(serde_json::Value),
+    /// O `seq` pulou: falta evento entre o último aceito e este. Reconectar com `afterSeq` do
+    /// último aceito para o servidor repetir a lacuna (ou pedir recarga).
+    Gap,
     Ignore,
 }
 
-/// Lê um quadro do servidor: avança o cursor, reconhece a revogação deste dispositivo e descarta o
-/// que não tiver a forma do envelope v1. A web valida de novo com o schema do contrato.
-pub(super) fn handle_frame(text: &str, device_id: &str, after_seq: &mut Option<u64>) -> Frame {
+/// Quantos `eventId` recentes ficam guardados para descartar repetidos.
+const SEEN_IDS: usize = 512;
+/// Maior inteiro seguro do JavaScript: o contrato limita `seq` a ele.
+const MAX_SAFE_SEQ: u64 = (1 << 53) - 1;
+const EVENT_TYPES: [&str; 9] = [
+    "bot.changed",
+    "message.created",
+    "run.changed",
+    "run.delta",
+    "approval.changed",
+    "proposal.changed",
+    "key-request.changed",
+    "connection.changed",
+    "device.revoked",
+];
+
+/// Cursor do canal: o último `seq` aceito e os `eventId` recentes. Sobrevive às reconexões.
+#[derive(Debug, Default)]
+pub(super) struct Cursor {
+    last: Option<u64>,
+    seen: VecDeque<String>,
+    seen_set: HashSet<String>,
+}
+
+impl Cursor {
+    pub(super) fn last(&self) -> Option<u64> {
+        self.last
+    }
+
+    fn remember(&mut self, id: &str) {
+        if self.seen_set.insert(id.to_string()) {
+            self.seen.push_back(id.to_string());
+            while self.seen.len() > SEEN_IDS {
+                if let Some(old) = self.seen.pop_front() {
+                    self.seen_set.remove(&old);
+                }
+            }
+        }
+    }
+}
+
+fn safe_seq(value: Option<&serde_json::Value>) -> Option<u64> {
+    value
+        .and_then(serde_json::Value::as_u64)
+        .filter(|seq| *seq <= MAX_SAFE_SEQ)
+}
+
+/// Lê um quadro do servidor. Só avança o cursor com um envelope v1 completo e com o `seq` seguinte ao
+/// último aceito; repetido (por id ou por `seq`) é descartado e lacuna pede reconexão. A web valida de
+/// novo com o schema do contrato.
+pub(super) fn handle_frame(text: &str, device_id: &str, cursor: &mut Cursor) -> Frame {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
         return Frame::Ignore;
     };
-    if value.get("v").and_then(serde_json::Value::as_u64) != Some(1) {
+    if !value.is_object() || value.get("v").and_then(serde_json::Value::as_u64) != Some(1) {
         return Frame::Ignore;
     }
     let Some(kind) = value.get("type").and_then(serde_json::Value::as_str) else {
         return Frame::Ignore;
     };
     if kind == "resync.required" {
-        let Some(through) = value
-            .pointer("/data/throughSeq")
-            .and_then(serde_json::Value::as_u64)
-        else {
+        let Some(through) = safe_seq(value.pointer("/data/throughSeq")) else {
             return Frame::Ignore;
         };
-        *after_seq = Some(through);
+        cursor.last = Some(through);
         return Frame::Forward(value);
     }
-    let Some(seq) = value.get("seq").and_then(serde_json::Value::as_u64) else {
-        return Frame::Ignore;
-    };
-    if after_seq.is_some_and(|last| seq <= last) {
+    if !EVENT_TYPES.contains(&kind) {
         return Frame::Ignore;
     }
-    *after_seq = Some(seq);
-    if kind == "device.revoked"
-        && value
-            .pointer("/data/deviceId")
-            .and_then(serde_json::Value::as_str)
-            == Some(device_id)
-    {
+    let Some(event_id) = value
+        .get("eventId")
+        .and_then(serde_json::Value::as_str)
+        .filter(|id| !id.is_empty() && id.len() <= 128)
+    else {
+        return Frame::Ignore;
+    };
+    let Some(seq) = safe_seq(value.get("seq")) else {
+        return Frame::Ignore;
+    };
+    let at_ok = value
+        .get("at")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|at| !at.is_empty() && at.len() <= 64);
+    let Some(data) = value.get("data").filter(|data| data.is_object()) else {
+        return Frame::Ignore;
+    };
+    if !at_ok {
+        return Frame::Ignore;
+    }
+    let revoked_id = if kind == "device.revoked" {
+        let Some(id) = data.get("deviceId").and_then(serde_json::Value::as_str) else {
+            return Frame::Ignore;
+        };
+        Some(id)
+    } else {
+        None
+    };
+    if cursor.seen_set.contains(event_id) {
+        return Frame::Ignore;
+    }
+    match cursor.last {
+        Some(last) if seq <= last => return Frame::Ignore,
+        Some(last) if seq > last + 1 => return Frame::Gap,
+        _ => {}
+    }
+    cursor.last = Some(seq);
+    cursor.remember(event_id);
+    if revoked_id == Some(device_id) {
         return Frame::Revoked(value);
     }
     Frame::Forward(value)

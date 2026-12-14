@@ -186,6 +186,109 @@ describe("controlador da ligação com a VPS", () => {
     expect(controller.state.revoked).toBe(false);
   });
 
+  const revokedFrame = (deviceId: string, seq: number) => ({
+    v: 1,
+    eventId: `e${seq}`,
+    seq,
+    type: "device.revoked",
+    at: new Date().toISOString(),
+    data: { deviceId },
+  });
+  const flushAll = async () => {
+    await settle();
+    flush();
+  };
+
+  test("resync.required recarrega a lista sem trazer de volta quem foi revogado no meio", async () => {
+    const fake = fakeNative({ paired: true });
+    const controller = createBotsController(fake.native);
+    await controller.start();
+    await controller.loadDevices();
+    flush();
+    fake.native.holdDevices = true;
+    fake.pushEvent({ v: 1, type: "resync.required", data: { throughSeq: 40 } });
+    flush();
+    expect(fake.held()).toBe(1);
+    // Revogado enquanto a recarga estava no ar; a resposta ainda o traz.
+    fake.pushEvent(revokedFrame(OTHER_ID, 41));
+    fake.answer();
+    await flushAll();
+    expect(controller.state.devices.map((device) => device.id)).toEqual([SELF_ID]);
+    expect(controller.state.devicesStatus).toBe("ready");
+  });
+
+  test("resync sem a lista aberta não chama a VPS", async () => {
+    const fake = fakeNative({ paired: true });
+    const controller = createBotsController(fake.native);
+    await controller.start();
+    fake.pushEvent({ v: 1, type: "resync.required", data: { throughSeq: 1 } });
+    await flushAll();
+    expect(fake.calls.some((call) => call.command === "devices")).toBe(false);
+  });
+
+  test("a VPS voltar com a ADE aberta recarrega a lista", async () => {
+    const fake = fakeNative({ paired: true });
+    const controller = createBotsController(fake.native);
+    await controller.start();
+    await controller.loadDevices();
+    flush();
+    fake.pushLink({ state: "offline", retryInMs: 2000 });
+    flush();
+    const before = fake.calls.filter((call) => call.command === "devices").length;
+    fake.pushLink({ state: "online" });
+    await flushAll();
+    expect(fake.calls.filter((call) => call.command === "devices").length).toBe(before + 1);
+  });
+
+  test("resposta atrasada depois de desconectar não recoloca aparelhos", async () => {
+    const fake = fakeNative({ paired: true });
+    const controller = createBotsController(fake.native);
+    await controller.start();
+    fake.native.holdDevices = true;
+    void controller.loadDevices();
+    flush();
+    await controller.unpair();
+    flush();
+    fake.answer();
+    await flushAll();
+    expect(controller.state.status).toBe("unpaired");
+    expect(controller.state.devices).toHaveLength(0);
+    expect(controller.state.devicesStatus).toBe("idle");
+  });
+
+  test("resposta atrasada do pareamento anterior não entra no novo", async () => {
+    const fake = fakeNative({ paired: true });
+    const controller = createBotsController(fake.native);
+    await controller.start();
+    fake.native.holdDevices = true;
+    void controller.loadDevices();
+    flush();
+    fake.pushLink({ state: "revoked" });
+    flush();
+    await controller.pair({ origin: ORIGIN, code: "12345678", label: "PC" });
+    flush();
+    expect(fake.held()).toBe(2);
+    // A resposta nova chega primeiro; a antiga, com outro aparelho, chega depois e é descartada.
+    fake.answer({ items: [{ id: SELF_ID, label: "Este PC", kind: "desktop" }], nextCursor: null }, 1);
+    await flushAll();
+    fake.answer();
+    await flushAll();
+    expect(controller.state.devices.map((device) => device.id)).toEqual([SELF_ID]);
+  });
+
+  test("revogar um aparelho durante a carga não o traz de volta", async () => {
+    const fake = fakeNative({ paired: true });
+    const controller = createBotsController(fake.native);
+    await controller.start();
+    fake.native.holdDevices = true;
+    void controller.loadDevices();
+    flush();
+    expect(await controller.revoke(OTHER_ID)).toBeUndefined();
+    fake.answer();
+    await flushAll();
+    expect(controller.state.devices.map((device) => device.id)).toEqual([SELF_ID]);
+  });
+
   test("falha ao ler o cofre vira estado de falha, sem lançar", async () => {
     const controller = createBotsController(fakeNative({ failStatus: true }).native);
     await controller.start();

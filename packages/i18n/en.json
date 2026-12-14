@@ -1718,6 +1718,7 @@
       }
     },
     "logout": "Sign out",
+    "logoutFailed": "Could not confirm signing out. The data was cleared from this screen; try signing out again.",
     "cancel": "Cancel",
     "sessionEnded": "Your session ended. Sign in again."
   }

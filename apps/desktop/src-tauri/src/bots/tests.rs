@@ -13,7 +13,7 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::Message;
 
-use super::events::{handle_frame, Frame};
+use super::events::{handle_frame, Cursor, Frame};
 use super::rules::{ErrorCode, Policy};
 use super::store::{Pairing, PairingStore};
 use super::{BotsLink, LinkState, Outbound};
@@ -566,6 +566,12 @@ async fn reconnects_after_a_drop_with_the_cursor() {
     let auths = fake.state.lock().unwrap().ws_auth.clone();
     assert_eq!(auths.len(), 2);
     assert_eq!(auths[1]["afterSeq"], 8);
+    assert!(!h
+        .log
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|line| line.contains("\"e10\"")));
     h.emitted_has_no_token();
 }
 
@@ -657,36 +663,129 @@ async fn disconnecting_with_the_vps_offline_still_forgets_locally() {
     h.until_link(LinkState::Unpaired).await;
 }
 
+fn event(id: &str, seq: u64) -> String {
+    format!(
+        r#"{{"v":1,"eventId":"{id}","seq":{seq},"type":"bot.changed","at":"2026-12-14T10:00:00.000Z","data":{{"botId":"b","status":"idle"}}}}"#
+    )
+}
+
 #[test]
 fn frames_advance_the_cursor_and_drop_garbage() {
-    let mut after = None;
-    assert_eq!(handle_frame("not json", DEVICE, &mut after), Frame::Ignore);
+    let mut cursor = Cursor::default();
+    assert_eq!(handle_frame("not json", DEVICE, &mut cursor), Frame::Ignore);
     assert_eq!(
-        handle_frame(r#"{"v":2,"type":"x","seq":1}"#, DEVICE, &mut after),
+        handle_frame(r#"{"v":2,"type":"x","seq":1}"#, DEVICE, &mut cursor),
         Frame::Ignore
     );
     assert!(matches!(
         handle_frame(
             r#"{"v":1,"type":"resync.required","data":{"throughSeq":3}}"#,
             DEVICE,
-            &mut after
+            &mut cursor
         ),
         Frame::Forward(_)
     ));
-    assert_eq!(after, Some(3));
-    let event = r#"{"v":1,"eventId":"a","seq":4,"type":"bot.changed","at":"x","data":{}}"#;
+    assert_eq!(cursor.last(), Some(3));
     assert!(matches!(
-        handle_frame(event, DEVICE, &mut after),
+        handle_frame(&event("a", 4), DEVICE, &mut cursor),
         Frame::Forward(_)
     ));
-    assert_eq!(after, Some(4));
+    assert_eq!(cursor.last(), Some(4));
     // Repetido.
-    assert_eq!(handle_frame(event, DEVICE, &mut after), Frame::Ignore);
+    assert_eq!(
+        handle_frame(&event("a", 4), DEVICE, &mut cursor),
+        Frame::Ignore
+    );
     let revoked = format!(
         r#"{{"v":1,"eventId":"b","seq":5,"type":"device.revoked","at":"x","data":{{"deviceId":"{DEVICE}"}}}}"#
     );
     assert!(matches!(
-        handle_frame(&revoked, DEVICE, &mut after),
+        handle_frame(&revoked, DEVICE, &mut cursor),
         Frame::Revoked(_)
     ));
+}
+
+#[test]
+fn invalid_envelopes_never_move_the_cursor() {
+    let mut cursor = Cursor::default();
+    handle_frame(
+        r#"{"v":1,"type":"resync.required","data":{"throughSeq":10}}"#,
+        DEVICE,
+        &mut cursor,
+    );
+    let bad = [
+        // Sem eventId, sem at, data não objeto, tipo desconhecido, seq fora do inteiro seguro.
+        r#"{"v":1,"seq":11,"type":"bot.changed","at":"x","data":{}}"#.to_string(),
+        r#"{"v":1,"eventId":"z","seq":11,"type":"bot.changed","data":{}}"#.to_string(),
+        r#"{"v":1,"eventId":"z","seq":11,"type":"bot.changed","at":"x","data":[]}"#.to_string(),
+        r#"{"v":1,"eventId":"z","seq":11,"type":"inventado","at":"x","data":{}}"#.to_string(),
+        r#"{"v":1,"eventId":"z","seq":9007199254740992,"type":"bot.changed","at":"x","data":{}}"#
+            .to_string(),
+        r#"{"v":1,"eventId":"z","seq":11,"type":"device.revoked","at":"x","data":{}}"#.to_string(),
+        r#"{"v":1,"type":"resync.required","data":{"throughSeq":-1}}"#.to_string(),
+    ];
+    for frame in &bad {
+        assert_eq!(
+            handle_frame(frame, DEVICE, &mut cursor),
+            Frame::Ignore,
+            "{frame}"
+        );
+        assert_eq!(cursor.last(), Some(10));
+    }
+}
+
+#[test]
+fn a_gap_keeps_the_last_accepted_and_ids_are_deduplicated() {
+    let mut cursor = Cursor::default();
+    handle_frame(
+        r#"{"v":1,"type":"resync.required","data":{"throughSeq":10}}"#,
+        DEVICE,
+        &mut cursor,
+    );
+    assert!(matches!(
+        handle_frame(&event("e11", 11), DEVICE, &mut cursor),
+        Frame::Forward(_)
+    ));
+    // 12 não veio: 13 é lacuna e não avança o cursor.
+    assert_eq!(
+        handle_frame(&event("e13", 13), DEVICE, &mut cursor),
+        Frame::Gap
+    );
+    assert_eq!(cursor.last(), Some(11));
+    // O mesmo id com outro seq também é repetido.
+    assert_eq!(
+        handle_frame(&event("e11", 12), DEVICE, &mut cursor),
+        Frame::Ignore
+    );
+    assert!(matches!(
+        handle_frame(&event("e12", 12), DEVICE, &mut cursor),
+        Frame::Forward(_)
+    ));
+    // A memória de ids é limitada: os mais antigos saem, o cursor segue barrando seq antigo.
+    for seq in 13..13 + 600 {
+        handle_frame(&event(&format!("e{seq}"), seq), DEVICE, &mut cursor);
+    }
+    assert_eq!(cursor.last(), Some(612));
+    assert_eq!(
+        handle_frame(&event("e11", 11), DEVICE, &mut cursor),
+        Frame::Ignore
+    );
+}
+
+#[tokio::test]
+async fn a_gap_reconnects_from_the_last_accepted_event() {
+    let fake = Fake::start().await;
+    let mut h = paired(&fake).await;
+    h.until_event("resync.required").await;
+    fake.ws(WsCommand::Send(event("e8", 8)));
+    h.until_event("bot.changed").await;
+    // O 9 se perdeu: o 10 não é repassado e o canal reconecta pedindo depois do 8.
+    fake.ws(WsCommand::Send(event("e10", 10)));
+    h.until_link(LinkState::Offline).await;
+    h.until_link(LinkState::Online).await;
+    h.until_event("resync.required").await;
+    let auths = fake.state.lock().unwrap().ws_auth.clone();
+    assert_eq!(auths.len(), 2);
+    assert_eq!(auths[1]["afterSeq"], 8);
+    h.emitted_has_no_token();
 }
