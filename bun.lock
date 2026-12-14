@@ -43,6 +43,10 @@
         "@tauri-apps/cli": "^2.13.0",
       },
     },
+    "apps/egress-proxy": {
+      "name": "@disruptive/egress-proxy",
+      "version": "0.0.0",
+    },
     "apps/runner": {
       "name": "@disruptive/runner",
       "version": "0.0.0",
@@ -214,6 +218,8 @@
     "@disruptive/contracts": ["@disruptive/contracts@workspace:packages/contracts"],
 
     "@disruptive/desktop": ["@disruptive/desktop@workspace:apps/desktop"],
+
+    "@disruptive/egress-proxy": ["@disruptive/egress-proxy@workspace:apps/egress-proxy"],
 
     "@disruptive/i18n": ["@disruptive/i18n@workspace:packages/i18n"],
 
