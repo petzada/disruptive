@@ -1,6 +1,15 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { connect } from "node:net";
-import { createGate, parseTarget, rawTargetOf, startGate, type WebhookContext, type WebhookReceiver } from "./gate.ts";
+import {
+  createGate,
+  GATE_HEADER,
+  GATE_HEADER_VALUE,
+  parseTarget,
+  rawTargetOf,
+  startGate,
+  type WebhookContext,
+  type WebhookReceiver,
+} from "./gate.ts";
 
 const ORIGIN = "https://vps.example.ts.net:8443";
 
@@ -118,6 +127,7 @@ describe("gate: sem receptores", () => {
         const response = await gate(request(target, { method }));
         expect(response.status).toBe(404);
         expect(response.headers.get("cache-control")).toBe("no-store");
+        expect(response.headers.get(GATE_HEADER)).toBe(GATE_HEADER_VALUE);
       }
       const upgrade = await gate(
         request("/api/v1/events", { headers: { upgrade: "websocket", connection: "upgrade" } }),
@@ -243,8 +253,11 @@ describe("gate: servidor real em 127.0.0.1", () => {
     withReceiver.stop(true);
   });
 
-  test("escuta só no loopback por padrão", () => {
+  test("escuta só no loopback e recusa outro endereço", () => {
     expect(empty.hostname).toBe("127.0.0.1");
+    for (const hostname of ["0.0.0.0", "::", "localhost", "10.0.0.5"]) {
+      expect(() => startGate({ hostname, port: 0 })).toThrow("loopback");
+    }
   });
 
   test("alvos crus nunca servem UI, API, WS ou saúde", async () => {

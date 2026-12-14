@@ -48,7 +48,20 @@ if args and args[0] == "up":
     open(os.path.join(d, "backend"), "w").write("NeedsMachineAuth" if result == "machineauth" else "Running")
     sys.exit(0)
 if args[:3] == ["serve", "status", "--json"]:
-    print(json.dumps(load()))
+    raw = os.path.join(d, "serve_raw")
+    print(open(raw).read() if os.path.exists(raw) else json.dumps(load()))
+    sys.exit(0)
+if args and args[0] == "funnel" and args[-1] == "off":
+    if rd("off_fails"):
+        sys.exit(1)
+    port = [a for a in args if a.startswith("--https=")][0].split("=", 1)[1]
+    c = load()
+    hp = "vps.example.ts.net:" + port
+    for key in ("Web", "AllowFunnel"):
+        c.get(key, {}).pop(hp, None)
+    c.get("TCP", {}).pop(port, None)
+    c = {k: v for k, v in c.items() if v}
+    save(c)
     sys.exit(0)
 if args and args[0] in ("serve", "funnel") and "--bg" in args:
     if rd(args[0] + "_denied"):
@@ -73,11 +86,33 @@ print("unexpected", args, file=sys.stderr)
 sys.exit(2)
 `;
 
+// Modos do destino local: gate (404 com cabeçalho próprio), down, app (GET 200, POST 404),
+// app503 (GET /healthz 503), generic404 (404 sem cabeçalho).
 const CURL_STUB = `#!/usr/bin/env bash
 printf '%s\\n' "$*" >>"$STUB_DIR/curl_calls"
-code="$(cat "$STUB_DIR/gate_code" 2>/dev/null || echo 404)"
-if [[ "$code" == "down" ]]; then printf '000'; exit 7; fi
-printf '%s' "$code"
+[[ "$1" == "-q" ]] || exit 98
+method=GET
+url=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -X) method="$2"; shift 2 ;;
+    *) url="$1"; shift ;;
+  esac
+done
+path="/\${url#http://127.0.0.1:3100/}"
+mode="$(cat "$STUB_DIR/gate_mode" 2>/dev/null || echo gate)"
+reply() { printf 'HTTP/1.1 %s X\\r\\n%s\\r\\n' "$1" "$2"; }
+case "$mode" in
+  down) exit 7 ;;
+  gate) reply 404 "X-Disruptive-Ingress: gate" ;;
+  generic404) reply 404 "server: other" ;;
+  app)
+    if [[ "$method" == GET && ( "$path" == "/" || "$path" == "/healthz" ) ]]; then reply 200 "server: app"
+    else reply 404 "server: app"; fi ;;
+  app503)
+    if [[ "$method" == GET && "$path" == "/healthz" ]]; then reply 503 "server: app"
+    else reply 404 "server: app"; fi ;;
+esac
 `;
 
 interface Run {
@@ -217,7 +252,7 @@ describe.skipIf(!RUN)("ingress.sh", () => {
     const result = run();
     expect(result.code).toBe(3);
     expect(result.output).toContain("Para retomar");
-    expect(result.output).toContain("SSH não foi alterado");
+    expect(result.output).toContain("não alterou o acesso SSH nem o Serve");
     expect(result.output).toContain("127.0.0.1");
     expect(writeCalls()).toEqual([]);
   });
@@ -263,8 +298,8 @@ describe.skipIf(!RUN)("ingress.sh", () => {
 
   test("destino local fora do ar ou respondendo como a aplicação: não publica nada", { timeout: 30_000 }, () => {
     write("backend", "Running");
-    for (const code of ["down", "200", "503"]) {
-      write("gate_code", code);
+    for (const mode of ["down", "app", "app503", "generic404"]) {
+      write("gate_mode", mode);
       expect(run().code).toBe(4);
       expect(calls().filter((args) => args[0] === "funnel")).toEqual([]);
     }
@@ -281,7 +316,7 @@ describe.skipIf(!RUN)("ingress.sh", () => {
     );
     const result = run();
     expect(result.code).toBe(1);
-    expect(result.output).toContain("outra configuração");
+    expect(result.output).toContain("outro destino ou outro tipo de configuração");
     expect(writeCalls()).toEqual([]);
   });
 
@@ -341,6 +376,109 @@ describe.skipIf(!RUN)("ingress.sh", () => {
     expect(path).toContain("/disruptive-ingress.");
     expect(path.endsWith("/authkey")).toBe(true);
     if (process.platform !== "win32") expect(path.startsWith(runtimeDir)).toBe(true);
+  });
+  test("Funnel publicado e destino inseguro: retira só a porta 8443 e confirma", { timeout: 30_000 }, () => {
+    write("backend", "Running");
+    write("serve.json", JSON.stringify(OURS));
+    write("gate_mode", "app");
+    const result = run();
+    expect(result.code).toBe(4);
+    expect(writeCalls()).toEqual([["funnel", "--https=8443", "off"]]);
+    expect(result.output).toContain("retirada e conferida");
+    expect(result.output).toContain("confirmado: a porta 443");
+    expect(serveConfig()).toEqual({
+      TCP: { "443": { HTTPS: true } },
+      Web: { "vps.example.ts.net:443": { Handlers: { "/": { Proxy: "http://127.0.0.1:3000" } } } },
+    });
+  });
+
+  test("falha ao retirar a publicação insegura sai com 1 e pede ação", { timeout: 30_000 }, () => {
+    write("backend", "Running");
+    write("serve.json", JSON.stringify(OURS));
+    write("gate_mode", "generic404");
+    write("off_fails", "1");
+    const result = run();
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("--https=8443 off");
+  });
+
+  test("--check com destino ausente nunca retorna 0", { timeout: 30_000 }, () => {
+    write("backend", "Running");
+    write("gate_mode", "down");
+    write("serve.json", JSON.stringify(OURS));
+    expect(run(["--check"]).code).toBe(1);
+    write(
+      "serve.json",
+      JSON.stringify({
+        TCP: { "443": { HTTPS: true } },
+        Web: { "vps.example.ts.net:443": OURS.Web["vps.example.ts.net:443"] },
+      }),
+    );
+    expect(run(["--check"]).code).toBe(4);
+    expect(writeCalls()).toEqual([]);
+  });
+
+  test("status do Serve malformado ou desconhecido para antes de escrever", { timeout: 30_000 }, () => {
+    write("backend", "Running");
+    for (const raw of [
+      "isso não é json",
+      "[]",
+      '{"TCP": []}',
+      '{"Web": {"h:abc": {}}}',
+      '{"AllowFunnel": {"h:443": "sim"}}',
+    ]) {
+      write("serve_raw", raw);
+      const result = run();
+      expect(result.code).toBe(1);
+      expect(result.output).toContain("formato é desconhecido");
+      expect(run(["--check"]).code).toBe(1);
+    }
+    expect(writeCalls()).toEqual([]);
+  });
+
+  test("diagnóstico não imprime destinos nem caminhos configurados", { timeout: 30_000 }, () => {
+    write("backend", "Running");
+    write(
+      "serve.json",
+      JSON.stringify({
+        TCP: { "443": { HTTPS: true }, "8443": { HTTPS: true } },
+        Web: {
+          "vps.example.ts.net:443": { Handlers: { "/": { Proxy: "http://127.0.0.1:3000/hook/segredo-abc" } } },
+          "vps.example.ts.net:8443": { Handlers: { "/tok-xyz": { Proxy: "http://127.0.0.1:3100" } } },
+        },
+      }),
+    );
+    for (const args of [[], ["--check"]]) {
+      const result = run(args);
+      expect(result.code).toBe(1);
+      for (const secret of ["segredo-abc", "tok-xyz", "/hook/"]) expect(result.output).not.toContain(secret);
+    }
+    expect(writeCalls()).toEqual([]);
+  });
+
+  test("sondas do destino usam GET e POST, sem proxy nem configuração do usuário", { timeout: 30_000 }, () => {
+    write("backend", "Running");
+    expect(run([], null, { http_proxy: "http://127.0.0.1:9", HTTP_PROXY: "http://127.0.0.1:9" }).code).toBe(0);
+    const probes = readFileSync(stubPath("curl_calls"), "utf8").trim().split("\n");
+    for (const probe of probes) {
+      expect(probe.startsWith("-q --noproxy * --proto =http")).toBe(true);
+    }
+    expect(probes.some((probe) => probe.includes("-X GET http://127.0.0.1:3100/healthz"))).toBe(true);
+    expect(probes.some((probe) => probe.includes("-X GET http://127.0.0.1:3100/ "))).toBe(false);
+    expect(probes.some((probe) => probe.endsWith("-X GET http://127.0.0.1:3100/"))).toBe(true);
+    expect(probes.some((probe) => probe.includes("-X POST http://127.0.0.1:3100/webhooks/probe"))).toBe(true);
+  });
+
+  test("reexecução depois de liberar o Funnel conclui sem repetir o Serve", { timeout: 30_000 }, () => {
+    write("backend", "Running");
+    write("funnel_denied", "1");
+    expect(run().code).toBe(4);
+    rmSync(stubPath("funnel_denied"));
+    expect(run().code).toBe(0);
+    expect(serveConfig()).toEqual(OURS);
+    expect(calls().filter((args) => args[0] === "serve" && args.includes("--bg"))).toHaveLength(1);
+    expect(run().code).toBe(0);
+    expect(writeCalls().filter((args) => args[0] === "funnel")).toHaveLength(2);
   });
 });
 

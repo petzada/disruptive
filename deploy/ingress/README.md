@@ -22,7 +22,10 @@ internet ─HTTPS :8443 (Funnel, público)─▶ http://127.0.0.1:3100  gate.ts 
   - rota fora de `/webhooks/<provedor>` ou provedor sem receptor: 404;
   - método diferente de POST: 405. Troca de protocolo (`Upgrade`): 400. Corpo acima do limite (1 MiB): 413;
   - requisição que não passa no `verify` do provedor (assinatura HMAC ou token no caminho): 401, sem chamar `handle`.
-- O Funnel só é publicado depois que o destino local responde 404 em `/webhooks/probe`, `/healthz`, `/api/v1/bots` e `/`. Se a aplicação estiver por engano na 3100, ela responderia 200 ou 503 em `/healthz`, e a etapa não publica nada.
+- **Identidade do destino.** Toda recusa do gate traz o cabeçalho `x-disruptive-ingress: gate`. Antes de publicar, a etapa sonda `GET /`, `GET /healthz`, `GET /api/v1/bots`, `POST /`, `POST /healthz` e `POST /webhooks/probe` e exige 404 **com** esse cabeçalho em todas. A aplicação responde a `GET /healthz` com 200 ou 503, e um serviço qualquer que responda 404 não traz o cabeçalho. Nos dois casos, nada é publicado.
+- As sondas usam `curl -q --noproxy '*' --proto '=http'`: sem `~/.curlrc`, sem proxy do ambiente e só HTTP. Erro do curl conta como falha.
+- **Publicação insegura é retirada.** Se o Funnel da 8443 já aponta para o gate e o destino deixa de passar nas sondas, a etapa roda só `tailscale funnel --https=8443 off`, confere no status que a porta deixou de ser pública e sai com 4. Outras portas e configurações não são tocadas.
+- O gate só escuta no loopback (`127.0.0.1` ou `::1`). Outro endereço faz o `startGate` falhar, e o ponto de entrada não aceita variável de host.
 
 ## Como usar
 
@@ -39,7 +42,7 @@ Saídas, para o `install.sh` decidir o próximo passo:
 | 1 | Erro ou configuração incompatível. Nada foi sobrescrito |
 | 2 | Uso incorreto |
 | 3 | Tailnet sem autorização (sem terminal, chave vazia, recusada ou nó aguardando aprovação). A etapa diz como retomar |
-| 4 | Serve privado pronto e Funnel pendente (política da tailnet sem `funnel` ou destino local fora do ar) |
+| 4 | Serve privado pronto e Funnel pendente: política da tailnet sem `funnel`, ou destino local ausente ou sem a identidade do gate. A publicação insegura, se existia, foi retirada |
 
 ### Auth key
 
@@ -53,6 +56,10 @@ Saídas, para o `install.sh` decidir o próximo passo:
 - Rodar de novo não reescreve nada que já esteja certo.
 - Se a 443 estiver pública com o nosso destino, a etapa reaplica `serve` e a porta volta a ser privada.
 - Se a 443 ou a 8443 tiverem outro destino, se outra porta estiver pública no Funnel ou se o Serve tiver configuração desconhecida, a etapa para com diagnóstico, sem sobrescrever. Ela nunca usa `tailscale serve reset` nem `tailscale funnel reset`.
+- O diagnóstico só cita portas e nomes de chaves. Destinos e caminhos configurados, que podem conter tokens, nunca saem do leitor de JSON.
+- Status do Serve ilegível ou com estrutura desconhecida para a etapa antes de qualquer escrita, também no `--check`.
+- A etapa só diz que a aplicação está privada depois de conferir o status.
+- `--check` não escreve nada. Com o Funnel publicado e o destino inseguro, sai com 1; com o destino ausente e nada publicado, sai com 4. Nunca sai com 0 se o destino falhar.
 
 ### Pré-requisitos no host
 
@@ -60,7 +67,7 @@ Ficam com a etapa de host (#153) e a integração (#156):
 
 - `tailscaled` instalado de fonte assinada e ativo;
 - `python3` (lê o `--json` do tailscale), `curl` e `coreutils` (`timeout`);
-- o `gate.ts` de pé, ouvindo só em `127.0.0.1:3100` no host. Num container, use `INGRESS_GATE_HOST=0.0.0.0` dentro dele e publique apenas `127.0.0.1:3100:3100`;
+- o `gate.ts` de pé no loopback do host, em `127.0.0.1:3100` (`INGRESS_GATE_PORT` muda só a porta). Num container, ele precisa da rede do host para escutar nesse loopback;
 - HTTPS ligado na tailnet, para o Serve. O atributo `funnel` na política da tailnet, para o Funnel.
 
 `INGRESS_TTY`, `INGRESS_RUNTIME_DIR` e `INGRESS_CMD_TIMEOUT` existem para os testes. Na VPS, ficam nos padrões.
@@ -73,6 +80,7 @@ Conferida na documentação oficial da Tailscale em 2026-12-14:
 - [`tailscale funnel`](https://tailscale.com/kb/1311/tailscale-funnel) e [Funnel](https://tailscale.com/kb/1223/funnel): `tailscale funnel --bg --https=8443 http://127.0.0.1:3100`. Funnel só nas portas 443, 8443 e 10000. Serve e Funnel não dividem a mesma porta. Exige o atributo `funnel` em `nodeAttrs`.
 - [`tailscale up`](https://tailscale.com/kb/1080/cli): `--auth-key` aceita o prefixo `file:`. `--timeout` evita espera sem fim.
 - `serve status --json` e `status --json` existem, mas a documentação avisa que o formato pode mudar e não descreve os campos. A etapa lê `BackendState`, `TCP`, `Web`, `Handlers`, `Proxy` e `AllowFunnel`. Qualquer leitura inesperada para com diagnóstico, sem escrever.
+- Para desligar só a porta do Funnel, a documentação manda repetir os flags com `off` no fim: `tailscale funnel --https=8443 off`.
 - `serve` e `funnel` podem abrir uma aprovação no navegador e esperar. Cada chamada tem limite de 90 s.
 
 ## Validação na VPS

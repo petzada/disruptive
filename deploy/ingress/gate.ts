@@ -9,6 +9,11 @@ export const WEBHOOK_PREFIX = "/webhooks/";
 export const DEFAULT_GATE_HOST = "127.0.0.1";
 export const DEFAULT_GATE_PORT = 3100;
 export const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
+/** Cabeçalho das recusas. O ingress.sh só publica o Funnel se o destino se identificar com ele. */
+export const GATE_HEADER = "x-disruptive-ingress";
+export const GATE_HEADER_VALUE = "gate";
+/** O destino só escuta no loopback; o Funnel chega a ele pelo tailscaled do host. */
+export const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.1", "::1"];
 
 const MAX_TARGET_LENGTH = 512;
 const MAX_REST_SEGMENTS = 4;
@@ -92,6 +97,7 @@ function refuse(status: 400 | 401 | 404 | 405 | 413 | 500): Response {
     "cache-control": "no-store",
     "content-type": "text/plain; charset=utf-8",
     "x-content-type-options": "nosniff",
+    [GATE_HEADER]: GATE_HEADER_VALUE,
   });
   if (status === 405) headers.set("allow", "POST");
   return new Response(text[status], { status, headers });
@@ -171,12 +177,14 @@ export interface StartGateOptions extends GateOptions {
   readonly port?: number;
 }
 
-/** Abre o destino. O padrão escuta só em 127.0.0.1; o Funnel chega por `tailscale funnel`. */
+/** Abre o destino, sempre no loopback. O Funnel chega por `tailscale funnel` no host. */
 export function startGate(options: StartGateOptions = {}) {
+  const hostname = options.hostname ?? DEFAULT_GATE_HOST;
+  if (!LOOPBACK_HOSTS.includes(hostname)) throw new Error("o destino do Funnel só escuta no loopback");
   const handler = createGate(options);
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   return Bun.serve({
-    hostname: options.hostname ?? DEFAULT_GATE_HOST,
+    hostname,
     port: options.port ?? DEFAULT_GATE_PORT,
     // Folga para o cabeçalho; o limite real do corpo é aplicado no tratador.
     maxRequestBodySize: maxBodyBytes + 1,
@@ -195,9 +203,7 @@ function portFromEnv(value: string | undefined): number {
 }
 
 if (import.meta.main) {
-  const server = startGate({
-    hostname: process.env.INGRESS_GATE_HOST || DEFAULT_GATE_HOST,
-    port: portFromEnv(process.env.INGRESS_GATE_PORT),
-  });
+  // Sem variável de host: o ponto de entrada nunca escuta fora do loopback.
+  const server = startGate({ port: portFromEnv(process.env.INGRESS_GATE_PORT) });
   console.log(JSON.stringify({ msg: "ingress gate listening", port: server.port, receivers: 0 }));
 }
