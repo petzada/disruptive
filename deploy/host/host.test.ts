@@ -129,7 +129,11 @@ case $NAME in
   docker)
     case $1 in
       compose) [ -f "$S/pkg/docker-compose-plugin" ] && echo 2.29.1 || exit 1 ;;
-      ps) cat "$S/docker_ps" 2>/dev/null || true ;;
+      ps)
+        if [ "$2" = -aq ]; then cat "$S/docker_containers" 2>/dev/null || true
+        else cat "$S/docker_ps" 2>/dev/null || true; fi
+        ;;
+      network) printf 'bridge\nhost\nnone\n'; cat "$S/docker_networks" 2>/dev/null || true ;;
     esac
     ;;
   snap) [ -f "$S/snap_docker" ] ;;
@@ -211,6 +215,31 @@ function run(args: string[], env: Record<string, string> = {}): Run {
   };
 }
 
+// Diretórios temporários que sobraram depois da execução (deveria ser nenhum).
+function leftovers(): string[] {
+  return readdirSync(join(dir, "tmp"));
+}
+
+const TARGET_DAEMON_JSON = {
+  ip: "127.0.0.1",
+  "default-network-opts": { bridge: { "com.docker.network.bridge.host_binding_ipv4": "127.0.0.1" } },
+};
+
+function daemonJson(): unknown {
+  return JSON.parse(readFileSync(join(root, "etc/docker/daemon.json"), "utf8"));
+}
+
+// Com um python3 real (Linux), arquivos fora dos dois formatos conhecidos são validados de verdade.
+const PYTHON = process.platform !== "win32" && Bun.which("python3") !== null;
+
+// Docker já instalado e rodando, como na VPS depois da primeira versão desta etapa.
+function dockerAlreadyRunning(): void {
+  for (const pkg of ["docker-ce", "docker-ce-cli", "containerd.io", "docker-buildx-plugin", "docker-compose-plugin"]) {
+    installPackage(pkg);
+  }
+  setState("active/docker", "");
+}
+
 function mutations(log: string[]): string[] {
   return log.filter((line) => MUTATING.test(line));
 }
@@ -277,7 +306,7 @@ describe.skipIf(!BASH)("install.sh · etapa de host (simulada)", () => {
 
     // IPv6 ligado no ufw: a mesma regra vale para IPv4 e IPv6.
     expect(readFileSync(join(root, "etc/default/ufw"), "utf8")).toContain("IPV6=yes\n");
-    expect(readFileSync(join(root, "etc/docker/daemon.json"), "utf8")).toContain('"ip": "127.0.0.1"');
+    expect(daemonJson()).toEqual(TARGET_DAEMON_JSON);
     expect(readFileSync(join(root, "etc/apt/sources.list.d/docker.list"), "utf8")).toBe(
       "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable\n",
     );
@@ -318,7 +347,62 @@ describe.skipIf(!BASH)("install.sh · etapa de host (simulada)", () => {
     expect(readFileSync(join(state, "ufw/rules"), "utf8")).toBe(rules);
     expect(snapshot(root)).toEqual(before);
     expect(again.out).toContain("SSH segue no ar e liberado em: 22");
+    // Na repetição as chaves já existem e são conferidas: nenhum diretório temporário pode sobrar.
+    expect(again.log.some((l) => l.startsWith("gpg "))).toBe(true);
+    expect(leftovers()).toEqual([]);
+
+    const check = run(["--check"]);
+    expect(check.code).toBe(0);
+    expect(mutations(check.log)).toEqual([]);
+    expect(snapshot(root)).toEqual(before);
+    expect(leftovers()).toEqual([]);
   });
+
+  slow("atualiza a configuração mínima antiga do daemon.json quando não há containers", () => {
+    dockerAlreadyRunning();
+    put(join(root, "etc/docker/daemon.json"), '{\n  "ip": "127.0.0.1"\n}\n');
+
+    const before = snapshot(root);
+    const check = run(["--check"]);
+    expect(check.code).toBe(0);
+    expect(check.out).toContain("faria  estender /etc/docker/daemon.json");
+    expect(mutations(check.log)).toEqual([]);
+    expect(snapshot(root)).toEqual(before);
+
+    const result = run(["--host-only"]);
+    expect(result.err).toBe("");
+    expect(result.code).toBe(0);
+    expect(daemonJson()).toEqual(TARGET_DAEMON_JSON);
+    expect(result.log).toContain("systemctl restart docker");
+
+    const again = run(["--host-only"]);
+    expect(again.code).toBe(0);
+    expect(again.log).not.toContain("systemctl restart docker");
+    expect(leftovers()).toEqual([]);
+  });
+
+  slow("não reinicia o Docker de um host que já tem containers", () => {
+    dockerAlreadyRunning();
+    setState("docker_containers", "0123456789ab\n");
+    for (const flag of ["--check", "--host-only"]) {
+      const result = run([flag]);
+      expect(result.code).toBe(1);
+      expect(result.out).toContain("há containers");
+      expect(result.log).not.toContain("systemctl restart docker");
+      expect(existsSync(join(root, "etc/docker/daemon.json"))).toBe(false);
+    }
+  });
+
+  if (PYTHON) {
+    slow("daemon.json válido com outras chaves e as duas travas é mantido como está", () => {
+      const content = `${JSON.stringify({ ...TARGET_DAEMON_JSON, "log-driver": "local" }, null, 2)}\n`;
+      put(join(root, "etc/docker/daemon.json"), content);
+      const result = run(["--host-only"]);
+      expect(result.code).toBe(0);
+      expect(readFileSync(join(root, "etc/docker/daemon.json"), "utf8")).toBe(content);
+      expect(result.log).not.toContain("systemctl restart docker");
+    });
+  }
 
   slow("falha na instalação do Docker: firewall ativo, Docker preso a 127.0.0.1, nenhuma porta pública", () => {
     setState("fail", "apt-get *install*docker-ce*\n");
@@ -330,7 +414,7 @@ describe.skipIf(!BASH)("install.sh · etapa de host (simulada)", () => {
     expect(existsSync(join(state, "ufw/active"))).toBe(true);
     expect(readFileSync(join(state, "ufw/rules"), "utf8")).toContain("ufw allow 22/tcp");
     expect(readFileSync(join(state, "ufw/defaults"), "utf8")).toContain("deny incoming");
-    expect(readFileSync(join(root, "etc/docker/daemon.json"), "utf8")).toContain('"ip": "127.0.0.1"');
+    expect(daemonJson()).toEqual(TARGET_DAEMON_JSON);
     expect(existsSync(join(state, "pkg/docker-ce"))).toBe(false);
     expect(
       result.log.some((l) => /^docker (run|compose up|create)/.test(l) || /^docker .* (-p|--publish) /.test(l)),
@@ -388,7 +472,36 @@ describe.skipIf(!BASH)("install.sh · etapa de host (simulada)", () => {
     [
       "daemon.json sem ip local",
       () => put(join(root, "etc/docker/daemon.json"), '{ "log-driver": "local" }\n'),
-      "127.0.0.1",
+      "daemon.json",
+    ],
+    [
+      "daemon.json com o ip só dentro de outra chave",
+      () => put(join(root, "etc/docker/daemon.json"), '{ "log-opts": { "ip": "127.0.0.1" } }\n'),
+      "daemon.json",
+    ],
+    [
+      "daemon.json só com ip e outra chave (não é a configuração mínima)",
+      () => put(join(root, "etc/docker/daemon.json"), '{ "ip": "127.0.0.1", "debug": true }\n'),
+      "daemon.json",
+    ],
+    ["daemon.json inválido", () => put(join(root, "etc/docker/daemon.json"), '{ "ip": "127.0.0.1",\n'), "daemon.json"],
+    [
+      "configuração mínima antiga com rede Docker criada antes",
+      () => {
+        dockerAlreadyRunning();
+        put(join(root, "etc/docker/daemon.json"), '{"ip":"127.0.0.1"}\n');
+        setState("docker_networks", "disruptive_default\n");
+      },
+      "disruptive_default",
+    ],
+    [
+      "configuração mínima antiga com o Docker sem responder",
+      () => {
+        dockerAlreadyRunning();
+        put(join(root, "etc/docker/daemon.json"), '{"ip":"127.0.0.1"}\n');
+        setState("fail", "docker ps -aq\n");
+      },
+      "não respondeu",
     ],
     [
       "outra fonte do Docker",
@@ -410,6 +523,7 @@ describe.skipIf(!BASH)("install.sh · etapa de host (simulada)", () => {
         expect(result.out).toContain("Nada foi alterado");
         expect(mutations(result.log)).toEqual([]);
         expect(snapshot(root)).toEqual(before);
+        expect(leftovers()).toEqual([]);
       });
     }
   }

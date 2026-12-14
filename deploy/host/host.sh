@@ -63,6 +63,7 @@ host_main() {
   local ARCH_DEB=""
   WORK=""
   local CURRENT_STEP="verificação"
+  local DOCKER_CONFIG_STATE=absent
 
   trap 'host_on_error $?' ERR
   trap 'host_cleanup' EXIT
@@ -322,17 +323,129 @@ check_conflicts() {
   fi
 }
 
-# O Docker passa por cima do ufw. Publicar portas só em 127.0.0.1 é o padrão exigido.
-check_docker_daemon_config() {
-  local file="$ROOT$DOCKER_DAEMON_FILE"
+# O Docker passa por cima do ufw. Toda porta publicada tem de ficar em 127.0.0.1:
+#   "ip" cobre a rede bridge padrão;
+#   default-network-opts.bridge.com.docker.network.bridge.host_binding_ipv4 cobre as redes
+#   que o Docker cria depois, como as do compose.
+DAEMON_JSON_TARGET='{
+  "ip": "127.0.0.1",
+  "default-network-opts": {
+    "bridge": {
+      "com.docker.network.bridge.host_binding_ipv4": "127.0.0.1"
+    }
+  }
+}'
+# A configuração mínima que a primeira versão deste script gravava. Só ela é atualizada.
+DAEMON_JSON_LEGACY='{"ip":"127.0.0.1"}'
+
+# Lê o daemon.json sem alterá-lo e imprime um estado:
+#   absent      não existe;
+#   ok          JSON válido com os dois campos em 127.0.0.1 (outras chaves ficam como estão);
+#   legacy      exatamente a configuração mínima antiga;
+#   invalid     não é um objeto JSON;
+#   incomplete  JSON válido sem os dois campos certos;
+#   unverified  não há python3 para validar um arquivo diferente dos conhecidos.
+docker_config_state() {
+  local file="$ROOT$DOCKER_DAEMON_FILE" compact
   if [ ! -e "$file" ]; then
+    echo absent
     return 0
   fi
-  if grep -Eq '"ip"[[:space:]]*:[[:space:]]*"127\.0\.0\.1"' "$file"; then
-    ok "Docker já publica portas só em 127.0.0.1"
-  else
-    block "$DOCKER_DAEMON_FILE existe sem \"ip\": \"127.0.0.1\"." \
-      "Acrescente essa chave (o Docker ignora o ufw nas portas publicadas) e rode de novo."
+  compact=$(tr -d ' \t\r\n' <"$file")
+  if [ "$compact" = "$(printf '%s' "$DAEMON_JSON_TARGET" | tr -d ' \t\r\n')" ]; then
+    echo ok
+    return 0
+  fi
+  if [ "$compact" = "$DAEMON_JSON_LEGACY" ]; then
+    echo legacy
+    return 0
+  fi
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo unverified
+    return 0
+  fi
+  local verdict
+  verdict=$(python3 -I -c '
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        data = json.load(f)
+except Exception:
+    print("invalid"); sys.exit(0)
+if not isinstance(data, dict):
+    print("invalid"); sys.exit(0)
+opts = data.get("default-network-opts")
+bridge = opts.get("bridge") if isinstance(opts, dict) else None
+binding = bridge.get("com.docker.network.bridge.host_binding_ipv4") if isinstance(bridge, dict) else None
+if data == {"ip": "127.0.0.1"}:
+    print("legacy")
+elif data.get("ip") == "127.0.0.1" and binding == "127.0.0.1":
+    print("ok")
+else:
+    print("incomplete")
+' "$file" 2>/dev/null) || verdict=""
+  case $verdict in
+    ok | legacy | invalid | incomplete) echo "$verdict" ;;
+    *) echo unverified ;;
+  esac
+}
+
+# Containers que existem (rodando ou parados). Vazio se o Docker não está instalado.
+# Devolve 1 se o Docker está instalado e não respondeu.
+docker_containers() {
+  command -v docker >/dev/null 2>&1 || return 0
+  docker ps -aq 2>/dev/null
+}
+
+# Redes criadas fora das três padrão: foram feitas antes da trava e não a herdam.
+docker_custom_networks() {
+  command -v docker >/dev/null 2>&1 || return 0
+  docker network ls --format '{{.Name}}' 2>/dev/null | grep -Ev '^(bridge|host|none)$' || true
+}
+
+check_docker_daemon_config() {
+  DOCKER_CONFIG_STATE=$(docker_config_state)
+  case $DOCKER_CONFIG_STATE in
+    ok)
+      ok "Docker publica portas só em 127.0.0.1 (bridge padrão e redes novas)"
+      return 0
+      ;;
+    invalid)
+      block "$DOCKER_DAEMON_FILE não é um JSON válido." "Corrija o arquivo e rode de novo. Nada foi sobrescrito."
+      return 0
+      ;;
+    incomplete)
+      block "$DOCKER_DAEMON_FILE tem outras configurações e não prende as portas em 127.0.0.1." \
+        "Acrescente \"ip\": \"127.0.0.1\" e default-network-opts.bridge.com.docker.network.bridge.host_binding_ipv4 = \"127.0.0.1\", e rode de novo."
+      return 0
+      ;;
+    absent | legacy) ;;
+    *)
+      block "Não consegui validar $DOCKER_DAEMON_FILE (precisa de um python3 que funcione)." "Instale o python3 (sudo apt-get install python3) e rode de novo."
+      return 0
+      ;;
+  esac
+
+  # absent ou legacy: este script vai gravar o arquivo. Se o Docker já roda, gravar exige
+  # reiniciá-lo; isso só é feito sem nenhum container, para não interromper nada.
+  if ! command -v docker >/dev/null 2>&1; then
+    return 0
+  fi
+  local containers networks
+  if ! containers=$(docker_containers); then
+    block "O Docker está instalado mas não respondeu (docker ps)." \
+      "Sem saber se há containers, não altero $DOCKER_DAEMON_FILE. Confira com: sudo systemctl status docker"
+    return 0
+  fi
+  if [ -n "$containers" ]; then
+    block "$DOCKER_DAEMON_FILE precisa ser atualizado, mas há containers neste Docker." \
+      "Para não interromper nada, aplique a configuração numa janela de manutenção e rode de novo."
+    return 0
+  fi
+  networks=$(docker_custom_networks)
+  if [ -n "$networks" ]; then
+    block "Há redes Docker criadas antes da trava em 127.0.0.1: $(printf '%s' "$networks" | tr '\n' ' ')" \
+      "Elas não herdam a trava. Remova-as (sudo docker network rm <nome>) e rode de novo."
   fi
 }
 
@@ -422,39 +535,48 @@ ufw_defaults() {
 }
 
 step_docker_daemon_config() {
-  local file="$ROOT$DOCKER_DAEMON_FILE"
-  if [ -e "$file" ]; then
-    return 0
-  fi
-  act "publicar portas do Docker só em 127.0.0.1 ($DOCKER_DAEMON_FILE)" write_docker_daemon_config
+  case $DOCKER_CONFIG_STATE in
+    absent)
+      act "publicar portas do Docker só em 127.0.0.1 ($DOCKER_DAEMON_FILE)" write_docker_daemon_config
+      ;;
+    legacy)
+      act "estender $DOCKER_DAEMON_FILE às redes novas (host_binding_ipv4 = 127.0.0.1)" write_docker_daemon_config
+      ;;
+    *) ;;
+  esac
 }
 
+# Só chega aqui com o arquivo ausente ou igual à configuração mínima antiga, e sem
+# containers (conferido na verificação). Reiniciar o Docker não interrompe nada.
 write_docker_daemon_config() {
   local file="$ROOT$DOCKER_DAEMON_FILE"
   mkdir -p "$(dirname "$file")"
   chmod 0755 "$(dirname "$file")"
-  printf '{\n  "ip": "127.0.0.1"\n}\n' >"$file.tmp"
+  printf '%s\n' "$DAEMON_JSON_TARGET" >"$file.tmp"
   chmod 0644 "$file.tmp"
   mv "$file.tmp" "$file"
+  DOCKER_CONFIG_STATE=ok
   if command -v docker >/dev/null 2>&1 && systemctl is-active --quiet docker 2>/dev/null; then
     systemctl restart docker
   fi
 }
 
+# work_dir: o diretório temporário único da execução, apagado na saída (host_cleanup).
+# Tem de rodar na shell principal: dentro de $(...) a variável WORK se perderia e o
+# diretório ficaria para trás em /tmp.
 work_dir() {
   if [ -z "$WORK" ]; then
     WORK=$(mktemp -d "${TMPDIR:-/tmp}/disruptive-host.XXXXXX")
+    mkdir "$WORK/gnupg"
+    chmod 0700 "$WORK/gnupg"
   fi
 }
 
 # key_fingerprint ARQUIVO: imprime a impressão digital da única chave primária do arquivo.
+# Roda em subshell ($(...)); quem chama garante work_dir antes.
 key_fingerprint() {
-  local home
-  work_dir
-  home="$WORK/gnupg"
-  mkdir -p "$home"
-  chmod 0700 "$home"
-  GNUPGHOME=$home gpg --batch --show-keys --with-colons "$1" 2>/dev/null |
+  [ -n "$WORK" ] && [ -d "$WORK/gnupg" ] || return 1
+  GNUPGHOME="$WORK/gnupg" gpg --batch --show-keys --with-colons "$1" 2>/dev/null |
     awk -F: '$1 == "pub" { pubs++ } $1 == "fpr" && !seen { print $10; seen = 1 } END { if (pubs != 1) exit 1 }'
 }
 
@@ -478,6 +600,7 @@ install_key() {
 ensure_key() {
   local name=$1 url=$2 expected=$3 dest=$4 fpr
   if [ -f "$ROOT$dest" ]; then
+    work_dir
     if fpr=$(key_fingerprint "$ROOT$dest") && [ "$fpr" = "$expected" ]; then
       ok "chave do $name conferida"
       return 0
