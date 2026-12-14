@@ -16,7 +16,7 @@ Estado em 14/12/2026. Atualize este arquivo quando um passo for feito.
 |---|---|
 | **M0. Fundação** | Pronto. 23 issues fechadas. |
 | **M1. ADE de dogfood** | Pronto. 40 issues fechadas, mais as correções #139 a #147. O disruptive já abriu sozinho uma PR no próprio repositório (#146). |
-| **M2. VPS e bots** | 12 épicos (#59 a #70), sem spec detalhada e sem issues filhas. |
+| **M2. VPS e bots** | [12 specs e contrato](specs/m2/README.md), 37 issues filhas (#153 a #189) nos épicos #59 a #70. |
 | **M3. Ponte e rotinas** | 8 épicos (#71 a #78), sem spec detalhada. |
 | **M4. Integrações** | 8 épicos (#79 a #86), sem spec detalhada. |
 | **M5. Navegador e provedores** | 5 épicos (#87 a #91), sem spec detalhada. |
@@ -130,8 +130,8 @@ O bots-server só aceita conexões pela sua tailnet, e o deploy entra nela por u
 ### O caminho
 1. **Fechar a distribuição do M1:** passos 1 a 4 e a v0.1.3 com atualização automática.
 2. **Detalhar o M2:**
-   - eu escrevo `docs/specs/m2/*` e as issues filhas dos 12 épicos, no mesmo formato do M1;
-   - as decisões de produto que a spec não cobrir viram perguntas para você;
+   - specs e backlog publicados;
+   - decisões reversíveis ficam documentadas nas specs;
    - as telas novas seguem o `DESIGN.md`.
 3. **Implementar o M2,** nesta ordem:
    1. instalador e compose (#59);

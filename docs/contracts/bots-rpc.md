@@ -1,0 +1,67 @@
+# UI ↔ bots-server e runner · M2
+
+ADRs 0001, 0002, 0004 e 0005. Implementar os tipos em Effect Schema em `packages/contracts`, com validação nos dois extremos. A ADE tem [contrato próprio](ade-rpc.md). A versão 1 usa HTTPS e WSS na tailnet. O ingresso público de webhooks tem outro listener e nenhuma das rotas abaixo.
+
+## Convenções da versão 1
+
+- Prefixo HTTP `/api/v1`, JSON UTF-8, ids opacos UUID, datas ISO 8601 UTC, durações em ms. Campos opcionais são omitidos. Entrada desconhecida ou inválida falha antes de qualquer efeito. O servidor deriva dono e workspace da autenticação e verifica cada recurso e projeto.
+- GET individual e PATCH retornam 200 com o objeto. Criação retorna 201, comando assíncrono 202 com `{runId}`, DELETE 204. Listas usam `?after=<cursor>&limit=50` (1–100), resposta `{items, nextCursor: string|null}`, ordem estável por data e id. Cursor opaco vinculado aos filtros.
+- Mutações de negócio levam `Idempotency-Key` UUID. Chave por dispositivo e operação com o mesmo corpo retorna o resultado anterior, corpo diferente dá 409. Gravar entrada e chave na mesma transação. Emissão de credenciais não guarda resposta reproduzível. Recomeçar pareamento se a resposta se perder.
+- Erro `{error:{code, requestId, retryAfterMs?}}`. 400 invalid_input, 401 unauthenticated, 403 forbidden, 404 not_found, 409 conflict, 410 expired, 429 rate_limited, 503 unavailable. Sem stack, valor rejeitado, URL privada ou texto do provedor. UI traduz o código. Respostas privadas usam Cache-Control no-store.
+- GET /healthz fora do prefixo, apenas no ingresso privado, retorna 200 ou 503 com `{ready:boolean}`. Sem detalhes de infraestrutura.
+
+## Conta e dispositivos · M2-02
+
+| Operação | Entrada | Resposta |
+|---|---|---|
+| POST /session | email, password | cookie de sessão do dono e {memberId} |
+| DELETE /session | sessão atual | 204 |
+| POST /pairings | sessão do dono | {code, expiresAt}, QR local representa {version:1, origin, code} |
+| POST /devices | code como string de oito dígitos, label, kind desktop ou pwa | {deviceId, token} uma vez |
+| GET /devices | dono ou dispositivo | lista de {id, label, kind, lastSeenAt} |
+| DELETE /devices/:id | dono ou dispositivo | encerra também canais e assinaturas |
+
+Cookie HttpOnly, Secure e SameSite=Strict. Validar Origin em operações web e upgrade de navegador. Sem CORS aberto. Sessão web só administra pareamento e dispositivos. Dispositivos usam Authorization Bearer. Nunca enviar credencial na URL. PWA usa IndexedDB e desktop mantém transporte no processo nativo. A origem do QR exige confirmação antes do envio. Login limitado por origem e conta, código por origem e desafio, com erros uniformes. Revogação invalida tickets ainda pendentes.
+
+## Bots, DM e execuções · M2-03 a M2-06
+
+- Bot = {id, name, face:{color, accessory}, description, instructions, brain:{kind, model}, fallback?, status}. kind = claude | acp | api. status = starting | idle | busy | waiting | stopped | failed. Sem dados de login.
+- GET /bots, GET /bots/:id, POST /bots e PATCH /bots/:id. Criação recebe campos editáveis, edição aceita subconjunto. Servidor controla id e status. POST /bots/:id/start e /stop retornam estado desejado. POST /bots/:id/login inicia fluxo do provedor com instruções efêmeras apenas para o dono, sem persistir código em DM.
+- POST /bots/:id/dm com {projectId?} retorna {conversationId, projectId} existente ou novo. Padrão Pessoal. GET /conversations/:id/messages lista {id, conversationId, parentId?, role, text, createdAt, runId?}. role = owner | bot | tool. Dados externos carregam origem e marca untrusted.
+- POST /conversations/:id/messages com {clientMessageId, text, parentId?, replyToRunId?} retorna 202 com {messageId, runId}. Deduplicar também por conversa e clientMessageId. GET /runs/:id retorna {id, conversationId, sessionId, state, lastSeq}. POST /runs/:id/interrupt é idempotente. Estados queued → running ↔ waiting → completed | failed | interrupted. Cancelamento também vale na fila.
+- POST /messages/:id/feedback com {kind:correction|refusal, text?} retorna {id, proposalId?}. GET /proposals/:id retorna {id, botId, projectId, before, after, version, state}. POST /proposals/:id/decision recebe {version, decision:accept|reject}. Conflito exige recarga. Não há busca de memória sem escopo pelo cliente.
+
+## Aprovações, Vault e conexões · M2-07 a M2-09
+
+- GET /approvals?state=pending e GET /approvals/:id retornam {id, botId, projectId, runId, action, target, risk, cost?, expiresAt, state, version}. state = pending | approved | denied | expired | cancelled. POST /approvals/:id/decision recebe {version, decision:approve|deny, reason?}. Retorna cartão atualizado. Sem parâmetros substituíveis pelo cliente. Decisão concorrente divergente dá 409.
+- GET /secrets lista {id, name, type, access, version, updatedAt}. access = {botIds, projectIds, allBots, ade}, listas vazias e flags falsas por padrão. Concessões são alternativas, sempre dentro do workspace e do projeto ativo para concessão de projeto. POST /secrets recebe {name, type, access, value}. PATCH /secrets/:id recebe {version, access?, name?, value?}. DELETE /secrets/:id revoga. Valor é somente de escrita na UI.
+- POST /key-requests/:id/resolve recebe {secretId, access, version}. Conferir finalidade e autorização do dono. POST /ade/secrets/:id/lease é exclusivo do transporte nativo de dispositivo desktop pareado com concessão ADE. Resposta confidencial {value, version, expiresAt} só em memória nativa, sem redirecionamentos. POST /ade/uses sincroniza {items:[{id, secretId, purpose, usedAt}]} com deduplicação por dispositivo.
+- GET /connections lista {provider, state, checkedAt, reasonCode?}. POST /connections/:provider/check aceita {secretId?, botId?}. Estado local do PC é composto no desktop. Nenhuma rota aceita segredo de CI.
+
+## Push, uso e auditoria · M2-10 a M2-12
+
+- GET /push/key retorna {publicKey}. POST /push/subscriptions com {endpoint, keys:{p256dh, auth}} retorna {id}. DELETE /push/subscriptions/:id só atua no próprio dispositivo. Payload {kind, conversationId, eventId} sem dados da conversa.
+- GET /usage?from=&to=&botId= lista {botId, model, inputTokens, outputTokens, amount, currency}. Intervalo fechado no início e aberto no fim. Valor decimal em string e moeda ISO 4217, ambos null se desconhecidos.
+- GET /audit aceita from, to, botId, actorId, action e result. Item {id, seq, actorId, botId?, action, target, purpose, result, createdAt, previousHash, hash}. GET /audit/integrity retorna {verifiedThrough, firstInvalidSeq?}. Deploy e backup não têm rotas de dispositivo.
+
+## Eventos e recuperação
+
+POST /events/tickets retorna {ticket, expiresAt}, uso único por dispositivo válido por 30 s. WSS /api/v1/events recebe primeiro quadro {type:"auth", ticket, afterSeq?} em até 5 s. Sem eventos antes da autenticação. Fechar com 4401 se inválido ou revogado. Reconectar com novo ticket e espera progressiva de 1 a 30 s.
+
+Envelope {v:1, eventId, seq, type, at, data}. seq crescente por workspace, inteiro seguro. Persistir alterações duráveis e evento na mesma transação. Eventos repetidos são descartados pelo id. Em lacuna ou cursor vencido, servidor envia resync.required com {throughSeq}. Cliente assina a partir desse ponto, guarda eventos enquanto recarrega recursos e aplica versões mais novas. Deltas são transitórios, reconciliados com mensagens persistidas.
+
+| Tipo | data |
+|---|---|
+| bot.changed | botId, status |
+| message.created | conversationId, messageId, runId? |
+| run.changed | runId, sessionId, state |
+| run.delta | runId, messageId, offset em bytes UTF-8, text |
+| approval.changed, proposal.changed, key-request.changed | id, runId, state |
+| connection.changed | provider, state |
+| device.revoked | deviceId |
+
+## Canal de máquina · M2-03 e M2-04
+
+WS interno /api/machines/connect em rede isolada, inacessível por Serve e Funnel. Autenticação de instância em transporte protegido, independente do token do dono. Primeiro quadro hello {v:1, instanceId, credential, lastAck}. Servidor responde ready {v:1, botId, heartbeatMs}. Recusar versão divergente, credencial expirada ou identidade trocada. Nunca gravar hello.
+
+Quadros {v:1, id, seq, type, runId, sessionId, payload}. Servidor envia session.start {projectId, instructions, brain, resumeId?}, message {messageId, text}, interrupt {} e tool.result {callId, outcome, result?}. Runner envia delta {offset, text}, tool.request {callId, name, args}, usage {model, inputTokens, outputTokens}, done {resumeId?} e failed {code}. Ack cumulativo por sentido, heartbeat e retomada por último ack. Deduplicar efeitos por runId e callId. Após perda de estado reconciliar com o servidor antes de retomar. O servidor infere bot e valida projeto, turno e autorização a cada chamada. Nenhum comando genérico de host ou leitura de master é admitido.
