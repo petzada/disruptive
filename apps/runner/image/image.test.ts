@@ -34,6 +34,30 @@ describe("gemini settings file and pinned versions in the smoke", () => {
     expect(code(smoke)).toContain("GEMINI_TELEMETRY_ENABLED");
   });
 
+  test("the settings directory is created root:root 0755 before the COPY, so the bot can traverse it", () => {
+    const mkdir = finalStage.indexOf("RUN install -d -o root -g root -m 0755 /etc/gemini-cli\n");
+    const copy = finalStage.indexOf(
+      "COPY --chown=root:root --chmod=0644 apps/runner/image/gemini-system-settings.json",
+    );
+    expect(mkdir).toBeGreaterThan(-1);
+    expect(copy).toBeGreaterThan(mkdir);
+    // And both modes are set again after the COPY, whatever the builder did to the parent directory.
+    const after = finalStage.slice(copy);
+    expect(after).toMatch(/chown root:root \/etc\/gemini-cli \/etc\/gemini-cli\/settings\.json/);
+    expect(after).toMatch(/chmod 0755 \/etc\/gemini-cli\b(?!\/)/);
+    expect(after).toMatch(/chmod 0644 \/etc\/gemini-cli\/settings\.json/);
+    expect(code(smoke)).toContain('check_mode /etc/gemini-cli "755 root root"');
+    expect(code(smoke).indexOf('check_mode /etc/gemini-cli "755 root root"')).toBeLessThan(
+      code(smoke).indexOf('check_mode /etc/gemini-cli/settings.json "644 root root"'),
+    );
+  });
+
+  test("git is checked by its Debian series, not by the word version", () => {
+    expect(finalStage).toContain("DISRUPTIVE_EXPECT_GIT_SERIES=2.39");
+    expect(code(smoke)).toContain('expect_series git "$DISRUPTIVE_EXPECT_GIT_SERIES" git --version');
+    expect(code(smoke)).not.toContain('expect_version git "version"');
+  });
+
   test("the smoke demands the versions pinned in the Dockerfile", () => {
     for (const [env, arg] of [
       ["DISRUPTIVE_EXPECT_CLAUDE_CODE", "CLAUDE_CODE_VERSION"],
@@ -55,7 +79,8 @@ describe("runner image", () => {
         .map((line) => line.slice(4).split("=") as [string, string]),
     );
     expect(args.BUN_IMAGE).toBe("oven/bun:1.4.5");
-    expect(args.NODE_IMAGE).toMatch(/^node:\d+\.\d+\.\d+-[a-z]+-slim$/);
+    // bookworm: the git series the smoke expects (2.39) comes from it.
+    expect(args.NODE_IMAGE).toMatch(/^node:\d+\.\d+\.\d+-bookworm-slim$/);
     for (const name of [
       "CLAUDE_CODE_VERSION",
       "GEMINI_CLI_VERSION",

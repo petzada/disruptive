@@ -82,4 +82,29 @@ describe.skipIf(!shell)("smoke helpers in sh", () => {
     expect(missing.stderr).not.toContain("libnss3");
     expect(runHelper(target, { chrome, ldd: "echo 'libc.so.6 => /lib/libc.so.6'" }).status).toBe(0);
   });
+
+  test("git: the numeric version of the expected series passes and is shown", () => {
+    const run = (line: string) => runHelper("expect_series git 2.39 git --version", { git: `echo "${line}"` });
+    const ok = run("git version 2.39.5");
+    expect(ok.status).toBe(0);
+    expect(ok.stdout).toContain("smoke: git 2.39.5");
+    expect(run("git version").status).not.toBe(0);
+    expect(run("git version 2.40.1").status).not.toBe(0);
+    expect(run("git version 2.3.9").status).not.toBe(0);
+    expect(run("git version 2.390.1").status).not.toBe(0);
+    expect(
+      runHelper("expect_series git 2.39 git --version", { git: 'echo "git version 2.39.5"; exit 2' }).status,
+    ).not.toBe(0);
+  });
+
+  test("check_mode refuses a settings directory without traversal or with another owner", () => {
+    const check = (stat: string) => runHelper('check_mode "$FAKES" "755 root root"', { stat });
+    expect(check('echo "755 root root"').status).toBe(0);
+    const noTraversal = check('echo "644 root root"');
+    expect(noTraversal.status).not.toBe(0);
+    expect(noTraversal.stderr).toContain("esperado '755 root root'");
+    expect(check('echo "755 bot bot"').status).not.toBe(0);
+    expect(check("exit 1").status).not.toBe(0);
+    expect(runHelper('check_mode "$FAKES/nada" "755 root root"', {}).stderr).toContain("ausente ou inacessível");
+  });
 });

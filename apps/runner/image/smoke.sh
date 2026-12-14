@@ -11,11 +11,10 @@ fail() {
   exit 1
 }
 
-# expect_version <nome> <versão esperada> <comando...>
-expect_version() {
+# version_line <nome> <comando...>: roda o comando e deixa em $out a única linha que ele escreveu.
+version_line() {
   name="$1"
-  expected="$2"
-  shift 2
+  shift
   command -v "$1" >/dev/null 2>&1 || fail "$name não está no PATH"
   out="$(timeout 30 "$@" 2>&1)" && status=0 || status=$?
   [ "$status" -eq 0 ] || fail "$name --version saiu com status $status"
@@ -24,6 +23,14 @@ expect_version() {
   case "$out" in
     *[Ww]arn* | *[Ee]rror* | *[Ii]nsecure*) fail "$name avisou ou errou ao mostrar a versão" ;;
   esac
+}
+
+# expect_version <nome> <versão exata> <comando...>
+expect_version() {
+  name="$1"
+  expected="$2"
+  shift 2
+  version_line "$name" "$@"
   case " $out " in
     *[!0-9.]"$expected"[!0-9.]*) ;;
     *) fail "$name não está na versão $expected" ;;
@@ -31,9 +38,25 @@ expect_version() {
   echo "smoke: $name $expected"
 }
 
-# check_mode <arquivo> <modo dono grupo>
+# expect_series <nome> <maior.menor> <comando...>: a primeira versão X.Y.Z da linha precisa ser da série dada.
+# Mostra a versão numérica validada (o patch fica livre, por causa das atualizações de segurança da distribuição).
+expect_series() {
+  series="$2"
+  name="$1"
+  shift 2
+  version_line "$name" "$@"
+  found="$(printf '%s\n' "$out" | sed -n 's/^[^0-9]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*$/\1/p')"
+  [ -n "$found" ] || fail "$name não informou uma versão numérica"
+  case "$found" in
+    "$series".*) ;;
+    *) fail "$name não está na série $series" ;;
+  esac
+  echo "smoke: $name $found"
+}
+
+# check_mode <caminho> <modo dono grupo>
 check_mode() {
-  [ -f "$1" ] || fail "$1 ausente"
+  [ -e "$1" ] || fail "$1 ausente ou inacessível"
   got="$(stat -c '%a %U %G' "$1")" || fail "stat falhou em $1"
   [ "$got" = "$2" ] || fail "$1 está com '$got', esperado '$2'"
 }
@@ -58,13 +81,15 @@ if command -v sudo >/dev/null 2>&1; then fail "sudo presente na imagem"; fi
 echo "smoke: usuário $(id -un) ($(id -u)), HOME $HOME"
 
 # Configuração do Gemini CLI: só root escreve, senão a CLI ignora o arquivo (e a telemetria desligada junto).
+check_mode /etc/gemini-cli "755 root root"
 check_mode /etc/gemini-cli/settings.json "644 root root"
+[ -r /etc/gemini-cli/settings.json ] || fail "o bot não lê /etc/gemini-cli/settings.json"
 [ "${GEMINI_CLI_SYSTEM_SETTINGS_PATH:-}" = "/etc/gemini-cli/settings.json" ] || fail "GEMINI_CLI_SYSTEM_SETTINGS_PATH errado"
 [ "${GEMINI_TELEMETRY_ENABLED:-}" = "false" ] || fail "GEMINI_TELEMETRY_ENABLED não é false"
 
 # Binários e versões fixadas no Dockerfile.
 expect_version bun "$DISRUPTIVE_EXPECT_BUN" bun --version
-expect_version git "version" git --version
+expect_series git "$DISRUPTIVE_EXPECT_GIT_SERIES" git --version
 expect_version claude "$DISRUPTIVE_EXPECT_CLAUDE_CODE" claude --version
 expect_version gemini "$DISRUPTIVE_EXPECT_GEMINI_CLI" gemini --version
 expect_version agent-browser "$DISRUPTIVE_EXPECT_AGENT_BROWSER" agent-browser --version

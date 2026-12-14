@@ -54,8 +54,13 @@ RUN npm install -g \
  && rm -rf /root/.npm /root/.cache /tmp/* /var/lib/apt/lists/*
 
 # Sem telemetria nem atualização automática nas CLIs. O Gemini CLI lê as configurações do sistema deste arquivo.
-# O arquivo precisa ser só de root (0644): gravável por grupo ou outros, a CLI o ignora com um aviso.
+# O arquivo precisa ser só de root (0644): gravável por grupo ou outros, a CLI o ignora com um aviso. O diretório é
+# criado antes, 0755: criado pelo COPY ele herdaria o --chmod=0644, sem travessia, e o bot não leria o arquivo.
+RUN install -d -o root -g root -m 0755 /etc/gemini-cli
 COPY --chown=root:root --chmod=0644 apps/runner/image/gemini-system-settings.json /etc/gemini-cli/settings.json
+RUN chown root:root /etc/gemini-cli /etc/gemini-cli/settings.json \
+ && chmod 0755 /etc/gemini-cli \
+ && chmod 0644 /etc/gemini-cli/settings.json
 ENV GEMINI_CLI_SYSTEM_SETTINGS_PATH=/etc/gemini-cli/settings.json \
     GEMINI_TELEMETRY_ENABLED=false \
     DISABLE_AUTOUPDATER=1 \
@@ -76,7 +81,9 @@ COPY --from=build /repo/apps/runner/dist/ /opt/disruptive-runner/
 COPY --chmod=0555 apps/runner/image/smoke.sh /opt/disruptive-runner/smoke.sh
 
 # Versões que o smoke exige de cada CLI.
-ENV DISRUPTIVE_EXPECT_BUN=1.4.5 \
+# Git vem do Debian bookworm (série 2.39); o patch acompanha as atualizações de segurança da distribuição.
+ENV DISRUPTIVE_EXPECT_GIT_SERIES=2.39 \
+    DISRUPTIVE_EXPECT_BUN=1.4.5 \
     DISRUPTIVE_EXPECT_CLAUDE_CODE=${CLAUDE_CODE_VERSION} \
     DISRUPTIVE_EXPECT_GEMINI_CLI=${GEMINI_CLI_VERSION} \
     DISRUPTIVE_EXPECT_AGENT_BROWSER=${AGENT_BROWSER_VERSION}
