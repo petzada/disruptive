@@ -1,8 +1,13 @@
 /**
  * Runs the server's typed session commands (`session.start`, `message`, `interrupt`, `tool.result`) on the brain
  * drivers of this container. After agentes.chat's `apps/server/runner/handlers.ts` (`RequestRunner`, `HeldTurns`),
- * reduced: runs outlive a dropped socket (the outbox resends what they emit), effects are deduplicated by `runId` and
- * `callId`, and a brain asks for a tool only through `decideTool`, so a tool without a policy never reaches the server.
+ * reduced: runs outlive a dropped socket (the outbox resends what they emit), and a brain asks for a tool only through
+ * `decideTool`, so a tool without a policy never reaches the server.
+ *
+ * Replays are safe: the connection hands a frame again when its handler threw before the ack, so every effect is
+ * deduplicated (`session.start` by `runId`, `message` by `messageId`, `tool.result` by `callId`, `interrupt` is
+ * idempotent) and a run's result is queued before the run is forgotten. When the outbox has no room for more output,
+ * the run ends with `failed {code: "backlog_full"}`: `done` and `failed` always fit, so the result is never lost.
  *
  * The CLI drivers (Claude Code, ACP, API) arrive with M2-04. Until then a run of a kind without a driver fails at once
  * with `brain_unavailable`: nothing on the host runs on the server's behalf.
@@ -15,12 +20,13 @@ import type {
   ServerSessionFrame,
   ToolOutcome,
 } from "@disruptive/contracts/machine";
-import { MAX_TEXT_CHARS } from "@disruptive/contracts/machine";
+import { splitText } from "@disruptive/contracts/machine";
 
+import { BacklogFullError } from "./connection.ts";
 import { type Logger, silentLogger } from "./log.ts";
 import { decideTool, EMPTY_POLICY, type ToolDenial, type ToolPolicy } from "./policy.ts";
 
-/** The part of the connection a session host uses (`RunnerConnection.send`). */
+/** The part of the connection a session host uses (`RunnerConnection.send`). Throws when the frame cannot be queued. */
 export interface SessionChannel {
   send<T extends RunnerSessionType>(type: T, runId: string, sessionId: string, payload: RunnerPayload<T>): void;
 }
@@ -60,6 +66,9 @@ export type BrainDrivers = Partial<Record<BrainKind, BrainDriver>>;
 /** Finished run ids kept to refuse a repeated `session.start` (oldest dropped past this). */
 export const FINISHED_RUNS_KEPT = 2_000;
 
+const FAILURE_CODE = /^[a-z][a-z0-9_]{0,63}$/;
+const RESUME_ID = /^[A-Za-z0-9._:-]{1,200}$/;
+
 interface ActiveRun {
   readonly info: RunInfo;
   readonly controller: AbortController;
@@ -67,6 +76,8 @@ interface ActiveRun {
   /** UTF-8 bytes of answer already sent, the next delta's `offset`. */
   sentBytes: number;
   readonly pendingCalls: Map<string, (settlement: ToolSettlement) => void>;
+  /** Messages already handed to the driver. */
+  readonly messages: Set<string>;
 }
 
 export interface SessionHostOptions {
@@ -85,7 +96,6 @@ export class SessionHost {
   private readonly drivers: BrainDrivers;
   private readonly policy: ToolPolicy;
   private readonly log: Logger;
-
   private readonly newCallId: () => string;
 
   constructor(opts: SessionHostOptions = {}) {
@@ -103,7 +113,10 @@ export class SessionHost {
     return this.active.size;
   }
 
-  /** The handler of in-order session frames from the connection. */
+  /**
+   * The handler of in-order session frames from the connection. Throws only when a reply could not be queued; then
+   * nothing changed, and handing the same frame again is safe.
+   */
   handle(frame: ServerSessionFrame): void {
     switch (frame.type) {
       case "session.start":
@@ -113,13 +126,15 @@ export class SessionHost {
         const run = this.active.get(frame.runId);
         if (!run) {
           if (!this.finished.has(frame.runId))
-            this.emit(frame.runId, frame.sessionId, "failed", { code: "unknown_run" });
+            this.send(frame.runId, frame.sessionId, "failed", { code: "unknown_run" });
           return;
         }
         if (run.info.sessionId !== frame.sessionId) {
-          this.emit(frame.runId, frame.sessionId, "failed", { code: "session_mismatch" });
+          this.send(frame.runId, frame.sessionId, "failed", { code: "session_mismatch" });
           return;
         }
+        if (run.messages.has(frame.payload.messageId)) return;
+        run.messages.add(frame.payload.messageId);
         try {
           run.driver.message(frame.runId, frame.payload.messageId, frame.payload.text);
         } catch {
@@ -150,6 +165,21 @@ export class SessionHost {
     }
   }
 
+  /**
+   * A frame whose handling kept failing (the connection gave up retrying it): its run ends with `runner_error`, so the
+   * server learns the outcome instead of waiting. A run already finished is left alone.
+   */
+  poison(frame: ServerSessionFrame): void {
+    const run = this.active.get(frame.runId);
+    if (run) {
+      if (run.info.sessionId === frame.sessionId) this.finish(run, "failed", { code: "runner_error" });
+      return;
+    }
+    if (this.finished.has(frame.runId)) return;
+    this.send(frame.runId, frame.sessionId, "failed", { code: "runner_error" });
+    this.remember(frame.runId);
+  }
+
   /** Aborts every run (the runner is stopping). Nothing is sent: the server reconciles after it. */
   abortAll(): void {
     for (const run of [...this.active.values()]) this.drop(run, "expired");
@@ -161,8 +191,9 @@ export class SessionHost {
     if (this.active.has(runId) || this.finished.has(runId)) return;
     const driver = this.drivers[payload.brain.kind];
     if (!driver) {
+      // Result first: if it cannot be queued nothing is remembered and the replay tries again.
+      this.send(runId, sessionId, "failed", { code: "brain_unavailable" });
       this.remember(runId);
-      this.emit(runId, sessionId, "failed", { code: "brain_unavailable" });
       return;
     }
     const controller = new AbortController();
@@ -175,7 +206,14 @@ export class SessionHost {
       ...(payload.resumeId !== undefined ? { resumeId: payload.resumeId } : {}),
       signal: controller.signal,
     };
-    const run: ActiveRun = { info, controller, driver, sentBytes: 0, pendingCalls: new Map() };
+    const run: ActiveRun = {
+      info,
+      controller,
+      driver,
+      sentBytes: 0,
+      pendingCalls: new Map(),
+      messages: new Set(),
+    };
     this.active.set(runId, run);
     this.log("info", "run started", { runId, kind: payload.brain.kind });
     try {
@@ -190,14 +228,13 @@ export class SessionHost {
     return {
       delta: (text) => {
         if (!live() || text.length === 0) return;
-        for (let i = 0; i < text.length; i += MAX_TEXT_CHARS) {
-          const chunk = text.slice(i, i + MAX_TEXT_CHARS);
-          if (!this.emitFor(run, "delta", { offset: run.sentBytes, text: chunk })) return;
-          run.sentBytes += encoder.encode(chunk).byteLength;
+        for (const piece of splitText(text)) {
+          if (!this.output(run, "delta", { offset: run.sentBytes, text: piece })) return;
+          run.sentBytes += encoder.encode(piece).byteLength;
         }
       },
       usage: (model, inputTokens, outputTokens) => {
-        if (live()) this.emitFor(run, "usage", { model, inputTokens, outputTokens });
+        if (live()) this.output(run, "usage", { model, inputTokens, outputTokens });
       },
       requestTool: (name, args) => {
         if (!live()) return Promise.resolve({ outcome: "expired" });
@@ -209,25 +246,37 @@ export class SessionHost {
         const callId = this.newCallId();
         return new Promise<ToolSettlement>((resolve) => {
           run.pendingCalls.set(callId, resolve);
-          if (!this.emitFor(run, "tool.request", { callId, name, args })) {
+          if (!this.output(run, "tool.request", { callId, name, args })) {
             run.pendingCalls.delete(callId);
             resolve({ outcome: "failed" });
           }
         });
       },
       done: (resumeId) => {
-        if (live()) this.finish(run, "done", resumeId !== undefined ? { resumeId } : {});
+        if (!live()) return;
+        this.settleFromDriver(run, "done", resumeId !== undefined && RESUME_ID.test(resumeId) ? { resumeId } : {});
       },
       failed: (code) => {
-        if (live()) this.finish(run, "failed", { code: /^[a-z][a-z0-9_]{0,63}$/.test(code) ? code : "brain_error" });
+        if (live()) this.settleFromDriver(run, "failed", { code: FAILURE_CODE.test(code) ? code : "brain_error" });
       },
     };
   }
 
+  /** The driver ended its run. Outside a frame's handling nobody can retry, so a failure here is only logged. */
+  private settleFromDriver<T extends "done" | "failed">(run: ActiveRun, type: T, payload: RunnerPayload<T>): void {
+    try {
+      this.finish(run, type, payload);
+    } catch {
+      this.log("error", "could not queue a run's result; run dropped", { runId: run.info.runId, type });
+      if (this.active.get(run.info.runId) === run) this.drop(run, "failed");
+    }
+  }
+
+  /** Queues the run's result, then forgets the run. Throws (and changes nothing) when the result cannot be queued. */
   private finish<T extends "done" | "failed">(run: ActiveRun, type: T, payload: RunnerPayload<T>): void {
     if (this.active.get(run.info.runId) !== run) return;
+    this.send(run.info.runId, run.info.sessionId, type, payload);
     this.drop(run, "expired");
-    this.emit(run.info.runId, run.info.sessionId, type, payload);
   }
 
   /** Forgets an active run for good: aborts its driver and settles its pending calls. */
@@ -247,26 +296,33 @@ export class SessionHost {
     }
   }
 
-  /** Sends for an active run; a full backlog fails the run locally (the server reconciles after reconnecting). */
-  private emitFor<T extends RunnerSessionType>(run: ActiveRun, type: T, payload: RunnerPayload<T>): boolean {
-    if (this.emit(run.info.runId, run.info.sessionId, type, payload)) return true;
-    if (this.active.get(run.info.runId) === run) this.drop(run, "failed");
-    return false;
+  /**
+   * Output of a running brain. When it cannot be queued (full backlog, or a frame outside the contract) the run ends
+   * with a short failure code, which always fits.
+   */
+  private output<T extends "delta" | "usage" | "tool.request">(
+    run: ActiveRun,
+    type: T,
+    payload: RunnerPayload<T>,
+  ): boolean {
+    try {
+      this.send(run.info.runId, run.info.sessionId, type, payload);
+      return true;
+    } catch (error) {
+      const code = error instanceof BacklogFullError ? "backlog_full" : "invalid_output";
+      this.log("warn", "run output could not be queued; failing the run", { runId: run.info.runId, code });
+      this.settleFromDriver(run, "failed", { code });
+      return false;
+    }
   }
 
-  private emit<T extends RunnerSessionType>(
+  private send<T extends RunnerSessionType>(
     runId: string,
     sessionId: string,
     type: T,
     payload: RunnerPayload<T>,
-  ): boolean {
-    if (!this.channel) return false;
-    try {
-      this.channel.send(type, runId, sessionId, payload);
-      return true;
-    } catch {
-      this.log("error", "could not queue a frame; run dropped", { runId, type });
-      return false;
-    }
+  ): void {
+    if (!this.channel) throw new Error("session host has no channel");
+    this.channel.send(type, runId, sessionId, payload);
   }
 }

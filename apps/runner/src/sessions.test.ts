@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { decodeServerFrame, isServerSessionFrame, type ServerSessionFrame } from "@disruptive/contracts/machine";
 
+import { BacklogFullError } from "./connection.ts";
 import { createToolPolicy } from "./policy.ts";
 import { type BrainDriver, type RunInfo, type RunIO, SessionHost, type ToolSettlement } from "./sessions.ts";
 import { PROJECT_ID, RUN_ID, SESSION_ID, serverFrame, sessionStart } from "./testing/fakes.ts";
@@ -166,5 +167,91 @@ describe("tools", () => {
     driver.io?.delta("x");
     expect(driver.started[0]?.signal.aborted).toBe(true);
     expect(host.runs).toBe(0);
+  });
+});
+
+describe("replays and full backlog", () => {
+  test("a reply that cannot be queued changes nothing, so the replayed frame replies once", () => {
+    const sent: string[] = [];
+    let refuse = true;
+    const host = new SessionHost();
+    host.attach({
+      send: (type) => {
+        if (refuse) throw new Error("not queued");
+        sent.push(type);
+      },
+    });
+    expect(() => host.handle(frame(sessionStart(1, "acp")))).toThrow();
+    refuse = false;
+    host.handle(frame(sessionStart(1, "acp")));
+    host.handle(frame(sessionStart(1, "acp")));
+    expect(sent).toEqual(["failed"]);
+  });
+
+  test("a replayed message reaches the driver once", () => {
+    const { host, driver } = setup();
+    host.handle(frame(sessionStart(1)));
+    const message = serverFrame(2, "message", { messageId: PROJECT_ID, text: "oi" });
+    host.handle(frame(message));
+    host.handle(frame(message));
+    expect(driver.messages).toEqual(["oi"]);
+  });
+
+  test("output that does not fit the backlog ends the run with backlog_full, and that result is queued", () => {
+    const sent: { type: string; payload: unknown }[] = [];
+    const driver = new RecordingDriver();
+    const host = new SessionHost({ drivers: { claude: driver } });
+    host.attach({
+      send: (type, _runId, _sessionId, payload) => {
+        if (type === "delta") throw new BacklogFullError();
+        sent.push({ type, payload });
+      },
+    });
+    host.handle(frame(sessionStart(1)));
+    driver.io?.delta("x");
+    expect(sent).toEqual([{ type: "failed", payload: { code: "backlog_full" } }]);
+    expect(driver.started[0]?.signal.aborted).toBe(true);
+    expect(host.runs).toBe(0);
+  });
+
+  test("an output frame outside the contract ends the run with invalid_output", () => {
+    const sent: { type: string; payload: unknown }[] = [];
+    const driver = new RecordingDriver();
+    const host = new SessionHost({ drivers: { claude: driver } });
+    host.attach({
+      send: (type, _runId, _sessionId, payload) => {
+        if (type === "usage") throw new Error("invalid frame");
+        sent.push({ type, payload });
+      },
+    });
+    host.handle(frame(sessionStart(1)));
+    driver.io?.usage("m", 1, 1);
+    expect(sent).toEqual([{ type: "failed", payload: { code: "invalid_output" } }]);
+  });
+
+  test("a poison frame fails its run once with runner_error", () => {
+    const { host, sent, driver } = setup();
+    host.handle(frame(sessionStart(1)));
+    const message = frame(serverFrame(2, "message", { messageId: PROJECT_ID, text: "oi" }));
+    host.poison(message);
+    host.poison(message);
+    expect(driver.started[0]?.signal.aborted).toBe(true);
+    expect(sent).toEqual([{ type: "failed", runId: RUN_ID, sessionId: SESSION_ID, payload: { code: "runner_error" } }]);
+    host.poison(frame(sessionStart(3, "claude", OTHER_RUN)));
+    expect(sent.at(-1)).toEqual({
+      type: "failed",
+      runId: OTHER_RUN,
+      sessionId: SESSION_ID,
+      payload: { code: "runner_error" },
+    });
+    host.handle(frame(sessionStart(4, "claude", OTHER_RUN)));
+    expect(driver.started).toHaveLength(1);
+  });
+
+  test("an invalid resume id from the driver is dropped, not sent", () => {
+    const { host, driver, sent } = setup();
+    host.handle(frame(sessionStart(1)));
+    driver.io?.done("não é um id válido");
+    expect(sent).toEqual([{ type: "done", runId: RUN_ID, sessionId: SESSION_ID, payload: {} }]);
   });
 });

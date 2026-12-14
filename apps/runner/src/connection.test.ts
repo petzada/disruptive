@@ -1,12 +1,21 @@
 import { describe, expect, test } from "bun:test";
 
-import { MachineCloseCode, READY_TIMEOUT_MS, type ServerSessionFrame } from "@disruptive/contracts/machine";
+import {
+  decodeRunnerFrame,
+  MAX_TEXT_CHARS,
+  MachineCloseCode,
+  READY_TIMEOUT_MS,
+  type ServerSessionFrame,
+} from "@disruptive/contracts/machine";
 
 import {
   type ConnectionOutcome,
   HEALTHY_SESSION_MS,
+  InvalidFrameError,
+  MAX_FRAME_ATTEMPTS,
   RECONNECT_MAX_MS,
   RECONNECT_MIN_MS,
+  RETRY_CLOSE_CODE,
   RunnerConnection,
   reconnectDelay,
 } from "./connection.ts";
@@ -25,11 +34,16 @@ import {
   sessionStart,
 } from "./testing/fakes.ts";
 
-function setup(extra: { maxUnacked?: number } = {}) {
+interface Extra {
+  maxUnacked?: number;
+  onPoisonFrame?: (frame: ServerSessionFrame) => void;
+}
+
+function setup(extra: Extra = {}) {
   return setupWith(undefined, extra);
 }
 
-function setupWith(onFrame: ((frame: ServerSessionFrame) => void) | undefined, extra: { maxUnacked?: number } = {}) {
+function setupWith(onFrame: ((frame: ServerSessionFrame) => void) | undefined, extra: Extra = {}) {
   const dialer = new FakeDialer();
   const scheduler = new FakeScheduler();
   const received: ServerSessionFrame[] = [];
@@ -296,6 +310,133 @@ describe("connection and session host together", () => {
       expect.objectContaining({ seq: 1, runId: RUN_ID, sessionId: SESSION_ID, payload: { code: "brain_unavailable" } }),
     ]);
     expect(ctx.dialer.last.ofType("ack").at(-1)).toEqual({ v: 1, type: "ack", seq: 1 });
+    ctx.connection.stop();
+  });
+});
+
+describe("ack only after the frame was accepted", () => {
+  test("a handler that throws is not acknowledged; the frame comes again and runs once", async () => {
+    let calls = 0;
+    const ctx = setupWith(() => {
+      calls++;
+      if (calls === 1) throw new Error("not now");
+    });
+    await connected(ctx);
+    ctx.dialer.last.receive(sessionStart(1));
+    await flush();
+    expect(ctx.connection.lastProcessed).toBe(0);
+    expect(ctx.dialer.last.ofType("ack")).toHaveLength(0);
+    expect(ctx.dialer.last.closedWith).toBe(RETRY_CLOSE_CODE);
+    await ctx.scheduler.advance(RECONNECT_MIN_MS);
+    const second = ctx.dialer.last;
+    expect(second.sent[0]).toMatchObject({ type: "hello", lastAck: 0 });
+    second.receive(ready());
+    second.receive(sessionStart(1));
+    await flush();
+    expect(calls).toBe(2);
+    expect(ctx.connection.lastProcessed).toBe(1);
+    expect(second.ofType("ack")).toEqual([{ v: 1, type: "ack", seq: 1 }]);
+    ctx.connection.stop();
+  });
+
+  test("a frame that keeps failing is settled as poison after the attempts and the stream moves on", async () => {
+    const poisoned: number[] = [];
+    const ctx = setupWith(
+      (frame) => {
+        if (frame.seq === 1) throw new Error("always");
+      },
+      { onPoisonFrame: (frame) => poisoned.push(frame.seq) },
+    );
+    for (let attempt = 1; attempt <= MAX_FRAME_ATTEMPTS; attempt++) {
+      await flush();
+      ctx.dialer.last.receive(ready());
+      ctx.dialer.last.receive(sessionStart(1));
+      await flush();
+      if (attempt < MAX_FRAME_ATTEMPTS) {
+        expect(ctx.dialer.last.closedWith).toBe(RETRY_CLOSE_CODE);
+        await ctx.scheduler.advance(reconnectDelay(attempt - 1, () => 0.5));
+        expect(ctx.dialer.sockets).toHaveLength(attempt + 1);
+      }
+    }
+    expect(poisoned).toEqual([1]);
+    expect(ctx.connection.lastProcessed).toBe(1);
+    expect(ctx.dialer.last.ofType("ack").at(-1)).toEqual({ v: 1, type: "ack", seq: 1 });
+    ctx.connection.stop();
+  });
+
+  test("while the outbox is full, frames in wait unacknowledged until the server acks", async () => {
+    const ctx = setup({ maxUnacked: 1 });
+    await connected(ctx);
+    ctx.connection.send("delta", RUN_ID, SESSION_ID, { offset: 0, text: "a" });
+    ctx.dialer.last.receive(sessionStart(1));
+    await flush();
+    expect(ctx.received).toHaveLength(0);
+    expect(ctx.dialer.last.ofType("ack")).toHaveLength(0);
+    ctx.dialer.last.receive({ v: 1, type: "ack", seq: 1 });
+    await flush();
+    expect(ctx.received.map((frame) => frame.seq)).toEqual([1]);
+    expect(ctx.dialer.last.ofType("ack")).toEqual([{ v: 1, type: "ack", seq: 1 }]);
+    ctx.connection.stop();
+  });
+
+  test("done and failed always fit, even with a full outbox", () => {
+    const ctx = setup({ maxUnacked: 1 });
+    ctx.connection.send("delta", RUN_ID, SESSION_ID, { offset: 0, text: "a" });
+    expect(() =>
+      ctx.connection.send("usage", RUN_ID, SESSION_ID, { model: "m", inputTokens: 1, outputTokens: 1 }),
+    ).toThrow();
+    ctx.connection.send("failed", RUN_ID, SESSION_ID, { code: "backlog_full" });
+    expect(ctx.connection.unacked).toBe(2);
+    ctx.connection.stop();
+  });
+});
+
+describe("outbound frames are validated before the outbox", () => {
+  test("a delta that would exceed the frame size is refused and never replayed", async () => {
+    const ctx = setup();
+    expect(() =>
+      ctx.connection.send("delta", RUN_ID, SESSION_ID, { offset: 0, text: "\u0001".repeat(MAX_TEXT_CHARS) }),
+    ).toThrow(InvalidFrameError);
+    expect(ctx.connection.unacked).toBe(0);
+    ctx.connection.send("delta", RUN_ID, SESSION_ID, { offset: 0, text: "ok" });
+    await connected(ctx);
+    expect(ctx.dialer.last.ofType("delta").map((frame) => frame.seq)).toEqual([1]);
+    ctx.connection.stop();
+  });
+
+  test("a brain's huge control-character output goes out in valid frames with UTF-8 offsets", async () => {
+    const { SessionHost } = await import("./sessions.ts");
+    let io: import("./sessions.ts").RunIO | undefined;
+    const host = new SessionHost({
+      drivers: {
+        claude: {
+          start: (_run, runIo) => {
+            io = runIo;
+          },
+          message: () => {},
+        },
+      },
+    });
+    const ctx = setupWith((frame) => host.handle(frame));
+    host.attach(ctx.connection);
+    await connected(ctx);
+    ctx.dialer.last.receive(sessionStart(1));
+    await flush();
+    const text = `${"\u0001".repeat(MAX_TEXT_CHARS)}é😀`;
+    io?.delta(text);
+    const deltas = ctx.dialer.last.ofType("delta");
+    expect(deltas.length).toBeGreaterThan(1);
+    let offset = 0;
+    let joined = "";
+    for (const frame of deltas) {
+      expect(decodeRunnerFrame(JSON.stringify(frame)).ok).toBe(true);
+      const payload = frame.payload as { offset: number; text: string };
+      expect(payload.offset).toBe(offset);
+      offset += new TextEncoder().encode(payload.text).byteLength;
+      joined += payload.text;
+    }
+    expect(joined).toBe(text);
+    expect(ctx.dialer.last.ofType("failed")).toHaveLength(0);
     ctx.connection.stop();
   });
 });

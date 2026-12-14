@@ -30,6 +30,7 @@ export async function main(): Promise<number> {
   const connection = new RunnerConnection({
     ...config,
     onSessionFrame: (frame) => host.handle(frame),
+    onPoisonFrame: (frame) => host.poison(frame),
     log: jsonLogger,
   });
   host.attach(connection);

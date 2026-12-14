@@ -4,9 +4,13 @@
  *
  * - `hello {v, instanceId, credential, lastAck}` first; nothing else is sent or accepted until `ready`;
  * - `ready.botId` must be the bot this container was created for, on every connection, or the runner stops;
- * - session frames out carry `seq` and stay in an outbox until the server's cumulative `ack` covers them, and are sent
- *   again after a reconnect; session frames in are processed in order exactly once and acknowledged cumulatively
- *   (a repeated `seq` is acknowledged and dropped, a gap drops the socket so the server resends from `lastAck`);
+ * - session frames out are validated against the contract before they enter the outbox (an invalid frame is refused,
+ *   never replayed), carry `seq` and stay there until the server's cumulative `ack` covers them, and are sent again
+ *   after a reconnect. `done` and `failed` always fit, so a run's result is never lost to a full backlog;
+ * - session frames in are processed in order exactly once and acknowledged only after the handler accepted them. A
+ *   repeated `seq` is acknowledged and dropped, a gap drops the socket so the server resends from `lastAck`. While the
+ *   outbox is full, frames in wait unacknowledged (back-pressure). A handler that throws drops the socket without the
+ *   ack, so the frame comes again; after `MAX_FRAME_ATTEMPTS` the frame is settled with `onPoisonFrame` instead;
  * - a silent server (two heartbeats without any frame) or a missing `ready` drops the socket; reconnects wait from 1 to
  *   30 s with jitter, longer after a short-lived session;
  * - a closed credential, a version mismatch, a swapped identity or a replacement end `run()`: dialing again cannot help.
@@ -17,6 +21,7 @@
 import {
   type AckFrame,
   DEFAULT_HEARTBEAT_MS,
+  decodeRunnerFrame,
   decodeServerFrame,
   encodeFrame,
   FINAL_CLOSE_CODES,
@@ -82,8 +87,17 @@ export const RECONNECT_MIN_MS = 1_000;
 export const RECONNECT_MAX_MS = 30_000;
 /** A session that stayed ready this long resets the reconnect waits. */
 export const HEALTHY_SESSION_MS = 30_000;
-/** Most session frames waiting for the server's ack. Past it `send` throws and the caller fails the run. */
+/** Most session frames waiting for the server's ack. Past it `send` throws, except for `done` and `failed`. */
 export const MAX_UNACKED_FRAMES = 10_000;
+/** Frames in kept waiting while the outbox is full. Past it the socket drops (the server resends them later). */
+export const MAX_WAITING_INBOUND = 64;
+/** Times a frame in may make its handler throw before it is settled with `onPoisonFrame`. */
+export const MAX_FRAME_ATTEMPTS = 3;
+/** Close code when the runner drops the socket on purpose to have frames resent (not final). */
+export const RETRY_CLOSE_CODE = 1013;
+
+/** Terminal frames: one per run, so they never count against the backlog limit. */
+const TERMINAL_TYPES: ReadonlySet<string> = new Set(["done", "failed"]);
 
 /** 1 s, 2 s, 4 s… up to 30 s, each ±20 %, never outside [1 s, 30 s] (same bounds as the events socket). */
 export function reconnectDelay(attempt: number, random: () => number = Math.random): number {
@@ -114,13 +128,22 @@ export class BacklogFullError extends Error {
   }
 }
 
+export class InvalidFrameError extends Error {
+  constructor() {
+    super("frame outside the machine contract");
+    this.name = "InvalidFrameError";
+  }
+}
+
 export interface ConnectionOptions {
   readonly url: string;
   readonly instanceId: string;
   readonly botId: string;
   readonly credential: string;
-  /** Every in-order session frame from the server, once. */
+  /** Every in-order session frame from the server. Throwing means "not accepted": it is not acknowledged. */
   readonly onSessionFrame: (frame: ServerSessionFrame) => void;
+  /** A frame whose handler kept throwing: settle it (fail its run) so the stream can move on. */
+  readonly onPoisonFrame?: (frame: ServerSessionFrame) => void;
   readonly onState?: (state: "connecting" | "ready" | "offline") => void;
   readonly dial?: Dial;
   readonly scheduler?: Scheduler;
@@ -146,6 +169,8 @@ export class RunnerConnection {
   private readonly outbox: RunnerSessionFrame[] = [];
   private serverAck = 0;
   private processed = 0;
+  /** Handler failures of the next frame in, across reconnects. */
+  private failures: { seq: number; count: number } = { seq: 0, count: 0 };
 
   private readonly scheduler: Scheduler;
   private readonly log: Logger;
@@ -174,18 +199,26 @@ export class RunnerConnection {
    * after every reconnect until the server acknowledges it.
    */
   send<T extends RunnerSessionType>(type: T, runId: string, sessionId: string, payload: RunnerPayload<T>): void {
-    if (this.outbox.length >= (this.opts.maxUnacked ?? MAX_UNACKED_FRAMES)) throw new BacklogFullError();
+    if (!TERMINAL_TYPES.has(type) && !this.hasRoom) throw new BacklogFullError();
     const frame = {
       v: MACHINE_PROTOCOL_VERSION,
       id: (this.opts.newId ?? crypto.randomUUID.bind(crypto))(),
-      seq: this.nextSeq++,
+      seq: this.nextSeq,
       type,
       runId,
       sessionId,
       payload,
     } as RunnerSessionFrame;
+    // A frame the server would refuse must never enter the outbox: it would be resent forever.
+    if (!decodeRunnerFrame(encodeFrame(frame)).ok) throw new InvalidFrameError();
+    this.nextSeq++;
     this.outbox.push(frame);
     this.live?.(frame);
+  }
+
+  /** Whether a non-terminal frame fits in the outbox now. */
+  get hasRoom(): boolean {
+    return this.outbox.length < (this.opts.maxUnacked ?? MAX_UNACKED_FRAMES);
   }
 
   async run(): Promise<ConnectionOutcome> {
@@ -242,6 +275,8 @@ export class RunnerConnection {
       let heartbeatMs = DEFAULT_HEARTBEAT_MS;
       let timer: unknown;
       let ackScheduled = false;
+      /** Frames in, in order after `processed`, waiting for room in the outbox. */
+      const waiting: ServerSessionFrame[] = [];
 
       const transmit = (frame: RunnerFrame) => {
         if (finished || !socket) return;
@@ -287,23 +322,60 @@ export class RunnerConnection {
         });
       };
 
+      const accept = (frame: ServerSessionFrame) => {
+        waiting.shift();
+        this.processed = frame.seq;
+        this.failures = { seq: 0, count: 0 };
+        scheduleAck();
+      };
+
+      /** Runs waiting frames while the outbox has room. Returns false when the session ended. */
+      const drain = (): boolean => {
+        while (!finished && waiting.length > 0 && this.hasRoom) {
+          const frame = waiting[0] as ServerSessionFrame;
+          try {
+            opts.onSessionFrame(frame);
+          } catch {
+            const count = this.failures.seq === frame.seq ? this.failures.count + 1 : 1;
+            this.failures = { seq: frame.seq, count };
+            log("error", "session frame handler failed", { type: frame.type, attempt: count });
+            if (count < MAX_FRAME_ATTEMPTS) {
+              // Not acknowledged: the server sends it again after the reconnect.
+              end(undefined, RETRY_CLOSE_CODE);
+              return false;
+            }
+            try {
+              opts.onPoisonFrame?.(frame);
+            } catch {
+              log("error", "could not settle a failing frame", { type: frame.type });
+              end(undefined, RETRY_CLOSE_CODE);
+              return false;
+            }
+          }
+          accept(frame);
+        }
+        return !finished;
+      };
+
       const onSessionFrame = (frame: ServerSessionFrame) => {
         if (frame.seq <= this.processed) {
           // Resent after a reconnect: already done. Ack again so the server can drop it.
           scheduleAck();
           return;
         }
-        if (frame.seq !== this.processed + 1) {
+        const expected = this.processed + waiting.length + 1;
+        if (frame.seq < expected) return; // already waiting
+        if (frame.seq !== expected) {
           violation("gap");
           return;
         }
-        this.processed = frame.seq;
-        try {
-          opts.onSessionFrame(frame);
-        } catch {
-          log("error", "session frame handler failed", { type: frame.type });
+        if (waiting.length >= MAX_WAITING_INBOUND) {
+          log("warn", "machine channel backlog full; dropping the socket to be resent later");
+          end(undefined, RETRY_CLOSE_CODE);
+          return;
         }
-        scheduleAck();
+        waiting.push(frame);
+        drain();
       };
 
       const onMessage = (raw: string) => {
@@ -351,6 +423,7 @@ export class RunnerConnection {
             return;
           case "ack":
             if (!this.ack(frame.seq)) violation("ack_beyond_sent");
+            else drain();
             return;
         }
       };

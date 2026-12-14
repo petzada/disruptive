@@ -30,6 +30,12 @@ export const MAX_MACHINE_FRAME_CHARS = 1024 * 1024;
 export const MAX_TEXT_CHARS = 256 * 1024;
 
 /**
+ * Largest JSON-escaped size of that text. A control character takes six characters once escaped (`\u0001`), so a text
+ * within `MAX_TEXT_CHARS` could still overflow `MAX_MACHINE_FRAME_CHARS`; `splitText` keeps each piece within both.
+ */
+export const MAX_TEXT_JSON_CHARS = 512 * 1024;
+
+/**
  * Close codes of the machine socket. The first four are final for the runner process: dialing again with the same
  * credential or build cannot succeed, so it exits and the launcher decides (new credential, new image or nothing).
  */
@@ -260,6 +266,41 @@ export function isServerSessionFrame(frame: ServerFrame): frame is ServerSession
 
 export function isRunnerSessionFrame(frame: RunnerFrame): frame is RunnerSessionFrame {
   return "runId" in frame;
+}
+
+/** Characters one UTF-16 unit takes inside a JSON string (`JSON.stringify` escaping; lone surrogates as `\uXXXX`). */
+function escapedUnit(code: number): number {
+  if (code === 0x22 || code === 0x5c) return 2;
+  if (code < 0x20) return code === 0x08 || code === 0x09 || code === 0x0a || code === 0x0c || code === 0x0d ? 2 : 6;
+  return 1;
+}
+
+/**
+ * Splits text into pieces that each fit a frame: at most `maxChars` UTF-16 units and `maxJsonChars` once escaped, never
+ * cutting a surrogate pair. A lone surrogate counts as its escaped form. Empty text gives no piece.
+ */
+export function splitText(text: string, maxChars = MAX_TEXT_CHARS, maxJsonChars = MAX_TEXT_JSON_CHARS): string[] {
+  if (maxChars < 2 || maxJsonChars < 6) throw new RangeError("piece limits too small");
+  const pieces: string[] = [];
+  let start = 0;
+  let json = 0;
+  let i = 0;
+  while (i < text.length) {
+    const code = text.charCodeAt(i);
+    const next = i + 1 < text.length ? text.charCodeAt(i + 1) : -1;
+    const pair = code >= 0xd800 && code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+    const units = pair ? 2 : 1;
+    const cost = pair ? 2 : code >= 0xd800 && code <= 0xdfff ? 6 : escapedUnit(code);
+    if (i - start + units > maxChars || json + cost > maxJsonChars) {
+      pieces.push(text.slice(start, i));
+      start = i;
+      json = 0;
+    }
+    json += cost;
+    i += units;
+  }
+  if (start < text.length) pieces.push(text.slice(start));
+  return pieces;
 }
 
 export function encodeFrame(frame: RunnerFrame | ServerFrame): string {

@@ -7,7 +7,10 @@ import {
   isServerSessionFrame,
   MACHINE_PROTOCOL_VERSION,
   MAX_MACHINE_FRAME_CHARS,
+  MAX_TEXT_CHARS,
+  MAX_TEXT_JSON_CHARS,
   MachineCloseCode,
+  splitText,
 } from "../src/machine/index.ts";
 
 const RUN = "7d3f2a50-6a1e-4c1b-9f0e-2b6f4c1d8a11";
@@ -154,5 +157,38 @@ describe("session frames", () => {
     if (!ack.ok || !interrupt.ok) throw new Error("fixtures must decode");
     expect(isServerSessionFrame(ack.frame)).toBe(false);
     expect(isServerSessionFrame(interrupt.frame)).toBe(true);
+  });
+});
+
+describe("splitText", () => {
+  const escaped = (text: string) => JSON.stringify(text).length - 2;
+
+  test("control characters are split by their escaped size, so every delta frame decodes", () => {
+    const text = "\u0001".repeat(MAX_TEXT_CHARS);
+    const pieces = splitText(text);
+    expect(pieces.join("")).toBe(text);
+    for (const piece of pieces) {
+      expect(escaped(piece)).toBeLessThanOrEqual(MAX_TEXT_JSON_CHARS);
+      expect(piece.length).toBeLessThanOrEqual(MAX_TEXT_CHARS);
+      expect(decodeRunnerFrame(session("delta", { offset: 0, text: piece })).ok).toBe(true);
+    }
+  });
+
+  test("never cuts a surrogate pair, and counts lone surrogates escaped", () => {
+    const text = "a😀".repeat(10);
+    const pieces = splitText(text, 4, 100);
+    expect(pieces.join("")).toBe(text);
+    for (const piece of pieces) {
+      const last = piece.charCodeAt(piece.length - 1);
+      expect(last >= 0xd800 && last <= 0xdbff).toBe(false);
+      expect(piece.length).toBeLessThanOrEqual(4);
+    }
+    expect(splitText("\ud800\ud800", 10, 6)).toEqual(["\ud800", "\ud800"]);
+    expect(splitText('""""', 10, 6)).toEqual(['"""', '"']);
+    expect(splitText("")).toEqual([]);
+  });
+
+  test("plain text within limits stays whole", () => {
+    expect(splitText("olá, mundo")).toEqual(["olá, mundo"]);
   });
 });

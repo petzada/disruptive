@@ -25,6 +25,28 @@ const code = (text: string) =>
     .filter((line) => !line.trimStart().startsWith("#"))
     .join("\n");
 
+describe("gemini settings file and pinned versions in the smoke", () => {
+  test("the settings file is root:root 0644, so the CLI does not skip it as insecure", () => {
+    expect(finalStage).toContain(
+      "COPY --chown=root:root --chmod=0644 apps/runner/image/gemini-system-settings.json /etc/gemini-cli/settings.json",
+    );
+    expect(code(smoke)).toContain('check_mode /etc/gemini-cli/settings.json "644 root root"');
+    expect(code(smoke)).toContain("GEMINI_TELEMETRY_ENABLED");
+  });
+
+  test("the smoke demands the versions pinned in the Dockerfile", () => {
+    for (const [env, arg] of [
+      ["DISRUPTIVE_EXPECT_CLAUDE_CODE", "CLAUDE_CODE_VERSION"],
+      ["DISRUPTIVE_EXPECT_GEMINI_CLI", "GEMINI_CLI_VERSION"],
+      ["DISRUPTIVE_EXPECT_AGENT_BROWSER", "AGENT_BROWSER_VERSION"],
+    ]) {
+      expect(finalStage).toContain(`${env}=\${${arg}}`);
+      expect(code(smoke)).toContain(`"$${env}"`);
+    }
+    expect(finalStage).toContain("DISRUPTIVE_EXPECT_BUN=1.4.5");
+  });
+});
+
 describe("runner image", () => {
   test("every base image and tool has an exact version", () => {
     const args = Object.fromEntries(

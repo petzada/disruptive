@@ -54,7 +54,8 @@ RUN npm install -g \
  && rm -rf /root/.npm /root/.cache /tmp/* /var/lib/apt/lists/*
 
 # Sem telemetria nem atualização automática nas CLIs. O Gemini CLI lê as configurações do sistema deste arquivo.
-COPY apps/runner/image/gemini-system-settings.json /etc/gemini-cli/settings.json
+# O arquivo precisa ser só de root (0644): gravável por grupo ou outros, a CLI o ignora com um aviso.
+COPY --chown=root:root --chmod=0644 apps/runner/image/gemini-system-settings.json /etc/gemini-cli/settings.json
 ENV GEMINI_CLI_SYSTEM_SETTINGS_PATH=/etc/gemini-cli/settings.json \
     GEMINI_TELEMETRY_ENABLED=false \
     DISABLE_AUTOUPDATER=1 \
@@ -73,6 +74,12 @@ RUN userdel --remove node \
 # O runner e o smoke ficam fora do volume, só leitura para o bot.
 COPY --from=build /repo/apps/runner/dist/ /opt/disruptive-runner/
 COPY --chmod=0555 apps/runner/image/smoke.sh /opt/disruptive-runner/smoke.sh
+
+# Versões que o smoke exige de cada CLI.
+ENV DISRUPTIVE_EXPECT_BUN=1.4.5 \
+    DISRUPTIVE_EXPECT_CLAUDE_CODE=${CLAUDE_CODE_VERSION} \
+    DISRUPTIVE_EXPECT_GEMINI_CLI=${GEMINI_CLI_VERSION} \
+    DISRUPTIVE_EXPECT_AGENT_BROWSER=${AGENT_BROWSER_VERSION}
 
 ENV HOME=/home/bot \
     NODE_ENV=production
