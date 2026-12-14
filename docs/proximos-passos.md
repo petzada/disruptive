@@ -2,7 +2,9 @@
 
 Estado em 14/12/2026. Atualize este arquivo quando um passo for feito.
 
-**Feito:** passo 2 (o token `UPDATER_GITHUB_TOKEN` existe). A **v0.1.3** saiu com ele: instaladores assinados e um `latest.json` que aponta para a API dos assets. Instale a v0.1.3 à mão uma vez, pelo seu navegador e fora do app do Claude ([release](https://github.com/petzada/disruptive/releases/tag/v0.1.3)). As versões seguintes chegam sozinhas.
+**Feito em 14/12:** o repositório ficou **público** (o histórico foi varrido antes: só tokens falsos de teste). O dono não quer proteção na `main` por enquanto. O reset da VPS Contabo `agentes` está **autorizado** (passo 6); falta só o dono entrar no painel da Contabo no Chrome, porque a chave SSH deste PC não é aceita no servidor.
+
+**Feito antes:** passo 2 (o token `UPDATER_GITHUB_TOKEN` existe). A **v0.1.3** saiu com ele: instaladores assinados e um `latest.json` que aponta para a API dos assets. Instale a v0.1.3 à mão uma vez, pelo seu navegador e fora do app do Claude ([release](https://github.com/petzada/disruptive/releases/tag/v0.1.3)). As versões seguintes chegam sozinhas.
 
 ## Onde estamos
 
