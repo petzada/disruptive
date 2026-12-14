@@ -1,0 +1,2 @@
+/** Machine channel between the bots-server and the runner (docs/contracts/bots-rpc.md §Canal de máquina). */
+export * from "./protocol.ts";

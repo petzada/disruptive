@@ -1,0 +1,308 @@
+/**
+ * Machine channel between the bots-server and the runner inside each bot's container (spec m2/03 §Criar a imagem
+ * e o protocolo reduzido; docs/contracts/bots-rpc.md §Canal de máquina).
+ *
+ * Reduced port of the agentes.chat machine protocol: one internal WebSocket at `/api/machines/connect`, a `hello`
+ * that authenticates the container instance, typed session commands only, cumulative acks per direction, heartbeat
+ * and resume from the last ack. There is no generic host command, no remote install, no desktop or VNC frame: a
+ * frame type that is not listed here fails to decode, and the peer closes the socket.
+ */
+
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+/** The only version this build speaks. A frame with any other `v` is refused before anything else is read. */
+export const MACHINE_PROTOCOL_VERSION = 1;
+
+/** Path of the internal socket. It is never routed through Serve or Funnel. */
+export const MACHINE_CONNECT_PATH = "/api/machines/connect";
+
+/** Heartbeat the runner assumes until `ready` says otherwise. */
+export const DEFAULT_HEARTBEAT_MS = 25_000;
+
+/** `ready` must arrive this long after the socket opens, or the runner drops the socket and dials again. */
+export const READY_TIMEOUT_MS = 10_000;
+
+/** Largest frame either side accepts (UTF-16 length of the raw text, a cheap upper bound before parsing). */
+export const MAX_MACHINE_FRAME_CHARS = 1024 * 1024;
+
+/** Largest text a single `message` or `delta` carries. */
+export const MAX_TEXT_CHARS = 256 * 1024;
+
+/**
+ * Largest JSON-escaped size of that text. A control character takes six characters once escaped (`\u0001`), so a text
+ * within `MAX_TEXT_CHARS` could still overflow `MAX_MACHINE_FRAME_CHARS`; `splitText` keeps each piece within both.
+ */
+export const MAX_TEXT_JSON_CHARS = 512 * 1024;
+
+/**
+ * Close codes of the machine socket. The first four are final for the runner process: dialing again with the same
+ * credential or build cannot succeed, so it exits and the launcher decides (new credential, new image or nothing).
+ */
+export const MachineCloseCode = {
+  /** The credential is unknown, expired or revoked. */
+  unauthenticated: 4401,
+  /** `ready` named another bot than the one this container was created for, or the server saw another instance. */
+  identityMismatch: 4403,
+  /** Another socket of the same instance took over. */
+  replaced: 4409,
+  /** The peer speaks another protocol version. */
+  versionMismatch: 4426,
+  /** A frame failed to decode, came out of order or broke the handshake. The runner dials again. */
+  protocolError: 4400,
+  /** The runner is stopping on purpose (SIGTERM). */
+  stopped: 4000,
+} as const;
+export type MachineCloseCode = (typeof MachineCloseCode)[keyof typeof MachineCloseCode];
+
+/** Close codes after which the runner must not dial again. */
+export const FINAL_CLOSE_CODES: ReadonlySet<number> = new Set([
+  MachineCloseCode.unauthenticated,
+  MachineCloseCode.identityMismatch,
+  MachineCloseCode.replaced,
+  MachineCloseCode.versionMismatch,
+]);
+
+// ---------------------------------------------------------------------------------------------------------------
+// Building blocks
+
+const Version = Schema.Literal(MACHINE_PROTOCOL_VERSION);
+
+/** Opaque UUID (contract conventions: "ids opacos UUID"). */
+export const MachineId = Schema.String.check(Schema.isUUID());
+
+/** A frame's position in its direction: a safe integer from 1. */
+export const Seq = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }));
+
+/** A cumulative ack: 0 means nothing received yet. */
+export const AckSeq = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }));
+
+/** Ids that come from a CLI (tool call ids, resume ids): short, printable, no spaces. */
+const OpaqueToken = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._:-]{1,200}$/));
+
+/** Tool names are plain identifiers; anything else is refused before the policy is even asked. */
+export const ToolName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_.-]{0,63}$/));
+
+/** Error codes are short machine codes, never provider text (contract: no provider text in errors). */
+export const FailureCode = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_]{0,63}$/));
+
+const Text = Schema.String.check(Schema.isMaxLength(MAX_TEXT_CHARS));
+const NonNegativeInt = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }));
+
+export const BrainKind = Schema.Literals(["claude", "acp", "api"]);
+export type BrainKind = typeof BrainKind.Type;
+
+export const Brain = Schema.Struct({
+  kind: BrainKind,
+  model: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+});
+export type Brain = typeof Brain.Type;
+
+/** How the server settled a `tool.request`. Only `allowed` carries a result. */
+export const ToolOutcome = Schema.Literals(["allowed", "denied", "failed", "expired"]);
+export type ToolOutcome = typeof ToolOutcome.Type;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Handshake and control frames (no seq: they are not part of the reliable stream)
+
+/** First frame of the runner. Never logged or stored by either side. */
+export const HelloFrame = Schema.Struct({
+  v: Version,
+  type: Schema.Literal("hello"),
+  instanceId: MachineId,
+  credential: Schema.String.check(Schema.isMinLength(16), Schema.isMaxLength(4096)),
+  /** Last server seq the runner processed: the server resends what comes after it. */
+  lastAck: AckSeq,
+});
+export type HelloFrame = typeof HelloFrame.Type;
+
+/** The server accepted `hello`. `botId` is checked by the runner against the bot it was created for. */
+export const ReadyFrame = Schema.Struct({
+  v: Version,
+  type: Schema.Literal("ready"),
+  botId: MachineId,
+  heartbeatMs: Schema.Int.check(Schema.isBetween({ minimum: 1_000, maximum: 120_000 })),
+});
+export type ReadyFrame = typeof ReadyFrame.Type;
+
+/** Cumulative ack: every frame up to `seq` in the other direction was processed. */
+export const AckFrame = Schema.Struct({ v: Version, type: Schema.Literal("ack"), seq: AckSeq });
+export type AckFrame = typeof AckFrame.Type;
+
+export const PingFrame = Schema.Struct({ v: Version, type: Schema.Literal("ping"), at: NonNegativeInt });
+export type PingFrame = typeof PingFrame.Type;
+
+export const PongFrame = Schema.Struct({ v: Version, type: Schema.Literal("pong"), at: NonNegativeInt });
+export type PongFrame = typeof PongFrame.Type;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Session frames: {v, id, seq, type, runId, sessionId, payload}
+
+const envelope = <T extends string, P extends Schema.Top>(type: T, payload: P) =>
+  Schema.Struct({
+    v: Version,
+    id: MachineId,
+    seq: Seq,
+    type: Schema.Literal(type),
+    runId: MachineId,
+    sessionId: MachineId,
+    payload,
+  });
+
+/** Server → runner: start (or resume) a CLI session for a run, inside one project. */
+export const SessionStartFrame = envelope(
+  "session.start",
+  Schema.Struct({
+    projectId: MachineId,
+    instructions: Text,
+    brain: Brain,
+    resumeId: Schema.optionalKey(OpaqueToken),
+  }),
+);
+
+/** Server → runner: a message of the owner for the running session. */
+export const MessageFrame = envelope("message", Schema.Struct({ messageId: MachineId, text: Text }));
+
+/** Server → runner: stop the run. Idempotent. */
+export const InterruptFrame = envelope("interrupt", Schema.Struct({}));
+
+/** Server → runner: the server's decision on a `tool.request`, by `callId`. */
+export const ToolResultFrame = envelope(
+  "tool.result",
+  Schema.Struct({ callId: OpaqueToken, outcome: ToolOutcome, result: Schema.optionalKey(Schema.Unknown) }),
+);
+
+/** Runner → server: more text of the answer. `offset` counts UTF-8 bytes already sent for this run. */
+export const DeltaFrame = envelope("delta", Schema.Struct({ offset: NonNegativeInt, text: Text }));
+
+/** Runner → server: the brain wants a tool. The server checks bot, project, turn and authorization again. */
+export const ToolRequestFrame = envelope(
+  "tool.request",
+  Schema.Struct({
+    callId: OpaqueToken,
+    name: ToolName,
+    args: Schema.Record(Schema.String, Schema.Unknown),
+  }),
+);
+
+/** Runner → server: tokens spent by a model call. */
+export const UsageFrame = envelope(
+  "usage",
+  Schema.Struct({
+    model: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+    inputTokens: NonNegativeInt,
+    outputTokens: NonNegativeInt,
+  }),
+);
+
+/** Runner → server: the run finished. `resumeId` lets the next turn resume the CLI session. */
+export const DoneFrame = envelope("done", Schema.Struct({ resumeId: Schema.optionalKey(OpaqueToken) }));
+
+/** Runner → server: the run failed, with a short code only. */
+export const FailedFrame = envelope("failed", Schema.Struct({ code: FailureCode }));
+
+export const ServerSessionFrame = Schema.Union([SessionStartFrame, MessageFrame, InterruptFrame, ToolResultFrame]);
+export type ServerSessionFrame = typeof ServerSessionFrame.Type;
+
+export const RunnerSessionFrame = Schema.Union([DeltaFrame, ToolRequestFrame, UsageFrame, DoneFrame, FailedFrame]);
+export type RunnerSessionFrame = typeof RunnerSessionFrame.Type;
+
+/** Everything the server may send to a runner. */
+export const ServerFrame = Schema.Union([ReadyFrame, AckFrame, PingFrame, ServerSessionFrame]);
+export type ServerFrame = typeof ServerFrame.Type;
+
+/** Everything a runner may send to the server. */
+export const RunnerFrame = Schema.Union([HelloFrame, AckFrame, PongFrame, RunnerSessionFrame]);
+export type RunnerFrame = typeof RunnerFrame.Type;
+
+/** Session frame types and their payloads, for building frames without repeating the envelope. */
+export type RunnerSessionType = RunnerSessionFrame["type"];
+export type RunnerPayload<T extends RunnerSessionType> = Extract<RunnerSessionFrame, { type: T }>["payload"];
+
+// ---------------------------------------------------------------------------------------------------------------
+// Decoding
+
+/** Why a raw frame was refused. Never carries the rejected value. */
+export type FrameRejection = "too_large" | "invalid_json" | "version_mismatch" | "invalid_frame";
+
+export type DecodeResult<T> =
+  | { readonly ok: true; readonly frame: T }
+  | { readonly ok: false; readonly reason: FrameRejection };
+
+/** Unknown keys are an error, not silently dropped: input outside the contract fails before any effect. */
+const strict = { onExcessProperty: "error" } as const;
+const decodeServer = Schema.decodeUnknownOption(ServerFrame, strict);
+const decodeRunner = Schema.decodeUnknownOption(RunnerFrame, strict);
+
+function decodeWith<T>(raw: string, decode: (input: unknown) => Option.Option<T>): DecodeResult<T> {
+  if (raw.length > MAX_MACHINE_FRAME_CHARS) return { ok: false, reason: "too_large" };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, reason: "invalid_json" };
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+    return { ok: false, reason: "invalid_frame" };
+  if ((parsed as { v?: unknown }).v !== MACHINE_PROTOCOL_VERSION) return { ok: false, reason: "version_mismatch" };
+  const decoded = decode(parsed);
+  return Option.isSome(decoded) ? { ok: true, frame: decoded.value } : { ok: false, reason: "invalid_frame" };
+}
+
+/** Decodes a frame the runner received. */
+export function decodeServerFrame(raw: string): DecodeResult<ServerFrame> {
+  return decodeWith<ServerFrame>(raw, decodeServer);
+}
+
+/** Decodes a frame the server received. */
+export function decodeRunnerFrame(raw: string): DecodeResult<RunnerFrame> {
+  return decodeWith<RunnerFrame>(raw, decodeRunner);
+}
+
+/** Session frames are the ones bound to a run: they carry `seq` and are acknowledged (an `ack` carries `seq` too). */
+export function isServerSessionFrame(frame: ServerFrame): frame is ServerSessionFrame {
+  return "runId" in frame;
+}
+
+export function isRunnerSessionFrame(frame: RunnerFrame): frame is RunnerSessionFrame {
+  return "runId" in frame;
+}
+
+/** Characters one UTF-16 unit takes inside a JSON string (`JSON.stringify` escaping; lone surrogates as `\uXXXX`). */
+function escapedUnit(code: number): number {
+  if (code === 0x22 || code === 0x5c) return 2;
+  if (code < 0x20) return code === 0x08 || code === 0x09 || code === 0x0a || code === 0x0c || code === 0x0d ? 2 : 6;
+  return 1;
+}
+
+/**
+ * Splits text into pieces that each fit a frame: at most `maxChars` UTF-16 units and `maxJsonChars` once escaped, never
+ * cutting a surrogate pair. A lone surrogate counts as its escaped form. Empty text gives no piece.
+ */
+export function splitText(text: string, maxChars = MAX_TEXT_CHARS, maxJsonChars = MAX_TEXT_JSON_CHARS): string[] {
+  if (maxChars < 2 || maxJsonChars < 6) throw new RangeError("piece limits too small");
+  const pieces: string[] = [];
+  let start = 0;
+  let json = 0;
+  let i = 0;
+  while (i < text.length) {
+    const code = text.charCodeAt(i);
+    const next = i + 1 < text.length ? text.charCodeAt(i + 1) : -1;
+    const pair = code >= 0xd800 && code <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+    const units = pair ? 2 : 1;
+    const cost = pair ? 2 : code >= 0xd800 && code <= 0xdfff ? 6 : escapedUnit(code);
+    if (i - start + units > maxChars || json + cost > maxJsonChars) {
+      pieces.push(text.slice(start, i));
+      start = i;
+      json = 0;
+    }
+    json += cost;
+    i += units;
+  }
+  if (start < text.length) pieces.push(text.slice(start));
+  return pieces;
+}
+
+export function encodeFrame(frame: RunnerFrame | ServerFrame): string {
+  return JSON.stringify(frame);
+}
