@@ -1,0 +1,14 @@
+# Contexto da imagem do bots-server (o build parte da raiz do repositório).
+.git
+**/node_modules
+**/dist
+**/target
+**/.env
+**/.env.*
+**/*.key
+**/*.pem
+reference
+spikes
+design
+docs
+apps/desktop/src-tauri
