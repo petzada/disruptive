@@ -10,6 +10,7 @@ O PC e a VPS se falam pela Tailscale. Os bots nunca trabalham no PC. Visão e ar
 ## Para implementar (leia nesta ordem)
 1. [`../CLAUDE.md`](../CLAUDE.md): regras do repositório.
 2. [`roadmap.md`](roadmap.md): marcos M0 a M5 e épicos.
+3. [`proximos-passos.md`](proximos-passos.md): o que falta, em ordem, com os passos manuais do dono e os links.
 3. `adr/`: decisões de arquitetura (o que vale):
 
 | ADR | Tema |
