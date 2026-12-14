@@ -26,6 +26,10 @@ ENV NODE_ENV=production \
     MACHINE_PORT=3100
 # Arquivos do root e só leitura para o usuário do processo.
 COPY --from=build /out/machine/ ./
+# Estado desejado dos bots (só ids e flags), no volume próprio da entrada. Existir com dono bun faz o volume vazio
+# herdar essas permissões no primeiro uso.
+RUN mkdir -p /var/lib/disruptive-machine && chown bun:bun /var/lib/disruptive-machine \
+ && chmod 0700 /var/lib/disruptive-machine
 USER bun
 EXPOSE 3100
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \

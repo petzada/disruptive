@@ -3,11 +3,14 @@ import { describe, expect, test } from "bun:test";
 import type { LauncherInstance } from "./contracts.ts";
 import { createControlHandler } from "./control.ts";
 import { CredentialStore } from "./credentials.ts";
+import { memoryDesiredState } from "./desired.ts";
 import { type LauncherApi, LauncherClient, LauncherError } from "./launcher-client.ts";
 import { MachineSupervisor, type SocketControl, SupervisorError } from "./supervisor.ts";
 
 const BOT = "5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9";
 const OTHER = "0c9e8b7a-1d2e-4f30-8a4b-5c6d7e8f9a0b";
+const INSTANCE = "7d3f2a50-6a1e-4c1b-9f0e-2b6f4c1d8a11";
+const noSockets: SocketControl = { close: () => {}, connected: () => false };
 
 /** A launcher that keeps one container per bot, like the real one, with an await at every call. */
 class FakeLauncher implements LauncherApi {
@@ -159,16 +162,14 @@ describe("reconciliação", () => {
     expect(launcher.running.has(OTHER)).toBe(false);
   });
 
-  test("container parado e desconhecido é limpo", async () => {
-    const { launcher, supervisor } = setup();
-    launcher.running.set(OTHER, {
-      botId: OTHER,
-      instanceId: "7d3f2a50-6a1e-4c1b-9f0e-2b6f4c1d8a11",
-      state: "stopped",
-      exitCode: 0,
-    });
+  test("container parado de bot parado de propósito é limpo, sem voltar", async () => {
+    const desired = memoryDesiredState(new Map([[OTHER, false]]));
+    const launcher = new FakeLauncher();
+    const supervisor = new MachineSupervisor(launcher, new CredentialStore(), noSockets, () => {}, desired);
+    launcher.running.set(OTHER, { botId: OTHER, instanceId: INSTANCE, state: "stopped", exitCode: 0 });
     await supervisor.reconcile();
     expect(launcher.running.has(OTHER)).toBe(false);
+    expect(launcher.starts).toBe(0);
   });
 
   test("launcher fora do ar: reconciliação não derruba nada", async () => {
@@ -227,5 +228,83 @@ describe("controle local", () => {
     for (const bad of [{ op: "exec", botId: BOT }, { op: "start" }, { op: "start", botId: BOT, image: "x" }, []]) {
       expect((await call(bad)).status).toBe(400);
     }
+  });
+});
+
+describe("correção 1: queda da entrada de máquina", () => {
+  /** Uma "queda": novo supervisor, store vazio, mesmo launcher e mesmo volume de estado. */
+  const restart = (launcher: FakeLauncher, desired: ReturnType<typeof memoryDesiredState>) => {
+    const store = new CredentialStore();
+    return { store, supervisor: new MachineSupervisor(launcher, store, noSockets, () => {}, desired) };
+  };
+
+  test("runners que já saíram com 2 (credencial perdida) voltam com credencial nova", async () => {
+    const desired = memoryDesiredState();
+    const launcher = new FakeLauncher();
+    const first = new MachineSupervisor(launcher, new CredentialStore(), noSockets, () => {}, desired);
+    const a = await first.start(BOT);
+    const b = await first.start(OTHER);
+    // A entrada caiu; os runners tentaram o hello antigo, foram recusados e saíram com 2.
+    for (const [bot, status] of [
+      [BOT, a],
+      [OTHER, b],
+    ] as const)
+      launcher.running.set(bot, { botId: bot, instanceId: status.instanceId as string, state: "stopped", exitCode: 2 });
+    const next = restart(launcher, desired);
+    expect(next.supervisor.reconciled).toBe(false);
+    await next.supervisor.reconcile();
+    expect(next.supervisor.reconciled).toBe(true);
+    for (const [bot, status] of [
+      [BOT, a],
+      [OTHER, b],
+    ] as const) {
+      expect(launcher.running.get(bot)).toMatchObject({ state: "running" });
+      expect(next.supervisor.status(bot).instanceId).not.toBe(status.instanceId);
+    }
+  });
+
+  test("também sem o registro: container parado sem dono é adotado (só stop explícito remove container)", async () => {
+    const launcher = new FakeLauncher();
+    launcher.running.set(BOT, { botId: BOT, instanceId: INSTANCE, state: "stopped", exitCode: 2 });
+    const desired = memoryDesiredState();
+    const { supervisor } = restart(launcher, desired);
+    await supervisor.reconcile();
+    expect(launcher.running.get(BOT)).toMatchObject({ state: "running" });
+    expect(desired.saved.get(BOT)).toBe(true);
+  });
+
+  test("stop explícito sobrevive à queda e não ressuscita", async () => {
+    const desired = memoryDesiredState();
+    const launcher = new FakeLauncher();
+    const first = new MachineSupervisor(launcher, new CredentialStore(), noSockets, () => {}, desired);
+    await first.start(BOT);
+    await first.stop(BOT);
+    expect(desired.saved.get(BOT)).toBe(false);
+    // Mesmo que um container tenha ficado (queda no meio do stop), o registro manda.
+    launcher.running.set(BOT, { botId: BOT, instanceId: INSTANCE, state: "running", address: "172.30.0.2" });
+    const { supervisor } = restart(launcher, desired);
+    await supervisor.reconcile();
+    expect(launcher.running.has(BOT)).toBe(false);
+    expect(supervisor.status(BOT).desired).toBe("stopped");
+  });
+
+  test("a credencial antiga nunca volta a valer depois da queda", async () => {
+    const desired = memoryDesiredState();
+    const launcher = new FakeLauncher();
+    const first = new MachineSupervisor(launcher, new CredentialStore(), noSockets, () => {}, desired);
+    const before = await first.start(BOT);
+    const oldCredential = launcher.credentials.get(before.instanceId as string) as string;
+    const next = restart(launcher, desired);
+    await next.supervisor.reconcile();
+    expect(next.store.verify(before.instanceId as string, oldCredential)).toEqual({ ok: false, reason: "unknown" });
+  });
+
+  test("registro que não grava: o bot não é tocado", async () => {
+    const desired = memoryDesiredState();
+    desired.failSave = true;
+    const launcher = new FakeLauncher();
+    const supervisor = new MachineSupervisor(launcher, new CredentialStore(), noSockets, () => {}, desired);
+    expect(await codeOf(supervisor.start(BOT))).toBe("state_unavailable");
+    expect(launcher.starts).toBe(0);
   });
 });

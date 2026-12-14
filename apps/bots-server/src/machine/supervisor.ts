@@ -13,6 +13,7 @@
  */
 import type { LauncherInstance } from "./contracts.ts";
 import type { CredentialStore } from "./credentials.ts";
+import { type DesiredState, memoryDesiredState } from "./desired.ts";
 import { type LauncherApi, type LauncherCallError, LauncherError } from "./launcher-client.ts";
 
 export type MachineLogger = (
@@ -37,7 +38,7 @@ export interface BotStatus {
 }
 
 export class SupervisorError extends Error {
-  constructor(readonly code: LauncherCallError | "invalid_bot") {
+  constructor(readonly code: LauncherCallError | "invalid_bot" | "state_unavailable") {
     super(`supervisor: ${code}`);
     this.name = "SupervisorError";
   }
@@ -62,16 +63,52 @@ class KeyedLock {
 }
 
 export class MachineSupervisor {
-  private readonly desired = new Map<string, boolean>();
+  private readonly desired: Map<string, boolean>;
   private readonly current = new Map<string, string>();
   private readonly lock = new KeyedLock();
+  private reconciledOnce = false;
 
+  /**
+   * `desiredState` is read once here. If it cannot be read the supervisor starts with no wishes: bots found running or
+   * exited are then adopted, since only an explicit stop removes a container.
+   */
   constructor(
     private readonly launcher: LauncherApi,
     private readonly store: CredentialStore,
     private readonly sockets: SocketControl,
     private readonly log: MachineLogger = () => {},
-  ) {}
+    private readonly desiredState: DesiredState = memoryDesiredState(),
+  ) {
+    let loaded = new Map<string, boolean>();
+    try {
+      loaded = desiredState.load();
+    } catch {
+      log("error", "desired state unreadable; adopting what runs");
+    }
+    this.desired = loaded;
+  }
+
+  /**
+   * True once a reconcile reached the launcher. Before that, a `hello` with an unknown credential is a runner of the
+   * previous process: it is told to try again (non-final) instead of being refused for good.
+   */
+  get reconciled(): boolean {
+    return this.reconciledOnce;
+  }
+
+  /** Records the wish before acting on it; a bot whose wish cannot be recorded is not touched. */
+  private wish(botId: string, run: boolean): void {
+    if (this.desired.get(botId) === run) return;
+    const next = new Map(this.desired);
+    next.set(botId, run);
+    try {
+      this.desiredState.save(next);
+    } catch {
+      this.log("error", "desired state not saved", { botId });
+      throw new SupervisorError("state_unavailable");
+    }
+    this.desired.set(botId, run);
+  }
 
   private check(botId: string): void {
     if (!UUID.test(botId)) throw new SupervisorError("invalid_bot");
@@ -81,7 +118,7 @@ export class MachineSupervisor {
   start(botId: string): Promise<BotStatus> {
     this.check(botId);
     return this.lock.run(botId, async () => {
-      this.desired.set(botId, true);
+      this.wish(botId, true);
       const instanceId = this.current.get(botId);
       const record = instanceId ? this.store.get(instanceId) : undefined;
       if (record?.state !== "active") await this.launch(botId);
@@ -92,7 +129,7 @@ export class MachineSupervisor {
   stop(botId: string): Promise<BotStatus> {
     this.check(botId);
     return this.lock.run(botId, async () => {
-      this.desired.set(botId, false);
+      this.wish(botId, false);
       this.retire(botId);
       await this.call(() => this.launcher.stop(botId));
       return this.statusOf(botId);
@@ -115,13 +152,14 @@ export class MachineSupervisor {
     return this.statusOf(botId);
   }
 
-  async reconcile(): Promise<void> {
+  /** Returns false when the launcher could not be reached (nothing was decided). */
+  async reconcile(): Promise<boolean> {
     let instances: readonly LauncherInstance[];
     try {
       instances = await this.launcher.list();
     } catch (error) {
       this.log("warn", "reconcile: launcher unavailable", { code: codeOf(error) });
-      return;
+      return false;
     }
     const seen = new Map<string, LauncherInstance>();
     for (const instance of instances) seen.set(instance.botId, instance);
@@ -138,15 +176,19 @@ export class MachineSupervisor {
         })
         .catch((error: unknown) => this.log("warn", "reconcile of a bot failed", { botId, code: codeOf(error) }));
     }
+    this.reconciledOnce = true;
+    return true;
   }
 
   private async reconcileBot(botId: string, seen: LauncherInstance | undefined): Promise<void> {
     const known = this.current.get(botId);
-    if (seen && seen.instanceId === known && seen.state === "running") return;
-    if (seen && seen.instanceId !== known && seen.state === "running" && this.desired.get(botId) !== false) {
-      // A container this process does not know: it restarted and lost the credentials. Adopt it with a new one.
-      this.log("info", "adopting a running bot with a new credential", { botId });
-      this.desired.set(botId, true);
+    if (seen && seen.instanceId === known && seen.state === "running" && this.desired.get(botId)) return;
+    if (seen && seen.instanceId !== known && !this.desired.has(botId)) {
+      // A container with no recorded wish (the record was lost). Only an explicit stop removes a container, so it was
+      // meant to run: adopt it with a new credential, also when its runner already exited (for example with 2, after
+      // its credential vanished with the previous process).
+      this.log("info", "adopting a bot with a new credential", { botId, state: seen.state });
+      this.wish(botId, true);
     }
     if (this.desired.get(botId)) {
       if (seen?.state === "stopped")
@@ -211,7 +253,7 @@ export class MachineSupervisor {
   }
 }
 
-function codeOf(error: unknown): LauncherCallError {
+function codeOf(error: unknown): LauncherCallError | "state_unavailable" {
   if (error instanceof LauncherError) return error.code;
   if (error instanceof SupervisorError && error.code !== "invalid_bot") return error.code;
   return "launcher_unreachable";

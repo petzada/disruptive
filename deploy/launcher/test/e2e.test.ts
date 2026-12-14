@@ -68,7 +68,7 @@ describe("entrada de máquina + launcher", () => {
     const { store, supervisor } = newSupervisor();
     await expect(supervisor.start(BOT)).rejects.toMatchObject({ code: "proxy_unavailable" });
     expect(docker.botContainers(BOT)).toHaveLength(0);
-    expect(files.list()).toEqual([]);
+    expect(files.ids()).toEqual([]);
     expect(store.revokeBot(BOT)).toEqual([]);
   });
 
@@ -81,7 +81,7 @@ describe("entrada de máquina + launcher", () => {
     expect(after.state).toBe("running");
     expect(after.instanceId).not.toBe(before.instanceId);
     expect(docker.botContainers(BOT)).toHaveLength(1);
-    expect(files.list()).toEqual([after.instanceId as string]);
+    expect(files.ids()).toEqual([after.instanceId as string]);
   });
 
   test("queda do launcher com container perdido: rede órfã some e o bot volta isolado", async () => {

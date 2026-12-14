@@ -23,6 +23,8 @@ import {
   type ContainerInfo,
   CREDENTIAL_TARGET,
   type Docker,
+  isPrivateAddressing,
+  isPrivateIpv4,
   Label,
   type NetworkInfo,
   Role,
@@ -160,7 +162,7 @@ export class Launcher {
       const same = existing.find((c) => c.labels[Label.instance] === instanceId && c.running);
       if (same && existing.length === 1 && this.isolated(same, botId, instanceId)) {
         const network = await this.step(() => this.docker.network(botNetworkName(botId)));
-        if (network && this.networkOk(network, botId, [proxy.id, machine.id, same.id])) {
+        if (network && this.networkOk(network, botId, [proxy.id, machine.id, same.id]) && this.addressOk(same, botId)) {
           const instance = this.instanceOf(same);
           if (instance) return instance;
         }
@@ -178,7 +180,7 @@ export class Launcher {
       }
       await this.ensureVolume(botId);
 
-      const credentialFile = this.files.write(instanceId, credential);
+      const credentialFile = this.files.write(botId, instanceId, credential);
       let id: string;
       try {
         id = await this.step(() =>
@@ -193,17 +195,25 @@ export class Launcher {
           }),
         );
       } catch (error) {
-        this.files.remove(instanceId);
+        this.files.remove(botId, instanceId);
         // A failed `run` may still leave a created container behind.
         for (const c of await this.botContainers(botId).catch(() => [])) await this.removeContainer(c).catch(() => {});
         throw error;
       }
 
       const [started] = (await this.botContainers(botId)).filter((c) => c.id === id);
-      if (!started || !this.isolated(started, botId, instanceId)) {
+      const after = await this.step(() => this.docker.network(network.name));
+      const expected = started?.running ? [proxy.id, machine.id, started.id] : [proxy.id, machine.id];
+      if (
+        !started ||
+        !this.isolated(started, botId, instanceId) ||
+        !after ||
+        !this.networkOk(after, botId, expected) ||
+        (started.running && !this.addressOk(started, botId))
+      ) {
         this.log("error", "bot container failed the isolation check; removed", { botId });
         if (started) await this.removeContainer(started);
-        else this.files.remove(instanceId);
+        else this.files.remove(botId, instanceId);
         throw new LauncherFailure("isolation_failed");
       }
       const instance = this.instanceOf(started);
@@ -224,18 +234,18 @@ export class Launcher {
   }
 
   /**
-   * Brings Docker back in line after a crash of anything (launcher, proxy, machine entry, a container):
-   * - a bot network without its bot is removed; a bot without its network, or on any other network, is removed;
-   * - the proxy and the machine entry are attached again to every bot network (a recreated proxy lost them);
-   * - a foreign member of a bot network is disconnected;
-   * - credential files without a container are deleted.
+   * Brings Docker back in line after a crash of anything (launcher, proxy, machine entry, a container). Every bot is
+   * read again and fixed under its own lock, so a start running at the same time is never undone:
+   * - a bot network without its bot is removed; a bot whose network is missing, not internal or not private is removed;
+   * - a bot container that is not exactly what `start` creates (limits, user, mounts, one network) is removed;
+   * - the proxy and the machine entry are attached again to every bot network (a recreated proxy lost them), and a
+   *   foreign member is disconnected; a network that still has someone else afterwards loses its bot;
+   * - credential files of the bot without a container are deleted.
    */
   async reconcile(): Promise<void> {
-    const proxy = await this.proxy().catch(() => undefined);
-    const machine = await this.machine().catch(() => undefined);
     const containers = await this.step(() => this.docker.containers(this.scoped({ [Label.role]: Role.bot })));
     const networks = await this.step(() => this.docker.networks(this.scoped()));
-    const botIds = new Set<string>();
+    const botIds = new Set<string>(this.files.bots());
     for (const c of containers) {
       const id = c.labels[Label.bot] ?? "";
       if (UUID.test(id)) botIds.add(id);
@@ -244,42 +254,9 @@ export class Launcher {
       const id = n.labels[Label.bot] ?? "";
       if (UUID.test(id) && n.name === botNetworkName(id)) botIds.add(id);
     }
-
     for (const botId of botIds) {
       await this.lock
-        .run(botId, async () => {
-          const network = await this.step(() => this.docker.network(botNetworkName(botId)));
-          const own = network && network.labels[Label.scope] === this.settings.scope ? network : undefined;
-          const bots = await this.botContainers(botId);
-          if (bots.length === 0) {
-            if (own) await this.teardownNetwork(own);
-            return;
-          }
-          if (!own?.internal || own.labels[Label.bot] !== botId) {
-            this.log("warn", "bot without its isolated network; removed", { botId });
-            for (const c of bots) await this.removeContainer(c);
-            return;
-          }
-          for (const c of bots) {
-            const nets = Object.keys(c.networks);
-            const onlyOwn = nets.length === 0 || (nets.length === 1 && nets[0] === own.name);
-            if (!onlyOwn || bots.length > 1) {
-              this.log("warn", "bot container outside its isolation; removed", { botId });
-              await this.removeContainer(c);
-            }
-          }
-          if (proxy) await this.attach(own.name, proxy, PROXY_ALIAS);
-          if (machine) await this.attach(own.name, machine, MACHINE_ALIAS);
-          const fresh = await this.step(() => this.docker.network(own.name));
-          if (fresh) {
-            const allowed = new Set([proxy?.id, machine?.id, ...bots.map((c) => c.id)]);
-            for (const member of fresh.containers) {
-              if (allowed.has(member)) continue;
-              this.log("warn", "foreign container on a bot network; disconnected", { botId });
-              await this.step(() => this.docker.disconnect(own.name, member));
-            }
-          }
-        })
+        .run(botId, () => this.reconcileBot(botId))
         .catch((error: unknown) => {
           this.log("error", "reconcile of a bot failed", {
             botId,
@@ -287,9 +264,57 @@ export class Launcher {
           });
         });
     }
+  }
 
-    const live = new Set(containers.map((c) => c.labels[Label.instance]));
-    for (const instanceId of this.files.list()) if (!live.has(instanceId)) this.files.remove(instanceId);
+  private async reconcileBot(botId: string): Promise<void> {
+    const proxy = await this.proxy().catch(() => undefined);
+    const machine = await this.machine().catch(() => undefined);
+    const network = await this.step(() => this.docker.network(botNetworkName(botId)));
+    const own = network && network.labels[Label.scope] === this.settings.scope ? network : undefined;
+    let bots = await this.botContainers(botId);
+
+    if (bots.length > 0 && (!own || !this.networkIsolated(own, botId))) {
+      this.log("warn", "bot without its isolated network; removed", { botId });
+      for (const c of bots) await this.removeContainer(c);
+      bots = [];
+    }
+    const kept: ContainerInfo[] = [];
+    for (const c of bots) {
+      const ok =
+        bots.length === 1 &&
+        this.isolated(c, botId, c.labels[Label.instance] ?? "") &&
+        (!c.running || this.addressOk(c, botId));
+      if (ok) kept.push(c);
+      else {
+        this.log("warn", "bot container outside its isolation; removed", { botId });
+        await this.removeContainer(c);
+      }
+    }
+    bots = kept;
+
+    if (bots.length === 0) {
+      if (own) await this.teardownNetwork(own);
+    } else if (own) {
+      if (proxy) await this.attach(own.name, proxy, PROXY_ALIAS);
+      if (machine) await this.attach(own.name, machine, MACHINE_ALIAS);
+      const allowed = new Set([proxy?.id, machine?.id, ...bots.map((c) => c.id)]);
+      const fresh = await this.step(() => this.docker.network(own.name));
+      for (const member of fresh?.containers ?? []) {
+        if (allowed.has(member)) continue;
+        this.log("warn", "foreign container on a bot network; disconnected", { botId });
+        await this.step(() => this.docker.disconnect(own.name, member));
+      }
+      const final = await this.step(() => this.docker.network(own.name));
+      if (!final || !this.networkIsolated(final, botId) || final.containers.some((id) => !allowed.has(id))) {
+        this.log("warn", "bot network could not be isolated; bot removed", { botId });
+        for (const c of bots) await this.removeContainer(c);
+        bots = [];
+      }
+    }
+
+    // Only this bot's files, read under its lock: a file written by a concurrent start is never seen here early.
+    const live = new Set(bots.map((c) => c.labels[Label.instance]));
+    for (const instanceId of this.files.list(botId)) if (!live.has(instanceId)) this.files.remove(botId, instanceId);
   }
 
   private runnerEnv(botId: string, instanceId: string): Record<string, string> {
@@ -346,14 +371,26 @@ export class Launcher {
     );
   }
 
-  private networkOk(network: NetworkInfo, botId: string, allowed: readonly string[]): boolean {
-    const set = new Set(allowed);
+  /** An isolated network of this bot (internal, private addressing, our labels). */
+  private networkIsolated(network: NetworkInfo, botId: string): boolean {
     return (
       network.internal &&
+      isPrivateAddressing(network.subnets) &&
       network.labels[Label.scope] === this.settings.scope &&
-      network.labels[Label.bot] === botId &&
-      network.containers.every((id) => set.has(id))
+      network.labels[Label.bot] === botId
     );
+  }
+
+  /** Isolated, and its members are exactly `expected`: every one present, nobody else. */
+  private networkOk(network: NetworkInfo, botId: string, expected: readonly string[]): boolean {
+    const want = new Set(expected);
+    const have = new Set(network.containers);
+    return this.networkIsolated(network, botId) && have.size === want.size && [...want].every((id) => have.has(id));
+  }
+
+  /** The running container's address on its network is private. */
+  private addressOk(c: ContainerInfo, botId: string): boolean {
+    return isPrivateIpv4(c.networks[botNetworkName(botId)]?.ip ?? "");
   }
 
   private async ensureNetwork(botId: string): Promise<NetworkInfo> {
@@ -363,11 +400,7 @@ export class Launcher {
       await this.step(() => this.docker.createNetwork(name, this.scoped({ [Label.bot]: botId })));
       network = await this.step(() => this.docker.network(name));
     }
-    if (
-      !network?.internal ||
-      network.labels[Label.scope] !== this.settings.scope ||
-      network.labels[Label.bot] !== botId
-    ) {
+    if (!network || !this.networkIsolated(network, botId)) {
       this.log("error", "bot network is not an isolated network of this scope", { botId });
       throw new LauncherFailure("isolation_failed");
     }
@@ -401,7 +434,8 @@ export class Launcher {
 
   private async removeContainer(c: ContainerInfo): Promise<void> {
     await this.step(() => this.docker.remove(c.id));
+    const botId = c.labels[Label.bot];
     const instanceId = c.labels[Label.instance];
-    if (instanceId && UUID.test(instanceId)) this.files.remove(instanceId);
+    if (botId && instanceId && UUID.test(botId) && UUID.test(instanceId)) this.files.remove(botId, instanceId);
   }
 }

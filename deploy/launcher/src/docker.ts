@@ -78,6 +78,8 @@ export interface NetworkInfo {
   readonly labels: Readonly<Record<string, string>>;
   /** Containers attached now, by id. */
   readonly containers: readonly string[];
+  /** IPAM subnets (CIDR) of the network. */
+  readonly subnets: readonly string[];
 }
 
 export interface RunSpec {
@@ -275,7 +277,64 @@ export function parseNetwork(raw: unknown): NetworkInfo {
     internal: n.Internal === true,
     labels: labelsOf(n.Labels),
     containers: Object.keys(obj(n.Containers)),
+    subnets: (Array.isArray(obj(n.IPAM).Config) ? (obj(n.IPAM).Config as unknown[]) : [])
+      .map((c) => str(obj(c).Subnet))
+      .filter((s) => s.length > 0),
   };
+}
+
+const ipv4 = (text: string): number | undefined => {
+  const parts = text.split(".");
+  if (parts.length !== 4) return undefined;
+  let value = 0;
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part) || Number(part) > 255) return undefined;
+    value = value * 256 + Number(part);
+  }
+  return value;
+};
+
+const inRange = (address: number, base: string, bits: number) => {
+  const start = ipv4(base) as number;
+  const size = 2 ** (32 - bits);
+  return address >= start && address < start + size;
+};
+
+/** An IPv4 address in 10/8, 172.16/12 or 192.168/16 (where Docker's default pools live). */
+export function isPrivateIpv4(address: string): boolean {
+  const value = ipv4(address);
+  if (value === undefined) return false;
+  return inRange(value, "10.0.0.0", 8) || inRange(value, "172.16.0.0", 12) || inRange(value, "192.168.0.0", 16);
+}
+
+/**
+ * A bot network's addressing is private (deploy/egress/README.md item 6): at least one subnet, every IPv4 subnet whole
+ * inside a private range and every IPv6 subnet inside fc00::/7 (ULA). A public range would be reachable by the proxy.
+ */
+export function isPrivateAddressing(subnets: readonly string[]): boolean {
+  if (subnets.length === 0) return false;
+  return subnets.every((subnet) => {
+    const [base = "", rawBits = ""] = subnet.split("/");
+    const bits = Number(rawBits);
+    if (!/^\d{1,3}$/.test(rawBits)) return false;
+    if (base.includes(":")) return bits >= 7 && bits <= 128 && /^f[cd][0-9a-f]{0,2}:/i.test(base);
+    const start = ipv4(base);
+    if (start === undefined || bits < 8 || bits > 32) return false;
+    const last = start + 2 ** (32 - bits) - 1;
+    const lastText = [24, 16, 8, 0].map((s) => Math.floor(last / 2 ** s) % 256).join(".");
+    return sameRange(base, lastText);
+  });
+}
+
+function sameRange(a: string, b: string): boolean {
+  const ranges: Array<[string, number]> = [
+    ["10.0.0.0", 8],
+    ["172.16.0.0", 12],
+    ["192.168.0.0", 16],
+  ];
+  const va = ipv4(a) as number;
+  const vb = ipv4(b) as number;
+  return ranges.some(([base, bits]) => inRange(va, base, bits) && inRange(vb, base, bits));
 }
 
 // ---------------------------------------------------------------------------------------------------------------

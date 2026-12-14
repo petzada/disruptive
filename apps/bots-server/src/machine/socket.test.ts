@@ -16,7 +16,9 @@ afterEach(() => {
   stopCurrent = undefined;
 });
 
-async function start(options: { heartbeatMs?: number; helloTimeoutMs?: number; pendingWaitMs?: number } = {}) {
+async function start(
+  options: { heartbeatMs?: number; helloTimeoutMs?: number; pendingWaitMs?: number; reconciled?: () => boolean } = {},
+) {
   const store = new CredentialStore();
   const frames: unknown[] = [];
   const logs: string[] = [];
@@ -27,6 +29,7 @@ async function start(options: { heartbeatMs?: number; helloTimeoutMs?: number; p
     pendingWaitMs: options.pendingWaitMs ?? 300,
     log: (l, m, f) => logs.push(JSON.stringify({ l, m, ...f })),
     onRunnerFrame: (botId, frame) => frames.push({ botId, frame }),
+    ...(options.reconciled ? { reconciled: options.reconciled } : {}),
   });
   const server = Bun.serve<MachineSocketData>({
     port: 0,
@@ -278,4 +281,35 @@ describe("depois do ready", () => {
 test("endereço IPv4 mapeado em IPv6 é o mesmo endereço", () => {
   expect(normalizeAddress("::ffff:172.20.0.3")).toBe("172.20.0.3");
   expect(normalizeAddress("172.20.0.3")).toBe("172.20.0.3");
+});
+
+describe("correção 1: antes da primeira reconciliação", () => {
+  test("credencial desconhecida recebe 'tente de novo' (não final); depois, 4401", async () => {
+    let reconciled = false;
+    const h = await start({ reconciled: () => reconciled });
+    const old = { instanceId: "7d3f2a50-6a1e-4c1b-9f0e-2b6f4c1d8a11", credential: "o".repeat(43) };
+    const early = await connect(h.url);
+    early.ws.send(hello(old.instanceId, old.credential));
+    expect(await early.closed).toBe(1013);
+    expect(early.messages).toEqual([]);
+    reconciled = true;
+    const late = await connect(h.url);
+    late.ws.send(hello(old.instanceId, old.credential));
+    expect(await late.closed).toBe(4401);
+  });
+
+  test("o portão não afrouxa nada: identidade trocada continua 4403 e revogada continua 4401", async () => {
+    const h = await start({ reconciled: () => false });
+    const a = h.store.issue(BOT);
+    const b = h.store.issue(BOT);
+    h.store.activate(a.instanceId, "127.0.0.1");
+    h.store.activate(b.instanceId, "127.0.0.1");
+    const swapped = await connect(h.url);
+    swapped.ws.send(hello(b.instanceId, a.credential));
+    expect(await swapped.closed).toBe(4403);
+    h.store.revoke(a.instanceId);
+    const revoked = await connect(h.url);
+    revoked.ws.send(hello(a.instanceId, a.credential));
+    expect(await revoked.closed).toBe(4401);
+  });
 });

@@ -14,6 +14,7 @@ export interface MachineConfig {
   readonly heartbeatMs: number;
   readonly reconcileMs: number;
   readonly credentialTtlMs: number;
+  readonly stateFile: string;
 }
 
 export class MachineConfigError extends Error {
@@ -49,5 +50,6 @@ export function loadMachineConfig(env: Env): MachineConfig {
     reconcileMs: int(env, "MACHINE_RECONCILE_MS", 15_000, 1_000, 600_000),
     // At most the six hours of ADR 0004; shorter only to test expiry.
     credentialTtlMs: int(env, "MACHINE_CREDENTIAL_TTL_MS", CREDENTIAL_TTL_MS, 60_000, CREDENTIAL_TTL_MS),
+    stateFile: path(env, "MACHINE_STATE_FILE", "/var/lib/disruptive-machine/desired.json"),
   };
 }

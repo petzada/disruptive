@@ -37,6 +37,7 @@ services:
       MACHINE_CONTROL_SOCKET: /run/machine/control.sock
       MACHINE_HEARTBEAT_MS: "${MACHINE_HEARTBEAT_MS:-25000}"
       MACHINE_RECONCILE_MS: "${MACHINE_RECONCILE_MS:-15000}"
+      MACHINE_STATE_FILE: /var/lib/disruptive-machine/desired.json
     tmpfs:
       - /run/machine:mode=0700,uid=1000,gid=1000
     volumes:
@@ -44,6 +45,10 @@ services:
         source: "${LAUNCHER_API_DIR:-/run/disruptive-launcher/api}"
         target: /run/disruptive-launcher/api
         read_only: true
+      # Só o estado desejado dos bots (ids e flags), para retomar depois de uma queda. Sem credenciais.
+      - type: volume
+        source: machine-state
+        target: /var/lib/disruptive-machine
     labels:
       disruptive.role: bots-machine
       disruptive.scope: "${DISRUPTIVE_SCOPE:-disruptive}"
@@ -56,6 +61,9 @@ services:
       options:
         max-size: "10m"
         max-file: "5"
+
+volumes:
+  machine-state: {}
 
 networks:
   # Rede própria e interna da entrada: sem saída e sem nenhum outro serviço. Os bots chegam pelas redes deles.

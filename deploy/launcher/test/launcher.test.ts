@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { memoryCredentialFiles } from "../src/credentials.ts";
-import { BOT_MEMORY_BYTES, BOT_NANO_CPUS, Label, Role } from "../src/docker.ts";
+import { BOT_MEMORY_BYTES, BOT_NANO_CPUS, isPrivateAddressing, isPrivateIpv4, Label, Role } from "../src/docker.ts";
 import {
   botContainerName,
   botNetworkName,
@@ -108,7 +108,7 @@ describe("start", () => {
     expect(bots).toHaveLength(1);
     expect(bots[0]?.labels[Label.instance]).toBe(INSTANCE_3);
     // A credencial das instâncias substituídas sai junto com o container.
-    expect(files.list()).toEqual([INSTANCE_3]);
+    expect(files.ids()).toEqual([INSTANCE_3]);
   });
 
   test("Docker recusa um segundo container com o mesmo nome (proteção entre reinícios do launcher)", async () => {
@@ -130,7 +130,7 @@ describe("volume e isolamento entre bots", () => {
     expect(docker.botContainers(BOT_A)).toHaveLength(0);
     expect(await docker.network(botNetworkName(BOT_A))).toBeUndefined();
     expect(docker.volumeMap.has(botVolumeName(BOT_A))).toBe(true);
-    expect(files.list()).toEqual([]);
+    expect(files.ids()).toEqual([]);
     expect(docker.containerMap.get(proxy.id)?.networks[botNetworkName(BOT_A)]).toBeUndefined();
 
     await launcher.start(BOT_A, INSTANCE_2, SECRET_2);
@@ -177,7 +177,7 @@ describe("falha fechada", () => {
     expect(await failureOf(launcher.start(BOT_A, INSTANCE_1, SECRET_1))).toBe("proxy_unavailable");
     expect(docker.runCount).toBe(0);
     expect(docker.networkMap.size).toBe(0);
-    expect(files.list()).toEqual([]);
+    expect(files.ids()).toEqual([]);
   });
 
   test("proxy sem saúde, parado ou em dobro: nada sobe", async () => {
@@ -263,14 +263,14 @@ describe("falha fechada", () => {
       docker.tamper = tamper;
       expect(await failureOf(launcher.start(BOT_A, INSTANCE_1, SECRET_1))).toBe("isolation_failed");
       expect(docker.botContainers(BOT_A)).toHaveLength(0);
-      expect(files.list()).toEqual([]);
+      expect(files.ids()).toEqual([]);
     }
   });
 
   test("erro do Docker no run não deixa credencial para trás", async () => {
     docker.failNext = "run";
     expect(await failureOf(launcher.start(BOT_A, INSTANCE_1, SECRET_1))).toBe("docker_failed");
-    expect(files.list()).toEqual([]);
+    expect(files.ids()).toEqual([]);
   });
 
   test("ids inválidos são recusados antes do Docker", async () => {
@@ -287,7 +287,7 @@ describe("reconciliação", () => {
     docker.containerMap.delete(bot?.id as string); // container sumiu com o launcher fora do ar
     await launcher.reconcile();
     expect(await docker.network(botNetworkName(BOT_A))).toBeUndefined();
-    expect(files.list()).toEqual([]);
+    expect(files.ids()).toEqual([]);
   });
 
   test("proxy recriado volta a ser ligado a toda rede de bot", async () => {
@@ -329,9 +329,9 @@ describe("reconciliação", () => {
   });
 
   test("credencial sem container é apagada", async () => {
-    files.write(INSTANCE_3, SECRET_2);
+    files.write(BOT_A, INSTANCE_3, SECRET_2);
     await launcher.reconcile();
-    expect(files.list()).toEqual([]);
+    expect(files.ids()).toEqual([]);
   });
 
   test("não toca em nada de outro escopo", async () => {
@@ -367,3 +367,78 @@ function beforeEachReset(): void {
   machine = docker.addService("bots-machine", { [Label.scope]: SCOPE, [Label.role]: Role.machine });
   launcher = new Launcher(docker, files, { scope: SCOPE, runnerImage: IMAGE, machinePort: 3100 });
 }
+
+describe("correção 1: isolamento estrito e reconciliação sob trava", () => {
+  test("reconciliação concorrente com start nunca apaga a credencial recém-escrita", async () => {
+    for (let round = 0; round < 5; round++) {
+      beforeEachReset();
+      const instance = [INSTANCE_1, INSTANCE_2, INSTANCE_3][round % 3] as string;
+      await Promise.all([launcher.reconcile(), launcher.start(BOT_A, instance, SECRET_1), launcher.reconcile()]);
+      await launcher.reconcile();
+      expect(files.ids()).toEqual([instance]);
+      expect(docker.botContainers(BOT_A)).toHaveLength(1);
+    }
+  });
+
+  test("substituição concorrente com reconciliação mantém só a credencial da instância viva", async () => {
+    await launcher.start(BOT_A, INSTANCE_1, SECRET_1);
+    await Promise.all([launcher.reconcile(), launcher.start(BOT_A, INSTANCE_2, SECRET_2), launcher.reconcile()]);
+    expect(files.ids()).toEqual([INSTANCE_2]);
+    expect(docker.botContainers(BOT_A)[0]?.labels[Label.instance]).toBe(INSTANCE_2);
+  });
+
+  test("membro esperado ausente (proxy ou entrada não ligados) reprova o start", async () => {
+    docker.dropConnect = true;
+    expect(await failureOf(launcher.start(BOT_A, INSTANCE_1, SECRET_1))).toBe("isolation_failed");
+    expect(docker.runCount).toBe(0);
+    expect(files.ids()).toEqual([]);
+  });
+
+  test("rede do bot com endereçamento público é recusada no start", async () => {
+    for (const subnets of [
+      ["11.250.0.0/24"],
+      ["172.15.0.0/16"],
+      ["172.16.0.0/11"],
+      [],
+      ["10.1.0.0/16", "2001:db8::/64"],
+    ]) {
+      beforeEachReset();
+      docker.subnets = subnets;
+      expect(await failureOf(launcher.start(BOT_A, INSTANCE_1, SECRET_1))).toBe("isolation_failed");
+      expect(docker.runCount).toBe(0);
+    }
+  });
+
+  test("reconciliação valida o isolamento do container e da rede já em execução", async () => {
+    await launcher.start(BOT_A, INSTANCE_1, SECRET_1);
+    await launcher.start(BOT_B, INSTANCE_2, SECRET_2);
+    const [a] = docker.botContainers(BOT_A);
+    (docker.containerMap.get(a?.id as string) as { privileged: boolean }).privileged = true;
+    const netB = docker.networkMap.get(botNetworkName(BOT_B));
+    if (netB) netB.subnets = ["11.250.0.0/24"];
+    await launcher.reconcile();
+    expect(docker.botContainers(BOT_A)).toHaveLength(0);
+    expect(docker.botContainers(BOT_B)).toHaveLength(0);
+    expect(files.ids()).toEqual([]);
+    expect(await docker.network(botNetworkName(BOT_A))).toBeUndefined();
+  });
+
+  test("reconciliação remove bot com endereço fora das faixas privadas", async () => {
+    await launcher.start(BOT_A, INSTANCE_1, SECRET_1);
+    const [a] = docker.botContainers(BOT_A);
+    const c = docker.containerMap.get(a?.id as string);
+    if (c) c.networks[botNetworkName(BOT_A)] = { ip: "11.250.0.5", aliases: [] };
+    await launcher.reconcile();
+    expect(docker.botContainers(BOT_A)).toHaveLength(0);
+  });
+
+  test("faixas privadas", () => {
+    expect(isPrivateAddressing(["172.30.0.0/16"])).toBe(true);
+    expect(isPrivateAddressing(["10.0.0.0/8", "fd00:1::/64"])).toBe(true);
+    expect(isPrivateAddressing(["192.168.0.0/15"])).toBe(false);
+    expect(isPrivateAddressing(["100.64.0.0/10"])).toBe(false);
+    expect(isPrivateIpv4("172.31.255.255")).toBe(true);
+    expect(isPrivateIpv4("172.32.0.1")).toBe(false);
+    expect(isPrivateIpv4("::ffff:10.0.0.1")).toBe(false);
+  });
+});

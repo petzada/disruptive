@@ -44,6 +44,12 @@ fail() {
   exit 1
 }
 ok() { printf 'ok  %s\n' "$*"; }
+# Grava num arquivo a saída de um comando docker; se o docker falhar, o teste reprova (nunca mascarado por um grep).
+capture() {
+  local out="$1"
+  shift
+  "$@" >"$out" 2>&1 || fail "comando falhou: $1 $2"
+}
 
 command -v docker >/dev/null || fail "docker não encontrado"
 command -v curl >/dev/null || fail "curl não encontrado"
@@ -129,12 +135,9 @@ proxy_cid="$(compose ps -q egress-proxy)"
 machine_cid="$(compose ps -q bots-machine)"
 [[ -n "$proxy_cid" && -n "$machine_cid" ]] || fail "containers do compose não encontrados"
 [[ "$(docker inspect -f '{{len .HostConfig.PortBindings}}' "$machine_cid")" == "0" ]] || fail "entrada publica porta"
-if docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$machine_cid" "$proxy_cid" | grep -q 'docker.sock'; then
-  fail "serviço com o socket do Docker"
-fi
-if docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$machine_cid" | grep -q "$creds"; then
-  fail "credenciais montadas na entrada"
-fi
+capture "$work/mounts" docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$machine_cid" "$proxy_cid"
+if grep -qF 'docker.sock' "$work/mounts"; then fail "serviço com o socket do Docker"; fi
+if grep -qF "$creds" "$work/mounts"; then fail "credenciais montadas na entrada"; fi
 ok "proxy e entrada de pé, sem porta publicada e sem o socket do Docker"
 
 # --- auxiliares ---------------------------------------------------------------------------------------------------
@@ -151,15 +154,18 @@ wait_state() {
   done
   fail "bot não chegou a $want (ficou em ${state:-?})"
 }
-wait_proxy_health() {
+# Espera o estado de saúde; um container que some ou um inspect que falha até o fim do prazo reprova.
+wait_health() {
   for _ in $(seq 1 60); do
     [[ "$(docker inspect -f '{{.State.Health.Status}}' "$1" 2>/dev/null || true)" == "$2" ]] && return 0
     sleep 1
   done
-  fail "proxy não ficou $2"
+  fail "container não ficou $2"
 }
+# Corpo pela entrada padrão (vem de um printf embutido do bash): a credencial nunca aparece em argumentos de processo.
 launcher_call() {
-  curl -sS --unix-socket "$api/launcher.sock" -H 'content-type: application/json' -d "$1" http://launcher/v1/launcher
+  curl -q -sS --noproxy '*' --unix-socket "$api/launcher.sock" -H 'content-type: application/json' \
+    --data-binary @- http://launcher/v1/launcher
 }
 # Conecta a host:porta de dentro de um container; imprime "aberto" ou "fechado". Nada sai da máquina.
 probe_tcp() {
@@ -182,7 +188,7 @@ out="$(ctl start "$bot_d")"
 [[ -z "$(docker network ls -q --filter "name=^dsr-bot-$bot_d$")" ]] || fail "rede criada sem proxy"
 [[ -z "$(ls -A "$creds")" ]] || fail "credencial ficou no host sem proxy"
 compose start egress-proxy >/dev/null 2>&1
-wait_proxy_health "$proxy_cid" healthy
+wait_health "$proxy_cid" healthy
 ok "sem proxy saudável nada sobe (falha fechada)"
 
 # 5. Concorrência: pedidos simultâneos pela entrada e direto no launcher não duplicam container.
@@ -197,8 +203,8 @@ pids=()
 for _ in 1 2 3 4 5 6; do
   inst="$(cat /proc/sys/kernel/random/uuid)"
   cred="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')"
-  launcher_call "{\"v\":1,\"op\":\"start\",\"botId\":\"$bot_c\",\"instanceId\":\"$inst\",\"credential\":\"$cred\"}" \
-    >/dev/null &
+  printf '{"v":1,"op":"start","botId":"%s","instanceId":"%s","credential":"%s"}' "$bot_c" "$inst" "$cred" |
+    launcher_call >/dev/null &
   pids+=($!)
 done
 for p in "${pids[@]}"; do wait "$p" || true; done
@@ -248,9 +254,8 @@ ctl start "$bot_b" >/dev/null
 wait_state "$bot_b" connected
 b_cid="$(bot_container "$bot_b")"
 if docker exec "$b_cid" test -e /home/bot/marca; then fail "bot B vê o volume do A"; fi
-if docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$b_cid" | grep -q "dsr-bot-$bot_a-home"; then
-  fail "bot B monta o volume do A"
-fi
+capture "$work/b-mounts" docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$b_cid"
+if grep -qF "dsr-bot-$bot_a-home" "$work/b-mounts"; then fail "bot B monta o volume do A"; fi
 docker exec -d "$a_cid" bun -e 'Bun.listen({ hostname: "0.0.0.0", port: 7777, socket: { open(s) { s.end(); }, data() {} } }); setInterval(() => {}, 1e6);'
 sleep 1
 a_ip="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$a_net\").IPAddress}}" "$a_cid")"
@@ -264,22 +269,25 @@ ok "um bot não lê o volume nem alcança a rede do outro; sem rota direta para 
 
 # 9. Revogação: credencial antiga recusada com 4401, instância trocada, volume mantido.
 old_instance="$(docker inspect -f '{{index .Config.Labels "disruptive.instance"}}' "$a_cid")"
-old_credential="$(docker exec "$a_cid" cat /run/disruptive/credential)"
+# A credencial antiga vai para um arquivo 0600 da pasta temporária: nunca em variável passada a outro processo.
+(umask 077 && docker exec "$a_cid" cat /run/disruptive/credential >"$work/old.cred") || fail "credencial não lida"
+tr -d '\r\n' <"$work/old.cred" >"$work/old.pat"
+[[ -s "$work/old.pat" ]] || fail "credencial vazia"
 ctl revoke "$bot_a" >/dev/null
 wait_state "$bot_a" connected
 a_cid="$(bot_container "$bot_a")"
 new_instance="$(docker inspect -f '{{index .Config.Labels "disruptive.instance"}}' "$a_cid")"
 [[ "$new_instance" != "$old_instance" ]] || fail "revogação não trocou a instância"
-[[ ! -e "$creds/$old_instance" ]] || fail "credencial revogada ficou no host"
+[[ ! -e "$creds/$bot_a/$old_instance" ]] || fail "credencial revogada ficou no host"
 [[ "$(docker exec "$a_cid" cat /home/bot/marca)" == "marca-a" ]] || fail "revogação perdeu o volume"
 # hello com a credencial antiga, de dentro do novo container (credencial pela entrada padrão, nunca em argumento).
-close_code="$(printf '%s' "$old_credential" | docker exec -i "$a_cid" bun -e '
+close_code="$(docker exec -i "$a_cid" bun -e '
   const credential = (await Bun.stdin.text()).trim();
   const ws = new WebSocket("ws://machine:3100/api/machines/connect");
   ws.onopen = () => ws.send(JSON.stringify({ v: 1, type: "hello", instanceId: process.argv[1], credential, lastAck: 0 }));
   ws.onclose = (e) => { console.log(e.code); process.exit(0); };
   setTimeout(() => { console.log("timeout"); process.exit(0); }, 8000);
-' "$old_instance")"
+' "$old_instance" <"$work/old.pat")"
 [[ "$close_code" == "4401" ]] || fail "credencial revogada não foi recusada com 4401 (veio $close_code)"
 ok "revogação: credencial antiga recusada com 4401, instância nova, volume mantido"
 
@@ -287,15 +295,12 @@ ok "revogação: credencial antiga recusada com 4401, instância nova, volume ma
 a_before="$new_instance"
 docker kill "$machine_cid" >/dev/null
 docker start "$machine_cid" >/dev/null
-for _ in $(seq 1 60); do
-  [[ "$(docker inspect -f '{{.State.Health.Status}}' "$machine_cid")" == "healthy" ]] && break
-  sleep 1
-done
+wait_health "$machine_cid" healthy
 wait_state "$bot_a" connected
 wait_state "$bot_b" connected
 a_cid="$(bot_container "$bot_a")"
-[[ "$(docker inspect -f '{{index .Config.Labels "disruptive.instance"}}' "$a_cid")" != "$a_before" ]] ||
-  fail "bot adotado com a credencial antiga"
+a_after="$(docker inspect -f '{{index .Config.Labels "disruptive.instance"}}' "$a_cid")" || fail "inspect do bot A"
+[[ -n "$a_after" && "$a_after" != "$a_before" ]] || fail "bot adotado com a credencial antiga"
 [[ "$(docker exec "$a_cid" cat /home/bot/marca)" == "marca-a" ]] || fail "adoção perdeu o volume"
 ok "reconciliação após queda da entrada de máquina"
 
@@ -345,12 +350,19 @@ compose start egress-proxy >/dev/null 2>&1
 ok "proxy parado: saída fechada e nenhum bot novo sobe"
 
 # 14. Logs sem credencial.
-if grep -qF "$old_credential" "$work/launcher.log"; then fail "credencial no log do launcher"; fi
-if docker logs "$machine_cid" 2>&1 | grep -qF "$old_credential"; then fail "credencial no log da entrada"; fi
+# Padrão lido do arquivo (grep -f): a credencial não passa por argumento. Falha do docker logs ou inspect reprova.
+[[ -f "$work/launcher.log" ]] || fail "log do launcher ausente"
+if grep -qFf "$work/old.pat" "$work/launcher.log"; then fail "credencial no log do launcher"; fi
+capture "$work/machine.log" docker logs "$machine_cid"
+if grep -qFf "$work/old.pat" "$work/machine.log"; then fail "credencial no log da entrada"; fi
 for bot in "$bot_a" "$bot_b"; do
-  if docker logs "$(bot_container "$bot")" 2>&1 | grep -qF "$old_credential"; then fail "credencial no log do runner"; fi
+  cid="$(bot_container "$bot")"
+  [[ -n "$cid" ]] || fail "container do bot sumiu antes da checagem de logs"
+  capture "$work/runner.log" docker logs "$cid"
+  if grep -qFf "$work/old.pat" "$work/runner.log"; then fail "credencial no log do runner"; fi
+  capture "$work/runner.json" docker inspect "$cid"
+  if grep -qFf "$work/old.pat" "$work/runner.json"; then fail "credencial no docker inspect"; fi
 done
-if docker inspect "$(bot_container "$bot_a")" | grep -qF "$old_credential"; then fail "credencial no docker inspect"; fi
 ok "logs e inspect sem credencial"
 
 printf 'tudo certo\n'

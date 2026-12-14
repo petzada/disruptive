@@ -55,6 +55,12 @@ export interface MachineSocketOptions {
   /** Every in-order session frame of a runner (M2-04 consumes them). Throwing closes the socket without the ack. */
   readonly onRunnerFrame?: (botId: string, frame: RunnerSessionFrame) => void;
   readonly now?: () => number;
+  /**
+   * False until this process reconciled with the launcher. Meanwhile an unknown credential belongs to a runner of the
+   * previous process: it is closed with "try again" (non-final), so the runner does not exit before being replaced.
+   * Nothing is accepted that would not be accepted later.
+   */
+  readonly reconciled?: () => boolean;
 }
 
 /** `::ffff:a.b.c.d` and `a.b.c.d` are the same address. */
@@ -113,10 +119,11 @@ export function createMachineSocket(opts: MachineSocketOptions) {
       verified = opts.store.verify(frame.instanceId, frame.credential);
     }
     if (!verified.ok) {
+      const early = verified.reason === "unknown" && !(opts.reconciled?.() ?? true);
       const code =
         verified.reason === "identity"
           ? MachineCloseCode.identityMismatch
-          : verified.reason === "pending"
+          : verified.reason === "pending" || early
             ? CLOSE_RETRY
             : MachineCloseCode.unauthenticated;
       close(ws, code, verified.reason);

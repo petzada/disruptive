@@ -9,6 +9,7 @@ import { rmSync } from "node:fs";
 import { loadMachineConfig, MachineConfigError } from "./config.ts";
 import { createControlHandler } from "./control.ts";
 import { CredentialStore } from "./credentials.ts";
+import { fileDesiredState } from "./desired.ts";
 import { LauncherClient, unixTransport } from "./launcher-client.ts";
 import { createMachineSocket, type MachineSocketData } from "./socket.ts";
 import { type MachineLogger, MachineSupervisor } from "./supervisor.ts";
@@ -35,13 +36,22 @@ try {
 }
 
 const store = new CredentialStore(Date.now, config.credentialTtlMs);
-const socket = createMachineSocket({ store, heartbeatMs: config.heartbeatMs, log });
+// Until the first reconcile, unknown credentials are told to try again (see `reconciled` in socket.ts).
+const gate = { reconciled: () => false };
+const socket = createMachineSocket({
+  store,
+  heartbeatMs: config.heartbeatMs,
+  log,
+  reconciled: () => gate.reconciled(),
+});
 const supervisor = new MachineSupervisor(
   new LauncherClient(unixTransport(config.launcherSocket)),
   store,
   socket.control,
   log,
+  fileDesiredState(config.stateFile),
 );
+gate.reconciled = () => supervisor.reconciled;
 
 const server = Bun.serve<MachineSocketData>({
   port: config.port,

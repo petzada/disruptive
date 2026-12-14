@@ -24,7 +24,14 @@ const newId = () => (++counter).toString(16).padStart(64, "0");
 
 export class FakeDocker implements Docker {
   readonly containerMap = new Map<string, MutableContainer>();
-  readonly networkMap = new Map<string, { id: string; internal: boolean; labels: Record<string, string> }>();
+  readonly networkMap = new Map<
+    string,
+    { id: string; internal: boolean; labels: Record<string, string>; subnets?: string[] }
+  >();
+  /** Subnets of the networks `createNetwork` makes (a daemon whose pools were changed). */
+  subnets: string[] = ["172.30.0.0/16"];
+  /** `connect` answers ok but changes nothing (a member that never showed up). */
+  dropConnect = false;
   readonly volumeMap = new Map<string, Record<string, string>>();
   /** Files each container sees in its volume, by volume name (to show a bot only reads its own volume). */
   readonly volumeFiles = new Map<string, Map<string, string>>();
@@ -92,7 +99,14 @@ export class FakeDocker implements Docker {
     const n = this.networkMap.get(name);
     if (!n) return undefined;
     const containers = [...this.containerMap.values()].filter((c) => c.running && c.networks[name]).map((c) => c.id);
-    return { id: n.id, name, internal: n.internal, labels: { ...n.labels }, containers };
+    return {
+      id: n.id,
+      name,
+      internal: n.internal,
+      labels: { ...n.labels },
+      containers,
+      subnets: [...(n.subnets ?? this.subnets)],
+    };
   }
 
   async containers(labels: Readonly<Record<string, string>>): Promise<ContainerInfo[]> {
@@ -115,7 +129,7 @@ export class FakeDocker implements Docker {
   async createNetwork(name: string, labels: Readonly<Record<string, string>>): Promise<void> {
     await this.tick("createNetwork");
     if (this.networkMap.has(name)) throw new DockerError("network create");
-    this.networkMap.set(name, { id: newId(), internal: true, labels: { ...labels } });
+    this.networkMap.set(name, { id: newId(), internal: true, labels: { ...labels }, subnets: [...this.subnets] });
   }
 
   async removeNetwork(name: string): Promise<void> {
@@ -131,6 +145,7 @@ export class FakeDocker implements Docker {
     await this.tick("connect");
     const c = this.containerMap.get(containerId);
     if (!c || !this.networkMap.has(network) || c.networks[network]) throw new DockerError("network connect");
+    if (this.dropConnect) return;
     c.networks[network] = { ip: this.ipFor(network), aliases: [alias, c.id.slice(0, 12)] };
   }
 

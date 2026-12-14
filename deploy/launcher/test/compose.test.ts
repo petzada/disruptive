@@ -64,8 +64,9 @@ describe("compose.launcher.yaml", () => {
   });
 
   test("só a pasta do socket do launcher, somente leitura, sem as credenciais", () => {
-    expect(machine.volumes).toHaveLength(1);
-    const [mount] = machine.volumes ?? [];
+    expect(machine.volumes).toHaveLength(2);
+    const [mount, state] = machine.volumes ?? [];
+    expect(state).toEqual({ type: "volume", source: "machine-state", target: "/var/lib/disruptive-machine" });
     expect(mount).toMatchObject({ type: "bind", target: "/run/disruptive-launcher/api", read_only: true });
     expect(typeof mount === "object" ? mount.source : "").toMatch(
       /^\$\{LAUNCHER_API_DIR:-\/run\/disruptive-launcher\/api\}$/,
