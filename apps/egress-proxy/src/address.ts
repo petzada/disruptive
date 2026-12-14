@@ -98,7 +98,7 @@ function isBlockedV6(ip: string): boolean {
   if (g[0] === 0x2001 && g[1] < 0x0200) return true; // 2001::/23: protocolos do IETF, inclusive Teredo (2001::/32)
   if (g[0] === 0x2001 && g[1] === 0x0db8) return true; // 2001:db8::/32: documentação
   if (g[0] === 0x2002) return true; // 2002::/16: 6to4, que embute um IPv4 qualquer
-  if ((g[0] & 0xfff0) === 0x3ff0) return true; // 3fff::/20: documentação
+  if (g[0] === 0x3fff && g[1] < 0x1000) return true; // 3fff::/20: documentação (3fff:0000:: a 3fff:0fff:ffff:…)
   return false;
 }
 

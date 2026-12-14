@@ -3,12 +3,16 @@
 // servidor de teste no loopback. Nenhum pacote sai da máquina e nenhum endereço de terceiros é contatado.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { connect, createServer, type Server, type Socket } from "node:net";
-import { type EgressProxy, type ProxyEvent, startEgressProxy, targetOf } from "./proxy.ts";
+import { type EgressProxy, HEAD_MAX, type ProxyEvent, startEgressProxy, targetOf } from "./proxy.ts";
 import type { ResolvedAddress } from "./target.ts";
+import { CGNAT_V4, TAILNET_V6, v4Borders, v6Borders } from "./testing/ranges.ts";
 
 const PUBLIC_V4 = "45.33.10.20";
 const PUBLIC_V4_B = "45.33.10.21";
 const PUBLIC_V6 = "2606:4700:10::6816:1";
+// Bordas das faixas da tailnet, derivadas dos prefixos (nenhum endereço de nó, nem sintético).
+const CGNAT = v4Borders(CGNAT_V4);
+const TAILNET = v6Borders(TAILNET_V6);
 
 /** O que o servidor HTTP de teste recebeu, por pedido. */
 const httpSeen: string[] = [];
@@ -30,13 +34,27 @@ beforeAll(async () => {
   // Servidor HTTP de teste: guarda o cabeçalho recebido e responde conforme o caminho.
   httpFixture = createServer((socket) => {
     let buffer = "";
+    let answered = false;
     socket.on("data", (chunk) => {
+      if (answered) return;
       buffer += chunk.toString("latin1");
       const end = buffer.indexOf("\r\n\r\n");
       if (end < 0) return;
       const head = buffer.slice(0, end);
-      httpSeen.push(head);
       const path = head.split(" ")[1] ?? "";
+      if (path.startsWith("/body")) {
+        // Espera o corpo inteiro (Content-Length) e responde com o tamanho recebido.
+        const length = Number(/\r\ncontent-length:\s*(\d+)/i.exec(head)?.[1] ?? "0");
+        const received = buffer.length - (end + 4);
+        if (received < length) return;
+        answered = true;
+        httpSeen.push(head);
+        const body = `body ${received}`;
+        socket.end(`HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\n\r\n${body}`);
+        return;
+      }
+      answered = true;
+      httpSeen.push(head);
       if (path.startsWith("/redirect-metadata")) {
         socket.end(
           "HTTP/1.1 302 Found\r\nLocation: http://169.254.169.254/latest/meta-data/\r\nContent-Length: 0\r\n\r\n",
@@ -195,6 +213,22 @@ describe("destino público permitido", () => {
     expect(seen.toLowerCase()).not.toContain("proxy-connection");
   });
 
+  test("corpo grande com cabeçalho pequeno passa inteiro (o limite não conta o corpo)", async () => {
+    const h = await harness({ "site.fixture.net": [v4(PUBLIC_V4)] });
+    const size = HEAD_MAX * 4 + 123;
+    const request = [
+      "POST http://site.fixture.net/body HTTP/1.1",
+      "Host: site.fixture.net",
+      `Content-Length: ${size}`,
+      "",
+      "c".repeat(size),
+    ].join("\r\n");
+    const response = await raw(h.proxy.port, request, 5_000);
+    expect(status(response)).toBe("HTTP/1.1 200 OK");
+    expect(response).toContain(`body ${size}`);
+    expect(h.dials).toEqual([{ address: PUBLIC_V4, port: 80 }]);
+  });
+
   test("CONNECT por nome abre o túnel até o endereço conferido", async () => {
     const h = await harness({ "api.fixture.net": [v4(PUBLIC_V4)] });
     const result = await tunnel(h.proxy.port, "api.fixture.net:443", "ping-tls");
@@ -225,9 +259,12 @@ describe("DNS misto", () => {
     "privado primeiro": [v4("192.168.0.10"), v4(PUBLIC_V4)],
     loopback: [v4(PUBLIC_V4), v4("127.0.0.1")],
     metadata: [v4(PUBLIC_V4), v4("169.254.169.254")],
-    tailnet: [v4(PUBLIC_V4), v4("100.101.102.103")],
+    "tailnet (início)": [v4(PUBLIC_V4), v4(CGNAT.first)],
+    "tailnet (fim)": [v4(PUBLIC_V4), v4(CGNAT.last)],
     "loopback IPv6": [v4(PUBLIC_V4), v6("::1")],
-    "tailnet IPv6": [v6(PUBLIC_V6), v6("fd7a:115c:a1e0::1")],
+    "tailnet IPv6 (início)": [v6(PUBLIC_V6), v6(TAILNET.first)],
+    "tailnet IPv6 (fim)": [v6(PUBLIC_V6), v6(TAILNET.last)],
+    "ULA genérica": [v6(PUBLIC_V6), v6("fd00::1")],
     "IPv4 mapeado": [v4(PUBLIC_V4), v6("::ffff:7f00:1")],
     "link-local IPv6": [v6(PUBLIC_V6), v6("fe80::1")],
     "rede do Docker": [v4(PUBLIC_V4), v4("172.18.0.3")],
@@ -309,8 +346,11 @@ describe("CONNECT e HTTP para destinos internos", () => {
     "[::ffff:7f00:1]:443",
     "169.254.169.254:80",
     "[fd00:ec2::254]:80",
-    "100.100.100.100:443",
-    "[fd7a:115c:a1e0::53]:443",
+    `${CGNAT.first}:443`,
+    `${CGNAT.last}:443`,
+    `[${TAILNET.first}]:443`,
+    `[${TAILNET.last}]:443`,
+    "[fd00::1]:443",
     "10.0.0.1:443",
     "172.17.0.1:443",
     "192.168.0.1:443",
@@ -375,6 +415,41 @@ describe("pedidos recusados", () => {
     const h = await harness({});
     const response = await raw(h.proxy.port, `GET http://site.fixture.net/ HTTP/1.1\r\nX: ${"a".repeat(70_000)}`);
     expect(status(response)).toBe("HTTP/1.1 431 Request Header Fields Too Large");
+  });
+
+  test("cabeçalho fragmentado cujo fim chega acima do limite", async () => {
+    const h = await harness({ "site.fixture.net": [v4(PUBLIC_V4)] });
+    const line = "GET http://site.fixture.net/ HTTP/1.1\r\nX: ";
+    // Primeiro pedaço abaixo do limite; o segundo traz o fim do cabeçalho, que termina acima dele.
+    const first = line + "a".repeat(HEAD_MAX - line.length - 100);
+    const second = `${"b".repeat(200)}\r\n\r\n`;
+    const response = await new Promise<string>((ok, fail) => {
+      const socket = connect({ host: "127.0.0.1", port: h.proxy.port });
+      let out = "";
+      const timer = setTimeout(() => fail(new Error("sem resposta")), 3_000);
+      socket.on("connect", () => {
+        socket.write(first, () => setTimeout(() => socket.write(second), 50));
+      });
+      socket.on("data", (chunk) => {
+        out += chunk.toString("latin1");
+      });
+      socket.on("close", () => {
+        clearTimeout(timer);
+        ok(out);
+      });
+      socket.on("error", () => {});
+    });
+    expect(status(response)).toBe("HTTP/1.1 431 Request Header Fields Too Large");
+    expect(h.dials).toEqual([]);
+  });
+
+  test("cabeçalho exatamente no limite passa", async () => {
+    const h = await harness({ "site.fixture.net": [v4(PUBLIC_V4)] });
+    const start = "GET http://site.fixture.net/ HTTP/1.1\r\nHost: site.fixture.net\r\nX: ";
+    const head = start + "a".repeat(HEAD_MAX - start.length);
+    expect(head.length).toBe(HEAD_MAX);
+    expect(status(await raw(h.proxy.port, `${head}\r\n\r\n`))).toBe("HTTP/1.1 200 OK");
+    expect(status(await raw(h.proxy.port, `${head}a\r\n\r\n`))).toBe("HTTP/1.1 431 Request Header Fields Too Large");
   });
 
   test("nome que não resolve, sem endereços ou lento demais dá 502", async () => {

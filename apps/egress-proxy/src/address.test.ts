@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { ipv6Groups, isBlockedAddress } from "./address.ts";
+import { CGNAT_V4, TAILNET_V6, v4Borders, v6Borders } from "./testing/ranges.ts";
+
+const cgnat = v4Borders(CGNAT_V4);
+const tailnetV6 = v6Borders(TAILNET_V6);
 
 describe("isBlockedAddress", () => {
   const blocked = [
@@ -8,9 +12,8 @@ describe("isBlockedAddress", () => {
     "0.1.2.3",
     "10.0.0.1",
     "10.255.255.255",
-    "100.64.0.1",
-    "100.100.100.100", // resolvedor da tailnet
-    "100.127.255.255",
+    cgnat.first, // bordas de 100.64.0.0/10 (CGNAT e tailnet)
+    cgnat.last,
     "127.0.0.1",
     "127.10.20.30",
     "169.254.169.254", // metadata da nuvem
@@ -37,7 +40,9 @@ describe("isBlockedAddress", () => {
     "[::1]",
     "fc00::1",
     "fd00:ec2::254", // metadata da AWS em IPv6
-    "fd7a:115c:a1e0::1", // tailnet
+    tailnetV6.first, // bordas da faixa da tailnet
+    tailnetV6.last,
+    "fd00::1", // ULA genérica
     "fe80::1",
     "fe80::1%eth0",
     "febf::1",
@@ -48,7 +53,8 @@ describe("isBlockedAddress", () => {
     "2001::1", // Teredo
     "2001:db8::1",
     "2002:a00:1::1", // 6to4
-    "3fff::1",
+    "3fff::", // bordas de 3fff::/20 (documentação)
+    "3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff",
     "::a00:1", // IPv4 compatível
     // IPv4 mapeado em IPv6, em qualquer grafia.
     "::ffff:127.0.0.1",
@@ -56,7 +62,8 @@ describe("isBlockedAddress", () => {
     "0:0:0:0:0:ffff:7f00:1",
     "::ffff:10.1.2.3",
     "::ffff:a9fe:a9fe", // 169.254.169.254
-    "::ffff:100.64.0.1",
+    `::ffff:${cgnat.first}`,
+    `::ffff:${cgnat.last}`,
     "[::ffff:192.168.0.1]",
     // Não é IP literal: quem chama resolve antes.
     "",
@@ -97,6 +104,9 @@ describe("isBlockedAddress", () => {
     "[2606:4700:10::6816:1]",
     "::ffff:45.33.10.20", // IPv4 mapeado de um público
     "::ffff:2d21:a14",
+    "3fff:1000::", // logo depois de 3fff::/20
+    "3ffe:ffff::1", // logo antes de 3fff::/20
+    "3ff0::1", // fora de 3fff::/20 (a máscara antiga pegava /12)
   ];
   for (const address of allowed) {
     test(`permite ${address}`, () => {

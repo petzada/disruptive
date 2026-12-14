@@ -1,18 +1,52 @@
-// Cliente do teste de integração do proxy de saída (não vai para produção). Roda dentro do container de um "bot".
+// Cliente do teste de integração do proxy de saída (não vai para produção). Roda dentro do container de um "bot" ou
+// do container de controle.
 //   bun client.ts get <proxy host:porta> <url>        imprime a linha de status
 //   bun client.ts follow <proxy host:porta> <url>     segue um 3xx pelo proxy e imprime a linha de status final
 //   bun client.ts connect <proxy host:porta> <h:p>    imprime a resposta ao CONNECT e, se 200, a do pedido no túnel
 //   bun client.ts tcp <host> <porta>                  conexão direta, sem proxy
 //   bun client.ts udp <host> <porta>                  manda datagramas, sem esperar resposta
 //   bun client.ts dns <nome>                          resolve pelo resolvedor do container
-// Sai com 0 quando fez o que pediu, 10 quando não alcançou (recusa, prazo ou nome que não resolve), 2 em uso errado.
-// Nunca imprime endereços.
-
+//
+// Códigos de saída:
+//   0   fez o que pediu (no udp: o sistema aceitou os datagramas, o que não prova entrega);
+//   10  erro de rede esperado de um destino bloqueado: sem rota, recusa, prazo ou nome que não resolve;
+//   1   qualquer outra falha (do próprio cliente, de uso ou um erro inesperado): o teste reprova;
+//   2   uso errado.
+// Nunca imprime endereços. Em falha, imprime só o código do erro no stderr.
 import { createSocket } from "node:dgram";
 import { lookup } from "node:dns/promises";
 import { connect, type Socket } from "node:net";
 
 const UNREACHABLE = 10;
+const UNEXPECTED = 1;
+
+/** Erros de rede que contam como "bloqueado". Qualquer outro reprova o teste. */
+const NETWORK_ERRORS = new Set([
+  "ENETUNREACH",
+  "EHOSTUNREACH",
+  "EHOSTDOWN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EADDRNOTAVAIL",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EAI_NONAME",
+  "EAI_NODATA",
+  "ESERVFAIL",
+  "ETIMEOUT",
+  "ENODATA",
+  "DNS_ENOTFOUND",
+  "DNS_ESERVFAIL",
+  "DNS_ETIMEOUT",
+  "DNS_ECONNREFUSED",
+  "CLIENT_TIMEOUT",
+]);
+
+class ClientTimeout extends Error {
+  readonly code = "CLIENT_TIMEOUT";
+}
+
 const [command = "", a = "", b = ""] = process.argv.slice(2);
 
 function proxyOf(value: string): { host: string; port: number } {
@@ -25,7 +59,7 @@ function open(host: string, port: number): Promise<Socket> {
     const socket = connect({ host, port });
     const timer = setTimeout(() => {
       socket.destroy();
-      fail(new Error("timeout"));
+      fail(new ClientTimeout());
     }, 3_000);
     socket.once("connect", () => {
       clearTimeout(timer);
@@ -110,18 +144,33 @@ async function main(): Promise<number> {
       return 0;
     }
     case "udp": {
+      const port = Number(b);
+      if (!a || !Number.isInteger(port) || port <= 0) return 2;
       const socket = createSocket(a.includes(":") ? "udp6" : "udp4");
-      for (let i = 0; i < 3; i++) {
-        await new Promise<void>((ok) => socket.send("udp-probe", Number(b), a, () => ok()));
+      try {
+        for (let i = 0; i < 3; i++) {
+          // O erro de envio (sem rota, por exemplo) sobe e é classificado abaixo; nunca é ignorado.
+          await new Promise<void>((ok, fail) =>
+            socket.send("udp-probe", port, a, (error) => (error ? fail(error) : ok())),
+          );
+        }
+      } finally {
+        socket.close();
       }
-      socket.close();
       return 0;
     }
     case "dns": {
-      await Promise.race([
-        lookup(a, { all: true }),
-        new Promise((_, fail) => setTimeout(() => fail(new Error("timeout")), 5_000)),
-      ]);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          lookup(a, { all: true }),
+          new Promise((_, fail) => {
+            timer = setTimeout(() => fail(new ClientTimeout()), 8_000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
       return 0;
     }
     default:
@@ -132,5 +181,10 @@ async function main(): Promise<number> {
 
 main().then(
   (code) => process.exit(code),
-  () => process.exit(UNREACHABLE),
+  (error: unknown) => {
+    const code =
+      typeof error === "object" && error !== null && "code" in error ? String((error as { code: unknown }).code) : "";
+    console.error(`erro: ${code || (error instanceof Error ? error.name : "desconhecido")}`);
+    process.exit(NETWORK_ERRORS.has(code) ? UNREACHABLE : UNEXPECTED);
+  },
 );

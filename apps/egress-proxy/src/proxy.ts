@@ -12,8 +12,8 @@ import type { EventEmitter } from "node:events";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { checkTarget, type Resolve } from "./target.ts";
 
-/** O maior cabeçalho de pedido aceito (só o cabeçalho, nunca o corpo). */
-const HEAD_MAX = 64 * 1024;
+/** O maior cabeçalho de pedido aceito, sem o `\r\n\r\n` final (só o cabeçalho, nunca o corpo). */
+export const HEAD_MAX = 64 * 1024;
 
 export interface ProxyTarget {
   host: string;
@@ -81,11 +81,18 @@ export function targetOf(method: string, target: string): ProxyTarget | null {
   };
 }
 
-/** As linhas do cabeçalho, a do pedido primeiro; null até o cabeçalho terminar. */
-function splitHead(buffer: Buffer): { lines: string[]; rest: Buffer } | null {
+/**
+ * As linhas do cabeçalho, a do pedido primeiro, e o tamanho dele sem o `\r\n\r\n` final; null até o cabeçalho
+ * terminar.
+ */
+export function splitHead(buffer: Buffer): { lines: string[]; rest: Buffer; headLength: number } | null {
   const end = buffer.indexOf("\r\n\r\n");
   if (end < 0) return null;
-  return { lines: buffer.subarray(0, end).toString("latin1").split("\r\n"), rest: buffer.subarray(end + 4) };
+  return {
+    lines: buffer.subarray(0, end).toString("latin1").split("\r\n"),
+    rest: buffer.subarray(end + 4),
+    headLength: end,
+  };
 }
 
 /** O cabeçalho que segue para o destino: forma de origem, sem credenciais do proxy e um pedido por conexão. */
@@ -127,13 +134,15 @@ export async function startEgressProxy(options: EgressProxyOptions = {}): Promis
     const onData = (chunk: Buffer) => {
       buffer = Buffer.concat([buffer, chunk]);
       const head = splitHead(buffer);
-      if (!head) {
-        if (buffer.length > HEAD_MAX) {
-          client.off("data", onData);
-          refuse(client, "431 Request Header Fields Too Large", "head_too_large");
-        }
+      // O limite vale para o cabeçalho completo (até o \r\n\r\n), nunca para o corpo que vem junto. Sem o fim ainda,
+      // o que já chegou passa do limite quando nem o delimitador caberia mais.
+      const tooLarge = head ? head.headLength > HEAD_MAX : buffer.length > HEAD_MAX + 3;
+      if (tooLarge) {
+        client.off("data", onData);
+        refuse(client, "431 Request Header Fields Too Large", "head_too_large");
         return;
       }
+      if (!head) return;
       client.off("data", onData);
       client.pause();
       void handle(client, head.lines, head.rest);
