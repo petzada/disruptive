@@ -2,6 +2,8 @@
 
 Estado em 14/12/2026. Atualize este arquivo quando um passo for feito.
 
+**Feito:** passo 2 (o token `UPDATER_GITHUB_TOKEN` existe). A **v0.1.3** saiu com ele: instaladores assinados e um `latest.json` que aponta para a API dos assets. Instale a v0.1.3 à mão uma vez, pelo seu navegador e fora do app do Claude ([release](https://github.com/petzada/disruptive/releases/tag/v0.1.3)). As versões seguintes chegam sozinhas.
+
 ## Onde estamos
 
 | Marco | Estado |
@@ -13,9 +15,9 @@ Estado em 14/12/2026. Atualize este arquivo quando um passo for feito.
 | **M4. Integrações** | 8 épicos (#79 a #86), sem spec detalhada. |
 | **M5. Navegador e provedores** | 5 épicos (#87 a #91), sem spec detalhada. |
 
-- **Versões publicadas:** v0.0.1, v0.1.0, v0.1.1 e v0.1.2 nos [Releases](https://github.com/petzada/disruptive/releases). A v0.1.2 está instalada neste PC.
+- **Versões publicadas:** v0.0.1 a v0.1.3 nos [Releases](https://github.com/petzada/disruptive/releases).
 - **No repositório:** nenhuma PR aberta.
-- **Secrets e variáveis do repositório:** já existem `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` e `TAURI_UPDATER_PUBKEY`. Falta `UPDATER_GITHUB_TOKEN`.
+- **Secrets e variáveis do repositório:** já existem `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` e `TAURI_UPDATER_PUBKEY`. Também existe `UPDATER_GITHUB_TOKEN`.
 
 ## Parte 1. O que você faz agora, em ordem
 
