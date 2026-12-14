@@ -11,8 +11,15 @@
 #   6. conta do dono pelo bootstrap-owner do bots-server (código 3, "já existia", é sucesso);
 #   7. ingresso (Serve privado e Funnel de webhooks) e BOTS_WEB_ORIGIN com a origem HTTPS do Serve.
 #
-# Retomar é seguro: chave, segredos e volumes existentes nunca são sobrescritos. Um volume do banco
-# sem a senha que o abriu para tudo com diagnóstico, em vez de gerar outra.
+# Retomar é seguro: chave, segredos e volumes existentes nunca são sobrescritos.
+#   - Sem a chave mas com sinais de uma instalação anterior (confirmação, segredos, compose.env ou volumes de
+#     dados), não gera outra: pede a restauração da cópia offline.
+#   - A confirmação da cópia offline guarda um resumo SHA-256 da chave (com prefixo de domínio) e só vale
+#     para ela; marcador inválido ou de outra chave para tudo.
+#   - Um volume de dados sem a senha que o abriu para tudo, e uma falha ao listar volumes conta como
+#     "talvez exista" (falha fechada).
+#   - Pastas e arquivos de estado têm de ser do usuário que roda (root na VPS); link simbólico, arquivo que
+#     não é comum, dono divergente e hardlink param tudo antes de ler, gravar ou mudar permissões.
 #
 # Segredos nunca passam por argumento de comando, nunca vão para stdout ou stderr e nunca aparecem em
 # mensagens. A cópia da chave mestra só é escrita no terminal (/dev/tty), que é apagado depois.
@@ -56,7 +63,12 @@ bootstrap_main() {
   local INGRESS_SCRIPT=${DISRUPTIVE_INGRESS_SCRIPT:-$BS_DIST/deploy/ingress/ingress.sh}
   local BS_BLOCKERS=0 BS_PENDING="" BS_STEP="verificação" BS_TMP=""
   local BS_VERSION="" BS_SERVER_IMAGE="" BS_RUNNER_IMAGE="" BS_ORIGIN=""
-  local BS_DOCKER=0 BS_KEY_PENDING=0 BS_RESULT=0
+  local BS_DOCKER=0 BS_KEY_PENDING=0 BS_RESULT=0 BS_UID BS_PROBLEM="" BS_PATH_STATE=""
+  local BS_VOL_PGDATA="" BS_VOL_NUQ="" BS_PATH_STATE_KEY=""
+  local PG_FILE="$SECRETS_DIR/postgres-password" URL_FILE="$SECRETS_DIR/database-url"
+  # Dono esperado das pastas e arquivos de estado: o usuário que roda (root na VPS). Numa árvore de teste
+  # (DISRUPTIVE_HOST_ROOT), é o dono da própria árvore, porque os testes simulam o root com um id falso.
+  if [ -n "$ROOT" ]; then BS_UID=$(stat -c '%u' -- "$ROOT"); else BS_UID=$(id -u); fi
 
   trap 'bs_on_error $?' ERR
   trap 'bs_cleanup' EXIT
@@ -105,13 +117,70 @@ bs_cleanup() {
 # Utilidades
 # ---------------------------------------------------------------------------
 
-# Modo octal e dono numérico. GNU stat (Ubuntu) e o stat do Git Bash aceitam -c.
+# Modo octal, dono numérico e número de nomes (hardlinks). GNU stat (Ubuntu) e o do Git Bash aceitam -c.
 bs_mode_of() { stat -c '%a' -- "$1"; }
 bs_owner_of() { stat -c '%u' -- "$1"; }
+bs_links_of() { stat -c '%h' -- "$1"; }
 
-# bs_new_file DESTINO MODO COMANDO...: grava a saída do COMANDO num temporário da mesma pasta e só então
-# renomeia. Nunca sobrescreve: se o destino já existe, falha. Interrompido no meio, o temporário é apagado
-# na saída e o destino não existe; a próxima execução gera de novo.
+# bs_validate_path CAMINHO file|dir: confere sem seguir link. Ausente é válido (BS_PATH_STATE=absent).
+# Recusa link simbólico, tipo errado, dono diferente do usuário que roda e, para arquivo, hardlink.
+bs_validate_path() {
+  local path=$1 kind=$2 rel=${1#"$ROOT"}
+  BS_PROBLEM=""
+  BS_PATH_STATE=absent
+  if [ -L "$path" ]; then
+    BS_PROBLEM="$rel é um link simbólico"
+    return 1
+  fi
+  [ -e "$path" ] || return 0
+  if [ "$kind" = dir ] && [ ! -d "$path" ]; then
+    BS_PROBLEM="$rel não é um diretório"
+    return 1
+  fi
+  if [ "$kind" = file ] && [ ! -f "$path" ]; then
+    BS_PROBLEM="$rel não é um arquivo comum"
+    return 1
+  fi
+  if [ "$(bs_owner_of "$path")" != "$BS_UID" ]; then
+    BS_PROBLEM="$rel tem outro dono (esperado: uid $BS_UID)"
+    return 1
+  fi
+  if [ "$kind" = file ] && [ "$(bs_links_of "$path")" != 1 ]; then
+    BS_PROBLEM="$rel tem outro nome no disco (hardlink)"
+    return 1
+  fi
+  BS_PATH_STATE=present
+}
+
+# Pastas e arquivos de estado e de deploy, na ordem: pastas antes do que fica dentro delas.
+bs_state_dirs() {
+  printf '%s\n' "$CONF_DIR" "$SECRETS_DIR" "$DEPLOY_DIR" "$DEPLOY_DIR/compose" "$DEPLOY_DIR/ingress"
+}
+bs_state_files() {
+  printf '%s\n' "$MASTER_KEY" "$MASTER_CONFIRMED" "$PG_FILE" "$URL_FILE" "$FIRECRAWL_ENV" "$ENV_FILE" \
+    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$DEPLOY_DIR/ingress/gate.ts"
+}
+
+# Na aplicação, qualquer problema para tudo antes de ler, gravar ou mudar permissões.
+bs_require_state_paths() {
+  local path
+  while IFS= read -r path; do
+    if ! bs_validate_path "$path" dir; then
+      printf '%s. Nada foi alterado.\n' "$BS_PROBLEM" >&2
+      return 1
+    fi
+  done < <(bs_state_dirs)
+  while IFS= read -r path; do
+    if ! bs_validate_path "$path" file; then
+      printf '%s. Nada foi alterado.\n' "$BS_PROBLEM" >&2
+      return 1
+    fi
+  done < <(bs_state_files)
+}
+
+# bs_new_file DESTINO MODO COMANDO...: grava a saída do COMANDO num temporário novo (mktemp, nunca um nome
+# fixo) da mesma pasta e só então renomeia. Nunca sobrescreve: se o destino já existe, falha. Interrompido
+# no meio, o temporário é apagado na saída e o destino não existe; a próxima execução gera de novo.
 bs_new_file() {
   local dest=$1 mode=$2
   shift 2
@@ -138,7 +207,7 @@ bs_gen_master_key() { head -c 32 /dev/urandom; }
 bs_gen_pg_password() { bs_random_hex 24; }
 bs_gen_database_url() {
   printf 'postgres://disruptive:'
-  tr -d '\n' <"$SECRETS_DIR/postgres-password"
+  tr -d '\n' <"$PG_FILE"
   printf '@postgres:5432/disruptive'
 }
 bs_gen_firecrawl_env() {
@@ -146,15 +215,99 @@ bs_gen_firecrawl_env() {
   bs_random_hex 24
   printf '\n'
 }
-bs_gen_confirmation() { printf 'confirmada em %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
+
+# Resumo da chave para o marcador da cópia offline: SHA-256 com prefixo de domínio, calculado por pipe.
+# Fica num arquivo 0600 de root e nunca é impresso.
+bs_key_digest() {
+  { printf 'disruptive-offline-copy-v1\n'; cat -- "$MASTER_KEY"; } | sha256sum | cut -c1-64
+}
+bs_gen_confirmation() {
+  printf 'offline-copy v1 %s %s\n' "$(bs_key_digest)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+}
+
+# O marcador vale só se tiver o formato esperado e o resumo desta chave. Existir não basta.
+bs_marker_matches() {
+  local line expected
+  # Uma linha só, com o \n final: o arquivo inteiro tem de casar (uma segunda linha sem \n também recusa).
+  [ "$(wc -l <"$MASTER_CONFIRMED" | tr -d ' ')" = 1 ] || return 1
+  [ "$(tail -c 1 -- "$MASTER_CONFIRMED" | od -An -tx1 | tr -d ' \n')" = 0a ] || return 1
+  line=$(cat -- "$MASTER_CONFIRMED")
+  [[ $line =~ ^offline-copy\ v1\ ([0-9a-f]{64})\ [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]] || return 1
+  expected=$(bs_key_digest)
+  [ "${#expected}" = 64 ] && [ "${BASH_REMATCH[1]}" = "$expected" ]
+}
+
+# Formatos aceitos dos segredos existentes. Vazio ou fora do formato nunca é reaproveitado nem regravado.
+# Senha aceita: 16 a 256 caracteres seguros para URL. O tamanho fica fora da regex porque o limite de
+# repetição ({n,m}) de algumas bibliotecas de regex é 255. Função do shell: o valor não vira argumento de processo.
+bs_token_valid() {
+  local re='^[A-Za-z0-9._~-]+$'
+  [ "${#1}" -ge 16 ] && [ "${#1}" -le 256 ] && [[ $1 =~ $re ]]
+}
+# O conteúdo inteiro é conferido (sem o \n final), para que uma segunda linha sem \n não passe.
+bs_pg_valid() {
+  local value
+  value=$(cat -- "$PG_FILE")
+  [ "$(tr -d '\n' <"$PG_FILE" | wc -c | tr -d ' ')" = "${#value}" ] && bs_token_valid "$value"
+}
+bs_url_matches() {
+  local expected actual
+  expected=$(bs_gen_database_url)
+  actual=$(cat -- "$URL_FILE")
+  [ -n "$actual" ] && [ "$actual" = "$expected" ]
+}
+bs_firecrawl_valid() {
+  local value
+  [ "$(wc -l <"$FIRECRAWL_ENV" | tr -d ' ')" = 1 ] || return 1
+  [ "$(tail -c 1 -- "$FIRECRAWL_ENV" | od -An -tx1 | tr -d ' \n')" = 0a ] || return 1
+  value=$(cat -- "$FIRECRAWL_ENV")
+  [[ $value == FIRECRAWL_INTERNAL_PASSWORD=* ]] && bs_token_valid "${value#FIRECRAWL_INTERNAL_PASSWORD=}"
+}
+
+# Estado de um volume de dados do projeto: present, absent ou unknown. Sem o Docker instalado, só a pasta de
+# dados do Docker pode indicar um volume. Erro ao listar é "unknown", nunca "absent" (falha fechada).
+bs_volume_state() {
+  local name="${PROJECT}_$1" out
+  if ! command -v docker >/dev/null 2>&1; then
+    if [ -e "$ROOT/var/lib/docker/volumes/$name" ]; then echo present; else echo absent; fi
+    return 0
+  fi
+  if ! out=$(docker volume ls -q 2>/dev/null); then
+    echo unknown
+    return 0
+  fi
+  if printf '%s\n' "$out" | grep -Fxq -- "$name"; then echo present; else echo absent; fi
+}
+
+bs_read_volumes() {
+  BS_VOL_PGDATA=$(bs_volume_state pgdata)
+  BS_VOL_NUQ=$(bs_volume_state firecrawl-nuq)
+}
+
+# Sinais de que já houve uma instalação. Com qualquer um deles, uma chave ausente não é regerada.
+bs_prior_install_evidence() {
+  local found="" path
+  for path in "$MASTER_CONFIRMED" "$PG_FILE" "$URL_FILE" "$FIRECRAWL_ENV" "$ENV_FILE"; do
+    if [ -e "$path" ] || [ -L "$path" ]; then found="$found, ${path#"$ROOT"}"; fi
+  done
+  case $BS_VOL_PGDATA in
+    present) found="$found, volume do banco" ;;
+    unknown) found="$found, volume do banco (não deu para listar)" ;;
+  esac
+  case $BS_VOL_NUQ in
+    present) found="$found, volume da fila do Firecrawl" ;;
+    unknown) found="$found, volume da fila do Firecrawl (não deu para listar)" ;;
+  esac
+  printf '%s' "${found#, }"
+}
 
 bs_ensure_dir() {
   local dir=$1 mode=$2
-  if [ -L "$dir" ]; then
-    printf '%s é um link; não uso.\n' "${dir#"$ROOT"}" >&2
+  if ! bs_validate_path "$dir" dir; then
+    printf '%s. Nada foi alterado.\n' "$BS_PROBLEM" >&2
     return 1
   fi
-  if [ ! -d "$dir" ]; then
+  if [ "$BS_PATH_STATE" = absent ]; then
     mkdir -p -- "$dir"
     chmod "$mode" "$dir"
     bs_done "criar ${dir#"$ROOT"} ($mode)"
@@ -184,10 +337,6 @@ bs_compose() {
   bs_compose_files
   docker compose -p "$PROJECT" --project-directory "$DEPLOY_DIR" \
     --env-file "$ENV_FILE" --env-file "$FIRECRAWL_ENV" "${BS_COMPOSE_FILES[@]}" "$@"
-}
-
-bs_volume_exists() {
-  [ "$(docker volume ls -q --filter "name=^${PROJECT}_$1\$" 2>/dev/null)" = "${PROJECT}_$1" ]
 }
 
 bs_image_exists() {
@@ -222,6 +371,18 @@ bs_apply() {
 
   bs_say ""
   bs_say "Chave mestra:"
+  BS_STEP="estado da instalação"
+  bs_require_state_paths
+  bs_validate_path "$MASTER_KEY" file
+  BS_PATH_STATE_KEY=$BS_PATH_STATE
+  bs_read_volumes
+  if [ "$BS_VOL_PGDATA" = unknown ] || [ "$BS_VOL_NUQ" = unknown ]; then
+    printf 'Não consegui listar os volumes do Docker. Sem saber se há dados, não gero chave nem segredos.
+' >&2
+    printf 'Confira o Docker (sudo systemctl status docker) e rode de novo.
+' >&2
+    return 1
+  fi
   BS_STEP="chave mestra"
   bs_ensure_dir "$CONF_DIR" 700
   bs_master_key
@@ -269,7 +430,7 @@ bs_apply() {
 
 bs_prereqs() {
   local cmd
-  for cmd in docker od mktemp stat; do
+  for cmd in docker od mktemp stat sha256sum; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
       bs_block "Falta o comando $cmd." "Rode a etapa de host antes: sudo bash install.sh --host-only"
     fi
@@ -292,19 +453,13 @@ bs_prereqs() {
   if [ "$BS_BLOCKERS" = 0 ]; then bs_ok "Docker Compose v2 e arquivos da distribuição"; fi
 }
 
-# 32 bytes aleatórios, gerados uma vez. Existente e válida, fica como está; inválida, para tudo.
+# 32 bytes aleatórios, gerados uma vez. Existente e válida, fica como está; inválida, para tudo. Ausente com
+# sinais de uma instalação anterior, também para: a chave perdida só volta da cópia offline.
 bs_master_key() {
-  if [ -e "$MASTER_KEY" ] || [ -L "$MASTER_KEY" ]; then
-    if [ -L "$MASTER_KEY" ] || [ ! -f "$MASTER_KEY" ]; then
-      printf '/etc/disruptive/master.key não é um arquivo comum. Nada foi alterado.\n' >&2
-      return 1
-    fi
+  local evidence
+  if [ "$BS_PATH_STATE_KEY" = present ]; then
     if [ "$(wc -c <"$MASTER_KEY" | tr -d ' ')" != 32 ]; then
       printf '/etc/disruptive/master.key existe mas não tem 32 bytes. Não sobrescrevo: confira o arquivo e a cópia offline.\n' >&2
-      return 1
-    fi
-    if [ "$(bs_owner_of "$MASTER_KEY")" != "$(id -u)" ]; then
-      printf '/etc/disruptive/master.key tem outro dono. Nada foi alterado.\n' >&2
       return 1
     fi
     if [ "$(bs_mode_of "$MASTER_KEY")" != 600 ]; then
@@ -313,6 +468,13 @@ bs_master_key() {
     fi
     bs_ok "chave mestra já existe (32 bytes, 600); mantida"
     return 0
+  fi
+  evidence=$(bs_prior_install_evidence)
+  if [ -n "$evidence" ]; then
+    printf 'A chave mestra não existe, mas há sinais de uma instalação anterior: %s.\n' "$evidence" >&2
+    printf 'Não gero outra chave: o que foi cifrado com a antiga ficaria ilegível.\n' >&2
+    printf 'Restaure /etc/disruptive/master.key da cópia offline (deploy/bootstrap/README.md, "Restaurar a chave mestra") e rode de novo.\n' >&2
+    return 1
   fi
   bs_new_file "$MASTER_KEY" 600 bs_gen_master_key
   if [ "$(wc -c <"$MASTER_KEY" | tr -d ' ')" != 32 ]; then
@@ -327,8 +489,14 @@ bs_master_key() {
 # caracteres. Pendente, marca BS_KEY_PENDING.
 bs_confirm_offline_copy() {
   { set +x; } 2>/dev/null
-  if [ -f "$MASTER_CONFIRMED" ]; then
-    bs_ok "cópia offline da chave mestra já confirmada"
+  if [ -e "$MASTER_CONFIRMED" ]; then
+    if ! bs_marker_matches; then
+      printf 'O marcador da cópia offline (/etc/disruptive/master.key.offline-confirmed) é inválido ou não corresponde a esta chave.\n' >&2
+      printf 'Confira se a chave é a da sua cópia offline. Se for, apague o marcador e rode de novo para confirmar a cópia.\n' >&2
+      return 1
+    fi
+    if [ "$(bs_mode_of "$MASTER_CONFIRMED")" != 600 ]; then chmod 600 "$MASTER_CONFIRMED"; fi
+    bs_ok "cópia offline da chave mestra confirmada para esta chave"
     return 0
   fi
   if ! bs_tty_available; then
@@ -361,8 +529,9 @@ bs_confirm_offline_copy() {
   printf '  Copie para papel ou para um pendrive guardado fora da VPS. Não salve em nuvem nem no PC de uso diário.\n' >&4
   groups=""
   while [ "$attempts" -lt 3 ]; do
-    printf '  Para confirmar, digite os 8 últimos caracteres (os dois últimos grupos, sem espaço): ' >&4
-    IFS= read -r -u 3 answer || answer=""
+    printf '  Para confirmar, digite os 8 últimos caracteres (os dois últimos grupos, sem espaço; não aparecem): ' >&4
+    IFS= read -r -s -u 3 answer || answer=""
+    printf '\n' >&4
     answer=${answer// /}
     if [ -n "$answer" ] && [ "$answer" = "${hex: -8}" ]; then break; fi
     attempts=$((attempts + 1))
@@ -386,41 +555,60 @@ bs_confirm_offline_copy() {
 }
 
 # Senha do Postgres, URL do banco e senha interna do Firecrawl: geradas uma vez, nunca sobrescritas.
+# Existentes, precisam estar no formato (e a URL, bater com a senha): senão param tudo, sem regravar.
 # Um volume já existente sem a senha que o criou não ganha senha nova: isso trancaria os dados.
 bs_compose_secrets() {
-  local pg="$SECRETS_DIR/postgres-password" url="$SECRETS_DIR/database-url"
-  if [ ! -f "$pg" ]; then
-    if bs_volume_exists pgdata; then
-      printf 'O volume do banco (%s_pgdata) existe, mas %s sumiu. Não gero outra senha: os dados ficariam trancados.\n' \
-        "$PROJECT" "/etc/disruptive/secrets/postgres-password" >&2
-      printf 'Restaure o arquivo do backup e rode de novo.\n' >&2
-      return 1
-    fi
-    bs_new_file "$pg" 644 bs_gen_pg_password
-    bs_done "gerar a senha do Postgres"
-  else
-    bs_ok "senha do Postgres mantida"
+  # Primeiro confere tudo o que existe; só depois gera o que falta. Um problema não deixa nada pela metade.
+  if [ -e "$PG_FILE" ] && ! bs_pg_valid; then
+    printf '/etc/disruptive/secrets/postgres-password está vazio ou fora do formato. Não regravo: restaure do backup.\n' >&2
+    return 1
   fi
-  if [ ! -f "$url" ]; then
-    bs_new_file "$url" 644 bs_gen_database_url
-    bs_done "gravar a URL do banco"
+  if [ ! -e "$PG_FILE" ] && [ -e "$URL_FILE" ]; then
+    printf 'A URL do banco existe sem a senha do Postgres. Não gero outra senha: restaure postgres-password do backup.\n' >&2
+    return 1
+  fi
+  if [ -e "$URL_FILE" ] && ! bs_url_matches; then
+    printf '/etc/disruptive/secrets/database-url não corresponde à senha do Postgres. Não regravo: confira os dois arquivos.\n' >&2
+    return 1
+  fi
+  if [ ! -e "$PG_FILE" ] && [ "$BS_VOL_PGDATA" != absent ]; then
+    printf 'O volume do banco (%s_pgdata) existe, mas /etc/disruptive/secrets/postgres-password sumiu. Não gero outra senha: os dados ficariam trancados.\n' \
+      "$PROJECT" >&2
+    printf 'Restaure o arquivo do backup e rode de novo.\n' >&2
+    return 1
+  fi
+  if [ -e "$FIRECRAWL_ENV" ] && ! bs_firecrawl_valid; then
+    printf '/etc/disruptive/secrets/firecrawl.env está vazio ou fora do formato. Não regravo: restaure do backup.\n' >&2
+    return 1
+  fi
+  if [ ! -e "$FIRECRAWL_ENV" ] && [ "$BS_VOL_NUQ" != absent ]; then
+    printf 'O volume da fila do Firecrawl (%s_firecrawl-nuq) existe, mas a senha interna sumiu. Não gero outra.\n' \
+      "$PROJECT" >&2
+    return 1
+  fi
+
+  if [ -e "$PG_FILE" ]; then
+    bs_ok "senha do Postgres mantida"
   else
+    bs_new_file "$PG_FILE" 644 bs_gen_pg_password
+    bs_done "gerar a senha do Postgres"
+  fi
+  if [ -e "$URL_FILE" ]; then
     bs_ok "URL do banco mantida"
+  else
+    bs_new_file "$URL_FILE" 644 bs_gen_database_url
+    bs_done "gravar a URL do banco"
   fi
   # O compose monta os arquivos, não a pasta: a pasta é 0700 e os dois arquivos, legíveis pelo usuário do container.
-  chmod 644 "$pg" "$url"
+  if [ "$(bs_mode_of "$PG_FILE")" != 644 ]; then chmod 644 "$PG_FILE"; fi
+  if [ "$(bs_mode_of "$URL_FILE")" != 644 ]; then chmod 644 "$URL_FILE"; fi
 
-  if [ ! -f "$FIRECRAWL_ENV" ]; then
-    if bs_volume_exists firecrawl-nuq; then
-      printf 'O volume da fila do Firecrawl (%s_firecrawl-nuq) existe, mas a senha interna sumiu. Não gero outra.\n' \
-        "$PROJECT" >&2
-      return 1
-    fi
+  if [ -e "$FIRECRAWL_ENV" ]; then
+    if [ "$(bs_mode_of "$FIRECRAWL_ENV")" != 600 ]; then chmod 600 "$FIRECRAWL_ENV"; fi
+    bs_ok "senha interna do Firecrawl mantida"
+  else
     bs_new_file "$FIRECRAWL_ENV" 600 bs_gen_firecrawl_env
     bs_done "gerar a senha interna do Firecrawl"
-  else
-    chmod 600 "$FIRECRAWL_ENV"
-    bs_ok "senha interna do Firecrawl mantida"
   fi
 }
 
@@ -431,10 +619,17 @@ bs_deploy_files() {
   for dir in compose ingress; do bs_ensure_dir "$DEPLOY_DIR/$dir" 755; done
   for src in compose.yaml compose/gate.yaml ingress/gate.ts; do
     dest="$DEPLOY_DIR/$src"
-    if [ -f "$dest" ] && cmp -s "$BS_DIST/deploy/$src" "$dest"; then continue; fi
-    cp -- "$BS_DIST/deploy/$src" "$dest.tmp"
-    chmod 644 "$dest.tmp"
-    mv -f -- "$dest.tmp" "$dest"
+    if ! bs_validate_path "$dest" file; then
+      printf '%s. Nada foi alterado.\n' "$BS_PROBLEM" >&2
+      return 1
+    fi
+    if [ "$BS_PATH_STATE" = present ] && cmp -s "$BS_DIST/deploy/$src" "$dest"; then continue; fi
+    # Temporário novo (mktemp), nunca um nome fixo que alguém possa ter trocado por um link.
+    BS_TMP=$(mktemp "$(dirname "$dest")/.tmp.XXXXXX")
+    cat -- "$BS_DIST/deploy/$src" >"$BS_TMP"
+    chmod 644 "$BS_TMP"
+    mv -f -- "$BS_TMP" "$dest"
+    BS_TMP=""
     bs_done "copiar deploy/$src para /opt/disruptive/$src"
   done
   bs_ok "arquivos do deploy em /opt/disruptive"
@@ -487,7 +682,12 @@ bs_build_image() {
 
 # Variáveis sem segredo do compose. Reescrito a cada execução a partir do que a instalação sabe.
 bs_write_env() {
-  local tmp="$ENV_FILE.tmp"
+  if ! bs_validate_path "$ENV_FILE" file; then
+    printf '%s. Nada foi alterado.\n' "$BS_PROBLEM" >&2
+    return 1
+  fi
+  BS_TMP=$(mktemp "$CONF_DIR/.tmp.XXXXXX")
+  local tmp=$BS_TMP
   {
     printf '# Gerado pelo install.sh. Os segredos ficam em secrets/.\n'
     printf 'DISRUPTIVE_VERSION=%s\n' "$BS_VERSION"
@@ -500,12 +700,14 @@ bs_write_env() {
     printf 'BOTS_WEB_ORIGIN=%s\n' "$BS_ORIGIN"
   } >"$tmp"
   chmod 600 "$tmp"
-  if [ -f "$ENV_FILE" ] && cmp -s "$tmp" "$ENV_FILE"; then
+  if [ "$BS_PATH_STATE" = present ] && cmp -s "$tmp" "$ENV_FILE"; then
     rm -f -- "$tmp"
+    BS_TMP=""
     bs_ok "variáveis do compose em dia"
     return 0
   fi
   mv -f -- "$tmp" "$ENV_FILE"
+  BS_TMP=""
   bs_done "gravar /etc/disruptive/compose.env"
 }
 
@@ -676,52 +878,98 @@ bs_check() {
 }
 
 bs_check_state() {
+  local path bad=0
+  # Nada de ler, nem de seguir, caminhos com problema.
+  while IFS= read -r path; do
+    if ! bs_validate_path "$path" dir; then
+      bs_block "$BS_PROBLEM." "Corrija e rode de novo. Nada foi alterado."
+      bad=1
+    fi
+  done < <(bs_state_dirs)
+  while IFS= read -r path; do
+    if ! bs_validate_path "$path" file; then
+      bs_block "$BS_PROBLEM." "Corrija e rode de novo. Nada foi alterado."
+      bad=1
+    fi
+  done < <(bs_state_files)
+  if [ "$bad" = 1 ]; then return 0; fi
+
   if [ ! -d "$CONF_DIR" ]; then
     bs_plan "criar /etc/disruptive (700)"
-  elif [ -L "$CONF_DIR" ]; then
-    bs_block "/etc/disruptive é um link." "Troque por um diretório comum e rode de novo."
   elif [ "$(bs_mode_of "$CONF_DIR")" != 700 ]; then
     bs_plan "ajustar /etc/disruptive para 700"
   else
     bs_ok "/etc/disruptive (700)"
   fi
 
-  if [ -L "$MASTER_KEY" ] || { [ -e "$MASTER_KEY" ] && [ ! -f "$MASTER_KEY" ]; }; then
-    bs_block "/etc/disruptive/master.key não é um arquivo comum."
-  elif [ ! -e "$MASTER_KEY" ]; then
-    bs_plan "gerar a chave mestra (32 bytes, 600) e pedir a cópia offline ao dono"
-  elif [ "$(wc -c <"$MASTER_KEY" | tr -d ' ')" != 32 ]; then
-    bs_block "/etc/disruptive/master.key não tem 32 bytes." "Não será sobrescrita: confira o arquivo e a cópia offline."
-  elif [ "$(bs_owner_of "$MASTER_KEY")" != "$(id -u)" ]; then
-    bs_block "/etc/disruptive/master.key tem outro dono."
-  elif [ "$(bs_mode_of "$MASTER_KEY")" != 600 ]; then
-    bs_plan "ajustar /etc/disruptive/master.key para 600"
-  else
-    bs_ok "chave mestra (32 bytes, 600)"
-  fi
-  if [ -f "$MASTER_CONFIRMED" ]; then
-    bs_ok "cópia offline confirmada"
-  else
-    bs_plan "pedir a cópia offline da chave mestra num terminal privado"
+  bs_read_volumes
+  if [ "$BS_VOL_PGDATA" = unknown ] || [ "$BS_VOL_NUQ" = unknown ]; then
+    bs_block "Não consegui listar os volumes do Docker." "Sem saber se há dados, a instalação não gera chave nem segredos. Confira o Docker."
   fi
 
-  local name
-  for name in postgres-password database-url firecrawl.env; do
-    if [ -f "$SECRETS_DIR/$name" ]; then
-      bs_ok "segredo $name presente"
+  local evidence
+  if [ ! -e "$MASTER_KEY" ]; then
+    evidence=$(bs_prior_install_evidence)
+    if [ -n "$evidence" ]; then
+      bs_block "A chave mestra não existe, mas há sinais de uma instalação anterior: $evidence." \
+        "Restaure /etc/disruptive/master.key da cópia offline (deploy/bootstrap/README.md). Não será gerada outra."
     else
-      bs_plan "gerar o segredo $name"
+      bs_plan "gerar a chave mestra (32 bytes, 600) e pedir a cópia offline ao dono"
     fi
-  done
+  elif [ "$(wc -c <"$MASTER_KEY" | tr -d ' ')" != 32 ]; then
+    bs_block "/etc/disruptive/master.key não tem 32 bytes." "Não será sobrescrita: confira o arquivo e a cópia offline."
+  else
+    if [ "$(bs_mode_of "$MASTER_KEY")" != 600 ]; then
+      bs_plan "ajustar /etc/disruptive/master.key para 600"
+    else
+      bs_ok "chave mestra (32 bytes, 600)"
+    fi
+    if [ ! -e "$MASTER_CONFIRMED" ]; then
+      bs_plan "pedir a cópia offline da chave mestra num terminal privado"
+    elif bs_marker_matches; then
+      bs_ok "cópia offline confirmada para esta chave"
+    else
+      bs_block "O marcador da cópia offline é inválido ou não corresponde à chave." \
+        "Se a chave for a da sua cópia offline, apague o marcador e rode de novo para confirmar."
+    fi
+  fi
+
+  if [ ! -e "$PG_FILE" ]; then
+    if [ -e "$URL_FILE" ]; then
+      bs_block "A URL do banco existe sem a senha do Postgres." "Restaure postgres-password do backup."
+    elif [ "$BS_VOL_PGDATA" = present ]; then
+      bs_block "O volume do banco existe sem a senha em /etc/disruptive/secrets." "Restaure o arquivo do backup antes de rodar."
+    else
+      bs_plan "gerar a senha do Postgres e a URL do banco"
+    fi
+  elif ! bs_pg_valid; then
+    bs_block "A senha do Postgres está vazia ou fora do formato." "Restaure do backup; não será regravada."
+  elif [ ! -e "$URL_FILE" ]; then
+    bs_plan "gravar a URL do banco"
+  elif ! bs_url_matches; then
+    bs_block "A URL do banco não corresponde à senha do Postgres." "Confira os dois arquivos; não serão regravados."
+  else
+    bs_ok "senha do Postgres e URL do banco"
+  fi
+
+  if [ ! -e "$FIRECRAWL_ENV" ]; then
+    if [ "$BS_VOL_NUQ" = present ]; then
+      bs_block "O volume da fila do Firecrawl existe sem a senha interna." "Restaure secrets/firecrawl.env do backup."
+    else
+      bs_plan "gerar a senha interna do Firecrawl"
+    fi
+  elif ! bs_firecrawl_valid; then
+    bs_block "secrets/firecrawl.env está vazio ou fora do formato." "Restaure do backup; não será regravado."
+  else
+    bs_ok "senha interna do Firecrawl"
+  fi
 }
 
 bs_check_runtime() {
+  if [ "$BS_BLOCKERS" -gt 0 ]; then return 0; fi
   if [ "$BS_DOCKER" != 1 ]; then
     bs_plan "construir as imagens, subir o compose, criar a conta do dono e configurar o ingresso"
     return 0
-  fi
-  if [ ! -f "$SECRETS_DIR/postgres-password" ] && bs_volume_exists pgdata; then
-    bs_block "O volume do banco existe sem a senha em /etc/disruptive/secrets." "Restaure o arquivo do backup antes de rodar."
   fi
   if [ ! -f "$ENV_FILE" ] || [ ! -f "$FIRECRAWL_ENV" ] || [ ! -f "$DEPLOY_DIR/compose.yaml" ] ||
     [ ! -f "$DEPLOY_DIR/compose/gate.yaml" ]; then

@@ -102,22 +102,45 @@ bootstrap() {
   set -e
 }
 
+# Arquivo de padrões com todos os segredos conhecidos, montado só por pipe e arquivo: nenhum valor passa por
+# argumento de comando. Linhas vazias saem, porque um padrão vazio casaria com tudo.
+build_patterns() {
+  {
+    if [[ -f "$conf/master.key" ]]; then
+      od -An -tx1 -v "$conf/master.key" | tr -d ' \n'
+      printf '\n'
+      od -An -tx1 -v "$conf/master.key" | tr -d ' \n' | tail -c 8
+      printf '\n'
+    fi
+    if [[ -f "$conf/secrets/postgres-password" ]]; then
+      cat "$conf/secrets/postgres-password"
+      printf '\n'
+    fi
+    if [[ -f "$conf/secrets/firecrawl.env" ]]; then sed -n 's/^FIRECRAWL_INTERNAL_PASSWORD=//p' "$conf/secrets/firecrawl.env"; fi
+    sed -n 2p "$work/owner-input"
+  } | grep -v '^$' >"$work/patterns" || true
+}
+
 # Nada do que o bootstrap imprime pode trazer segredo.
 assert_quiet() {
-  local file secret
+  local file
+  build_patterns
+  [[ -s "$work/patterns" ]] || fail "sem padrões de segredo para conferir"
   for file in "$work/run.out" "$work/run.err"; do
-    for secret in "$conf/secrets/postgres-password"; do
-      [[ -f "$secret" ]] || continue
-      grep -qF -f "$secret" "$file" && fail "senha do Postgres apareceu na saída"
-    done
-    grep -qF "$(od -An -tx1 -v "$conf/master.key" | tr -d ' \n' | tail -c 8)" "$file" &&
-      fail "final da chave mestra apareceu na saída"
-    sed -n 's/^FIRECRAWL_INTERNAL_PASSWORD=//p' "$conf/secrets/firecrawl.env" 2>/dev/null >"$work/fc" || true
-    if [[ -s "$work/fc" ]] && grep -qF -f "$work/fc" "$file"; then fail "senha do Firecrawl apareceu na saída"; fi
-    grep -qF -f <(sed -n 2p "$work/owner-input") "$file" && fail "senha do dono apareceu na saída"
+    if grep -qF -f "$work/patterns" "$file"; then fail "um segredo apareceu na saída do bootstrap"; fi
   done
-  rm -f "$work/fc"
   return 0
+}
+
+# Diagnóstico de falha: só as últimas linhas, sem nenhum segredo conhecido e sem linhas com cara de credencial.
+# Nunca o run.err bruto.
+show_diag() {
+  local file
+  build_patterns
+  for file in "$work/run.out" "$work/run.err"; do
+    printf -- '--- %s (últimas linhas, sanitizadas)\n' "$(basename "$file")" >&2
+    tail -n 40 "$file" | grep -vF -f "$work/patterns" | grep -viE 'postgres(ql)?://|password|passwd|secret|token|key=' >&2 || true
+  done
 }
 
 mode_of() { stat -c '%a' "$1"; }
@@ -129,7 +152,7 @@ ok "imagem de teste do Firecrawl construída"
 # 1. Sem terminal: gera a chave, não a mostra e para antes do compose (pendente, 3).
 bootstrap "$work/sem-terminal"
 rc=$BOOT_RC
-[[ "$rc" == 3 ]] || { cat "$work/run.err" >&2; fail "primeira execução sem terminal devia ficar pendente (veio $rc)"; }
+[[ "$rc" == 3 ]] || { show_diag; fail "primeira execução sem terminal devia ficar pendente (veio $rc)"; }
 [[ "$(wc -c <"$conf/master.key" | tr -d ' ')" == 32 ]] || fail "chave mestra não tem 32 bytes"
 [[ "$(mode_of "$conf")" == 700 ]] || fail "/etc/disruptive não é 700"
 [[ "$(mode_of "$conf/master.key")" == 600 ]] || fail "master.key não é 600"
@@ -148,12 +171,14 @@ bootstrap "$work/tty-in"
 rc=$BOOT_RC
 [[ "$rc" == 0 ]] || {
   show_state
-  sed -n '1,80p' "$work/run.err" >&2
+  show_diag
   fail "instalação completa (código $rc)"
 }
 assert_quiet
 [[ "$(sha256sum "$conf/master.key" | cut -c1-64)" == "$key_sum" ]] || fail "a chave mestra mudou"
 [[ -f "$conf/master.key.offline-confirmed" ]] || fail "confirmação da cópia offline não registrada"
+grep -Eqx 'offline-copy v1 [0-9a-f]{64} [0-9T:Z-]+' "$conf/master.key.offline-confirmed" ||
+  fail "marcador da cópia offline fora do formato"
 grep -q $'\033\\[3J' "$work/tty-out" || fail "o terminal não foi limpo depois de mostrar a chave"
 ok "cópia offline confirmada no terminal, que foi limpo; instalação concluída"
 
@@ -202,7 +227,7 @@ ok "login do dono: 201 com cookie; senha errada 401; outra origem 403"
 sums_before="$(cd "$conf" && find . -type f ! -name compose.env -print0 | sort -z | xargs -0 sha256sum)"
 bootstrap "$work/sem-terminal"
 rc=$BOOT_RC
-[[ "$rc" == 0 ]] || { sed -n '1,80p' "$work/run.err" >&2; fail "segunda execução (código $rc)"; }
+[[ "$rc" == 0 ]] || { show_diag; fail "segunda execução (código $rc)"; }
 assert_quiet
 grep -q 'conta do dono já existe' "$work/run.out" || fail "segunda execução não reconheceu o dono"
 ! grep -q 'construir a imagem' "$work/run.out" || fail "segunda execução reconstruiu imagens"
@@ -213,5 +238,18 @@ owners="$(compose exec -T postgres psql -U disruptive -d disruptive -qtAX -c "se
 [[ "$(login "$origin" "$work/login.json")" == 201 ]] || fail "login depois da segunda execução"
 rm -f "$work/headers"
 ok "segunda execução sem duplicar conta, sem trocar chave ou segredos e sem rebuild"
+
+# 6. Chave sumiu com a instalação de pé: não gera outra (volume real e segredos são indícios) e retoma depois
+# de restaurar o arquivo.
+mv "$conf/master.key" "$work/master.key.bak"
+bootstrap "$work/sem-terminal"
+[[ "$BOOT_RC" == 1 ]] || { show_diag; fail "sem a chave, a instalação devia parar (veio $BOOT_RC)"; }
+[[ ! -e "$conf/master.key" ]] || fail "uma chave nova foi gerada"
+grep -q 'instalação anterior' "$work/run.err" || fail "sem diagnóstico de instalação anterior"
+mv "$work/master.key.bak" "$conf/master.key"
+bootstrap "$work/sem-terminal"
+[[ "$BOOT_RC" == 0 ]] || { show_diag; fail "não retomou depois de restaurar a chave (veio $BOOT_RC)"; }
+[[ "$(sha256sum "$conf/master.key" | cut -c1-64)" == "$key_sum" ]] || fail "a chave restaurada mudou"
+ok "sem a chave e com a instalação de pé, não gera outra; restaurada, retoma"
 
 printf 'tudo certo\n'

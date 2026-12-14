@@ -7,11 +7,9 @@ fail_on() { [ -f "$S/fail_$1" ] && { echo "falha simulada: $1" >&2; exit 1; }; r
 key() { printf '%s' "$1" | tr '/:' '__'; }
 case $1 in
   volume)
-    filter=""
-    prev=""
-    for a in "$@"; do [ "$prev" = --filter ] && filter=$a; prev=$a; done
-    name=${filter#name=^}; name=${name%\$}
-    [ -f "$S/volumes/$name" ] && echo "$name"
+    # docker volume ls -q: todos os volumes. fail_volume_ls simula o Docker sem responder.
+    fail_on volume_ls
+    ls "$S/volumes" 2>/dev/null
     exit 0
     ;;
   image)

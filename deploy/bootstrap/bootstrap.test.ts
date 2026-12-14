@@ -2,14 +2,17 @@
 // árvore descartável (DISRUPTIVE_HOST_ROOT), com docker, tailscale e a etapa de ingresso simulados. Nada fala
 // com a rede, com a tailnet ou com um Docker real. O teste com imagens reais fica em test/integration.sh.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -423,4 +426,221 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
     expect(result.code).toBe(1);
     expect(result.out).toContain("não tem 32 bytes");
   });
+
+  // Chave ausente com qualquer sinal de instalação anterior: nunca gera outra, na aplicação e no --check.
+  const evidence: [string, () => void, string][] = [
+    ["marcador vazio", () => put(conf("master.key.offline-confirmed"), "", 0o600), "instalação anterior"],
+    ["compose.env", () => put(conf("compose.env"), "DISRUPTIVE_VERSION=test\n", 0o600), "instalação anterior"],
+    ["senha do Postgres", () => put(conf("secrets/postgres-password"), "a".repeat(48), 0o644), "instalação anterior"],
+    [
+      "firecrawl.env",
+      () => put(conf("secrets/firecrawl.env"), `FIRECRAWL_INTERNAL_PASSWORD=${"b".repeat(48)}\n`, 0o600),
+      "instalação anterior",
+    ],
+    ["volume do banco", () => put(join(state, "volumes/disruptive_pgdata"), ""), "instalação anterior"],
+    ["volume da fila", () => put(join(state, "volumes/disruptive_firecrawl-nuq"), ""), "instalação anterior"],
+    ["falha ao listar volumes", () => put(join(state, "fail_volume_ls"), ""), "listar os volumes"],
+  ];
+  for (const [name, arrange, message] of evidence) {
+    slow(`chave ausente e ${name}: não gera outra chave`, () => {
+      arrange();
+      const before = snapshot(root);
+      const check = run("check");
+      expect(check.code).toBe(1);
+      expect(check.out).toContain(message);
+      expect(snapshot(root)).toEqual(before);
+
+      const result = run("apply");
+      expect(result.code).toBe(1);
+      expect(result.err).toContain(message);
+      expect(existsSync(conf("master.key"))).toBe(false);
+      expect(snapshot(root)).toEqual(before);
+      expect(result.tty).toBe("");
+    });
+  }
+
+  slow("falha ao listar volumes com a chave já confirmada: para antes dos segredos", () => {
+    expect(run("apply").code).toBe(3);
+    answerKey();
+    tailnetRunning();
+    put(join(state, "fail_volume_ls"), "");
+    const result = run("apply");
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("listar os volumes");
+    expect(existsSync(conf("secrets/postgres-password"))).toBe(false);
+  });
+
+  slow("o marcador guarda só um resumo desta chave; vazio, antigo ou de outra chave é recusado", () => {
+    expect(run("apply").code).toBe(3);
+    answerKey();
+    tailnetRunning();
+    expect(run("apply").code).toBe(0);
+    const marker = readFileSync(conf("master.key.offline-confirmed"), "utf8");
+    expect(marker).toMatch(/^offline-copy v1 [0-9a-f]{64} \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\n$/);
+    expect(marker).not.toContain(keyHex());
+    expect(marker).not.toContain(keyHex().slice(-8));
+    expect(marker).not.toContain(
+      createHash("sha256")
+        .update(readFileSync(conf("master.key")))
+        .digest("hex"),
+    );
+
+    const otherDigest = createHash("sha256").update("outra chave").digest("hex");
+    const invalid = [
+      "",
+      "confirmada em 2026-12-14T00:00:00Z\n",
+      `offline-copy v1 ${otherDigest} 2026-12-14T00:00:00Z\n`,
+      `${marker}${marker}`,
+      `${marker}lixo`,
+    ];
+    for (const content of invalid) {
+      rmSync(conf("master.key.offline-confirmed"));
+      put(conf("master.key.offline-confirmed"), content, 0o600);
+      const check = run("check");
+      expect(check.code).toBe(1);
+      expect(check.out).toContain("não corresponde");
+      const result = run("apply");
+      expect(result.code).toBe(1);
+      expect(result.err).toContain("não corresponde");
+      expect(readFileSync(conf("master.key.offline-confirmed"), "utf8")).toBe(content);
+      expect(result.tty).toBe("");
+    }
+  });
+
+  const brokenSecrets: [string, () => void, string][] = [
+    ["senha do Postgres vazia", () => put(conf("secrets/postgres-password"), "", 0o644), "postgres-password"],
+    [
+      "URL do banco divergente",
+      () => {
+        put(conf("secrets/postgres-password"), "c".repeat(48), 0o644);
+        put(conf("secrets/database-url"), "postgres://disruptive:outra@postgres:5432/disruptive", 0o644);
+      },
+      "não corresponde à senha",
+    ],
+    [
+      "URL sem a senha",
+      () => put(conf("secrets/database-url"), "postgres://x", 0o644),
+      "URL do banco existe sem a senha",
+    ],
+    ["firecrawl.env vazio", () => put(conf("secrets/firecrawl.env"), "", 0o600), "firecrawl.env"],
+    [
+      "senha do Postgres com segunda linha sem quebra final",
+      () => put(conf("secrets/postgres-password"), `${"c".repeat(48)}\nlixo`, 0o644),
+      "postgres-password",
+    ],
+    [
+      "firecrawl.env com segunda linha sem quebra final",
+      () => put(conf("secrets/firecrawl.env"), `FIRECRAWL_INTERNAL_PASSWORD=${"d".repeat(48)}\nlixo`, 0o600),
+      "firecrawl.env",
+    ],
+  ];
+  for (const [name, arrange, message] of brokenSecrets) {
+    slow(`segredo existente inválido (${name}): para sem regravar`, () => {
+      expect(run("apply").code).toBe(3);
+      answerKey();
+      tailnetRunning();
+      arrange();
+      const before = snapshot(conf("secrets"));
+      expect(run("check").code).toBe(1);
+      const result = run("apply");
+      expect(result.code).toBe(1);
+      expect(result.err).toContain(message);
+      expect(snapshot(conf("secrets"))).toEqual(before);
+      expect(result.log.some((line) => / up /.test(line))).toBe(false);
+      expectNoSecrets(result);
+    });
+  }
+
+  // Links e hardlinks: precisam de um sistema de arquivos POSIX (no Windows, o CI Linux cobre).
+  const linked: [string, () => void][] = [
+    ["master.key como link", () => symlinkSync(join(dir, "fora"), conf("master.key"))],
+    [
+      "master.key com hardlink",
+      () => {
+        put(conf("master.key"), Buffer.alloc(32, 7), 0o600);
+        linkSync(conf("master.key"), join(dir, "fora-hardlink"));
+      },
+    ],
+    [
+      "marcador como link",
+      () => {
+        put(conf("master.key"), Buffer.alloc(32, 7), 0o600);
+        symlinkSync(join(dir, "fora"), conf("master.key.offline-confirmed"));
+      },
+    ],
+    [
+      "compose.env como link",
+      () => {
+        put(conf("master.key"), Buffer.alloc(32, 7), 0o600);
+        symlinkSync(join(dir, "fora"), conf("compose.env"));
+      },
+    ],
+    [
+      "firecrawl.env com hardlink",
+      () => {
+        put(conf("secrets/firecrawl.env"), `FIRECRAWL_INTERNAL_PASSWORD=${"d".repeat(48)}\n`, 0o600);
+        linkSync(conf("secrets/firecrawl.env"), join(dir, "fora-hardlink"));
+      },
+    ],
+    [
+      "pasta de segredos como link",
+      () => {
+        mkdirSync(conf(), { recursive: true });
+        mkdirSync(join(dir, "fora-dir"));
+        symlinkSync(join(dir, "fora-dir"), conf("secrets"));
+      },
+    ],
+    [
+      "/etc/disruptive como link",
+      () => {
+        mkdirSync(join(root, "etc"), { recursive: true });
+        mkdirSync(join(dir, "fora-dir"));
+        symlinkSync(join(dir, "fora-dir"), conf());
+      },
+    ],
+    [
+      "gate.ts do deploy como link",
+      () => {
+        mkdirSync(join(root, "opt/disruptive/ingress"), { recursive: true });
+        symlinkSync(join(dir, "fora"), join(root, "opt/disruptive/ingress/gate.ts"));
+      },
+    ],
+  ];
+  for (const [name, arrange] of linked) {
+    test.skipIf(!LINUX)(
+      `recusa ${name} antes de ler, gravar ou mudar permissões`,
+      () => {
+        writeFileSync(join(dir, "fora"), "intocado", { mode: 0o640 });
+        arrange();
+        expect(run("check").code).toBe(1);
+        const result = run("apply");
+        expect(result.code).toBe(1);
+        expect(result.err).toMatch(/link simbólico|hardlink/);
+        expect(readFileSync(join(dir, "fora"), "utf8")).toBe("intocado");
+        expect(modeOf(join(dir, "fora"))).toBe("640");
+        expect(result.tty).toBe("");
+        expect(result.log.some((line) => / up /.test(line))).toBe(false);
+      },
+      120_000,
+    );
+  }
+
+  test.skipIf(!LINUX)(
+    "temporários têm nome novo: links em compose.env.tmp e compose.yaml.tmp não são seguidos",
+    () => {
+      writeFileSync(join(dir, "fora"), "intocado", { mode: 0o640 });
+      expect(run("apply").code).toBe(3);
+      symlinkSync(join(dir, "fora"), conf("compose.env.tmp"));
+      mkdirSync(join(root, "opt/disruptive"), { recursive: true });
+      symlinkSync(join(dir, "fora"), join(root, "opt/disruptive/compose.yaml.tmp"));
+      answerKey();
+      tailnetRunning();
+      expect(run("apply").code).toBe(0);
+      expect(readFileSync(join(dir, "fora"), "utf8")).toBe("intocado");
+      expect(readFileSync(join(root, "opt/disruptive/compose.yaml"), "utf8")).toBe(
+        readFileSync(join(REPO, "deploy/compose.yaml"), "utf8"),
+      );
+    },
+    120_000,
+  );
 });
