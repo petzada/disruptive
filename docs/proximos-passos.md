@@ -2,7 +2,11 @@
 
 Estado em 14/12/2026. Atualize este arquivo quando um passo for feito.
 
-**Feito em 14/12:** o repositório ficou **público** (o histórico foi varrido antes: só tokens falsos de teste). O dono não quer proteção na `main` por enquanto. O reset da VPS Contabo `agentes` está **autorizado** (passo 6); falta só o dono entrar no painel da Contabo no Chrome, porque a chave SSH deste PC não é aceita no servidor.
+**Feito em 14/12:** o repositório ficou **público** (o histórico foi varrido antes: só tokens falsos de teste). O dono não quer proteção na `main` por enquanto. A VPS Contabo foi **reinstalada** (passo 6 feito):
+- **Sistema:** Ubuntu 24.04 LTS, com 8 vCPU, 23 GB de RAM e 145 GB de disco.
+- **Acesso:** `ubuntu@<IP público da Contabo>`, só com a chave ed25519 deste PC (agente SSH do Windows) e com sudo sem senha. Login por senha e login de root estão desligados.
+- **Ainda falta:** Tailscale, firewall e endurecimento. Isso fica com o instalador da #59.
+- **O CI das outras orgs saiu dela antes do reset:** foi para o GitHub-hosted, e o job `receita` do garimpo foi para a VM Oracle em SP. Os detalhes estão em `marct-tecnologia/vps`.
 
 **Feito antes:** passo 2 (o token `UPDATER_GITHUB_TOKEN` existe). A **v0.1.3** saiu com ele: instaladores assinados e um `latest.json` que aponta para a API dos assets. Instale a v0.1.3 à mão uma vez, pelo seu navegador e fora do app do Claude ([release](https://github.com/petzada/disruptive/releases/tag/v0.1.3)). As versões seguintes chegam sozinhas.
 
