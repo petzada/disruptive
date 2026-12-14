@@ -27,12 +27,20 @@ tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 # Updater com repositório privado (#139): a consulta ao release pela API do GitHub. As mesmas
 # versões e o mesmo TLS (rustls com ring) do `tauri-plugin-updater`, para não trazer outra pilha.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy", "json"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 keyring-core = "1.1"
 getrandom = "0.3"
+# Conexão com a VPS (#160): eventos por WSS no processo nativo, com o mesmo rustls (ring) do reqwest
+# e as raízes do sistema. O token do dispositivo nunca passa pelo webview.
+tokio = { version = "1", features = ["sync", "time", "macros"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake", "rustls-tls-native-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "macros", "time"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = "1.1"

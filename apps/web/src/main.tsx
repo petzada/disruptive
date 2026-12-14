@@ -11,6 +11,7 @@ import { render } from "@solidjs/web";
 
 import { App } from "./App.tsx";
 import { AdeProvider } from "./lib/ade/index.ts";
+import { BotsProvider } from "./lib/bots/index.ts";
 import { applyInitialTheme, createPrefs, initialLocale, PrefsProvider } from "./lib/prefs/context.ts";
 import { ProjectsProvider } from "./lib/projects/store.ts";
 
@@ -37,9 +38,11 @@ if (import.meta.env.DEV && location.hash.startsWith("#/dev/gallery")) {
       <I18nProvider i18n={i18n}>
         <PrefsProvider prefs={prefs} i18n={i18n}>
           <AdeProvider>
-            <ProjectsProvider>
-              <App />
-            </ProjectsProvider>
+            <BotsProvider>
+              <ProjectsProvider>
+                <App />
+              </ProjectsProvider>
+            </BotsProvider>
           </AdeProvider>
         </PrefsProvider>
       </I18nProvider>

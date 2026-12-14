@@ -16,6 +16,7 @@ import { useProjects } from "../lib/projects/store.ts";
 import { TerminalsProvider } from "../lib/terminal/store.ts";
 import { UpdateNotice } from "../settings/about/UpdateNotice.tsx";
 import { TerminalPanel } from "../terminal/TerminalPanel.tsx";
+import { BotsBanner } from "./BotsBanner.tsx";
 import { ConnectionBanner } from "./ConnectionStatus.tsx";
 import { Sidebar, threadIdFromPath } from "./sidebar/Sidebar.tsx";
 import { PANEL_IDS, TitleBar } from "./TitleBar.tsx";
@@ -116,6 +117,7 @@ export function Shell(props: { readonly children?: JSX.Element }): JSX.Element {
         <div class="shell">
           <TitleBar />
           <ConnectionBanner />
+          <BotsBanner />
           <UpdateNotice />
           <div class="shell-body">
             <SplitPane

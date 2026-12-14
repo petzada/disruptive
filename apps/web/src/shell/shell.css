@@ -144,6 +144,11 @@
   color: var(--color-danger-text);
 }
 
+.banner.warn {
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+}
+
 .banner b {
   font-weight: var(--weight-medium);
 }

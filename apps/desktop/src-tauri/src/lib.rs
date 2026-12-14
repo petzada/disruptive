@@ -2,6 +2,7 @@
 //! deep link, notificações, cofre do sistema, updater e o sidecar do ade-server.
 //! A interface é o `apps/web`.
 
+pub mod bots;
 mod commands;
 mod deep_link;
 #[cfg(windows)]
@@ -73,6 +74,12 @@ pub fn run() -> i32 {
             commands::vault_delete,
             tray::tray_set_labels,
             commands::ade_connection,
+            bots::commands::bots_status,
+            bots::commands::bots_pair,
+            bots::commands::bots_devices,
+            bots::commands::bots_revoke,
+            bots::commands::bots_unpair,
+            bots::commands::bots_connect,
             updater::updater_enabled,
             updater_private::updater_private,
             updater_private::updater_check,
@@ -99,6 +106,7 @@ pub fn run() -> i32 {
             tray::setup(app)?;
             updater::setup(app.handle());
             deep_link::setup(app.handle(), !smoke && !smoke_sidecar);
+            app.manage(bots_link(app.handle()));
             let sidecar = start_sidecar(app.handle(), smoke_sidecar);
             app.manage(sidecar.clone());
             if smoke {
@@ -130,6 +138,24 @@ pub fn run() -> i32 {
 /// Pasta de dados descartável do `--smoke-sidecar`, para não mexer nos dados reais.
 fn smoke_data_dir() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("disruptive-smoke-sidecar-{}", std::process::id()))
+}
+
+/// Conexão com a VPS (#160). Os eventos vão só para a janela principal; o token nunca vai.
+fn bots_link(app: &tauri::AppHandle) -> bots::BotsLink {
+    let handle = app.clone();
+    bots::BotsLink::new(
+        Arc::new(bots::store::VaultStore),
+        Arc::new(move |outbound| {
+            let _ = match outbound {
+                bots::Outbound::Link(link) => {
+                    handle.emit_to(main_window::LABEL, bots::LINK_EVENT, link)
+                }
+                bots::Outbound::Event(frame) => {
+                    handle.emit_to(main_window::LABEL, bots::SERVER_EVENT, frame)
+                }
+            };
+        }),
+    )
 }
 
 fn start_sidecar(app: &tauri::AppHandle, smoke_sidecar: bool) -> Sidecar {
