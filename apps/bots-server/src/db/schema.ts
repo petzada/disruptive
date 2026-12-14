@@ -14,7 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// Espelho tipado da migração 0001. A migração em SQL é a fonte; um teste confere as colunas.
+// Espelho tipado das migrações 0001. A migração em SQL é a fonte; um teste confere as colunas.
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -146,4 +146,47 @@ export const device = pgTable(
   ],
 );
 
-export const tables = { workspace, member, project, bot, botProject, device };
+// Espelho da migração 0001_sessoes_dono.
+
+export const memberCredential = pgTable(
+  "member_credential",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    memberId: uuid("member_id").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "member_credential_pkey", columns: [t.workspaceId, t.memberId] }),
+    foreignKey({
+      name: "member_credential_member_fkey",
+      columns: [t.workspaceId, t.memberId],
+      foreignColumns: [member.workspaceId, member.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const webSession = pgTable(
+  "web_session",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    memberId: uuid("member_id").notNull(),
+    tokenHash: bytea("token_hash").notNull(),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("web_session_token_hash_key").on(t.tokenHash),
+    foreignKey({
+      name: "web_session_member_fkey",
+      columns: [t.workspaceId, t.memberId],
+      foreignColumns: [member.workspaceId, member.id],
+    }).onDelete("cascade"),
+    index("web_session_member_idx").on(t.workspaceId, t.memberId),
+    index("web_session_expires_idx").on(t.expiresAt),
+  ],
+);
+
+export const tables = { workspace, member, project, bot, botProject, device, memberCredential, webSession };

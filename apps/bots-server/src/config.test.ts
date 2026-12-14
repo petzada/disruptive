@@ -47,6 +47,16 @@ describe("configuração", () => {
     ).toThrow("não foi possível ler DATABASE_URL_FILE");
   });
 
+  test("BOTS_WEB_ORIGIN aceita só uma origem HTTPS exata", () => {
+    expect(loadConfig({ DATABASE_URL: URL, BOTS_WEB_ORIGIN: "https://bots.exemplo.test/" }).webOrigin).toBe(
+      "https://bots.exemplo.test",
+    );
+    expect(loadConfig({ DATABASE_URL: URL }).webOrigin).toBeUndefined();
+    for (const bad of ["http://bots.exemplo.test", "https://bots.exemplo.test/web", "*"]) {
+      expect(() => loadConfig({ DATABASE_URL: URL, BOTS_WEB_ORIGIN: bad })).toThrow(ConfigError);
+    }
+  });
+
   test("só repete a migração em erro de conexão", () => {
     expect(isTransient(Object.assign(new Error("x"), { code: "ECONNREFUSED" }))).toBe(true);
     expect(isTransient(Object.assign(new Error("x"), { code: "57P03" }))).toBe(true);
