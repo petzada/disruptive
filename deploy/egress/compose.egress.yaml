@@ -1,0 +1,43 @@
+# Proxy de saída dos bots (ADR 0004, spec M2-03, issue #162). Contrato com o launcher (#163): deploy/egress/README.md.
+#
+# Arquivo próprio, fora do deploy/compose.yaml. Sobe sozinho ou junto do compose principal:
+#   docker compose -f deploy/compose.yaml -f deploy/egress/compose.egress.yaml up -d egress-proxy
+#
+# Regras que os testes conferem (deploy/egress/egress.test.ts):
+#   - nenhuma porta publicada no host: os bots chegam ao proxy pela rede interna de cada um (o launcher conecta o
+#     proxy em cada rede com o alias "egress");
+#   - uma única rede própria com saída (egress-out), que nenhum bot recebe;
+#   - sem root, raiz somente leitura, sem capacidades, sem novos privilégios e sem encaminhamento de pacotes.
+
+services:
+  egress-proxy:
+    image: "${EGRESS_PROXY_IMAGE:-ghcr.io/petzada/disruptive-egress-proxy:${DISRUPTIVE_VERSION:?defina DISRUPTIVE_VERSION}}"
+    init: true
+    read_only: true
+    user: "bun"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # O proxy nunca roteia pacotes entre as redes dos bots e a rede de saída: só repassa conexões que conferiu.
+    sysctls:
+      net.ipv4.ip_forward: "0"
+    environment:
+      EGRESS_PORT: "3128"
+      EGRESS_ALLOWED_PORTS: "${EGRESS_ALLOWED_PORTS:-80,443}"
+      EGRESS_MAX_CONNECTIONS: "${EGRESS_MAX_CONNECTIONS:-512}"
+    labels:
+      disruptive.role: egress-proxy
+    networks: [egress-out]
+    mem_limit: 256m
+    pids_limit: 256
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  # A única rede com saída para a internet. Só o proxy entra nela.
+  egress-out: {}

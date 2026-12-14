@@ -1,0 +1,6 @@
+# Sobreposição do teste de integração (deploy/egress/test/integration.sh): a rede de saída é criada pelo script,
+# numa faixa local controlada, para que o "destino público" seja uma fixture e nada saia da máquina.
+networks:
+  egress-out:
+    name: "${EGRESS_IT_OUT_NET:?defina EGRESS_IT_OUT_NET}"
+    external: true
