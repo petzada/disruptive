@@ -1,0 +1,239 @@
+# disruptive na VPS: bots-server, Postgres 17 com pgvector, Firecrawl e a imagem do runner.
+# Spec M2-01 (docs/specs/m2/01-instalador.md), ADRs 0002, 0004, 0005 e 0008. Detalhes e testes: deploy/compose/README.md.
+#
+# Quem sobe isto é o install.sh (#156), com as variáveis num arquivo fora do repositório (--env-file) e os
+# segredos em arquivos de DISRUPTIVE_SECRETS_DIR. Nada aqui guarda segredo.
+#
+# Regras que os testes conferem (deploy/compose/compose.test.ts):
+#   - só o bots-server publica porta, e só em 127.0.0.1:3000. O ingresso (Serve e Funnel, #155) chega por aí;
+#   - Postgres, Firecrawl e as dependências do Firecrawl ficam em redes internas, sem porta no host;
+#   - nenhum serviço monta o socket do Docker nem a chave mestra do Vault (fica em /etc/disruptive, fora daqui);
+#   - toda imagem tem versão e pode ser trocada por variável (testes usam imagens próprias);
+#   - o runner só é baixado (perfil "runner"): nenhum bot ocioso sobe com o compose.
+
+x-hardening: &hardening
+  init: true
+  security_opt:
+    - no-new-privileges:true
+  # Saída padrão dos containers com rotação. Os logs da aplicação ficam no volume logs (ADR 0008).
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  postgres:
+    <<: *hardening
+    image: "${POSTGRES_IMAGE:-pgvector/pgvector:0.8.1-pg17}"
+    shm_size: 1gb
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:-disruptive}"
+      POSTGRES_DB: "${POSTGRES_DB:-disruptive}"
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    configs:
+      # Só roda no primeiro init do volume. As migrações (0001) também podem criar a extensão sem erro.
+      - source: postgres-vector
+        target: /docker-entrypoint-initdb.d/10-vector.sql
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [data]
+    restart: unless-stopped
+    healthcheck:
+      # Por TCP: no primeiro init o servidor temporário só escuta no socket Unix e depois reinicia.
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  bots-server:
+    <<: *hardening
+    image: "${BOTS_SERVER_IMAGE:-ghcr.io/petzada/disruptive-bots-server:${DISRUPTIVE_VERSION:?defina DISRUPTIVE_VERSION}}"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      # A URL do banco (com a senha) vem de um arquivo montado, nunca do ambiente em claro nem deste arquivo.
+      DATABASE_URL_FILE: /run/secrets/database_url
+      FIRECRAWL_URL: http://firecrawl-api:3002
+      LOG_DIR: /var/log/disruptive
+    secrets:
+      - database_url
+    volumes:
+      - logs:/var/log/disruptive
+    ports:
+      # Só loopback: o ingresso local (#155) é o único caminho até a aplicação. Docker publica portas pelo
+      # iptables, por cima do firewall do host, por isso nunca 0.0.0.0. DISRUPTIVE_HTTP_PORT só muda a porta do host.
+      - "127.0.0.1:${DISRUPTIVE_HTTP_PORT:-3000}:3000"
+    networks: [edge, data, crawl, machines]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      firecrawl-api:
+        condition: service_started
+    restart: unless-stopped
+    stop_grace_period: 40s
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      # GET /healthz (docs/contracts/bots-rpc.md): 200 com {ready:true} quando pronto, 503 quando não.
+      test:
+        - CMD
+        - bun
+        - -e
+        - "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.status===200?0:1),()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  runner:
+    # Imagem base de cada bot (ADR 0004). Só é preparada: docker compose --profile runner pull runner.
+    # Quem cria os containers dos bots é o bots-server (M2-03), um por bot, nunca este compose.
+    image: "${RUNNER_IMAGE:-ghcr.io/petzada/disruptive-runner:${DISRUPTIVE_VERSION:?defina DISRUPTIVE_VERSION}}"
+    profiles: ["runner"]
+    network_mode: none
+    restart: "no"
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  firecrawl-api:
+    <<: *hardening
+    image: "${FIRECRAWL_IMAGE:-ghcr.io/firecrawl/firecrawl:2.11.504}"
+    command: ["node", "dist/src/harness.js", "--start-docker"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3002"
+      ENV: local
+      USE_DB_AUTHENTICATION: "false"
+      REDIS_URL: redis://firecrawl-redis:6379
+      REDIS_RATE_LIMIT_URL: redis://firecrawl-redis:6379
+      PLAYWRIGHT_MICROSERVICE_URL: http://firecrawl-playwright:3000/scrape
+      NUQ_DATABASE_URL: "postgres://firecrawl:${FIRECRAWL_INTERNAL_PASSWORD:?defina FIRECRAWL_INTERNAL_PASSWORD}@firecrawl-nuq:5432/firecrawl"
+      NUQ_RABBITMQ_URL: "amqp://firecrawl:${FIRECRAWL_INTERNAL_PASSWORD:?defina FIRECRAWL_INTERNAL_PASSWORD}@firecrawl-rabbitmq:5672"
+      BULL_AUTH_KEY: "${FIRECRAWL_INTERNAL_PASSWORD:?defina FIRECRAWL_INTERNAL_PASSWORD}"
+    # crawl: só o bots-server chega aqui. crawl-deps: as dependências. crawl-egress: a internet, para ler páginas.
+    networks: [crawl, crawl-deps, crawl-egress]
+    depends_on:
+      firecrawl-redis:
+        condition: service_healthy
+      firecrawl-rabbitmq:
+        condition: service_healthy
+      firecrawl-nuq:
+        condition: service_healthy
+      firecrawl-playwright:
+        condition: service_started
+    restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3002/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
+  firecrawl-playwright:
+    <<: *hardening
+    image: "${FIRECRAWL_PLAYWRIGHT_IMAGE:-ghcr.io/firecrawl/playwright-service:latest}"
+    environment:
+      PORT: "3000"
+      BLOCK_MEDIA: "true"
+    networks: [crawl-deps, crawl-egress]
+    restart: unless-stopped
+    shm_size: 1gb
+
+  firecrawl-redis:
+    <<: *hardening
+    image: "${FIRECRAWL_REDIS_IMAGE:-redis:7.4-alpine}"
+    command: ["redis-server", "--bind", "0.0.0.0", "--save", "", "--appendonly", "no"]
+    networks: [crawl-deps]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  firecrawl-rabbitmq:
+    <<: *hardening
+    image: "${FIRECRAWL_RABBITMQ_IMAGE:-rabbitmq:3.13-alpine}"
+    environment:
+      RABBITMQ_DEFAULT_USER: firecrawl
+      RABBITMQ_DEFAULT_PASS: "${FIRECRAWL_INTERNAL_PASSWORD:?defina FIRECRAWL_INTERNAL_PASSWORD}"
+    networks: [crawl-deps]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  firecrawl-nuq:
+    # Postgres próprio da fila do Firecrawl, separado do banco do disruptive.
+    <<: *hardening
+    image: "${FIRECRAWL_NUQ_IMAGE:-ghcr.io/firecrawl/nuq-postgres:latest}"
+    environment:
+      POSTGRES_USER: firecrawl
+      POSTGRES_PASSWORD: "${FIRECRAWL_INTERNAL_PASSWORD:?defina FIRECRAWL_INTERNAL_PASSWORD}"
+      POSTGRES_DB: firecrawl
+    volumes:
+      - firecrawl-nuq:/var/lib/postgresql/data
+    networks: [crawl-deps]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U firecrawl -d firecrawl"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+networks:
+  # A única rede com saída e a única onde há porta publicada (a do bots-server, em loopback).
+  edge: {}
+  # bots-server ↔ Postgres.
+  data:
+    internal: true
+  # bots-server ↔ Firecrawl.
+  crawl:
+    internal: true
+  # Firecrawl ↔ Redis, RabbitMQ, Postgres da fila e Playwright.
+  crawl-deps:
+    internal: true
+  # Saída do Firecrawl e do Playwright para ler páginas. O proxy de saída anti rede privada vem no M4.
+  crawl-egress: {}
+  # Canal de máquina: os containers dos bots entram aqui (M2-03), sem acesso ao Postgres nem ao Firecrawl.
+  machines:
+    internal: true
+
+volumes:
+  pgdata:
+  logs:
+  firecrawl-nuq:
+
+secrets:
+  # Arquivos escritos pelo install.sh (#156), legíveis pelo usuário do container. Nunca a chave mestra.
+  postgres_password:
+    file: "${DISRUPTIVE_SECRETS_DIR:-/etc/disruptive/secrets}/postgres-password"
+  database_url:
+    file: "${DISRUPTIVE_SECRETS_DIR:-/etc/disruptive/secrets}/database-url"
+
+configs:
+  postgres-vector:
+    content: |
+      CREATE EXTENSION IF NOT EXISTS vector;

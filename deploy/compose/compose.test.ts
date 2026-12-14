@@ -1,0 +1,230 @@
+// Regras do deploy/compose.yaml (spec M2-01, issue #154) conferidas sem Docker, no `bun run check`.
+// O teste com containers de verdade fica em test/integration.sh (precisa de Linux com Docker).
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+type Healthcheck = { test?: string[] | string; disable?: boolean };
+type DependsOn = Record<string, { condition: string; required?: boolean }>;
+type Service = {
+  image?: string;
+  build?: unknown;
+  profiles?: string[];
+  ports?: (string | Record<string, unknown>)[];
+  expose?: unknown;
+  volumes?: (string | { source?: string; target?: string; type?: string })[];
+  networks?: string[] | Record<string, unknown>;
+  network_mode?: string;
+  depends_on?: DependsOn;
+  healthcheck?: Healthcheck;
+  restart?: string;
+  privileged?: boolean;
+  pid?: string;
+  ipc?: string;
+  cap_add?: string[];
+  cap_drop?: string[];
+  security_opt?: string[];
+  environment?: Record<string, string>;
+  secrets?: string[];
+  devices?: unknown;
+};
+type Compose = {
+  services: Record<string, Service>;
+  networks: Record<string, { internal?: boolean } | null>;
+  volumes: Record<string, unknown>;
+  secrets: Record<string, { file?: string; environment?: string }>;
+  configs?: Record<string, { content?: string; file?: string }>;
+};
+
+const composePath = join(import.meta.dir, "..", "compose.yaml");
+const raw = await Bun.file(composePath).text();
+const compose = Bun.YAML.parse(raw) as Compose;
+const services = compose.services;
+
+// Serviços que ficam de pé (o runner só é preparado).
+const longRunning = Object.entries(services).filter(([, s]) => !s.profiles?.length);
+
+// O Firecrawl só publica estas duas imagens com a tag latest. Fixar por digest é passo da validação na VPS.
+const KNOWN_UNPINNED = new Set(["firecrawl-playwright", "firecrawl-nuq"]);
+
+function networksOf(service: Service): string[] {
+  if (!service.networks) return [];
+  return Array.isArray(service.networks) ? service.networks : Object.keys(service.networks);
+}
+
+function isInternal(network: string): boolean {
+  return compose.networks[network]?.internal === true;
+}
+
+// "${VAR:-padrão}" → padrão; "${VAR:-${OUTRA:?msg}}" também cai no padrão de fora.
+function defaultImage(image: string): string {
+  const match = /^\$\{[A-Z_]+:-(.*)\}$/.exec(image);
+  return match?.[1] ?? image;
+}
+
+describe("deploy/compose.yaml", () => {
+  test("tem os serviços da spec", () => {
+    for (const name of ["postgres", "bots-server", "runner", "firecrawl-api", "firecrawl-redis"]) {
+      expect(services[name]).toBeDefined();
+    }
+  });
+
+  test("Postgres 17 com pgvector, extensão vector criada no primeiro init", () => {
+    expect(defaultImage(services.postgres?.image ?? "")).toMatch(/^pgvector\/pgvector:\d+\.\d+\.\d+-pg17$/);
+    expect(compose.configs?.["postgres-vector"]?.content).toContain("CREATE EXTENSION IF NOT EXISTS vector");
+  });
+
+  test("toda imagem tem versão e pode ser trocada por variável", () => {
+    for (const [name, service] of Object.entries(services)) {
+      const image = service.image ?? "";
+      expect(image, name).toMatch(/^\$\{[A-Z_]+_IMAGE:-/);
+      const fallback = defaultImage(image);
+      expect(fallback, name).toMatch(/:[^:/]+$|@sha256:[0-9a-f]{64}$/);
+      if (!KNOWN_UNPINNED.has(name)) expect(fallback, name).not.toMatch(/:latest$/);
+    }
+  });
+
+  test("imagens do disruptive seguem DISRUPTIVE_VERSION", () => {
+    expect(services["bots-server"]?.image).toContain("disruptive-bots-server:${DISRUPTIVE_VERSION:?");
+    expect(services.runner?.image).toContain("disruptive-runner:${DISRUPTIVE_VERSION:?");
+  });
+
+  test("só o bots-server publica porta, e só em 127.0.0.1 para a porta interna 3000", () => {
+    for (const [name, service] of Object.entries(services)) {
+      if (name === "bots-server") continue;
+      expect(service.ports, name).toBeUndefined();
+    }
+    const ports = services["bots-server"]?.ports ?? [];
+    expect(ports).toHaveLength(1);
+    expect(ports[0]).toMatch(/^127\.0\.0\.1:(\d+|\$\{DISRUPTIVE_HTTP_PORT:-3000\}):3000$/);
+    expect(raw).not.toMatch(/0\.0\.0\.0:\d/);
+    expect(raw).not.toContain("network_mode: host");
+  });
+
+  test("Postgres, Firecrawl e dependências ficam só em redes internas", () => {
+    for (const name of ["postgres", "firecrawl-redis", "firecrawl-rabbitmq", "firecrawl-nuq"]) {
+      const nets = networksOf(services[name] ?? {});
+      expect(nets.length, name).toBeGreaterThan(0);
+      for (const net of nets) expect(isInternal(net), `${name} em ${net}`).toBe(true);
+    }
+    // O Firecrawl e o Playwright precisam da internet para ler páginas, mas o banco não fica na rede de saída.
+    const pgNets = new Set(networksOf(services.postgres ?? {}));
+    for (const name of ["firecrawl-api", "firecrawl-playwright", "firecrawl-redis", "firecrawl-rabbitmq"]) {
+      for (const net of networksOf(services[name] ?? {})) expect(pgNets.has(net), `${name} vê o Postgres`).toBe(false);
+    }
+  });
+
+  test("a rede de máquina é interna e não tem Postgres nem Firecrawl", () => {
+    expect(isInternal("machines")).toBe(true);
+    for (const [name, service] of Object.entries(services)) {
+      if (name === "bots-server") continue;
+      expect(networksOf(service), name).not.toContain("machines");
+    }
+  });
+
+  test("o bots-server recebe DATABASE_URL por arquivo de segredo, sem senha no compose", () => {
+    const server = services["bots-server"];
+    expect(server?.environment?.DATABASE_URL).toBeUndefined();
+    expect(server?.environment?.DATABASE_URL_FILE).toBe("/run/secrets/database_url");
+    expect(server?.secrets).toContain("database_url");
+    expect(services.postgres?.environment?.POSTGRES_PASSWORD).toBeUndefined();
+    expect(services.postgres?.environment?.POSTGRES_PASSWORD_FILE).toBe("/run/secrets/postgres_password");
+    for (const secret of Object.values(compose.secrets)) {
+      expect(secret.file).toMatch(/^\$\{DISRUPTIVE_SECRETS_DIR:-\/etc\/disruptive\/secrets\}\//);
+      expect(secret.environment).toBeUndefined();
+    }
+  });
+
+  test("nenhum serviço monta o socket do Docker, a chave mestra ou pastas do host", () => {
+    expect(raw).not.toContain("docker.sock");
+    expect(raw).not.toContain("master.key");
+    for (const [name, service] of Object.entries(services)) {
+      for (const volume of service.volumes ?? []) {
+        const source = typeof volume === "string" ? volume.split(":")[0] : (volume.source ?? "");
+        // Só volumes nomeados: nada de bind do host.
+        expect(Object.keys(compose.volumes), `${name}: ${source}`).toContain(source);
+      }
+      expect(service.privileged, name).toBeUndefined();
+      expect(service.pid, name).toBeUndefined();
+      expect(service.devices, name).toBeUndefined();
+      expect(service.cap_add, name).toBeUndefined();
+      expect(service.security_opt, name).toContain("no-new-privileges:true");
+    }
+  });
+
+  test("banco e logs persistem em volumes nomeados", () => {
+    expect(services.postgres?.volumes).toContain("pgdata:/var/lib/postgresql/data");
+    expect(services["bots-server"]?.volumes).toContain("logs:/var/log/disruptive");
+  });
+
+  test("serviços de pé têm healthcheck e reinício; dependências explícitas", () => {
+    for (const [name, service] of longRunning) {
+      expect(service.restart, name).toBe("unless-stopped");
+      if (name === "firecrawl-playwright") continue; // sem ferramenta de checagem garantida na imagem
+      expect(service.healthcheck?.test, name).toBeDefined();
+    }
+    expect(services["bots-server"]?.healthcheck?.test?.join(" ")).toContain("http://127.0.0.1:3000/healthz");
+    expect(services["bots-server"]?.depends_on?.postgres?.condition).toBe("service_healthy");
+    expect(services["bots-server"]?.depends_on?.["firecrawl-api"]).toBeDefined();
+    const fc = services["firecrawl-api"]?.depends_on ?? {};
+    for (const dep of ["firecrawl-redis", "firecrawl-rabbitmq", "firecrawl-nuq"]) {
+      expect(fc[dep]?.condition, dep).toBe("service_healthy");
+    }
+    expect(fc["firecrawl-playwright"]).toBeDefined();
+  });
+
+  test("o runner só é preparado: perfil próprio, sem rede e sem reinício", () => {
+    const runner = services.runner;
+    expect(runner?.profiles).toEqual(["runner"]);
+    expect(runner?.network_mode).toBe("none");
+    expect(runner?.restart).toBe("no");
+    for (const [name, service] of longRunning) {
+      expect(Object.keys(service.depends_on ?? {}), name).not.toContain("runner");
+    }
+  });
+
+  test("o bots-server roda com raiz somente leitura e sem capacidades", () => {
+    const server = services["bots-server"] as Service & { read_only?: boolean };
+    expect(server.read_only).toBe(true);
+    expect(server.cap_drop).toEqual(["ALL"]);
+  });
+
+  const docker = Bun.which("docker");
+  test.skipIf(!docker)("docker compose config valida com as imagens de teste", () => {
+    const deployDir = join(import.meta.dir, "..");
+    const secretsDir = mkdtempSync(join(tmpdir(), "dsr-compose-"));
+    writeFileSync(join(secretsDir, "postgres-password"), "test-only");
+    writeFileSync(join(secretsDir, "database-url"), "postgres://disruptive:test-only@postgres:5432/disruptive");
+    const result = Bun.spawnSync(
+      [
+        "docker",
+        "compose",
+        "--project-directory",
+        deployDir,
+        "-f",
+        join(deployDir, "compose.yaml"),
+        "-f",
+        join(import.meta.dir, "test", "compose.test.yaml"),
+        "-f",
+        join(import.meta.dir, "test", "compose.firecrawl-stub.yaml"),
+        "--profile",
+        "runner",
+        "config",
+        "--quiet",
+        "--no-path-resolution",
+      ],
+      {
+        env: {
+          ...process.env,
+          DISRUPTIVE_VERSION: "test",
+          DISRUPTIVE_SECRETS_DIR: secretsDir,
+          FIRECRAWL_INTERNAL_PASSWORD: "test-only",
+        },
+      },
+    );
+    rmSync(secretsDir, { recursive: true, force: true });
+    if (result.exitCode !== 0) console.error(result.stderr.toString());
+    expect(result.exitCode).toBe(0);
+  });
+});

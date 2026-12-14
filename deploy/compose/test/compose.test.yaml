@@ -1,0 +1,12 @@
+# Override de teste: troca o bots-server e o runner por imagens de teste construídas aqui.
+# Uso: deploy/compose/test/integration.sh (caminhos relativos à pasta deploy/, a do compose.yaml).
+services:
+  bots-server:
+    image: disruptive-it/bots-server:it
+    build: ./compose/test/images/bots-server
+    pull_policy: never
+
+  runner:
+    image: disruptive-it/runner:it
+    build: ./compose/test/images/runner
+    pull_policy: never

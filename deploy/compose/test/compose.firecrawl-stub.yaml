@@ -1,0 +1,39 @@
+# Override de teste: troca o Firecrawl e as dependências pesadas por uma imagem de teste leve.
+# O Redis fica real. Com FIRECRAWL_REAL=1 o integration.sh não usa este arquivo e sobe o Firecrawl de verdade.
+x-stub: &stub
+  image: disruptive-it/stub:it
+  build: ./compose/test/images/stub
+  pull_policy: never
+  command: ["bun", "stub.ts"]
+
+x-stub-health: &stub-health
+  test:
+    - CMD
+    - bun
+    - -e
+    - "fetch('http://127.0.0.1:'+process.env.PORT+'/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+  interval: 3s
+  timeout: 3s
+  retries: 10
+  start_period: 5s
+
+services:
+  firecrawl-api:
+    <<: *stub
+    healthcheck: *stub-health
+
+  firecrawl-playwright:
+    <<: *stub
+    healthcheck: *stub-health
+
+  firecrawl-rabbitmq:
+    <<: *stub
+    environment:
+      PORT: "5672"
+    healthcheck: *stub-health
+
+  firecrawl-nuq:
+    <<: *stub
+    environment:
+      PORT: "5432"
+    healthcheck: *stub-health
