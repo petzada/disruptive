@@ -28,7 +28,8 @@ O PC e a VPS se falam pela Tailscale. Os bots nunca trabalham no PC. Visão e ar
 5. `specs/`: o que construir, com critérios de aceite:
    - [M0: fundação](specs/m0/fundacao.md)
    - M1: [projetos e sidebar](specs/m1/01-projetos-sidebar.md), [threads e worktrees](specs/m1/02-threads-worktrees.md), [agente Claude](specs/m1/03-agente-claude.md), [composer](specs/m1/04-composer.md), [diff](specs/m1/05-diff.md), [terminal e arquivos](specs/m1/06-terminal-arquivos.md), [git e GitHub](specs/m1/07-git-github.md), [primeira abertura e ajustes](specs/m1/08-primeira-abertura-ajustes.md)
-6. `contracts/`: [UI ↔ ade-server](contracts/ade-rpc.md).
+   - [M2: VPS e bots](specs/m2/README.md)
+6. `contracts/`: [UI ↔ ade-server](contracts/ade-rpc.md) e [UI ↔ bots-server ↔ runner](contracts/bots-rpc.md).
 7. [`08-mapa-reaproveitamento.md`](08-mapa-reaproveitamento.md): de onde copiar cada parte (T3, agentes.chat, DougBot).
 8. [`../DESIGN.md`](../DESIGN.md) e `../design/`: visual aprovado.
 
