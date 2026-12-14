@@ -10,7 +10,8 @@ O PC e a VPS se falam pela Tailscale. Os bots nunca trabalham no PC. Visão e ar
 ## Para implementar (leia nesta ordem)
 1. [`../CLAUDE.md`](../CLAUDE.md): regras do repositório.
 2. [`roadmap.md`](roadmap.md): marcos M0 a M5 e épicos.
-3. `adr/`: decisões de arquitetura (o que vale):
+3. [`proximos-passos.md`](proximos-passos.md): o que falta, em ordem, com os passos manuais do dono e os links.
+4. `adr/`: decisões de arquitetura (o que vale):
 
 | ADR | Tema |
 |---|---|
@@ -24,12 +25,12 @@ O PC e a VPS se falam pela Tailscale. Os bots nunca trabalham no PC. Visão e ar
 | [0008](adr/0008-operacao.md) | Repositório, CI, deploy, backup, observabilidade |
 | [0009](adr/0009-design-e-i18n.md) | Design system no código e idiomas |
 
-4. `specs/`: o que construir, com critérios de aceite:
+5. `specs/`: o que construir, com critérios de aceite:
    - [M0: fundação](specs/m0/fundacao.md)
    - M1: [projetos e sidebar](specs/m1/01-projetos-sidebar.md), [threads e worktrees](specs/m1/02-threads-worktrees.md), [agente Claude](specs/m1/03-agente-claude.md), [composer](specs/m1/04-composer.md), [diff](specs/m1/05-diff.md), [terminal e arquivos](specs/m1/06-terminal-arquivos.md), [git e GitHub](specs/m1/07-git-github.md), [primeira abertura e ajustes](specs/m1/08-primeira-abertura-ajustes.md)
-5. `contracts/`: [UI ↔ ade-server](contracts/ade-rpc.md).
-6. [`08-mapa-reaproveitamento.md`](08-mapa-reaproveitamento.md): de onde copiar cada parte (T3, agentes.chat, DougBot).
-7. [`../DESIGN.md`](../DESIGN.md) e `../design/`: visual aprovado.
+6. `contracts/`: [UI ↔ ade-server](contracts/ade-rpc.md).
+7. [`08-mapa-reaproveitamento.md`](08-mapa-reaproveitamento.md): de onde copiar cada parte (T3, agentes.chat, DougBot).
+8. [`../DESIGN.md`](../DESIGN.md) e `../design/`: visual aprovado.
 
 ## Histórico das decisões
 Ficam como registro. Os ADRs prevalecem.
