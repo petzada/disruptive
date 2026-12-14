@@ -1,9 +1,11 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   customType,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -189,4 +191,99 @@ export const webSession = pgTable(
   ],
 );
 
-export const tables = { workspace, member, project, bot, botProject, device, memberCredential, webSession };
+// Espelho da migração 0001_tokens_dispositivos.
+
+export const pairingChallenge = pgTable(
+  "pairing_challenge",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    memberId: uuid("member_id").notNull(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => webSession.id, { onDelete: "cascade" }),
+    codeHash: bytea("code_hash").notNull(),
+    failedAttempts: integer("failed_attempts").notNull().default(0),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    deviceId: uuid("device_id"),
+  },
+  (t) => [
+    foreignKey({
+      name: "pairing_challenge_member_fkey",
+      columns: [t.workspaceId, t.memberId],
+      foreignColumns: [member.workspaceId, member.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "pairing_challenge_device_fkey",
+      columns: [t.workspaceId, t.deviceId],
+      foreignColumns: [device.workspaceId, device.id],
+    }).onDelete("cascade"),
+    uniqueIndex("pairing_challenge_active_code_idx").on(t.codeHash).where(sql`consumed_at IS NULL`),
+    index("pairing_challenge_workspace_idx").on(t.workspaceId, t.expiresAt),
+  ],
+);
+
+export const eventTicket = pgTable(
+  "event_ticket",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    deviceId: uuid("device_id").notNull(),
+    tokenHash: bytea("token_hash").notNull(),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("event_ticket_token_hash_key").on(t.tokenHash),
+    foreignKey({
+      name: "event_ticket_device_fkey",
+      columns: [t.workspaceId, t.deviceId],
+      foreignColumns: [device.workspaceId, device.id],
+    }).onDelete("cascade"),
+    index("event_ticket_device_idx").on(t.workspaceId, t.deviceId),
+    index("event_ticket_expires_idx").on(t.expiresAt),
+  ],
+);
+
+export const workspaceEventSeq = pgTable("workspace_event_seq", {
+  workspaceId: uuid("workspace_id")
+    .primaryKey()
+    .references(() => workspace.id, { onDelete: "cascade" }),
+  lastSeq: bigint("last_seq", { mode: "number" }).notNull().default(0),
+});
+
+export const workspaceEvent = pgTable(
+  "workspace_event",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    id: uuid("id").notNull().defaultRandom(),
+    type: text("type").notNull(),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "workspace_event_pkey", columns: [t.workspaceId, t.seq] }),
+    unique("workspace_event_id_key").on(t.id),
+  ],
+);
+
+export const tables = {
+  workspace,
+  member,
+  project,
+  bot,
+  botProject,
+  device,
+  memberCredential,
+  webSession,
+  pairingChallenge,
+  eventTicket,
+  workspaceEventSeq,
+  workspaceEvent,
+};

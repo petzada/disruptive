@@ -22,6 +22,8 @@ describe("migrações", () => {
     expect(migrations[0]?.id).toBe("0001_schema_inicial");
     // A 0001_sessoes_dono (#158) vem logo depois e antes da reserva 0002 do M2-04.
     expect(migrations[1]?.id).toBe("0001_sessoes_dono");
+    // A 0001_tokens_dispositivos (#159) vem depois dela, ainda antes da 0002.
+    expect(migrations[2]?.id).toBe("0001_tokens_dispositivos");
     expect(latestMigrationId(migrations)).toBe(migrations.at(-1)?.id ?? "");
     expect(checksum("a\r\nb")).toBe(checksum("a\nb"));
   });

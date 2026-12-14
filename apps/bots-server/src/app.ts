@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { type AuthDeps, type AuthEnv, createAuthRoutes } from "./auth/routes.ts";
+import { createDeviceRoutes, type DeviceDeps } from "./devices/routes.ts";
 import { fail } from "./http.ts";
 
 export interface AppDeps {
@@ -7,6 +8,8 @@ export interface AppDeps {
   isReady: () => Promise<boolean>;
   /** Login e logout do dono em `/api/v1/session`. Sem isso, só `/healthz` existe. */
   auth?: AuthDeps;
+  /** Pareamento, dispositivos e tickets de eventos (#159). */
+  devices?: DeviceDeps;
 }
 
 /** App HTTP do ingresso privado: `/healthz` e as rotas de `/api/v1`. */
@@ -25,6 +28,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   });
 
   if (deps.auth !== undefined) app.route("/api/v1", createAuthRoutes(deps.auth));
+  if (deps.devices !== undefined) app.route("/api/v1", createDeviceRoutes(deps.devices));
 
   app.notFound((c) => fail(c, "not_found"));
   app.onError((_err, c) => fail(c, "unavailable"));
