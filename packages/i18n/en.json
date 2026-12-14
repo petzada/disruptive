@@ -977,7 +977,8 @@
       "keys": "Keys",
       "github": "GitHub",
       "about": "About",
-      "attention": "needs attention"
+      "attention": "needs attention",
+      "devices": "Devices"
     },
     "invalid": {
       "path": "Use a full path, like C:\\dev\\worktrees.",
@@ -1176,6 +1177,68 @@
         "markSeen": "Mark file as seen",
         "comment": "Comment on the line",
         "openPr": "Open PR"
+      }
+    },
+    "devices": {
+      "title": "Devices",
+      "intro": "Connect this computer to your bots VPS over your Tailscale network. This computer's key stays in the Windows vault and never shows on this screen.",
+      "desktopOnly": "The VPS connection only exists in the Windows app.",
+      "statusFailed": "Could not read the pairing from the Windows vault.",
+      "kind": {
+        "desktop": "Desktop app",
+        "pwa": "Web client"
+      },
+      "connect": {
+        "title": "Connect to the VPS",
+        "help": "On the VPS page, sign in and tap Pair device. Type the address and the code it shows here, or paste the QR content.",
+        "origin": "VPS address",
+        "originHelp": "HTTPS only, for example https://bots.your-net.ts.net",
+        "code": "Pairing code",
+        "codeHelp": "Eight digits, valid for five minutes and only once.",
+        "label": "This computer's name",
+        "labelHelp": "Shows in the VPS device list.",
+        "defaultLabel": "Windows computer",
+        "qr": "QR content",
+        "optional": "optional",
+        "qrHelp": "Paste the text read from the VPS page QR. It fills in the address and the code.",
+        "qrInvalid": "This text is not a disruptive pairing QR.",
+        "review": "Continue",
+        "revoked": "This computer's access was removed on the VPS. Ask for a new code to connect again."
+      },
+      "confirm": {
+        "title": "Confirm the address",
+        "body": "The code will be sent only to this address:",
+        "warning": "Make sure it really is your VPS. Whoever gets the code can pair a device to your account.",
+        "back": "Back",
+        "send": "Connect"
+      },
+      "vps": {
+        "label": "VPS connection",
+        "title": "Bots VPS",
+        "offline": "The VPS is not answering. Bots are unavailable, but the ADE keeps working on this computer."
+      },
+      "unpair": {
+        "action": "Disconnect",
+        "title": "Disconnect this computer?",
+        "body": "The VPS stops accepting this computer and the key leaves the Windows vault. To come back, ask for a new code.",
+        "notConfirmed": "This computer was disconnected, but the VPS did not answer. Remove its access on the VPS page when it is back."
+      },
+      "list": {
+        "title": "Paired devices",
+        "help": "Removing a device's access closes its connections right away.",
+        "refresh": "Refresh",
+        "empty": "No paired devices.",
+        "device": "Device",
+        "seen": "Seen",
+        "actions": "Actions",
+        "never": "never",
+        "thisComputer": "this computer",
+        "revoke": "Remove access",
+        "revokeNamed": "Remove access for {label}",
+        "revoked": "{label} no longer has access.",
+        "confirmTitle": "Remove access for {label}?",
+        "confirmBody": "The device is disconnected right away and only comes back with a new pairing.",
+        "more": "Show more"
       }
     },
     "about": {
@@ -1574,5 +1637,89 @@
       "retry": "Look again",
       "itemFailed": "Not added: {reason}"
     }
+  },
+  "bots": {
+    "link": {
+      "unpaired": "not connected",
+      "connecting": "connecting",
+      "online": "connected",
+      "offline": "not answering",
+      "offlineIn": "not answering, retrying in {seconds} s",
+      "revoked": "access removed"
+    },
+    "revoked": {
+      "title": "This computer lost access to the bots.",
+      "body": "The ADE keeps working.",
+      "reconnect": "Connect again",
+      "dismiss": "Dismiss"
+    },
+    "errors": {
+      "invalid_input": "The VPS refused the request.",
+      "unauthenticated": "Wrong or already used code. Ask for a new one on the VPS page.",
+      "forbidden": "The VPS did not allow this request.",
+      "not_found": "The VPS could not find that device.",
+      "conflict": "The VPS has another version of this. Refresh and try again.",
+      "expired": "The code expired. Ask for a new one on the VPS page.",
+      "rate_limited": "Too many attempts. Wait a little.",
+      "rateLimitedIn": "Too many attempts. Try again in {seconds} s.",
+      "unavailable": "The VPS is unavailable right now.",
+      "invalid_origin": "Use an HTTPS address with no path, like https://bots.your-net.ts.net",
+      "invalid_code": "The code has eight digits.",
+      "invalid_label": "Give this computer a name.",
+      "already_paired": "This computer is already connected. Disconnect before pairing again.",
+      "not_paired": "This computer is not connected to the VPS.",
+      "network": "Could not reach the VPS. Check the address and the Tailscale network.",
+      "protocol": "The VPS answered in an unexpected way.",
+      "vault": "Could not use the Windows vault."
+    }
+  },
+  "vpsWeb": {
+    "title": "disruptive · Bots",
+    "lead": "Sign in to pair a device with your bots or remove a device's access.",
+    "noscript": "This page needs JavaScript.",
+    "login": {
+      "title": "Sign in",
+      "email": "Email",
+      "password": "Password",
+      "submit": "Sign in",
+      "failed": "Wrong email or password.",
+      "rateLimited": "Too many attempts. Try again in {seconds} s.",
+      "forbidden": "This page is not enabled for this address.",
+      "unavailable": "The server did not answer. Try again."
+    },
+    "pair": {
+      "title": "Pair device",
+      "help": "In the Windows app, open Settings › Devices and type the address and the code. On a phone, scan the QR.",
+      "action": "Pair device",
+      "again": "Make another code",
+      "origin": "Address",
+      "code": "Code",
+      "expires": "Valid until {time}, only once.",
+      "expired": "The code expired. Make another one.",
+      "qrLabel": "Pairing QR with the address and the code",
+      "copyQr": "Copy QR content",
+      "copied": "Copied.",
+      "failed": "Could not make the code."
+    },
+    "devices": {
+      "title": "Paired devices",
+      "empty": "No paired devices.",
+      "seen": "Seen {time}",
+      "never": "Never seen",
+      "revoke": "Remove access",
+      "revokeNamed": "Remove access for {label}",
+      "confirm": "Remove access for {label}? The device is disconnected right away.",
+      "revoked": "{label} no longer has access.",
+      "failed": "Could not load the devices.",
+      "more": "Show more",
+      "kind": {
+        "desktop": "Desktop app",
+        "pwa": "Web client"
+      }
+    },
+    "logout": "Sign out",
+    "logoutFailed": "Could not confirm signing out. The data was cleared from this screen; try signing out again.",
+    "cancel": "Cancel",
+    "sessionEnded": "Your session ended. Sign in again."
   }
 }

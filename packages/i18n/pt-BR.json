@@ -977,7 +977,8 @@
       "keys": "Chaves",
       "github": "GitHub",
       "about": "Sobre",
-      "attention": "precisa de atenção"
+      "attention": "precisa de atenção",
+      "devices": "Dispositivos"
     },
     "invalid": {
       "path": "Use um caminho completo, como C:\\dev\\worktrees.",
@@ -1176,6 +1177,68 @@
         "markSeen": "Marcar arquivo como visto",
         "comment": "Comentar na linha",
         "openPr": "Abrir PR"
+      }
+    },
+    "devices": {
+      "title": "Dispositivos",
+      "intro": "Conecte este computador à sua VPS de bots pela rede Tailscale. A chave deste computador fica no cofre do Windows e nunca aparece nesta tela.",
+      "desktopOnly": "A conexão com a VPS só existe no app para Windows.",
+      "statusFailed": "Não deu para ler o pareamento no cofre do Windows.",
+      "kind": {
+        "desktop": "App para computador",
+        "pwa": "Cliente web"
+      },
+      "connect": {
+        "title": "Conectar à VPS",
+        "help": "Na página da VPS, entre com sua conta e toque em Parear aparelho. Digite aqui o endereço e o código que ela mostrar, ou cole o conteúdo do QR.",
+        "origin": "Endereço da VPS",
+        "originHelp": "Só HTTPS, por exemplo https://bots.sua-rede.ts.net",
+        "code": "Código de pareamento",
+        "codeHelp": "Oito dígitos, válido por cinco minutos e uma única vez.",
+        "label": "Nome deste computador",
+        "labelHelp": "Aparece na lista de dispositivos da VPS.",
+        "defaultLabel": "Computador com Windows",
+        "qr": "Conteúdo do QR",
+        "optional": "opcional",
+        "qrHelp": "Cole o texto lido do QR da página da VPS. Ele preenche o endereço e o código.",
+        "qrInvalid": "Esse texto não é um QR de pareamento do disruptive.",
+        "review": "Continuar",
+        "revoked": "O acesso deste computador foi retirado na VPS. Peça um novo código para conectar de novo."
+      },
+      "confirm": {
+        "title": "Confirme o endereço",
+        "body": "O código vai ser enviado só para este endereço:",
+        "warning": "Confira se é mesmo a sua VPS. Quem receber o código pode parear um aparelho na sua conta.",
+        "back": "Voltar",
+        "send": "Conectar"
+      },
+      "vps": {
+        "label": "Conexão com a VPS",
+        "title": "VPS de bots",
+        "offline": "Sem resposta da VPS. Os bots ficam indisponíveis, mas a ADE segue funcionando neste computador."
+      },
+      "unpair": {
+        "action": "Desconectar",
+        "title": "Desconectar este computador?",
+        "body": "A VPS deixa de aceitar este computador e a chave sai do cofre do Windows. Para voltar, peça um novo código.",
+        "notConfirmed": "Este computador foi desconectado, mas a VPS não respondeu. Tire o acesso dele pela página da VPS quando ela voltar."
+      },
+      "list": {
+        "title": "Aparelhos pareados",
+        "help": "Tirar o acesso de um aparelho encerra na hora as conexões dele.",
+        "refresh": "Atualizar",
+        "empty": "Nenhum aparelho pareado.",
+        "device": "Aparelho",
+        "seen": "Visto",
+        "actions": "Ações",
+        "never": "nunca",
+        "thisComputer": "este computador",
+        "revoke": "Tirar acesso",
+        "revokeNamed": "Tirar acesso de {label}",
+        "revoked": "{label} não tem mais acesso.",
+        "confirmTitle": "Tirar acesso de {label}?",
+        "confirmBody": "O aparelho é desconectado na hora e só volta com um novo pareamento.",
+        "more": "Mostrar mais"
       }
     },
     "about": {
@@ -1574,5 +1637,89 @@
       "retry": "Procurar de novo",
       "itemFailed": "Não entrou: {reason}"
     }
+  },
+  "bots": {
+    "link": {
+      "unpaired": "não conectado",
+      "connecting": "conectando",
+      "online": "conectado",
+      "offline": "sem resposta",
+      "offlineIn": "sem resposta, tenta de novo em {seconds} s",
+      "revoked": "acesso retirado"
+    },
+    "revoked": {
+      "title": "Este computador perdeu o acesso aos bots.",
+      "body": "A ADE segue funcionando.",
+      "reconnect": "Conectar de novo",
+      "dismiss": "Fechar aviso"
+    },
+    "errors": {
+      "invalid_input": "A VPS recusou o pedido.",
+      "unauthenticated": "Código errado ou já usado. Peça um novo na página da VPS.",
+      "forbidden": "A VPS não permitiu esse pedido.",
+      "not_found": "A VPS não achou esse aparelho.",
+      "conflict": "A VPS tem outra versão disso. Atualize e tente de novo.",
+      "expired": "O código venceu. Peça um novo na página da VPS.",
+      "rate_limited": "Muitas tentativas. Espere um pouco.",
+      "rateLimitedIn": "Muitas tentativas. Tente de novo em {seconds} s.",
+      "unavailable": "A VPS está indisponível agora.",
+      "invalid_origin": "Use um endereço HTTPS, sem caminho, como https://bots.sua-rede.ts.net",
+      "invalid_code": "O código tem oito dígitos.",
+      "invalid_label": "Dê um nome a este computador.",
+      "already_paired": "Este computador já está conectado. Desconecte antes de parear de novo.",
+      "not_paired": "Este computador não está conectado à VPS.",
+      "network": "Não deu para falar com a VPS. Confira o endereço e a rede Tailscale.",
+      "protocol": "A VPS respondeu de um jeito inesperado.",
+      "vault": "Não deu para usar o cofre do Windows."
+    }
+  },
+  "vpsWeb": {
+    "title": "disruptive · Bots",
+    "lead": "Entre para parear um aparelho com seus bots ou tirar o acesso de um aparelho.",
+    "noscript": "Esta página precisa de JavaScript.",
+    "login": {
+      "title": "Entrar",
+      "email": "E-mail",
+      "password": "Senha",
+      "submit": "Entrar",
+      "failed": "E-mail ou senha incorretos.",
+      "rateLimited": "Muitas tentativas. Tente de novo em {seconds} s.",
+      "forbidden": "Esta página não está liberada para este endereço.",
+      "unavailable": "O servidor não respondeu. Tente de novo."
+    },
+    "pair": {
+      "title": "Parear aparelho",
+      "help": "No app para Windows, abra Ajustes › Dispositivos e digite o endereço e o código. No celular, leia o QR.",
+      "action": "Parear aparelho",
+      "again": "Gerar outro código",
+      "origin": "Endereço",
+      "code": "Código",
+      "expires": "Vale até {time}, uma única vez.",
+      "expired": "O código venceu. Gere outro.",
+      "qrLabel": "QR de pareamento com o endereço e o código",
+      "copyQr": "Copiar conteúdo do QR",
+      "copied": "Copiado.",
+      "failed": "Não deu para gerar o código."
+    },
+    "devices": {
+      "title": "Aparelhos pareados",
+      "empty": "Nenhum aparelho pareado.",
+      "seen": "Visto {time}",
+      "never": "Nunca visto",
+      "revoke": "Tirar acesso",
+      "revokeNamed": "Tirar acesso de {label}",
+      "confirm": "Tirar o acesso de {label}? O aparelho é desconectado na hora.",
+      "revoked": "{label} não tem mais acesso.",
+      "failed": "Não deu para carregar os aparelhos.",
+      "more": "Mostrar mais",
+      "kind": {
+        "desktop": "App para computador",
+        "pwa": "Cliente web"
+      }
+    },
+    "logout": "Sair",
+    "logoutFailed": "Não deu para confirmar a saída. Os dados saíram desta tela; tente sair de novo.",
+    "cancel": "Cancelar",
+    "sessionEnded": "Sua sessão terminou. Entre de novo."
   }
 }

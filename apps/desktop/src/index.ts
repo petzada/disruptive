@@ -68,7 +68,67 @@ export const DesktopCommand = {
   updaterInstall: "updater_install",
   /** `{}` → `void`. Descarta a atualização pendente. */
   updaterClose: "updater_close",
+  /** `{}` → `BotsStatus`. Pareamento com a VPS (sem token) e estado da ligação. */
+  botsStatus: "bots_status",
+  /**
+   * `{ origin, code, label }` → `BotsStatus`. Envia o código à origem HTTPS confirmada pela pessoa e
+   * guarda o token no cofre. O token nunca volta ao webview. Rejeita com `BotsCommandError`.
+   */
+  botsPair: "bots_pair",
+  /** `{ after? }` → `{ items, nextCursor }` (`GET /api/v1/devices` com o token do dispositivo). */
+  botsDevices: "bots_devices",
+  /** `{ deviceId }` → `void`. Revogar este próprio dispositivo apaga o pareamento local. */
+  botsRevoke: "bots_revoke",
+  /** `{}` → `{ remoteRevoked }`. Desconecta este computador (revoga na VPS, se ela responder). */
+  botsUnpair: "bots_unpair",
+  /** `{}` → `BotsLinkSnapshot`. Liga o canal de eventos se houver pareamento. Idempotente. */
+  botsConnect: "bots_connect",
 } as const;
+
+/** Estado da ligação com a VPS, no evento `bots-link`. */
+export const BOTS_LINK_EVENT = "bots-link";
+/** Cada quadro do canal de eventos da VPS (envelope v1 ou `resync.required`). */
+export const BOTS_SERVER_EVENT = "bots-event";
+
+export type BotsLinkState = "unpaired" | "connecting" | "online" | "offline" | "revoked";
+
+export interface BotsLinkSnapshot {
+  state: BotsLinkState;
+  /** Em `offline`: quando tenta de novo. */
+  retryInMs?: number;
+}
+
+/** O que a web sabe do pareamento. Nunca o token. */
+export interface BotsStatus {
+  paired: boolean;
+  origin?: string;
+  deviceId?: string;
+  link: BotsLinkSnapshot;
+}
+
+/** Códigos de erro dos comandos `bots_*`: os do contrato v1 e os locais. */
+export type BotsErrorCode =
+  | "invalid_input"
+  | "unauthenticated"
+  | "forbidden"
+  | "not_found"
+  | "conflict"
+  | "expired"
+  | "rate_limited"
+  | "unavailable"
+  | "invalid_origin"
+  | "invalid_code"
+  | "invalid_label"
+  | "already_paired"
+  | "not_paired"
+  | "network"
+  | "protocol"
+  | "vault";
+
+export interface BotsCommandError {
+  code: BotsErrorCode;
+  retryAfterMs?: number;
+}
 
 /** Atualização achada pelo `updater_check` (o mesmo formato do `check()` do plugin). */
 export interface UpdateMetadata {

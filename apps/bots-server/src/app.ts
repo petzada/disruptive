@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { type AuthDeps, type AuthEnv, createAuthRoutes } from "./auth/routes.ts";
 import { createDeviceRoutes, type DeviceDeps } from "./devices/routes.ts";
 import { fail } from "./http.ts";
+import type { WebAssets } from "./web/assets.ts";
+import { createWebRoutes } from "./web/page.ts";
 
 export interface AppDeps {
   /** Verdadeiro só depois das migrações e com o banco saudável. */
@@ -10,6 +12,8 @@ export interface AppDeps {
   auth?: AuthDeps;
   /** Pareamento, dispositivos e tickets de eventos (#159). */
   devices?: DeviceDeps;
+  /** Página web do dono (#160): login, QR e código, aparelhos. Só com o login web configurado. */
+  web?: WebAssets;
 }
 
 /** App HTTP do ingresso privado: `/healthz` e as rotas de `/api/v1`. */
@@ -29,6 +33,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
 
   if (deps.auth !== undefined) app.route("/api/v1", createAuthRoutes(deps.auth));
   if (deps.devices !== undefined) app.route("/api/v1", createDeviceRoutes(deps.devices));
+  if (deps.web !== undefined && deps.auth !== undefined) app.route("/", createWebRoutes(deps.web));
 
   app.notFound((c) => fail(c, "not_found"));
   app.onError((_err, c) => fail(c, "unavailable"));

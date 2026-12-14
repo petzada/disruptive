@@ -1,7 +1,16 @@
 //! Comandos do cofre para a web. Assíncronos: uma chamada ao Credential Manager
 //! pode levar até ~1 s e não pode travar a janela (verificação #22).
 
+use crate::bots::store::reserved_account;
 use crate::vault;
+
+/// O pareamento com a VPS (#160) é só do Rust: o webview não lê, troca nem apaga essa conta.
+fn guard(account: &str) -> Result<(), String> {
+    if reserved_account(account) {
+        return Err("conta reservada".to_string());
+    }
+    Ok(())
+}
 
 async fn blocking<T: Send + 'static>(
     job: impl FnOnce() -> Result<T, String> + Send + 'static,
@@ -14,18 +23,21 @@ async fn blocking<T: Send + 'static>(
 /// Grava (ou troca) o valor da conta.
 #[tauri::command]
 pub async fn vault_set(account: String, value: String) -> Result<(), String> {
+    guard(&account)?;
     blocking(move || vault::set(&account, &value)).await
 }
 
 /// Se a conta tem valor. O valor em si não volta ao webview.
 #[tauri::command]
 pub async fn vault_has(account: String) -> Result<bool, String> {
+    guard(&account)?;
     blocking(move || vault::has(&account)).await
 }
 
 /// Apaga a conta. `false` quando não havia nada.
 #[tauri::command]
 pub async fn vault_delete(account: String) -> Result<bool, String> {
+    guard(&account)?;
     blocking(move || vault::delete(&account)).await
 }
 
@@ -43,4 +55,22 @@ pub async fn ade_connection(
     tauri::async_runtime::spawn_blocking(move || sidecar.connection(ADE_WAIT))
         .await
         .map_err(|_| "a tarefa do sidecar falhou".to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_webview_cannot_touch_the_bots_pairing() {
+        assert_eq!(guard("bots-device").unwrap_err(), "conta reservada");
+        assert_eq!(guard("BOTS-DEVICE").unwrap_err(), "conta reservada");
+        assert!(guard("anthropic-api-key").is_ok());
+        let set = tauri::async_runtime::block_on(vault_set("bots-device".into(), "x".into()));
+        assert_eq!(set.unwrap_err(), "conta reservada");
+        let has = tauri::async_runtime::block_on(vault_has("bots-device".into()));
+        assert_eq!(has.unwrap_err(), "conta reservada");
+        let delete = tauri::async_runtime::block_on(vault_delete("bots-device".into()));
+        assert_eq!(delete.unwrap_err(), "conta reservada");
+    }
 }

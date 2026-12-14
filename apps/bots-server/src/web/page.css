@@ -1,0 +1,296 @@
+/* Página web da VPS (#160). Só tokens de packages/tokens; fontes do sistema, sem rede. */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-canvas);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.vw {
+  max-width: var(--layout-conversation);
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.vw-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.vw-title {
+  margin: 0;
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  font-weight: var(--weight-strong);
+}
+
+h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-subtitle);
+  line-height: var(--leading-subtitle);
+  font-weight: var(--weight-medium);
+}
+
+.muted {
+  color: var(--color-text-muted);
+  margin: 0 0 var(--space-4);
+}
+
+.cap {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+}
+
+#owner-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-weight: var(--weight-medium);
+}
+
+.input {
+  height: var(--control-h-md);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--weight-regular);
+}
+
+.input:hover {
+  border-color: var(--color-border-hover);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  align-self: flex-start;
+  height: var(--control-h-md);
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard);
+}
+
+.btn:disabled {
+  color: var(--color-text-disabled);
+  cursor: default;
+}
+
+.btn-sm {
+  height: var(--control-h-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--text-small);
+}
+
+.btn-primary {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+  background: var(--color-primary-pressed);
+}
+
+.btn-secondary {
+  background: var(--color-surface-raised);
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--color-text);
+}
+
+.btn-ghost:hover:not(:disabled),
+.btn-secondary:hover:not(:disabled) {
+  background: var(--color-tint-hover);
+}
+
+.btn-danger {
+  background: var(--color-danger-action);
+  color: var(--color-on-primary);
+}
+
+.btn:focus-visible,
+.input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.notice {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.notice.warn {
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+}
+
+.error {
+  margin: 0;
+  color: var(--color-danger-text);
+}
+
+.pair-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  margin-bottom: var(--space-3);
+}
+
+/* O QR fica claro nos dois temas, para qualquer leitor conseguir ler. */
+.qr {
+  width: calc(var(--space-12) * 4);
+  height: calc(var(--space-12) * 4);
+  border-radius: var(--radius-md);
+}
+
+.qr-bg {
+  fill: var(--sample-light-surface);
+}
+
+.qr-fg {
+  fill: var(--char-screen);
+}
+
+.pair-data {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+
+.pair-data dt {
+  color: var(--color-text-muted);
+}
+
+.pair-data dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pair-code {
+  font-size: var(--text-display);
+  line-height: var(--leading-display);
+  font-weight: var(--weight-strong);
+}
+
+#pair-result {
+  margin-bottom: var(--space-4);
+}
+
+.devices {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+}
+
+.device {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.device:last-child {
+  border-bottom: 0;
+}
+
+.device-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.device-meta b {
+  font-weight: var(--weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dialog {
+  max-width: calc(var(--layout-conversation) / 2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-strong);
+}
+
+.dialog::backdrop {
+  background: var(--color-overlay);
+}
+
+.dialog p {
+  margin: 0 0 var(--space-4);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* Por último, para vencer o display dos botões e cartões. */
+[hidden] {
+  display: none;
+}
