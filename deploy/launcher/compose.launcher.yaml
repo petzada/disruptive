@@ -1,0 +1,63 @@
+# Entrada de máquina do bots-server e rótulos do launcher restrito (ADR 0004, spec M2-03, issue #163).
+# Complementa o proxy de saída (deploy/egress/compose.egress.yaml) e fica fora do deploy/compose.yaml:
+#
+#   docker compose -f deploy/egress/compose.egress.yaml -f deploy/launcher/compose.launcher.yaml up -d
+#
+# O launcher em si roda no host (disruptive-launcher.service), nunca aqui. Regras que os testes conferem
+# (deploy/launcher/test/compose.test.ts):
+#   - nenhum serviço recebe o socket do Docker nem porta publicada; o canal de máquina só existe nas redes internas
+#     dos bots (o launcher liga a entrada a cada uma com o alias "machine"), fora de Serve e Funnel;
+#   - a entrada fala com o launcher por um socket Unix numa pasta só dele (somente leitura), sem as credenciais;
+#   - sem root, raiz somente leitura, sem capacidades, sem novos privilégios e sem encaminhamento de pacotes;
+#   - proxy e entrada levam o rótulo disruptive.scope, o único escopo que o launcher toca.
+
+services:
+  egress-proxy:
+    labels:
+      disruptive.scope: "${DISRUPTIVE_SCOPE:-disruptive}"
+
+  bots-machine:
+    image: "${BOTS_MACHINE_IMAGE:-ghcr.io/petzada/disruptive-bots-machine:${DISRUPTIVE_VERSION:?defina DISRUPTIVE_VERSION}}"
+    init: true
+    read_only: true
+    user: "bun"
+    # Grupo dono do socket do launcher (0660). Nunca o grupo do Docker.
+    group_add:
+      - "${LAUNCHER_SOCKET_GID:?defina LAUNCHER_SOCKET_GID}"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Ligada às redes de todos os bots, a entrada nunca roteia pacotes entre elas.
+    sysctls:
+      net.ipv4.ip_forward: "0"
+    environment:
+      MACHINE_PORT: "3100"
+      LAUNCHER_SOCKET: /run/disruptive-launcher/api/launcher.sock
+      MACHINE_CONTROL_SOCKET: /run/machine/control.sock
+      MACHINE_HEARTBEAT_MS: "${MACHINE_HEARTBEAT_MS:-25000}"
+      MACHINE_RECONCILE_MS: "${MACHINE_RECONCILE_MS:-15000}"
+    tmpfs:
+      - /run/machine:mode=0700,uid=1000,gid=1000
+    volumes:
+      - type: bind
+        source: "${LAUNCHER_API_DIR:-/run/disruptive-launcher/api}"
+        target: /run/disruptive-launcher/api
+        read_only: true
+    labels:
+      disruptive.role: bots-machine
+      disruptive.scope: "${DISRUPTIVE_SCOPE:-disruptive}"
+    networks: [machine-home]
+    mem_limit: 256m
+    pids_limit: 256
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  # Rede própria e interna da entrada: sem saída e sem nenhum outro serviço. Os bots chegam pelas redes deles.
+  machine-home:
+    internal: true

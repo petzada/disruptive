@@ -26,7 +26,7 @@ Só por ambiente, definido pelo launcher (M2-03, "Gerenciar containers e credenc
 | `DISRUPTIVE_MACHINE_CREDENTIAL_FILE` | Arquivo com a credencial efêmera da instância (preferido). |
 | `DISRUPTIVE_MACHINE_CREDENTIAL` | A credencial em si. Não use as duas. |
 
-As variáveis da credencial saem do ambiente do processo logo depois da leitura, para que as CLIs não as herdem. Os logs (JSON no stderr) levam só códigos, contagens e ids: nunca a credencial, texto de mensagem ou argumentos de ferramenta.
+O launcher (`deploy/launcher`) monta a credencial da instância só leitura em `/run/disruptive/credential` e passa `DISRUPTIVE_MACHINE_CREDENTIAL_FILE` apontando para ela; a variável com o valor nunca é usada em produção. As variáveis da credencial saem do ambiente do processo logo depois da leitura, para que as CLIs não as herdem. Os logs (JSON no stderr) levam só códigos, contagens e ids: nunca a credencial, texto de mensagem ou argumentos de ferramenta.
 
 Códigos de saída: 0 parado ou substituído, 2 credencial recusada (expirada ou revogada), 3 outra versão do protocolo, 4 bot errado, 78 configuração inválida.
 
