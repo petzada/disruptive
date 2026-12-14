@@ -53,8 +53,32 @@ Rotas de [M2-02 no contrato](../../docs/contracts/bots-rpc.md), sob `/api/v1`:
 - Toda operação web exige `Origin` igual a `BOTS_WEB_ORIGIN` e, se o navegador mandar, `Sec-Fetch-Site: same-origin`. `Host` e `X-Forwarded-*` nunca são usados. Sem CORS.
 - Conta inexistente e senha errada dão a mesma resposta 401, com o mesmo custo de Argon2id. Entrada fora do formato dá 400 sem efeito.
 - Limite em memória, em janela de 15 min: 5 tentativas por conta (exista ou não) e 20 por endereço da conexão, que vem do Bun e nunca de cabeçalho. Atrás do Tailscale Serve todos chegam pelo mesmo endereço, então o limite por endereço vale para o conjunto. Passou do limite, 429 com `retryAfterMs` e `Retry-After`. Login certo zera as falhas da conta.
-- `requireOwnerSession` (em `src/auth/routes.ts`) protege as rotas de pareamento e dispositivos da #159.
+- `requireOwnerSession` (em `src/auth/routes.ts`) protege a emissão de pareamento da #159.
 - Logs registram só o resultado (`origin`, `rate_limited`, `credentials`), nunca e-mail, senha, token ou endereço.
+
+## Schema 0001_tokens_dispositivos
+
+Migração aditiva da #159, depois da `0001_sessoes_dono` e antes da reserva 0002. `pairing_challenge` guarda só o HMAC-SHA256 do código, com chave aleatória que vive na memória do processo (reiniciar invalida os desafios pendentes). `event_ticket` guarda só o resumo SHA-256 do ticket. `workspace_event_seq` e `workspace_event` são o log de eventos v1, com `seq` crescente por workspace e os 10 000 últimos eventos guardados. O token do dispositivo continua em `device.token_hash` (SHA-256).
+
+## Pareamento e dispositivos
+
+Rotas de [M2-02 no contrato](../../docs/contracts/bots-rpc.md), sob `/api/v1`. Tipos em `packages/contracts/src/bots/devices.ts`.
+
+- `POST /pairings` (sessão do dono, origem configurada): 201 `{code, expiresAt}`. Código de oito dígitos, string, por 5 min. Um desafio novo substitui o anterior da mesma sessão; a emissão trava a linha da sessão antes, então emissões simultâneas deixam um só desafio ativo. O QR é desenhado na página a partir de `{version:1, origin, code}` (`encodePairingQr`).
+- `POST /devices` com `{code, label, kind}`: 201 `{deviceId, token}`, o token uma única vez. O desafio é consumido por `UPDATE` condicional (uso único mesmo em corrida). Código errado conta como erro em todos os desafios ativos; com 5 erros o desafio morre. Errado, vencido, repetido, esgotado ou de sessão encerrada dão o mesmo 401. Limite de 20 tentativas por endereço da conexão em 15 min (429 com `retryAfterMs`).
+- Dispositivos usam `Authorization: Bearer <token>`. Pedido de navegador (com `Origin`) só da origem configurada; sem `Origin` (transporte nativo do desktop) passa. `lastSeenAt` é atualizado no máximo uma vez por minuto.
+- `GET /devices` (dono ou dispositivo): `{items:[{id, label, kind, lastSeenAt?}], nextCursor}`, por criação e id, `?after=&limit=` (1–100, padrão 50). Só dispositivos ativos.
+- `DELETE /devices/:id` (dono ou dispositivo): 204, idempotente. Na mesma transação revoga o token, invalida tickets pendentes e grava `device.revoked`; depois do commit fecha com 4401 os WebSockets abertos do dispositivo. Outro workspace ou id desconhecido: 404.
+
+## Eventos
+
+Tipos em `packages/contracts/src/bots/events.ts`.
+
+- `POST /events/tickets` (só dispositivo): 201 `{ticket, expiresAt}`, uso único, 30 s, até 5 pendentes por dispositivo.
+- `WSS /api/v1/events`: o primeiro quadro, em até 5 s, é `{type:"auth", ticket, afterSeq?}`. Nada sai antes. Ticket inválido, vencido, repetido ou de dispositivo revogado fecha com 4401. Upgrade com `Origin` diferente da configurada dá 403; sem `Origin` (nativo) passa.
+- Envelope `{v:1, eventId, seq, type, at, data}` em ordem de `seq`. Sem `afterSeq`, com cursor à frente do servidor ou anterior aos eventos guardados, o servidor manda `{v:1, type:"resync.required", data:{throughSeq}}` e segue a partir dali. Com cursor válido, repete o que faltou e continua ao vivo.
+- Eventos duráveis vão para o banco na transação da alteração (`appendEvent`, com `data` enviado como texto e convertido em `jsonb` pelo Postgres, igual no postgres.js e no PGlite); o hub em memória só avisa os canais, que buscam no banco a partir do próprio cursor. Canal que não lê é fechado (1013) e reconecta pelo cursor. Cliente reconecta com novo ticket e espera de 1 a 30 s (`reconnectDelayMs`).
+- Logs registram só o resultado (`ticket`, `revoked`, `origin`, `timeout`), nunca código, token, ticket, nome do dispositivo ou endereço.
 
 ## Desenvolvimento
 

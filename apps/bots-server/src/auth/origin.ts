@@ -28,3 +28,13 @@ export function isAllowedOrigin(headers: Headers, allowedOrigin: string | undefi
   const site = headers.get("sec-fetch-site");
   return site === null || site === "same-origin";
 }
+
+/**
+ * Para quem se autentica por token (dispositivo) ou ticket, não por cookie: pedido de navegador (com `Origin`) só
+ * da origem configurada; sem `Origin` é o transporte nativo do desktop ou um GET do próprio site, e passa. Um
+ * navegador só manda `Authorization` ou abre WebSocket de outro site levando `Origin`.
+ */
+export function originAcceptable(headers: Headers, allowedOrigin: string | undefined): boolean {
+  if (headers.get("origin") === null) return true;
+  return isAllowedOrigin(headers, allowedOrigin);
+}

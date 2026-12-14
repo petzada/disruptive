@@ -3,8 +3,11 @@ import { createPasswordHasher } from "./auth/password.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { connectPostgres, createPostgresClient } from "./db/client.ts";
 import { latestMigrationId, loadMigrations, MigrationError, migrate } from "./db/migrate.ts";
+import { RealtimeHub } from "./events/hub.ts";
+import { createEventSocket } from "./events/socket.ts";
 import { isDatabaseReady } from "./health.ts";
 import { errorCode, isTransient, log } from "./log.ts";
+import { startServer } from "./server.ts";
 
 const MIGRATE_ATTEMPTS = 30;
 const RETRY_MS = 2000;
@@ -36,17 +39,15 @@ const migrations = loadMigrations();
 const latest = latestMigrationId(migrations);
 let migrated = false;
 
+const hub = new RealtimeHub();
 const app = createApp({
   isReady: async () => migrated && (await isDatabaseReady(client, latest)),
   auth: { client, hasher: createPasswordHasher(), webOrigin: config.webOrigin },
+  devices: { client, hub, webOrigin: config.webOrigin },
 });
-// O servidor escuta desde já, mas /healthz só responde 200 depois das migrações. O endereço da conexão vem
-// do próprio Bun (para o limite de tentativas), nunca de um cabeçalho.
-const server = Bun.serve({
-  port: config.port,
-  hostname: config.hostname,
-  fetch: (req, srv) => app.fetch(req, { remoteAddress: srv.requestIP(req)?.address }),
-});
+const events = createEventSocket({ client, hub, webOrigin: config.webOrigin });
+// O servidor escuta desde já, mas /healthz só responde 200 depois das migrações.
+const server = startServer({ app, events, port: config.port, hostname: config.hostname });
 log("info", "bots-server ouvindo", { port: config.port });
 if (config.webOrigin === undefined) log("warn", "BOTS_WEB_ORIGIN ausente: login web desativado");
 
