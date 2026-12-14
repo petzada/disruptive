@@ -53,10 +53,28 @@ Vão ao lado do sidecar do ade-server (`node_modules/`, por `bundle.resources` d
 | fff (Fast File Finder) | `@ff-labs/fff-node` (0.11.0) e `@ff-labs/fff-bin-<plataforma>` (0.11.0), de github.com/dmtrKovalenko/fff | MIT | Copyright (c) Dmitry Kovalenko |
 | ffi-rs | `ffi-rs` (1.3.7) e `@yuuang/ffi-rs-<plataforma>` (1.3.7), de github.com/zhangyuang/node-ffi-rs | MIT | Copyright (c) 2019 zhangyuang |
 
+## Ferramentas instaladas na imagem do runner
+
+A imagem `disruptive-runner` (`apps/runner/Dockerfile`) instala, sem modificar, as ferramentas abaixo, em versões fixas. Nenhum código delas é copiado para o repositório.
+
+| Ferramenta | Pacote e versão | Licença |
+|---|---|---|
+| Bun | `oven/bun:1.4.5` (binário) | MIT |
+| Node.js | `node:24.24.0-bookworm-slim` (imagem base) | MIT |
+| Git | pacote do Debian bookworm | GPL-2.0 |
+| Claude Code CLI | `@anthropic-ai/claude-code` 2.1.346 | Proprietária (Anthropic PBC; uso sujeito aos termos da Anthropic) |
+| Gemini CLI | `@google/gemini-cli` 0.73.0 | Apache-2.0 |
+| agent-browser | `agent-browser` 0.45.0 | Apache-2.0 |
+| Chromium | revisão fixada por `playwright-core` 1.66.0 (Apache-2.0), instalada pelo próprio `playwright-core` | BSD-3-Clause e licenças de terceiros do Chromium |
+
 ## Módulos portados
 
 | Módulo no disruptive | Origem (projeto, tag, caminho) | Licença | Modificado |
 |---|---|---|---|
+| `packages/contracts/src/machine/protocol.ts` (canal de máquina: `hello` com credencial, versão do protocolo, heartbeat, código de fechamento do runner, limite de tamanho do quadro, recusa de quadro desconhecido) | agentes.chat, desktop-v0.9.12, `packages/adapters/src/machine-protocol.ts` | AGPL-3.0-only | Sim (reescrito em Effect Schema e reduzido ao contrato do disruptive: só `session.start`, `message`, `interrupt`, `tool.result` e as respostas da sessão, com ack cumulativo e `seq`; sem `request` genérico, máquinas de desktop, VNC, MCP, tarefas, egress nem browser) |
+| `apps/runner/src/connection.ts` (laço de sessão do socket com `hello` primeiro, vigia de dois heartbeats, reconexão com espera exponencial e variação, saída por recusa final) | agentes.chat, desktop-v0.9.12, `apps/server/runner/connection.ts` | AGPL-3.0-only | Sim (reescrito e podado: identidade conferida no `ready`, outbox com ack e reenvio, dedupe de quadros recebidos; sem welcome estendido, agentes, pins, MCP, tarefas, carga, tráfego de browser, egress nem standby) |
+| `apps/runner/src/sessions.ts` (execução dos pedidos do servidor que sobrevive à queda do socket, um efeito por pedido) | agentes.chat, desktop-v0.9.12, `apps/server/runner/{handlers,daemon}.ts` (`RequestRunner`, `HeldTurns`, `RunnerDaemon`) | AGPL-3.0-only | Sim (reescrito: só sessões tipadas por `runId`, sem admissão por memória, celulares, desktop, instaladores, exec nem drivers de CLI, que chegam no M2-04) |
+| `apps/runner/src/policy.ts` (política determinística, sem modelo, que nega primeiro e recusa o que não consegue ler com certeza) | agentes.chat, desktop-v0.9.12, `packages/adapters/src/command-policy.ts` | AGPL-3.0-only | Sim (reescrito: lista de ferramentas autorizadas, vazia por padrão, e bloqueio fixo de comandos de host; sem parser de shell, regras de push, merge, segredos nem perfis) |
 | `apps/ade-server/src/socketHeartbeat.ts` | T3 Code, v0.1.15, `apps/server/src/socketHeartbeat.ts` | MIT | Não (cópia; só formatação) |
 | `apps/ade-server/src/http.ts` (rota `/ws`: checagem antes do upgrade e heartbeat no socket) | T3 Code, v0.1.15, `apps/server/src/ws.ts` | MIT | Sim (reescrito e podado: token local em vez de sessões) |
 | `apps/ade-server/src/rpc.ts` (um `RpcServer` por WebSocket com `makeProtocolWithHttpEffectWebsocket`, heartbeat embrulhando o upgrade) | T3 Code, v0.1.15, `apps/server/src/ws.ts` | MIT | Sim (podado: sem sessões, escopos, analytics, janela de ack nem divisão de frames) |

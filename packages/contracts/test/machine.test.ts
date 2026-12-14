@@ -1,0 +1,158 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  decodeRunnerFrame,
+  decodeServerFrame,
+  FINAL_CLOSE_CODES,
+  isServerSessionFrame,
+  MACHINE_PROTOCOL_VERSION,
+  MAX_MACHINE_FRAME_CHARS,
+  MachineCloseCode,
+} from "../src/machine/index.ts";
+
+const RUN = "7d3f2a50-6a1e-4c1b-9f0e-2b6f4c1d8a11";
+const SESSION = "0c9e8b7a-1d2e-4f30-8a4b-5c6d7e8f9a0b";
+const PROJECT = "3b1f5e2d-4c6a-4d8e-9f0a-1b2c3d4e5f60";
+const FRAME = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
+const BOT = "5e6f7a8b-9c0d-4e1f-a2b3-c4d5e6f7a8b9";
+
+const session = (type: string, payload: unknown, extra: Record<string, unknown> = {}) =>
+  JSON.stringify({ v: 1, id: FRAME, seq: 1, type, runId: RUN, sessionId: SESSION, payload, ...extra });
+
+describe("server frames the runner accepts", () => {
+  test("ready, ack, ping and the four session commands", () => {
+    const frames = [
+      JSON.stringify({ v: 1, type: "ready", botId: BOT, heartbeatMs: 25_000 }),
+      JSON.stringify({ v: 1, type: "ack", seq: 0 }),
+      JSON.stringify({ v: 1, type: "ping", at: 1 }),
+      session("session.start", { projectId: PROJECT, instructions: "oi", brain: { kind: "claude", model: "x" } }),
+      session("session.start", {
+        projectId: PROJECT,
+        instructions: "",
+        brain: { kind: "acp", model: "gemini" },
+        resumeId: "abc-123",
+      }),
+      session("message", { messageId: FRAME, text: "olá" }),
+      session("interrupt", {}),
+      session("tool.result", { callId: "toolu_01", outcome: "allowed", result: { ok: true } }),
+      session("tool.result", { callId: "toolu_01", outcome: "denied" }),
+    ];
+    for (const raw of frames) expect(decodeServerFrame(raw).ok).toBe(true);
+  });
+});
+
+describe("version", () => {
+  test("any v other than 1 is a version mismatch, before the rest is read", () => {
+    for (const v of [0, 2, "1", null]) {
+      const result = decodeServerFrame(JSON.stringify({ v, type: "ready", botId: BOT, heartbeatMs: 25_000 }));
+      expect(result).toEqual({ ok: false, reason: "version_mismatch" });
+    }
+    expect(decodeRunnerFrame(JSON.stringify({ type: "pong", at: 1 }))).toEqual({
+      ok: false,
+      reason: "version_mismatch",
+    });
+    expect(MACHINE_PROTOCOL_VERSION).toBe(1);
+  });
+});
+
+describe("commands outside the contract", () => {
+  test("generic host commands, installers and desktop frames do not decode", () => {
+    for (const type of [
+      "exec",
+      "shell",
+      "command",
+      "install",
+      "update",
+      "vnc.start",
+      "desktop",
+      "request",
+      "welcome",
+    ]) {
+      expect(decodeServerFrame(session(type, { command: "id" }))).toEqual({ ok: false, reason: "invalid_frame" });
+    }
+  });
+
+  test("a runner cannot send server commands, nor the server runner frames", () => {
+    expect(
+      decodeRunnerFrame(
+        session("session.start", { projectId: PROJECT, instructions: "", brain: { kind: "api", model: "m" } }),
+      ).ok,
+    ).toBe(false);
+    expect(decodeServerFrame(session("delta", { offset: 0, text: "x" })).ok).toBe(false);
+  });
+
+  test("unknown keys are refused, not stripped", () => {
+    expect(decodeServerFrame(session("interrupt", {}, { command: "rm -rf /" })).ok).toBe(false);
+    expect(decodeServerFrame(session("message", { messageId: FRAME, text: "x", exec: "id" })).ok).toBe(false);
+    expect(
+      decodeServerFrame(JSON.stringify({ v: 1, type: "ready", botId: BOT, heartbeatMs: 25_000, vnc: true })).ok,
+    ).toBe(false);
+  });
+
+  test("unknown brain kinds and tool outcomes are refused", () => {
+    expect(
+      decodeServerFrame(
+        session("session.start", { projectId: PROJECT, instructions: "", brain: { kind: "shell", model: "x" } }),
+      ).ok,
+    ).toBe(false);
+    expect(decodeServerFrame(session("tool.result", { callId: "c1", outcome: "maybe" })).ok).toBe(false);
+  });
+});
+
+describe("identity and envelope", () => {
+  test("hello needs a UUID instance, a credential and a cumulative ack", () => {
+    const hello = { v: 1, type: "hello", instanceId: FRAME, credential: "x".repeat(32), lastAck: 0 };
+    expect(decodeRunnerFrame(JSON.stringify(hello)).ok).toBe(true);
+    expect(decodeRunnerFrame(JSON.stringify({ ...hello, instanceId: "bot-1" })).ok).toBe(false);
+    expect(decodeRunnerFrame(JSON.stringify({ ...hello, credential: "short" })).ok).toBe(false);
+    expect(decodeRunnerFrame(JSON.stringify({ ...hello, lastAck: -1 })).ok).toBe(false);
+    expect(decodeRunnerFrame(JSON.stringify({ ...hello, lastAck: 1.5 })).ok).toBe(false);
+  });
+
+  test("ready needs a UUID bot and a sane heartbeat", () => {
+    const ready = { v: 1, type: "ready", botId: BOT, heartbeatMs: 25_000 };
+    expect(decodeServerFrame(JSON.stringify({ ...ready, botId: "outro-bot" })).ok).toBe(false);
+    expect(decodeServerFrame(JSON.stringify({ ...ready, heartbeatMs: 10 })).ok).toBe(false);
+  });
+
+  test("session frames need UUID ids and a positive integer seq", () => {
+    expect(decodeServerFrame(session("interrupt", {}, { runId: "r1" })).ok).toBe(false);
+    expect(decodeServerFrame(session("interrupt", {}, { seq: 0 })).ok).toBe(false);
+    expect(decodeServerFrame(session("interrupt", {}, { seq: 2 ** 53 })).ok).toBe(false);
+  });
+
+  test("tool requests carry a plain name and object arguments", () => {
+    expect(decodeRunnerFrame(session("tool.request", { callId: "c1", name: "web.fetch", args: { url: "x" } })).ok).toBe(
+      true,
+    );
+    expect(decodeRunnerFrame(session("tool.request", { callId: "c1", name: "Rm -rf", args: {} })).ok).toBe(false);
+    expect(decodeRunnerFrame(session("tool.request", { callId: "c1", name: "x", args: ["a"] })).ok).toBe(false);
+    expect(decodeRunnerFrame(session("failed", { code: "Provider said: secret" })).ok).toBe(false);
+  });
+});
+
+describe("raw input", () => {
+  test("invalid JSON, non-objects and oversized frames", () => {
+    expect(decodeServerFrame("{")).toEqual({ ok: false, reason: "invalid_json" });
+    expect(decodeServerFrame("[]")).toEqual({ ok: false, reason: "invalid_frame" });
+    expect(decodeServerFrame("null")).toEqual({ ok: false, reason: "invalid_frame" });
+    expect(decodeServerFrame(" ".repeat(MAX_MACHINE_FRAME_CHARS + 1))).toEqual({ ok: false, reason: "too_large" });
+  });
+
+  test("final close codes", () => {
+    expect(FINAL_CLOSE_CODES.has(MachineCloseCode.unauthenticated)).toBe(true);
+    expect(FINAL_CLOSE_CODES.has(MachineCloseCode.versionMismatch)).toBe(true);
+    expect(FINAL_CLOSE_CODES.has(MachineCloseCode.identityMismatch)).toBe(true);
+    expect(FINAL_CLOSE_CODES.has(MachineCloseCode.protocolError)).toBe(false);
+  });
+});
+
+describe("session frames", () => {
+  test("an ack carries seq but is not a session frame", () => {
+    const ack = decodeServerFrame(JSON.stringify({ v: 1, type: "ack", seq: 3 }));
+    const interrupt = decodeServerFrame(session("interrupt", {}));
+    if (!ack.ok || !interrupt.ok) throw new Error("fixtures must decode");
+    expect(isServerSessionFrame(ack.frame)).toBe(false);
+    expect(isServerSessionFrame(interrupt.frame)).toBe(true);
+  });
+});

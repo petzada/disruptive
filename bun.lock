@@ -43,6 +43,13 @@
         "@tauri-apps/cli": "^2.13.0",
       },
     },
+    "apps/runner": {
+      "name": "@disruptive/runner",
+      "version": "0.0.0",
+      "dependencies": {
+        "@disruptive/contracts": "workspace:*",
+      },
+    },
     "apps/web": {
       "name": "@disruptive/web",
       "version": "0.0.0",
@@ -209,6 +216,8 @@
     "@disruptive/desktop": ["@disruptive/desktop@workspace:apps/desktop"],
 
     "@disruptive/i18n": ["@disruptive/i18n@workspace:packages/i18n"],
+
+    "@disruptive/runner": ["@disruptive/runner@workspace:apps/runner"],
 
     "@disruptive/shared": ["@disruptive/shared@workspace:packages/shared"],
 
