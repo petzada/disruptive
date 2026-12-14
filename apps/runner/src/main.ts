@@ -4,6 +4,12 @@
  * good or the container is stopped. Exit codes: 0 stopped or replaced, 2 credential refused, 3 other protocol version,
  * 4 wrong bot, 78 bad configuration.
  */
+import { join } from "node:path";
+
+import { ClaudeCodeDriver } from "./claude/driver.ts";
+import { SessionJournal } from "./claude/journal.ts";
+import { claudePaths } from "./claude/launch.ts";
+import { bunSpawnCli } from "./claude/process.ts";
 import { ConfigError, loadConfig, scrubEnv } from "./config.ts";
 import { RunnerConnection } from "./connection.ts";
 import { jsonLogger } from "./log.ts";
@@ -25,8 +31,17 @@ export async function main(): Promise<number> {
     scrubEnv(process.env);
   }
 
-  // No brain driver and no tool yet: drivers arrive with M2-04 and tools after the gateway (M2-07).
-  const host = new SessionHost({ drivers: {}, policy: EMPTY_POLICY, log: jsonLogger });
+  // Claude Code on the bot's own subscription (M2-04). ACP and API drivers come with #165; no tool until the gateway
+  // (M2-07): the CLI starts with every tool off and the runner's policy is empty.
+  const paths = claudePaths(process.env.HOME?.trim() || "/home/bot");
+  const claude = new ClaudeCodeDriver({
+    paths,
+    journal: new SessionJournal(join(paths.stateDir, "sessions.json")),
+    spawn: bunSpawnCli,
+    env: process.env,
+    log: jsonLogger,
+  });
+  const host = new SessionHost({ drivers: { claude }, policy: EMPTY_POLICY, log: jsonLogger });
   const connection = new RunnerConnection({
     ...config,
     onSessionFrame: (frame) => host.handle(frame),
@@ -37,6 +52,7 @@ export async function main(): Promise<number> {
 
   const stop = () => {
     host.abortAll();
+    claude.close();
     connection.stop();
   };
   process.on("SIGTERM", stop);
@@ -44,6 +60,7 @@ export async function main(): Promise<number> {
 
   const outcome = await connection.run();
   host.abortAll();
+  claude.close();
   jsonLogger("info", "runner stopped", { reason: outcome.reason });
   return outcome.exitCode;
 }

@@ -8,13 +8,14 @@
  *   4426 (other version), 4400 (anything else). Nothing is sent before `ready`.
  * - A second socket of the same instance replaces the first (4409).
  * - Runner session frames are processed in order once and acknowledged cumulatively; a repeated `seq` is acknowledged
- *   again, a gap closes the socket so the runner resends from the last ack. Sending session commands arrives with
- *   M2-04; until then the server stream is empty.
+ *   again, a gap closes the socket so the runner resends from the last ack. Typed session commands go the other way
+ *   through `MachineChannel` (M2-04): attached on `ready` from the `hello`'s `lastAck`, acknowledged by the runner's
+ *   `ack`, detached on close and retired when the instance is closed for good.
  * - Heartbeat: a `ping` every `heartbeatMs`; two intervals without any frame close the socket. A credential revoked
  *   meanwhile closes it with 4401.
  */
 import type { Server, ServerWebSocket } from "bun";
-
+import type { MachineChannel } from "./channel.ts";
 import {
   type AckFrame,
   decodeRunnerFrame,
@@ -26,6 +27,7 @@ import {
   MachineCloseCode,
   type ReadyFrame,
   type RunnerSessionFrame,
+  type ServerSessionFrame,
 } from "./contracts.ts";
 import type { CredentialStore } from "./credentials.ts";
 import type { MachineLogger, SocketControl } from "./supervisor.ts";
@@ -44,6 +46,8 @@ export interface MachineSocketData {
   timer?: ReturnType<typeof setTimeout>;
   heartbeat?: ReturnType<typeof setInterval>;
   lastSeen: number;
+  /** This socket's sender of session commands, while attached to the channel. */
+  sender?: (frame: ServerSessionFrame) => void;
 }
 
 export interface MachineSocketOptions {
@@ -54,6 +58,8 @@ export interface MachineSocketOptions {
   readonly log?: MachineLogger;
   /** Every in-order session frame of a runner (M2-04 consumes them). Throwing closes the socket without the ack. */
   readonly onRunnerFrame?: (botId: string, frame: RunnerSessionFrame) => void;
+  /** Typed session commands to the runners and their results (M2-04). Without it the server stream stays empty. */
+  readonly channel?: MachineChannel;
   readonly now?: () => number;
   /**
    * False until this process reconciled with the launcher. Meanwhile an unknown credential belongs to a runner of the
@@ -91,7 +97,7 @@ export function createMachineSocket(opts: MachineSocketOptions) {
 
   const send = (
     ws: ServerWebSocket<MachineSocketData>,
-    frame: ReadyFrame | AckFrame | { v: 1; type: "ping"; at: number },
+    frame: ReadyFrame | AckFrame | ServerSessionFrame | { v: 1; type: "ping"; at: number },
   ) => {
     if (ws.data.state === "closed") return;
     ws.send(encodeFrame(frame));
@@ -143,6 +149,18 @@ export function createMachineSocket(opts: MachineSocketOptions) {
     ws.data.state = "ready";
     ws.data.lastSeen = now();
     send(ws, { v: MACHINE_PROTOCOL_VERSION, type: "ready", botId: record.botId, heartbeatMs: opts.heartbeatMs });
+    if (opts.channel) {
+      const sender = (session: ServerSessionFrame) => send(ws, session);
+      ws.data.sender = sender;
+      // Resends what this instance did not acknowledge; another instance's runs are lost, never replayed here.
+      if (!opts.channel.attach(record.botId, record.instanceId, frame.lastAck, sender)) {
+        close(ws, MachineCloseCode.protocolError, "last_ack_beyond_sent");
+        return;
+      }
+    } else if (frame.lastAck !== 0) {
+      close(ws, MachineCloseCode.protocolError, "last_ack_beyond_sent");
+      return;
+    }
     ws.data.heartbeat = setInterval(() => {
       const current = opts.store.get(record.instanceId);
       if (current?.state !== "active") {
@@ -183,6 +201,7 @@ export function createMachineSocket(opts: MachineSocketOptions) {
       }
       try {
         opts.onRunnerFrame?.(ws.data.botId as string, frame);
+        opts.channel?.runnerFrame(instanceId, frame);
       } catch {
         close(ws, CLOSE_RETRY, "handler");
         return;
@@ -195,8 +214,9 @@ export function createMachineSocket(opts: MachineSocketOptions) {
       case "pong":
         return;
       case "ack":
-        // No session frame was sent yet (M2-04): any ack past 0 is not ours.
-        if (frame.seq !== 0) close(ws, MachineCloseCode.protocolError, "ack_beyond_sent");
+        // Acknowledging what was never sent means the runner is confused or not ours.
+        if (!(opts.channel ? opts.channel.acknowledge(instanceId, frame.seq) : frame.seq === 0))
+          close(ws, MachineCloseCode.protocolError, "ack_beyond_sent");
         return;
       case "hello":
         close(ws, MachineCloseCode.protocolError, "second_hello");
@@ -210,6 +230,8 @@ export function createMachineSocket(opts: MachineSocketOptions) {
       if (ws) close(ws, code, "control");
       live.delete(instanceId);
       received.delete(instanceId);
+      // Closed for good (stopped, revoked, replaced): its runs end as lost instead of waiting.
+      opts.channel?.retire(instanceId);
     },
     connected: (instanceId) => live.get(instanceId)?.data.state === "ready",
   };
@@ -259,6 +281,7 @@ export function createMachineSocket(opts: MachineSocketOptions) {
         clearTimeout(ws.data.timer);
         clearInterval(ws.data.heartbeat);
         if (wasLive) live.delete(ws.data.instanceId as string);
+        if (ws.data.instanceId !== undefined) opts.channel?.detach(ws.data.instanceId, ws.data.sender);
       },
     },
   };

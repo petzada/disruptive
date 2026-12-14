@@ -41,6 +41,8 @@ describe("migrações", () => {
     expect(migrations[1]?.id).toBe("0001_sessoes_dono");
     // A 0001_tokens_dispositivos (#159) vem depois dela, ainda antes da 0002.
     expect(migrations[2]?.id).toBe("0001_tokens_dispositivos");
+    // A 0002 (#164) guarda a referência de sessão de CLI por bot, projeto e conversa.
+    expect(migrations[3]?.id).toBe("0002_sessoes_bots");
     expect(latestMigrationId(migrations)).toBe(migrations.at(-1)?.id ?? "");
     expect(checksum("a\r\nb")).toBe(checksum("a\nb"));
   });
