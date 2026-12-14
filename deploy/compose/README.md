@@ -9,14 +9,16 @@
 | `bots-server` | `ghcr.io/petzada/disruptive-bots-server:${DISRUPTIVE_VERSION}` (`BOTS_SERVER_IMAGE`) | edge, data, crawl, machines | `127.0.0.1:3000` → 3000 |
 | `postgres` | `pgvector/pgvector:0.8.1-pg17` (`POSTGRES_IMAGE`) | data | nenhuma |
 | `firecrawl-api` | `ghcr.io/firecrawl/firecrawl:2.11.504` (`FIRECRAWL_IMAGE`) | crawl, crawl-deps, crawl-egress | nenhuma |
-| `firecrawl-playwright` | `ghcr.io/firecrawl/playwright-service:latest` (`FIRECRAWL_PLAYWRIGHT_IMAGE`) | crawl-deps, crawl-egress | nenhuma |
+| `firecrawl-playwright` | `ghcr.io/firecrawl/playwright-service` fixada por digest (`FIRECRAWL_PLAYWRIGHT_IMAGE`) | crawl-deps, crawl-egress | nenhuma |
 | `firecrawl-redis` | `redis:7.4-alpine` (`FIRECRAWL_REDIS_IMAGE`) | crawl-deps | nenhuma |
 | `firecrawl-rabbitmq` | `rabbitmq:3.13-alpine` (`FIRECRAWL_RABBITMQ_IMAGE`) | crawl-deps | nenhuma |
-| `firecrawl-nuq` | `ghcr.io/firecrawl/nuq-postgres:latest` (`FIRECRAWL_NUQ_IMAGE`) | crawl-deps | nenhuma |
+| `firecrawl-nuq` | `ghcr.io/firecrawl/nuq-postgres` fixada por digest (`FIRECRAWL_NUQ_IMAGE`) | crawl-deps | nenhuma |
 | `runner` | `ghcr.io/petzada/disruptive-runner:${DISRUPTIVE_VERSION}` (`RUNNER_IMAGE`) | nenhuma | nenhuma |
 
 - `data`, `crawl`, `crawl-deps` e `machines` são internas: sem saída e sem porta. Só `edge` e `crawl-egress` saem para a internet.
-- O Firecrawl só publica `playwright-service` e `nuq-postgres` com a tag `latest`. Fixar por digest na validação da VPS.
+- O Firecrawl só publica `playwright-service` e `nuq-postgres` como `latest`. Por isso o compose fixa as duas por digest, com o valor completo no `compose.yaml`.
+- Todos os serviços de pé têm healthcheck. O do Playwright usa o `node` da própria imagem em `GET /health`.
+- O Firecrawl e o Playwright saem para a internet. O proxy de saída anti rede privada é do M2 (#162). O conector do Firecrawl para os bots é do M4.
 - O `runner` fica no perfil `runner`: `docker compose --profile runner pull runner` baixa a imagem, e `up` não cria container dele. Os containers dos bots são do bots-server (M2-03).
 - Nenhum serviço monta o socket do Docker, a chave mestra ou pastas do host. Banco em `pgdata`, logs da aplicação em `logs` (`/var/log/disruptive`), fila do Firecrawl em `firecrawl-nuq`.
 
@@ -42,7 +44,12 @@
   - runner preparado sem container;
   - só o bots-server publica porta, em `127.0.0.1`, sem socket do Docker, chave mestra ou modo privilegiado;
   - Postgres 17 com `vector` funcionando, e uma linha e o log sobrevivendo a `down` e `up`;
-  - Postgres inalcançável de fora do projeto e da rede do Firecrawl, e a rede interna sem internet;
-  - nenhuma porta respondendo nos endereços do host.
+  - isolamento de cada rede (fora do projeto, `data`, `crawl`, `crawl-deps` e `machines`):
+    - sempre com o mesmo cliente TCP (`test/images/stub/probe.ts`) e o mesmo comando;
+    - um controle positivo e um negativo por rede;
+    - os alvos são só containers criados pelo teste, sem endereço de terceiros;
+    - o cliente sai com 0 quando conecta e 10 quando não conecta, e qualquer outro código é erro do teste, não isolamento;
+  - nas interfaces do host só o loopback responde, com o mesmo cliente na rede do host.
+- O script não imprime segredos nem endereços do host ou das redes, nem em sucesso nem em falha.
 - `FIRECRAWL_REAL=1` sobe o Firecrawl de verdade em vez da imagem de teste. `DISRUPTIVE_COMPOSE_IT=1 bun test deploy/compose` roda o mesmo script pelo `bun test`.
 - Os segredos do teste são gerados na hora, nunca impressos, e apagados no fim junto com os volumes.

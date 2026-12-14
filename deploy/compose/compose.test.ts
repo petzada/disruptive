@@ -45,9 +45,6 @@ const services = compose.services;
 // Serviços que ficam de pé (o runner só é preparado).
 const longRunning = Object.entries(services).filter(([, s]) => !s.profiles?.length);
 
-// O Firecrawl só publica estas duas imagens com a tag latest. Fixar por digest é passo da validação na VPS.
-const KNOWN_UNPINNED = new Set(["firecrawl-playwright", "firecrawl-nuq"]);
-
 function networksOf(service: Service): string[] {
   if (!service.networks) return [];
   return Array.isArray(service.networks) ? service.networks : Object.keys(service.networks);
@@ -81,7 +78,11 @@ describe("deploy/compose.yaml", () => {
       expect(image, name).toMatch(/^\$\{[A-Z_]+_IMAGE:-/);
       const fallback = defaultImage(image);
       expect(fallback, name).toMatch(/:[^:/]+$|@sha256:[0-9a-f]{64}$/);
-      if (!KNOWN_UNPINNED.has(name)) expect(fallback, name).not.toMatch(/:latest$/);
+      expect(fallback, name).not.toMatch(/:latest$/);
+    }
+    // As que o Firecrawl só publica como latest ficam fixadas por digest.
+    for (const name of ["firecrawl-playwright", "firecrawl-nuq"]) {
+      expect(defaultImage(services[name]?.image ?? ""), name).toMatch(/@sha256:[0-9a-f]{64}$/);
     }
   });
 
@@ -161,9 +162,12 @@ describe("deploy/compose.yaml", () => {
   test("serviços de pé têm healthcheck e reinício; dependências explícitas", () => {
     for (const [name, service] of longRunning) {
       expect(service.restart, name).toBe("unless-stopped");
-      if (name === "firecrawl-playwright") continue; // sem ferramenta de checagem garantida na imagem
       expect(service.healthcheck?.test, name).toBeDefined();
     }
+    // O Playwright do Firecrawl é uma imagem Node: checa o próprio GET /health com o node da imagem.
+    const playwrightCheck = services["firecrawl-playwright"]?.healthcheck?.test;
+    expect(Array.isArray(playwrightCheck) ? playwrightCheck.slice(0, 2) : []).toEqual(["CMD", "node"]);
+    expect(Array.isArray(playwrightCheck) ? playwrightCheck.join(" ") : "").toContain("/health");
     expect(services["bots-server"]?.healthcheck?.test?.join(" ")).toContain("http://127.0.0.1:3000/healthz");
     expect(services["bots-server"]?.depends_on?.postgres?.condition).toBe("service_healthy");
     expect(services["bots-server"]?.depends_on?.["firecrawl-api"]).toBeDefined();
@@ -188,6 +192,21 @@ describe("deploy/compose.yaml", () => {
     const server = services["bots-server"] as Service & { read_only?: boolean };
     expect(server.read_only).toBe(true);
     expect(server.cap_drop).toEqual(["ALL"]);
+  });
+
+  test("o teste de integração só mira alvos próprios e não imprime endereços", async () => {
+    const script = await Bun.file(join(import.meta.dir, "test", "integration.sh")).text();
+    // Nenhum IP literal além do loopback (sem endereços de terceiros).
+    const literals = script.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) ?? [];
+    expect(literals.filter((ip) => !ip.startsWith("127."))).toEqual([]);
+    // Mesmo cliente para controles positivos e negativos; nada de nc de outra imagem.
+    expect(script).not.toMatch(/\bnc\b|busybox/);
+    // Mensagens não interpolam endereços.
+    const messages = [...script.matchAll(/\b(?:fail|ok) "([^"]*)"/g)].map((m) => m[1] ?? "");
+    expect(messages.length).toBeGreaterThan(10);
+    for (const message of messages) {
+      expect(message).not.toMatch(/\$\{?(ip|pg_ip|target_ip|host_ips|bindings|health)\b/);
+    }
   });
 
   const docker = Bun.which("docker");

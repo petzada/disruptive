@@ -149,13 +149,25 @@ services:
 
   firecrawl-playwright:
     <<: *hardening
-    image: "${FIRECRAWL_PLAYWRIGHT_IMAGE:-ghcr.io/firecrawl/playwright-service:latest}"
+    # O Firecrawl só publica esta imagem como latest: fixada por digest.
+    image: "${FIRECRAWL_PLAYWRIGHT_IMAGE:-ghcr.io/firecrawl/playwright-service@sha256:227ce3d8059173925a5a0697c63a1e947662cca934a609151651f578774edd5d}"
     environment:
       PORT: "3000"
       BLOCK_MEDIA: "true"
     networks: [crawl-deps, crawl-egress]
     restart: unless-stopped
     shm_size: 1gb
+    healthcheck:
+      # A imagem é Node: GET /health do próprio serviço.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
 
   firecrawl-redis:
     <<: *hardening
@@ -187,7 +199,8 @@ services:
   firecrawl-nuq:
     # Postgres próprio da fila do Firecrawl, separado do banco do disruptive.
     <<: *hardening
-    image: "${FIRECRAWL_NUQ_IMAGE:-ghcr.io/firecrawl/nuq-postgres:latest}"
+    # O Firecrawl só publica esta imagem como latest: fixada por digest.
+    image: "${FIRECRAWL_NUQ_IMAGE:-ghcr.io/firecrawl/nuq-postgres@sha256:c2e33ff3b8d462800132cb4d9d00ea0069fb046784a85b471293931386b35fc5}"
     environment:
       POSTGRES_USER: firecrawl
       POSTGRES_PASSWORD: "${FIRECRAWL_INTERNAL_PASSWORD:?defina FIRECRAWL_INTERNAL_PASSWORD}"
@@ -215,7 +228,8 @@ networks:
   # Firecrawl ↔ Redis, RabbitMQ, Postgres da fila e Playwright.
   crawl-deps:
     internal: true
-  # Saída do Firecrawl e do Playwright para ler páginas. O proxy de saída anti rede privada vem no M4.
+  # Saída do Firecrawl e do Playwright para ler páginas. O proxy de saída anti rede privada é do M2 (#162);
+  # o conector do Firecrawl para os bots é do M4.
   crawl-egress: {}
   # Canal de máquina: os containers dos bots entram aqui (M2-03), sem acesso ao Postgres nem ao Firecrawl.
   machines:
