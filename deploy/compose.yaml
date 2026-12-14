@@ -1,8 +1,9 @@
 # disruptive na VPS: bots-server, Postgres 17 com pgvector, Firecrawl e a imagem do runner.
 # Spec M2-01 (docs/specs/m2/01-instalador.md), ADRs 0002, 0004, 0005 e 0008. Detalhes e testes: deploy/compose/README.md.
 #
-# Quem sobe isto é o install.sh (#156), com as variáveis num arquivo fora do repositório (--env-file) e os
-# segredos em arquivos de DISRUPTIVE_SECRETS_DIR. Nada aqui guarda segredo.
+# Quem sobe isto é o install.sh (#156), a partir de uma cópia em /opt/disruptive, com as variáveis em
+# /etc/disruptive/compose.env e secrets/firecrawl.env (--env-file) e os segredos em arquivos de
+# DISRUPTIVE_SECRETS_DIR. O destino do Funnel fica em compose/gate.yaml. Nada aqui guarda segredo.
 #
 # Regras que os testes conferem (deploy/compose/compose.test.ts):
 #   - só o bots-server publica porta, e só em 127.0.0.1:3000. O ingresso (Serve e Funnel, #155) chega por aí;
@@ -59,6 +60,9 @@ services:
       DATABASE_URL_FILE: /run/secrets/database_url
       FIRECRAWL_URL: http://firecrawl-api:3002
       LOG_DIR: /var/log/disruptive
+      # Origem HTTPS exata do Serve (https://<nó>.<tailnet>.ts.net), gravada pelo install.sh. Vazia, o login web
+      # fica fechado (403) até a tailnet ser autorizada e o instalador rodar de novo.
+      BOTS_WEB_ORIGIN: "${BOTS_WEB_ORIGIN:-}"
     secrets:
       - database_url
     volumes:

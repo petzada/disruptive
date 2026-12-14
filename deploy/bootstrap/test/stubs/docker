@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# docker simulado (bootstrap.test.ts): guarda imagens, volumes, containers e o dono em arquivos
+# de $STUB_STATE e registra cada chamada. Nunca fala com um Docker real.
+S=$STUB_STATE
+printf 'docker %s\n' "$*" >>"$S/log"
+fail_on() { [ -f "$S/fail_$1" ] && { echo "falha simulada: $1" >&2; exit 1; }; return 0; }
+key() { printf '%s' "$1" | tr '/:' '__'; }
+case $1 in
+  volume)
+    filter=""
+    prev=""
+    for a in "$@"; do [ "$prev" = --filter ] && filter=$a; prev=$a; done
+    name=${filter#name=^}; name=${name%\$}
+    [ -f "$S/volumes/$name" ] && echo "$name"
+    exit 0
+    ;;
+  image)
+    last=""; for a in "$@"; do last=$a; done
+    [ -f "$S/images/$(key "$last")" ] && echo sha256:0123
+    exit 0
+    ;;
+  build | pull)
+    fail_on build
+    img=""; prev=""
+    for a in "$@"; do [ "$prev" = -t ] && img=$a; prev=$a; done
+    [ "$1" = pull ] && { for a in "$@"; do img=$a; done; }
+    mkdir -p "$S/images"; touch "$S/images/$(key "$img")"
+    exit 0
+    ;;
+  compose) ;;
+  *) exit 0 ;;
+esac
+shift
+args=("$@")
+i=0
+sub=""
+while [ $i -lt ${#args[@]} ]; do
+  a=${args[$i]}
+  case $a in
+    -p | --project-directory | --env-file | -f | --profile)
+      if [ "$a" = --env-file ] && [ ! -r "${args[$((i + 1))]}" ]; then echo "env-file ilegível" >&2; exit 1; fi
+      i=$((i + 2))
+      ;;
+    *) sub=$a; i=$((i + 1)); break ;;
+  esac
+done
+rest=("${args[@]:$i}")
+case $sub in
+  version) echo 2.29.1 ;;
+  config) fail_on config ;;
+  up)
+    fail_on up
+    project=""; prev=""
+    for a in "$@"; do [ "$prev" = -p ] && project=$a; prev=$a; done
+    mkdir -p "$S/volumes"
+    for v in pgdata logs firecrawl-nuq; do touch "$S/volumes/${project}_$v"; done
+    touch "$S/up"
+    ;;
+  ps)
+    case " ${rest[*]} " in
+      *" -q runner "*) ;;
+      *) [ -f "$S/up" ] && printf 'postgres running healthy\nbots-server running healthy\ningress-gate running healthy\n' ;;
+    esac
+    ;;
+  exec)
+    [ -f "$S/up" ] || { echo "serviço parado" >&2; exit 1; }
+    [ -f "$S/owner_fail" ] && exit 1
+    [ -f "$S/owner" ] && exit 3
+    IFS= read -r email || email=""
+    IFS= read -r password || password=""
+    if [ -z "$email" ] || [ -z "$password" ]; then exit 2; fi
+    touch "$S/owner"
+    echo 1 >>"$S/owner_count"
+    exit 0
+    ;;
+esac
+exit 0

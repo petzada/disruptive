@@ -1,0 +1,89 @@
+# Bootstrap da VPS
+
+[Spec M2-01](../../docs/specs/m2/01-instalador.md#concluir-o-bootstrap-e-validar-na-contabo), seção "Concluir o bootstrap e validar na Contabo". Issue #156. ADRs 0002, 0005 e 0008.
+
+`install.sh`, na raiz, junta as etapas. Ele roda a partir de uma cópia do repositório:
+
+```sh
+sudo bash install.sh            # tudo: host, chave mestra, compose, conta do dono e ingresso
+sudo bash install.sh --check    # só verifica e mostra o plano, sem escrever nada
+sudo bash install.sh --host-only
+```
+
+Use um terminal interativo (`ssh -t`). A cópia da chave mestra, a conta do dono e a auth key da Tailscale são pedidas no terminal, nunca por argumento.
+
+| Código | Situação |
+|---|---|
+| 0 | Pronto |
+| 1 | Erro. Nada foi sobrescrito |
+| 2 | Uso incorreto |
+| 3 | Falta ação do dono: cópia offline da chave, conta, autorização da tailnet ou Funnel. O resumo diz o quê. Rode de novo para retomar |
+
+## Ordem
+
+1. **Host** (`deploy/host/host.sh`, #153): firewall com SSH liberado antes de negar a entrada, Docker só em `127.0.0.1`, Tailscale.
+2. **Chave mestra.** `/etc/disruptive` (0700, root) e `master.key` com 32 bytes de `/dev/urandom` (0600, root), gerada uma vez. Existente e com 32 bytes, fica como está. Com outro tamanho ou outro dono, a instalação para sem sobrescrever.
+3. **Cópia offline.** Sem a confirmação, nada mais roda (código 3):
+   - o script pede que o terminal seja privado (sem ninguém vendo, sem gravação da sessão, sem compartilhamento de tela) e só continua com `PRIVADO`;
+   - a chave aparece só no terminal (`/dev/tty`), em 64 caracteres hexadecimais, em grupos de 4. Nunca vai para o stdout ou o stderr, que podem estar num log;
+   - o dono confirma digitando os 8 últimos caracteres. São 3 tentativas;
+   - a tela e o histórico de rolagem são limpos, também se a execução for interrompida com a chave à vista. A confirmação fica em `master.key.offline-confirmed`. O Vault (M2-08) só deve ser ativado com ela.
+4. **Segredos do compose**, em `/etc/disruptive/secrets` (0700), gerados uma vez:
+   - `postgres-password` e `database-url` (0644, porque o compose monta o arquivo e o usuário do container precisa ler);
+   - `firecrawl.env` (0600), com `FIRECRAWL_INTERNAL_PASSWORD`, passado ao compose por `--env-file`.
+   - Um volume do banco ou da fila que já existe sem a senha que o criou para tudo. Gerar outra senha trancaria os dados.
+5. **Deploy em `/opt/disruptive`.** O `compose.yaml`, o `compose/gate.yaml` e o `ingress/gate.ts` são copiados da distribuição. Apagar ou mover o clone não derruba nada.
+6. **Imagens.** Sem imagens publicadas, `disruptive-bots-server:<versão>` e `disruptive-runner:<versão>` são construídas desta distribuição, uma vez por versão. A versão vem de `git describe --always --dirty` (ou de `DISRUPTIVE_VERSION`). Rode de um commit limpo: com mudanças locais, a versão termina em `-dirty` e não muda com novas edições. `BOTS_SERVER_IMAGE` e `RUNNER_IMAGE` trocam por imagens publicadas.
+7. **Compose** (`docker compose up -d --wait`): bots-server, Postgres, Firecrawl e o gate. O runner fica só como imagem. As variáveis sem segredo ficam em `/etc/disruptive/compose.env` (0600).
+8. **Conta do dono** pelo `bun bootstrap-owner.js` da imagem do bots-server (M2-02):
+   - primeiro, uma sonda sem entrada. Com dono, o comando sai com 3 antes de ler qualquer coisa, e isso é sucesso;
+   - sem dono, o comando roda ligado ao terminal, que pede e-mail e senha sem eco. O instalador nunca vê esses valores;
+   - sem terminal, ou com entrada cancelada, fica pendente (código 3).
+9. **Ingresso** (`deploy/ingress/ingress.sh`, #155): Serve privado na 443 e Funnel de webhooks na 8443. Tailnet sem autorização (3) ou Funnel pendente (4) viram pendência; outro código é erro.
+10. **`BOTS_WEB_ORIGIN`**: `https://` mais o nome MagicDNS do nó (`tailscale status --json`, `Self.DNSName`), em minúsculas e sem o ponto final. Fora do formato, não é usado. Quando muda, o bots-server é recriado. Sem tailnet ativa, fica vazio e o login web responde 403 até a próxima execução. O valor não é impresso.
+
+## Retomada
+
+- Chave, confirmação e segredos são escritos num temporário da mesma pasta e renomeados no fim. Uma interrupção não deixa arquivo pela metade, e o temporário é apagado na saída.
+- Nenhum deles é sobrescrito. Repetir não troca senhas, não recria volumes e não reconstrói imagens da mesma versão.
+- A conta não duplica: o `bootstrap-owner` é idempotente, e o banco impede um segundo dono.
+
+## Segredos
+
+- Nunca vão por argumento de comando: os valores circulam só por pipe e arquivo, e o compose os lê de arquivos.
+- Nunca vão para o stdout, o stderr ou as mensagens de erro. Só a cópia da chave mestra é escrita, e só no terminal.
+- O `install.sh` desliga o `xtrace` (`set +x`) antes de qualquer etapa.
+- O sudo descarta as variáveis de teste abaixo (`env_reset`).
+
+## Testes
+
+- `bun test deploy/bootstrap` (entra no `bun run check`): roda o `bootstrap.sh` de verdade contra uma árvore descartável, com `docker`, `tailscale` e o ingresso simulados (`test/stubs`). Cobre:
+  - chave única e sem exibição fora do terminal;
+  - recusa sem `PRIVADO` e confirmação errada;
+  - chave inválida e volume sem senha, sem sobrescrever;
+  - falha do compose e retomada;
+  - tailnet e Funnel pendentes, e origem fora do formato;
+  - conta pendente e segunda execução sem duplicar;
+  - `--check` sem escrita;
+  - nenhum segredo em argumentos, stdout ou stderr.
+- `bash deploy/bootstrap/test/integration.sh` (Linux com Docker, sem root). Constrói as imagens reais do bots-server e do runner e roda o bootstrap numa árvore e num projeto descartáveis, com o Firecrawl trocado pela imagem de teste e o ingresso pulado. Confere:
+  - primeira execução sem terminal: chave gerada (32 bytes, 0600, pasta 0700) e compose à espera da cópia offline;
+  - confirmação da cópia, terminal limpo e instalação completa;
+  - saúde, gate com a própria identidade, portas só em loopback, runner só como imagem e nenhuma montagem do socket do Docker ou da chave;
+  - login do dono (201 com cookie), senha errada (401) e outra origem (403);
+  - segunda execução: sem rebuild, chave e segredos iguais e um único dono.
+- `DISRUPTIVE_BOOTSTRAP_IT=1 bun test deploy/bootstrap` roda o mesmo script pelo `bun test`. `KEEP_IMAGES=1` mantém as imagens construídas.
+
+Variáveis só para testes: `DISRUPTIVE_HOST_ROOT`, `DISRUPTIVE_COMPOSE_PROJECT`, `DISRUPTIVE_HTTP_PORT`, `DISRUPTIVE_GATE_PORT`, `DISRUPTIVE_COMPOSE_OVERRIDE`, `DISRUPTIVE_TTY_IN`, `DISRUPTIVE_TTY_OUT`, `DISRUPTIVE_OWNER_INPUT_FILE`, `DISRUPTIVE_INGRESS_SCRIPT`, `DISRUPTIVE_SKIP_INGRESS` e `DISRUPTIVE_TEST_WEB_ORIGIN`.
+
+## Validação na VPS
+
+Fica com o dono, depois da revisão, na Contabo reinstalada. Registre evidências sanitizadas, sem IPs, nome do nó, e-mail, chave ou senhas:
+
+1. `sudo bash install.sh --check` e depois `sudo bash install.sh`, num terminal interativo (`ssh -t`). Copie a chave offline e confirme.
+2. Confira que nem a chave nem a senha aparecem em `history` ou em `journalctl`.
+3. Abra uma segunda sessão SSH antes de fechar a primeira.
+4. `sudo docker compose -p disruptive ps` mostra tudo saudável. `ss -ltn` mostra as portas do compose só em `127.0.0.1`.
+5. Faça login pela URL do Serve (`tailscale serve status`), de um aparelho da tailnet.
+6. Repita a validação de Serve e Funnel do [README do ingresso](../ingress/README.md#validação-na-vps).
+7. Rode `sudo bash install.sh` de novo: sai com 0, sem pedir chave nem conta.
