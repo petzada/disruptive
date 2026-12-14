@@ -553,7 +553,13 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
 
   // Links e hardlinks: precisam de um sistema de arquivos POSIX (no Windows, o CI Linux cobre).
   const linked: [string, () => void][] = [
-    ["master.key como link", () => symlinkSync(join(dir, "fora"), conf("master.key"))],
+    [
+      "master.key como link",
+      () => {
+        mkdirSync(conf(), { recursive: true });
+        symlinkSync(join(dir, "fora"), conf("master.key"));
+      },
+    ],
     [
       "master.key com hardlink",
       () => {

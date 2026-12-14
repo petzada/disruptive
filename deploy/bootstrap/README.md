@@ -95,10 +95,36 @@ Variáveis só para testes: `DISRUPTIVE_HOST_ROOT`, `DISRUPTIVE_COMPOSE_PROJECT`
 
 ## Restaurar a chave mestra
 
-Use quando o instalador disser que a chave sumiu mas há sinais de uma instalação anterior. Num terminal privado, rode o comando abaixo e digite a cópia offline (os 64 caracteres; espaços são ignorados) seguida de Enter. Ela é lida com `read -s`: não aparece na tela nem vai para argumento ou histórico. O arquivo novo sai 0600 e nunca sobrescreve uma chave existente:
+Use quando o instalador disser que a chave sumiu mas há sinais de uma instalação anterior. Num terminal privado, rode o bloco abaixo e digite a cópia offline (os 64 caracteres; espaços são ignorados) seguida de Enter:
+
+- a cópia é lida com `read -s` do terminal: não aparece na tela nem vai para argumento de processo ou histórico. A conversão de hexadecimal para bytes usa só o `printf` interno do Bash;
+- o temporário é criado por `mktemp` (nome exclusivo, 0600) em `/etc/disruptive`, e a saída apaga só esse temporário;
+- a chave entra no lugar com `ln`, que falha se o destino já existir: uma chave presente nunca é sobrescrita nem apagada;
+- entrada que não seja 64 caracteres hexadecimais, pasta ausente ou chave já existente param com uma mensagem, sem alterar nada.
 
 ```sh
-sudo bash -c 'umask 077; set -C; f=/etc/disruptive/master.key; IFS= read -rs h </dev/tty; printf "%s" "$h" | python3 -I -c "import binascii,sys; d=binascii.unhexlify(\"\".join(sys.stdin.read().split())); assert len(d)==32; sys.stdout.buffer.write(d)" >"$f.new" && mv -n "$f.new" "$f"; h=""; rm -f "$f.new"'
+sudo bash -s <<'EOF'
+set -u
+umask 077
+d=/etc/disruptive
+f=$d/master.key
+fail() { printf '%s Nada foi alterado.\n' "$1" >&2; exit 1; }
+[ -d "$d" ] && [ ! -L "$d" ] || fail "$d não existe ou não é um diretório comum."
+if [ -e "$f" ] || [ -L "$f" ]; then fail "$f já existe; não sobrescrevo."; fi
+t=$(mktemp "$d/.restore.XXXXXX") || fail "Não consegui criar um temporário em $d."
+trap 'rm -f -- "$t"' EXIT
+printf 'Cópia offline (64 caracteres; não aparecem): ' >/dev/tty
+IFS= read -rs h </dev/tty || h=""
+printf '\n' >/dev/tty
+h=${h//[[:space:]]/}
+case $h in *[!0-9a-fA-F]*) h="" ;; esac
+[ "${#h}" = 64 ] || { h=""; fail "Entrada inválida: são 64 caracteres hexadecimais."; }
+printf '%b' "$(printf '%s' "$h" | sed 's/../\\x&/g')" >"$t"
+h=""
+[ "$(wc -c <"$t" | tr -d ' ')" = 32 ] || fail "A conversão não deu 32 bytes."
+ln -- "$t" "$f" 2>/dev/null || fail "Não consegui criar $f (apareceu durante a restauração?); não sobrescrevo."
+echo "Chave restaurada em $f (0600)."
+EOF
 sudo bash install.sh --check
 ```
 
@@ -106,9 +132,12 @@ Se a cópia estiver certa, o marcador antigo volta a valer, porque o resumo bate
 
 ## Validação na VPS
 
-Validação parcial já feita pelo dono na Contabo, com o commit `89f2cb0`: o `--check` e o teste de integração descartável passaram (imagens reais do servidor e do runner, Firecrawl simulado, login 201/401/403 e repetição). As correções posteriores (indícios de instalação anterior, marcador ligado à chave, volumes com falha fechada e validação de caminhos) precisam ser revalidadas.
+Evidências sanitizadas já registradas na Contabo:
 
-A validação final fica com o dono, depois da revisão, na Contabo reinstalada. Registre evidências sanitizadas, sem IPs, nome do nó, e-mail, chave ou senhas:
+- commit `89f2cb0`: `--check` e teste de integração descartável (imagens reais do servidor e do runner, Firecrawl simulado, login 201/401/403 e repetição) passaram;
+- commit `2f56abf`: `--check` e teste de integração descartável completo passaram, incluindo remover a chave com a instalação de pé (para sem gerar outra) e restaurá-la (retoma). A recusa de dono divergente passou em 8 de 8 casos, no `--check` e na aplicação.
+
+Falta a validação de Serve e Funnel na Contabo reinstalada. Registre evidências sanitizadas, sem IPs, nome do nó, e-mail, chave ou senhas:
 
 1. `sudo bash install.sh --check` e depois `sudo bash install.sh`, num terminal interativo (`ssh -t`). Copie a chave offline e confirme.
 2. Confira que nem a chave nem a senha aparecem em `history` ou em `journalctl`.
