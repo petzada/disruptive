@@ -101,6 +101,14 @@ describe("bootstrap do dono", () => {
     expect(state.projects).toHaveLength(0);
   });
 
+  test("recusa banco com mais de um workspace mesmo quando já há dono, sem efeito", async () => {
+    await bootstrapOwner(client, OWNER, testHasher);
+    await client.query("INSERT INTO workspace (name) VALUES ('Intruso')");
+    const before = await snapshot(client);
+    await expect(bootstrapOwner(client, OWNER, testHasher)).rejects.toBeInstanceOf(BootstrapError);
+    expect(await snapshot(client)).toEqual(before);
+  });
+
   test("falha no meio desfaz tudo (transação única)", async () => {
     const [ws] = await client.query<{ id: string }>("INSERT INTO workspace (name) VALUES ('Casa') RETURNING id");
     // Um projeto comum chamado Pessoal faz o insert do Pessoal violar o nome único no fim da transação.

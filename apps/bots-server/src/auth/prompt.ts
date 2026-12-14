@@ -18,6 +18,11 @@ export class PromptCancelled extends Error {
   override name = "PromptCancelled";
 }
 
+/** Terminal que não deixa desligar o eco: o leitor recusa em vez de mostrar o que for digitado. */
+export class PromptUnsupported extends Error {
+  override name = "PromptUnsupported";
+}
+
 export interface SecretReader {
   /** Lê uma linha sem eco. Num terminal, desliga o eco (modo raw); num pipe, lê a próxima linha. */
   read(prompt: string): Promise<string>;
@@ -34,7 +39,9 @@ const MAX_LINE = 4096;
  * linha é um valor (aceita `\r\n`). Os avisos vão para `output` (stderr), nunca o valor.
  */
 export function createSecretReader(input: PromptInput, output: PromptOutput): SecretReader {
-  const interactive = input.isTTY === true && typeof input.setRawMode === "function";
+  // Um TTY sem setRawMode ecoaria a senha: nunca cai no modo pipe, recusa na leitura.
+  const interactive = input.isTTY === true;
+  const canHideEcho = typeof input.setRawMode === "function";
   const decoder = new TextDecoder();
   let buffer = "";
   let ended = false;
@@ -84,6 +91,7 @@ export function createSecretReader(input: PromptInput, output: PromptOutput): Se
   return {
     interactive,
     async read(prompt) {
+      if (interactive && !canHideEcho) throw new PromptUnsupported("terminal sem modo raw");
       output.write(prompt);
       if (interactive) input.setRawMode?.(true);
       input.resume();

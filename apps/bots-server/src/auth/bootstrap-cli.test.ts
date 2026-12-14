@@ -90,6 +90,52 @@ describe("comando bootstrap-owner", () => {
     expect(await client.query("SELECT * FROM member_credential")).toEqual(before);
   });
 
+  test("banco com vários workspaces sai com 1 antes de ler a entrada, mesmo com dono", async () => {
+    expect(await run(["dono@exemplo.test", "senha-sintetica-1"], false)).toBe(EXIT.created);
+    await client.query("INSERT INTO workspace (name) VALUES ('Intruso')");
+    const before = await client.query("SELECT * FROM member_credential");
+    written = [];
+    const stdin = new FakeStdin(true);
+    let resumed = 0;
+    stdin.resume = () => {
+      resumed++;
+      return stdin;
+    };
+    const code = await runBootstrapOwner({
+      env: ENV,
+      stdin,
+      stderr: { write: (t: string) => written.push(t) },
+      connect: () => ({ ...client, close: async () => {} }),
+      hasher: testHasher,
+    });
+    expect(code).toBe(EXIT.failed);
+    expect(resumed).toBe(0);
+    expect(written.join("")).not.toContain("E-mail");
+    expect(written.join("")).toContain("mais de um workspace");
+    expect(await client.query("SELECT * FROM member_credential")).toEqual(before);
+  });
+
+  test("TTY sem modo raw é recusado em vez de ecoar a senha", async () => {
+    const stdin = new FakeStdin(true) as FakeStdin & { setRawMode?: unknown };
+    Object.defineProperty(stdin, "setRawMode", { value: undefined });
+    let resumed = 0;
+    stdin.resume = () => {
+      resumed++;
+      return stdin;
+    };
+    const code = await runBootstrapOwner({
+      env: ENV,
+      stdin,
+      stderr: { write: (t: string) => written.push(t) },
+      connect: () => ({ ...client, close: async () => {} }),
+      hasher: testHasher,
+    });
+    expect(code).toBe(EXIT.invalid);
+    expect(resumed).toBe(0);
+    expect(written.join("")).not.toContain("E-mail do dono");
+    expect(await owners()).toBe(0);
+  });
+
   test("configuração inválida sai com 1 sem repetir a URL", async () => {
     expect(await run([], false, { DATABASE_URL: "mysql://app:segredo-do-banco@db/x" })).toBe(EXIT.failed);
     expect(written.join("")).not.toContain("segredo-do-banco");

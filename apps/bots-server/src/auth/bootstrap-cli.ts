@@ -2,9 +2,15 @@ import { ConfigError, loadConfig } from "../config.ts";
 import type { SqlClient } from "../db/client.ts";
 import { migrate } from "../db/migrate.ts";
 import { errorCode } from "../log.ts";
-import { BootstrapError, bootstrapOwner } from "./bootstrap.ts";
+import { BootstrapError, bootstrapOwner, MULTIPLE_WORKSPACES } from "./bootstrap.ts";
 import { newPasswordProblem, normalizeEmail, type PasswordHasher } from "./password.ts";
-import { createSecretReader, PromptCancelled, type PromptInput, type PromptOutput } from "./prompt.ts";
+import {
+  createSecretReader,
+  PromptCancelled,
+  type PromptInput,
+  type PromptOutput,
+  PromptUnsupported,
+} from "./prompt.ts";
 
 /** Códigos de saída do comando `bootstrap-owner`. */
 export const EXIT = {
@@ -27,9 +33,12 @@ export interface BootstrapCliDeps {
   hasher: PasswordHasher;
 }
 
-async function ownerExists(client: SqlClient): Promise<boolean> {
-  const [row] = await client.query<{ n: number }>("SELECT count(*)::int AS n FROM member WHERE role = 'owner'");
-  return (row?.n ?? 0) > 0;
+async function databaseState(client: SqlClient): Promise<{ workspaces: number; owners: number }> {
+  const [row] = await client.query<{ workspaces: number; owners: number }>(
+    `SELECT (SELECT count(*)::int FROM workspace) AS workspaces,
+            (SELECT count(*)::int FROM member WHERE role = 'owner') AS owners`,
+  );
+  return { workspaces: row?.workspaces ?? 0, owners: row?.owners ?? 0 };
 }
 
 /**
@@ -56,7 +65,13 @@ export async function runBootstrapOwner(deps: BootstrapCliDeps): Promise<number>
   const reader = createSecretReader(deps.stdin, deps.stderr);
   try {
     await migrate(client);
-    if (await ownerExists(client)) {
+    // Antes de ler qualquer entrada: banco com vários workspaces é recusado, mesmo com dono; com dono, nada muda.
+    const state = await databaseState(client);
+    if (state.workspaces > 1) {
+      say(`${MULTIPLE_WORKSPACES}. Nada foi alterado.`);
+      return EXIT.failed;
+    }
+    if (state.owners > 0) {
       say("Já existe um dono. Nada foi alterado.");
       return EXIT.exists;
     }
@@ -89,6 +104,12 @@ export async function runBootstrapOwner(deps: BootstrapCliDeps): Promise<number>
     say("Dono e projeto Pessoal criados. Entre pela web do servidor.");
     return EXIT.created;
   } catch (err) {
+    if (err instanceof PromptUnsupported) {
+      say(
+        "Este terminal não permite desligar o eco. Use um terminal com TTY ou passe os valores por pipe. Nada foi alterado.",
+      );
+      return EXIT.invalid;
+    }
     if (err instanceof PromptCancelled) {
       say("Cancelado. Nada foi alterado.");
       return EXIT.invalid;

@@ -78,7 +78,7 @@ describe("sessão web do dono", () => {
       headers.set("content-type", init.contentType ?? "application/json");
     }
     return app.fetch(new Request(`http://interno${path}`, { method, headers, body }), {
-      remoteAddress: init.ip ?? "100.64.0.1",
+      remoteAddress: init.ip ?? "192.0.2.1",
     });
   }
   const login = (
@@ -156,6 +156,73 @@ describe("sessão web do dono", () => {
     expect(await client.query("SELECT 1 FROM web_session")).toHaveLength(0);
   });
 
+  /** Corpo em streaming, sem Content-Length, entregue um pedaço por vez. Conta quantos pedaços foram lidos. */
+  function streamed(chunks: Uint8Array[]) {
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const next = chunks[pulled];
+        if (next === undefined) controller.close();
+        else {
+          pulled++;
+          controller.enqueue(next);
+        }
+      },
+    });
+    const request = new Request("http://interno/api/v1/session", {
+      method: "POST",
+      headers: { origin: ORIGIN, "content-type": "application/json" },
+      body,
+      duplex: "half",
+    });
+    return { request, pulled: () => pulled };
+  }
+
+  test("corpo em streaming acima do limite é recusado sem ler o resto", async () => {
+    const app = makeApp();
+    const chunks = Array.from({ length: 64 }, () => new TextEncoder().encode("x".repeat(1024)));
+    const { request, pulled } = streamed(chunks);
+    expect(request.headers.get("content-length")).toBeNull();
+    const res = await app.fetch(request, { remoteAddress: "192.0.2.1" });
+    expect(res.status).toBe(400);
+    expect(pulled()).toBeLessThan(10);
+    expect(await client.query("SELECT 1 FROM web_session")).toHaveLength(0);
+  });
+
+  test("JSON válido em pedaços, cortando um caractere multibyte, autentica", async () => {
+    const app = makeApp();
+    const bytes = new TextEncoder().encode(`{"email":"${EMAIL}","password":"${PASSWORD}"}`);
+    const pieces = (data: Uint8Array) =>
+      Array.from({ length: Math.ceil(data.byteLength / 7) }, (_, i) => data.slice(i * 7, i * 7 + 7));
+    const first = streamed(pieces(bytes));
+    expect((await app.fetch(first.request, { remoteAddress: "192.0.2.1" })).status).toBe(201);
+
+    // Um e-mail com acento partido entre dois pedaços chega inteiro (e não existe, então 401, não 400).
+    const accented = new TextEncoder().encode(`{"email":"joão@exemplo.test","password":"${PASSWORD}"}`);
+    const cut = accented.indexOf(0xc3) + 1;
+    const split = streamed([accented.slice(0, cut), accented.slice(cut)]);
+    expect((await app.fetch(split.request, { remoteAddress: "192.0.2.1" })).status).toBe(401);
+
+    // UTF-8 inválido é recusado como entrada inválida.
+    const broken = streamed([new Uint8Array([0x7b, 0xff, 0x7d])]);
+    expect((await app.fetch(broken.request, { remoteAddress: "192.0.2.1" })).status).toBe(400);
+  });
+
+  test("Content-Length acima do limite ou malformado é recusado antes de ler", async () => {
+    const app = makeApp();
+    for (const length of ["5000", "-1", "abc"]) {
+      const res = await app.fetch(
+        new Request("http://interno/api/v1/session", {
+          method: "POST",
+          headers: { origin: ORIGIN, "content-type": "application/json", "content-length": length },
+          body: "{}",
+        }),
+        { remoteAddress: "192.0.2.1" },
+      );
+      expect(res.status).toBe(400);
+    }
+  });
+
   test("origem inválida é recusada no login, no logout e nas rotas protegidas", async () => {
     const app = makeApp();
     const bad: Init[] = [
@@ -182,7 +249,7 @@ describe("sessão web do dono", () => {
         },
         body: JSON.stringify({ email: EMAIL, password: PASSWORD }),
       }),
-      { remoteAddress: "100.64.0.1" },
+      { remoteAddress: "192.0.2.1" },
     );
     expect(forged.status).toBe(403);
 
@@ -233,9 +300,11 @@ describe("sessão web do dono", () => {
     const app = makeApp();
     for (const email of [EMAIL, "ninguem@exemplo.test"]) {
       for (let i = 0; i < 5; i++) {
-        expect((await login(app, { email, password: "senha-errada-123" }, { ip: `100.64.1.${i}` })).status).toBe(401);
+        expect((await login(app, { email, password: "senha-errada-123" }, { ip: `198.51.100.${i + 1}` })).status).toBe(
+          401,
+        );
       }
-      const limited = await login(app, { email, password: PASSWORD }, { ip: "100.64.2.1" });
+      const limited = await login(app, { email, password: PASSWORD }, { ip: "203.0.113.1" });
       expect(limited.status).toBe(429);
       const body = (await limited.json()) as { error: { code: string; retryAfterMs: number } };
       expect(body.error.code).toBe("rate_limited");
@@ -253,7 +322,7 @@ describe("sessão web do dono", () => {
       expect((await login(app, { email: `conta${i}@exemplo.test`, password: "senha-errada-123" })).status).toBe(401);
     }
     expect((await login(app)).status).toBe(429);
-    expect((await login(app, undefined, { ip: "100.64.9.9" })).status).toBe(201);
+    expect((await login(app, undefined, { ip: "203.0.113.9" })).status).toBe(201);
   });
 
   test("tentativas simultâneas não passam do limite", async () => {
@@ -278,12 +347,12 @@ describe("sessão web do dono", () => {
 
   test("logs não levam e-mail, senha, token nem endereço", async () => {
     const app = makeApp();
-    const token = tokenOf(await login(app, undefined, { ip: "100.64.7.7" }));
-    await login(app, { email: EMAIL, password: "senha-errada-123" }, { ip: "100.64.7.7" });
+    const token = tokenOf(await login(app, undefined, { ip: "192.0.2.77" }));
+    await login(app, { email: EMAIL, password: "senha-errada-123" }, { ip: "192.0.2.77" });
     await login(app, undefined, { origin: "https://outro.exemplo.test" });
     await call(app, "DELETE", "/api/v1/session", { cookie: `${OWNER_SESSION_COOKIE}=${token}` });
     expect(logs.length).toBeGreaterThan(0);
     const all = logs.join("\n");
-    for (const secret of [EMAIL, PASSWORD, "senha-errada-123", token, "100.64.7.7"]) expect(all).not.toContain(secret);
+    for (const secret of [EMAIL, PASSWORD, "senha-errada-123", token, "192.0.2.77"]) expect(all).not.toContain(secret);
   });
 });

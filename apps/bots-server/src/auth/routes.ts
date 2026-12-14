@@ -56,14 +56,52 @@ export function requireOwnerSession(deps: Pick<AuthDeps, "client" | "webOrigin">
   };
 }
 
+/**
+ * Lê o corpo em UTF-8 contando os bytes enquanto chegam, inclusive sem `Content-Length` (streaming). Passou de
+ * `max`, cancela a leitura e retorna `null` sem guardar o resto. UTF-8 inválido também vira `null`.
+ */
+export async function readBodyLimited(req: Request, max: number): Promise<string | null> {
+  if (req.body === null) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 /** Lê `{email, password}` e nada além disso. Qualquer outra forma vira `null`, sem detalhe do motivo. */
 async function readLoginBody(c: Context): Promise<{ email: string; password: string } | null> {
   const type = c.req.header("content-type") ?? "";
   if (!/^application\/json\s*(;|$)/i.test(type)) return null;
-  const length = Number(c.req.header("content-length") ?? "0");
-  if (!Number.isFinite(length) || length > MAX_BODY_BYTES) return null;
-  const text = await c.req.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return null;
+  const declared = c.req.header("content-length");
+  if (declared !== undefined && !(/^\d+$/.test(declared) && Number(declared) <= MAX_BODY_BYTES)) return null;
+  const text = await readBodyLimited(c.req.raw, MAX_BODY_BYTES);
+  if (text === null) return null;
   let body: unknown;
   try {
     body = JSON.parse(text);

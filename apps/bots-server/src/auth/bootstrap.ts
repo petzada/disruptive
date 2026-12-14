@@ -13,6 +13,8 @@ export type BootstrapResult =
   /** Já existe um dono. Nada foi alterado, nem a senha, mesmo com outro e-mail ou outra senha. */
   | { status: "exists" };
 
+export const MULTIPLE_WORKSPACES = "o banco tem mais de um workspace";
+
 export class BootstrapError extends Error {
   override name = "BootstrapError";
 }
@@ -36,11 +38,12 @@ export async function bootstrapOwner(
   return client.transaction(async (tx) => {
     await tx.query("SELECT pg_advisory_xact_lock($1)", [BOOTSTRAP_LOCK_KEY]);
 
+    // Mais de um workspace é estado inválido no MVP: recusa antes de tudo, mesmo que já exista dono.
+    const workspaces = await tx.query<{ id: string }>("SELECT id FROM workspace ORDER BY created_at, id");
+    if (workspaces.length > 1) throw new BootstrapError(MULTIPLE_WORKSPACES);
+
     const [owners] = await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM member WHERE role = 'owner'");
     if ((owners?.n ?? 0) > 0) return { status: "exists" } as const;
-
-    const workspaces = await tx.query<{ id: string }>("SELECT id FROM workspace ORDER BY created_at, id");
-    if (workspaces.length > 1) throw new BootstrapError("o banco tem mais de um workspace");
     let workspaceId = workspaces[0]?.id;
     if (workspaceId === undefined) {
       const [created] = await tx.query<{ id: string }>("INSERT INTO workspace (name) VALUES ($1) RETURNING id", [

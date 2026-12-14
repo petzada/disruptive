@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { createSecretReader, PromptCancelled } from "./prompt.ts";
+import { createSecretReader, PromptCancelled, PromptUnsupported } from "./prompt.ts";
 
 class FakeStdin extends EventEmitter {
   rawModes: boolean[] = [];
@@ -57,6 +57,15 @@ describe("entrada privada do bootstrap", () => {
     const pending = reader.read("E-mail: ");
     stdin.type("\u0004");
     await expect(pending).rejects.toBeInstanceOf(PromptCancelled);
+  });
+
+  test("TTY sem setRawMode recusa antes de pedir qualquer valor", async () => {
+    const stdin = new FakeStdin(true);
+    Object.defineProperty(stdin, "setRawMode", { value: undefined });
+    const out = output();
+    const reader = createSecretReader(stdin, out);
+    await expect(reader.read("Senha: ")).rejects.toBeInstanceOf(PromptUnsupported);
+    expect(out.written).toEqual([]);
   });
 
   test("num pipe, lê uma linha por valor, aceitando \\r\\n e a última sem quebra", async () => {
