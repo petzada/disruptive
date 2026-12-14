@@ -145,6 +145,7 @@ export function createDeviceRoutes(deps: DeviceDeps): Hono<AuthEnv> {
     const reservation = limiter.take([[`pairing:${session.sessionId}`, limits.pairingSession]]);
     if (!reservation.ok) return fail(c, "rate_limited", reservation.retryAfterMs);
     const created = await createPairing(deps.client, session, codeHasher, pairing);
+    if (created === undefined) return fail(c, "unauthenticated");
     log("info", "pareamento emitido");
     return c.json(created, 201);
   });

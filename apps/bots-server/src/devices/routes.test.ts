@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { AttemptLimiter } from "../auth/limiter.ts";
-import type { SqlClient } from "../db/client.ts";
+import { authenticateSession, readSessionCookie } from "../auth/session.ts";
+import type { SqlClient, SqlExecutor } from "../db/client.ts";
 import {
   call,
   captureLogs,
@@ -19,7 +20,7 @@ import {
   setupDatabase,
   type TestApp,
 } from "../testing/devices.ts";
-import { PairingCodeHasher } from "./pairing.ts";
+import { createPairing, PairingCodeHasher } from "./pairing.ts";
 import { consumeEventTicket } from "./store.ts";
 
 const sha256 = (value: string) => new Uint8Array(createHash("sha256").update(value).digest());
@@ -29,6 +30,7 @@ describe("pareamento e dispositivos", () => {
   let client: SqlClient;
   let app: TestApp;
   let hub: ReturnType<typeof makeDeviceApp>["hub"];
+  let devices: ReturnType<typeof makeDeviceApp>["devices"];
   let cookie: string;
   let logs: ReturnType<typeof captureLogs>;
   let secrets: string[];
@@ -43,7 +45,7 @@ describe("pareamento e dispositivos", () => {
   beforeEach(async () => {
     await resetDevices(client);
     logs = captureLogs();
-    ({ app, hub } = makeDeviceApp(client));
+    ({ app, hub, devices } = makeDeviceApp(client));
     cookie = await login(app);
     secrets = [cookie.split("=")[1] ?? "", PASSWORD, EMAIL, SOURCE_IP];
   });
@@ -101,6 +103,67 @@ describe("pareamento e dispositivos", () => {
       secrets.push(first.code, second.code);
       if (first.code !== second.code) expect((await claim(app, first.code)).status).toBe(401);
       expect((await claim(app, second.code)).status).toBe(201);
+    });
+
+    test("emissões simultâneas da mesma sessão deixam um só desafio ativo", async () => {
+      const results = await Promise.all(
+        Array.from({ length: 6 }, () => call(app, "POST", "/api/v1/pairings", { origin: ORIGIN, cookie })),
+      );
+      expect(results.map((r) => r.status)).toEqual(Array(6).fill(201));
+      const codes = await Promise.all(results.map(async (r) => ((await r.json()) as { code: string }).code));
+      secrets.push(...codes);
+      const [active] = await client.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM pairing_challenge WHERE consumed_at IS NULL",
+      );
+      expect(active?.n).toBe(1);
+      // O ativo é o de um dos códigos emitidos, e só ele pareia; os outros já não valem. (Pareia primeiro: cinco
+      // códigos errados antes esgotariam o desafio.)
+      const hasher = devices.codeHasher;
+      if (hasher === undefined) throw new Error("hasher");
+      const [row] = await client.query<{ code_hash: Uint8Array }>(
+        "SELECT code_hash FROM pairing_challenge WHERE consumed_at IS NULL",
+      );
+      const activeHex = hex(new Uint8Array(row?.code_hash ?? []));
+      const winners = codes.filter((code) => hex(hasher.digest(code)) === activeHex);
+      expect(winners).toHaveLength(1);
+      const ok = await claim(app, winners[0] ?? "");
+      expect(ok.status).toBe(201);
+      secrets.push(((await ok.json()) as { token: string }).token);
+      for (const code of codes.filter((c) => c !== winners[0])) expect((await claim(app, code)).status).toBe(401);
+    });
+
+    test("a emissão trava a sessão antes de encerrar os desafios anteriores", async () => {
+      // O PGlite é uma sessão só e não intercala transações; a ordem das instruções é o que garante a
+      // serialização no Postgres real (a segunda emissão espera o commit da primeira e encerra o desafio dela).
+      const session = await authenticateSession(client, readSessionCookie(cookie));
+      if (session === undefined) throw new Error("sessão");
+      const statements: string[] = [];
+      const recording = {
+        ...client,
+        transaction: <T>(fn: (tx: SqlExecutor) => Promise<T>) =>
+          client.transaction((tx) =>
+            fn({
+              query: (text, params) => {
+                statements.push(text.replace(/\s+/g, " ").trim());
+                return tx.query(text, params);
+              },
+              exec: (text) => tx.exec(text),
+            }),
+          ),
+      } as SqlClient;
+      const created = await createPairing(recording, session, new PairingCodeHasher());
+      secrets.push(created?.code ?? "");
+      expect(statements[0]).toMatch(/^SELECT id FROM web_session WHERE id = \$1 .* FOR UPDATE$/);
+      expect(statements[1]).toMatch(/^UPDATE pairing_challenge SET consumed_at = now\(\)/);
+
+      // Sessão encerrada antes de travar: nada é emitido.
+      await call(app, "DELETE", "/api/v1/session", { origin: ORIGIN, cookie });
+      expect(await createPairing(client, session, new PairingCodeHasher())).toBeUndefined();
+      const [active] = await client.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM pairing_challenge WHERE consumed_at IS NULL AND session_id = $1",
+        [session.sessionId],
+      );
+      expect(active?.n).toBe(1);
     });
 
     test("emissão limitada por sessão", async () => {

@@ -1,11 +1,28 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPgliteClient } from "../testing/pglite.ts";
+import type { SqlClient } from "./client.ts";
 import { checksum, latestMigrationId, loadMigrations, MigrationError, migrate } from "./migrate.ts";
 
 const TIMEOUT = 60_000;
+/**
+ * Apagar o diretório do PGlite no Windows pode passar dos 5 s padrão de um hook (milhares de arquivos, antivírus e
+ * arquivos ainda presos por um instante depois do `close`). Limite próprio, com novas tentativas em EBUSY/EPERM.
+ */
+const CLEANUP_TIMEOUT = 30_000;
+
+/** Abre um PGlite, roda o teste e fecha o banco mesmo se o teste falhar, para não prender o diretório. */
+async function withClient<T>(dataDir: string | undefined, fn: (client: SqlClient) => Promise<T>): Promise<T> {
+  const { client } = await createPgliteClient(dataDir);
+  try {
+    return await fn(client);
+  } finally {
+    await client.close();
+  }
+}
 
 describe("migrações", () => {
   let dir: string;
@@ -13,9 +30,9 @@ describe("migrações", () => {
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), "bots-server-migrate-"));
   });
-  afterAll(() => {
-    rmSync(dir, { recursive: true, force: true });
-  });
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }, CLEANUP_TIMEOUT);
 
   test("lista as migrações em ordem, começando pela 0001", () => {
     const migrations = loadMigrations();
@@ -31,25 +48,23 @@ describe("migrações", () => {
   test(
     "banco vazio migra, reinicia e migra de novo sem duplicar registros",
     async () => {
-      const first = await createPgliteClient(dir);
-      expect(await migrate(first.client)).toEqual(loadMigrations().map((m) => m.id));
-      expect(await migrate(first.client)).toEqual([]);
-      const [ws] = await first.client.query<{ id: string }>("INSERT INTO workspace (name) VALUES ('w') RETURNING id");
-      await first.client.query("INSERT INTO project (workspace_id, name, personal) VALUES ($1, 'Pessoal', true)", [
-        ws?.id,
-      ]);
-      await first.client.close();
+      await withClient(dir, async (client) => {
+        expect(await migrate(client)).toEqual(loadMigrations().map((m) => m.id));
+        expect(await migrate(client)).toEqual([]);
+        const [ws] = await client.query<{ id: string }>("INSERT INTO workspace (name) VALUES ('w') RETURNING id");
+        await client.query("INSERT INTO project (workspace_id, name, personal) VALUES ($1, 'Pessoal', true)", [ws?.id]);
+      });
 
       // Reinício: novo processo de banco sobre o mesmo diretório.
-      const second = await createPgliteClient(dir);
-      expect(await migrate(second.client)).toEqual([]);
-      const counts = await second.client.query<{ migrations: number; workspaces: number; projects: number }>(
-        `SELECT (SELECT count(*)::int FROM schema_migrations) AS migrations,
-          (SELECT count(*)::int FROM workspace) AS workspaces,
-          (SELECT count(*)::int FROM project) AS projects`,
-      );
-      expect(counts[0]).toEqual({ migrations: loadMigrations().length, workspaces: 1, projects: 1 });
-      await second.client.close();
+      await withClient(dir, async (client) => {
+        expect(await migrate(client)).toEqual([]);
+        const counts = await client.query<{ migrations: number; workspaces: number; projects: number }>(
+          `SELECT (SELECT count(*)::int FROM schema_migrations) AS migrations,
+            (SELECT count(*)::int FROM workspace) AS workspaces,
+            (SELECT count(*)::int FROM project) AS projects`,
+        );
+        expect(counts[0]).toEqual({ migrations: loadMigrations().length, workspaces: 1, projects: 1 });
+      });
     },
     TIMEOUT,
   );
@@ -57,14 +72,14 @@ describe("migrações", () => {
   test(
     "recusa migração alterada depois de aplicada, sem efeito",
     async () => {
-      const { client } = await createPgliteClient();
-      const original = loadMigrations();
-      await migrate(client, original);
-      const changed = original.map((m) => ({ ...m, checksum: checksum(`${m.sql}\n-- mudou`) }));
-      await expect(migrate(client, changed)).rejects.toBeInstanceOf(MigrationError);
-      const rows = await client.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
-      expect(rows[0]?.n).toBe(original.length);
-      await client.close();
+      await withClient(undefined, async (client) => {
+        const original = loadMigrations();
+        await migrate(client, original);
+        const changed = original.map((m) => ({ ...m, checksum: checksum(`${m.sql}\n-- mudou`) }));
+        await expect(migrate(client, changed)).rejects.toBeInstanceOf(MigrationError);
+        const rows = await client.query<{ n: number }>("SELECT count(*)::int AS n FROM schema_migrations");
+        expect(rows[0]?.n).toBe(original.length);
+      });
     },
     TIMEOUT,
   );
@@ -72,17 +87,17 @@ describe("migrações", () => {
   test(
     "falha no meio desfaz tudo (transação única)",
     async () => {
-      const { client } = await createPgliteClient();
-      const broken = [
-        ...loadMigrations(),
-        { id: "9999_quebrada", sql: "SELECT * FROM tabela_que_nao_existe;", checksum: "x" },
-      ];
-      await expect(migrate(client, broken)).rejects.toThrow();
-      const rows = await client.query<{ exists: boolean }>(
-        "SELECT to_regclass('public.workspace') IS NOT NULL AS exists",
-      );
-      expect(rows[0]?.exists).toBe(false);
-      await client.close();
+      await withClient(undefined, async (client) => {
+        const broken = [
+          ...loadMigrations(),
+          { id: "9999_quebrada", sql: "SELECT * FROM tabela_que_nao_existe;", checksum: "x" },
+        ];
+        await expect(migrate(client, broken)).rejects.toThrow();
+        const rows = await client.query<{ exists: boolean }>(
+          "SELECT to_regclass('public.workspace') IS NOT NULL AS exists",
+        );
+        expect(rows[0]?.exists).toBe(false);
+      });
     },
     TIMEOUT,
   );
@@ -90,11 +105,11 @@ describe("migrações", () => {
   test(
     "tolera migração mais nova de outra versão (rollback de imagem)",
     async () => {
-      const { client } = await createPgliteClient();
-      const newer = [...loadMigrations(), { id: "9999_futura", sql: "CREATE TABLE futura (id int);", checksum: "f" }];
-      await migrate(client, newer);
-      expect(await migrate(client)).toEqual([]);
-      await client.close();
+      await withClient(undefined, async (client) => {
+        const newer = [...loadMigrations(), { id: "9999_futura", sql: "CREATE TABLE futura (id int);", checksum: "f" }];
+        await migrate(client, newer);
+        expect(await migrate(client)).toEqual([]);
+      });
     },
     TIMEOUT,
   );

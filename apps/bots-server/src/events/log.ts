@@ -48,8 +48,10 @@ export async function appendEvent(
     [workspaceId],
   );
   const seq = Number(counter?.last_seq);
+  // O JSON vai como texto e o Postgres converte. Com `$4::jsonb`, o postgres.js serializa de novo a string e
+  // o banco recebe um escalar JSON (`jsonb_typeof = 'string'`), que o CHECK recusa. Assim vale nos dois drivers.
   const [row] = await tx.query<EventRow>(
-    `INSERT INTO workspace_event (workspace_id, seq, type, data) VALUES ($1, $2, $3, $4::jsonb)
+    `INSERT INTO workspace_event (workspace_id, seq, type, data) VALUES ($1, $2, $3, $4::text::jsonb)
      RETURNING id, seq, type, data, created_at`,
     [workspaceId, seq, type, JSON.stringify(data)],
   );

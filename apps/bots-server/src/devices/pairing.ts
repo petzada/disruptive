@@ -41,15 +41,24 @@ export const DEFAULT_PAIRING: PairingOptions = { ttlMs: PAIRING_TTL_MS, maxAttem
 
 /**
  * Emite um desafio para a sessão do dono. O desafio ativo anterior da mesma sessão deixa de valer, e os vencidos
- * são encerrados. O código só existe no retorno.
+ * são encerrados. O código só existe no retorno. A linha da sessão é travada antes de tudo: emissões simultâneas da
+ * mesma sessão esperam uma pela outra, e a segunda encerra o desafio da primeira, então sobra um só ativo.
+ * Retorna `undefined` se a sessão foi encerrada no meio do caminho.
  */
 export async function createPairing(
   client: SqlClient,
   session: OwnerSession,
   hasher: PairingCodeHasher,
   options: PairingOptions = DEFAULT_PAIRING,
-): Promise<{ code: string; expiresAt: string }> {
+): Promise<{ code: string; expiresAt: string } | undefined> {
   return client.transaction(async (tx) => {
+    const [locked] = await tx.query<{ id: string }>(
+      `SELECT id FROM web_session
+        WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()
+        FOR UPDATE`,
+      [session.sessionId],
+    );
+    if (locked === undefined) return undefined;
     await tx.query(
       `UPDATE pairing_challenge SET consumed_at = now()
         WHERE consumed_at IS NULL AND (expires_at <= now() OR session_id = $1)`,
