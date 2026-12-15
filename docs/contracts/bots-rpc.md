@@ -29,7 +29,7 @@ Cookie HttpOnly, Secure e SameSite=Strict. Validar Origin em operações web e u
 - GET /bots, GET /bots/:id, POST /bots e PATCH /bots/:id. Criação recebe campos editáveis, abre a DM no projeto Pessoal na mesma transação e retorna 201 com o Bot mais `{conversationId, projectId}`. Edição aceita subconjunto. Nome único por workspace (até 40 caracteres); repetição retorna 409 conflict sem efeito parcial. Servidor controla id e status. POST /bots/:id/start e /stop retornam o Bot atualizado (ou 503 unavailable se o provisionador estiver fora, mantendo a configuração salva). POST /bots/:id/login inicia fluxo do provedor com instruções efêmeras apenas para o dono, sem persistir código em DM.
 - POST /bots/:id/dm com {projectId?} retorna {conversationId, projectId} existente (200) ou novo (201). Padrão Pessoal. GET /conversations/:id/messages aceita `?after=<cursor>&limit=50&parentId=` e lista {id, conversationId, parentId?, role, text, createdAt, runId?, source?, untrusted?}. role = owner | bot | tool. Dados externos carregam origem e marca untrusted.
 - POST /conversations/:id/messages com {clientMessageId, text, parentId?, replyToRunId?} retorna 202 com {messageId, runId}. Deduplicar também por conversa e clientMessageId. GET /runs/:id retorna {id, conversationId, sessionId, state, lastSeq}. POST /runs/:id/interrupt é idempotente. Estados queued → running ↔ waiting → completed | failed | interrupted. Cancelamento também vale na fila.
-- POST /messages/:id/feedback com {kind:correction|refusal, text?} retorna {id, proposalId?}. GET /proposals/:id retorna {id, botId, projectId, before, after, version, state}. POST /proposals/:id/decision recebe {version, decision:accept|reject}. Conflito exige recarga. Não há busca de memória sem escopo pelo cliente.
+- POST /messages/:id/feedback com {kind:correction|refusal, text?} retorna 201 com {id, proposalId?}. Em `correction`, `text` é obrigatório; em `refusal`, opcional. Mensagens externas/não confiáveis (`untrusted` ou `source` definido) gravam apenas o registro marcado como externo sem gerar `proposalId`; recusa nunca concede permissão. GET /proposals aceita `?botId=&projectId=&conversationId=&state=&after=<cursor>&limit=50` e lista `{items, nextCursor}`. GET /proposals/:id retorna {id, botId, projectId, conversationId, messageId, feedbackId, kind, before, after, version, state, createdAt, decidedAt?, runId?}, com `state = pending | accepted | rejected | obsolete`. POST /proposals/:id/decision recebe {version, decision:accept|reject}. Só aplica `after` quando aceita explicitamente e `version` ainda é a versão atual das instruções do bot (incrementando a versão uma única vez); se a versão mudou, marca como `obsolete` sem alterar as instruções e retorna 409 conflict. Repetir a mesma decisão (inclusive concorrentemente) é idempotente e retorna 200; decisão divergente ou conflito retorna 409 e exige recarga. Não há busca de memória sem escopo pelo cliente.
 
 ## Aprovações, Vault e conexões · M2-07 a M2-09
 
@@ -56,7 +56,8 @@ Envelope {v:1, eventId, seq, type, at, data}. seq crescente por workspace, intei
 | message.created | conversationId, messageId, runId?, sessionId? |
 | run.changed | conversationId, runId, sessionId, state |
 | run.delta | conversationId, runId, sessionId, messageId, offset em bytes UTF-8, text |
-| approval.changed, proposal.changed, key-request.changed | id, runId, state |
+| approval.changed, key-request.changed | id, runId, state |
+| proposal.changed | id, runId?, conversationId?, botId?, state |
 | connection.changed | provider, state |
 | device.revoked | deviceId |
 
