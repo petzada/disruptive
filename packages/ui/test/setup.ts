@@ -96,7 +96,7 @@ export function setupDom(): void {
       build.onLoad(
         {
           filter:
-            /[\\/]apps[\\/]web[\\/]src[\\/](lib[\\/](ade[\\/]context|prefs[\\/]context|updater[\\/]index|onboarding[\\/]store|projects[\\/]actions|bots[\\/](store|index))|settings[\\/][^\\/]+)\.ts$/,
+            /[\\/]apps[\\/]web[\\/]src[\\/](lib[\\/](ade[\\/]context|prefs[\\/]context|updater[\\/]index|onboarding[\\/]store|projects[\\/]actions|bots[\\/](store|roster|index))|settings[\\/][^\\/]+)\.ts$/,
         },
         async (args) => ({ contents: rewrite(await Bun.file(args.path).text(), targets), loader: "ts" }),
       );

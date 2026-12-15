@@ -5,6 +5,7 @@
  */
 export * from "./avatar/index.ts";
 export * from "./badge/index.ts";
+export * from "./bot-face/index.ts";
 export * from "./button/index.ts";
 export * from "./checkbox/index.ts";
 export * from "./dialog/index.ts";
