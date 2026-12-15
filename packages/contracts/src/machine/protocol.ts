@@ -98,6 +98,18 @@ export const Brain = Schema.Struct({
 });
 export type Brain = typeof Brain.Type;
 
+/**
+ * The bot's reserve brain (spec M2-04 §Integrar cérebros por API e ACP). The runner switches to it only when it is
+ * `authorized` by the owner and the primary brain failed before producing anything; never implicitly. A reserve that
+ * is configured but not authorized ends the turn with `failed {code: "reserve_unauthorized"}`.
+ */
+export const FallbackBrain = Schema.Struct({
+  kind: BrainKind,
+  model: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  authorized: Schema.Boolean,
+});
+export type FallbackBrain = typeof FallbackBrain.Type;
+
 /** How the server settled a `tool.request`. Only `allowed` carries a result. */
 export const ToolOutcome = Schema.Literals(["allowed", "denied", "failed", "expired"]);
 export type ToolOutcome = typeof ToolOutcome.Type;
@@ -156,6 +168,7 @@ export const SessionStartFrame = envelope(
     projectId: MachineId,
     instructions: Text,
     brain: Brain,
+    fallback: Schema.optionalKey(FallbackBrain),
     resumeId: Schema.optionalKey(OpaqueToken),
   }),
 );

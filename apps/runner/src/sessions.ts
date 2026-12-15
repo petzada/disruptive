@@ -9,12 +9,14 @@
  * idempotent) and a run's result is queued before the run is forgotten. When the outbox has no room for more output,
  * the run ends with `failed {code: "backlog_full"}`: `done` and `failed` always fit, so the result is never lost.
  *
- * Claude Code's driver is `claude/driver.ts` (M2-04, #164); ACP and API drivers come with #165. A run of a kind without
- * a driver fails at once with `brain_unavailable`: nothing on the host runs on the server's behalf.
+ * Claude Code's driver is `claude/driver.ts` (M2-04, #164); the API and ACP drivers are in `brains/` (#165), behind
+ * `BrainRouter`, which also owns the reserve brain. A run of a kind without a driver fails at once with
+ * `brain_unavailable`: nothing on the host runs on the server's behalf.
  */
 import type {
   Brain,
   BrainKind,
+  FallbackBrain,
   RunnerPayload,
   RunnerSessionType,
   ServerSessionFrame,
@@ -37,6 +39,8 @@ export interface RunInfo {
   readonly projectId: string;
   readonly instructions: string;
   readonly brain: Brain;
+  /** The bot's reserve brain. Used only by `BrainRouter`, and only when `authorized`. */
+  readonly fallback?: FallbackBrain;
   readonly resumeId?: string;
   /** Aborted on `interrupt` or when the runner stops. */
   readonly signal: AbortSignal;
@@ -205,6 +209,7 @@ export class SessionHost {
       projectId: payload.projectId,
       instructions: payload.instructions,
       brain: payload.brain,
+      ...(payload.fallback !== undefined ? { fallback: payload.fallback } : {}),
       ...(payload.resumeId !== undefined ? { resumeId: payload.resumeId } : {}),
       signal: controller.signal,
     };
