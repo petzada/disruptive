@@ -57,6 +57,7 @@ run_case() {
   echo old >"$root/live"
   printf '%s\n' "$target" "$target_runner" >"$conf/approved/v2"
   case $scenario in
+    unapproved) rm "$conf/approved/v2" ;;
     tag) echo "latest" >"$conf/approved/v2" ;;
     migrationApproved) echo "additive $hash  0002_new.sql" >>"$conf/approved/v2" ;;
   esac
@@ -69,7 +70,7 @@ run_case() {
   if [[ $code != "$expected" ]]; then cat "$root/output"; exit 1; fi
   if grep -q segredo-sintetico "$root/output"; then exit 1; fi
   case $scenario in
-    locked|tag) [[ ! -f $root/events ]]; return ;;
+    locked|tag|unapproved) [[ ! -f $root/events ]]; return ;;
     migration) [[ ! -f $root/dumped && ! -f $root/paused ]]; return ;;
     broken|lost)
       [[ -f $state/pending && -f $root/paused ]]
@@ -98,5 +99,6 @@ run_case sick 1
 run_case broken 4
 run_case lost 5
 run_case tag 1
+run_case unapproved 1
 run_case migration 1
 run_case migrationApproved 0

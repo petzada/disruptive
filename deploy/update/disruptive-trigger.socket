@@ -1,0 +1,11 @@
+[Unit]
+Description=Entrada de atualização do disruptive pela tailnet
+
+[Socket]
+ListenStream=0.0.0.0:9467
+BindToDevice=tailscale0
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sys-subsystem-net-devices-tailscale0.device

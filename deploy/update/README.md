@@ -6,6 +6,77 @@ O bootstrap inicial pode usar imagens locais. Conserve essas imagens e suas refe
 até a conclusão da troca. Não rode o instalador, faça limpeza de imagens ou altere
 a configuração durante uma atualização.
 
+## Publicação por tag
+
+O [workflow de deploy](../../.github/workflows/deploy.yml) aceita push de `v*` em
+`petzada/disruptive` e confere a ancestralidade em `main` antes de publicar. Proteja
+a criação, alteração e exclusão dessas tags com um [ruleset](https://github.com/petzada/disruptive/settings/rules).
+Use versões inéditas no formato do [release Windows](../../.github/README.md).
+O instalador, as assinaturas do updater e o `latest.json` seguem no workflow separado.
+As imagens são construídas para Linux x86_64, a arquitetura do runner de publicação.
+
+### Configuração do dono
+
+1. Em [Access controls](https://login.tailscale.com/admin/acls/file), reserve
+   `tag:ci` e `tag:server` a administradores em `tagOwners`. Só uma VPS visível
+   ao CI deve ter `tag:server`. Remova permissões amplas ou sobrepostas, inclusive
+   a regra inicial que permite tudo. Acrescente a seguinte entrada a `grants`:
+
+   ```json
+   { "src": ["tag:ci"], "dst": ["tag:server"], "ip": ["tcp:9467"] }
+   ```
+
+2. Crie um [cliente OAuth](https://login.tailscale.com/admin/settings/oauth) com
+   escrita em **Auth Keys** (`auth_keys`) e apenas `tag:ci`. Cadastre
+   `TS_OAUTH_CLIENT_ID` e `TS_OAUTH_SECRET` nos [secrets do Actions](https://github.com/petzada/disruptive/settings/secrets/actions).
+   Sem ambos, o job de deploy falha antes de conectar. A publicação continua independente.
+3. Instale o bootstrap atualizado antes do primeiro deploy. O socket
+   `disruptive-trigger.socket` escuta TCP 9467 exclusivamente em `tailscale0`.
+   Não abra a porta na interface pública, no Serve ou no Funnel. O cliente descobre
+   o único servidor pela tag e usa seu IPv4 da tailnet. O serviço consulta
+   `tailscale whois` com a origem real da conexão, exige `tag:ci`, valida a versão
+   e executa somente `systemctl start disruptive-update@<versão>.service`.
+   Responde apenas `ok` após sucesso. Não aceita shell, arquivos ou digests.
+   Para desabilitar o acesso, use `sudo systemctl disable --now disruptive-trigger.socket`
+   e remova a permissão na tailnet. O bootstrap reativa o socket na próxima instalação.
+4. Para pacotes privados, autorize a leitura das duas imagens na VPS. Como root,
+   crie `/etc/disruptive/registry` com modo 0700 e use
+   `docker --config /etc/disruptive/registry login ghcr.io -u USUARIO --password-stdin`
+   com um token de leitura de pacotes fornecido pela entrada padrão. Proteja
+   `config.json` com modo 0600. A unidade usa esse diretório por causa de `ProtectHome`.
+
+### Da proposta à aprovação
+
+Baixe o artefato `approval-<tag>` da execução correspondente no Actions. O arquivo
+interno tem o nome da tag. Confira o commit, os dois digests no resumo e o SQL
+de cada acréscimo. O gerador compara os arquivos com a tag anterior `v[0-9]*` na
+linha principal. Para o primeiro deploy, usa o commit `9158f28` da #186, que contém
+o primeiro atualizador. Recusa remoções, edições e inserções fora de ordem.
+O prefixo `additive` é uma proposta para revisão humana. Se a versão instalada
+não for a base indicada, refaça a comparação no checkout da tag com
+`bash deploy/update/manifest.sh COMMIT_INSTALADO sha256:DIGEST_SERVIDOR sha256:DIGEST_RUNNER`
+e revise todo o intervalo. O host sempre compara com as imagens efetivas.
+
+Transfira o arquivo revisado pela sua sessão administrativa segura. Como root,
+no diretório que contém o arquivo, publique a aprovação local atomicamente:
+
+```bash
+set -eu
+version=v2.0.0
+dir=/etc/disruptive/approved
+install -d -m 0700 "$dir"
+tmp=$(mktemp "$dir/.approval.XXXXXXXX")
+install -m 0600 "$version" "$tmp"
+mv -T "$tmp" "$dir/$version"
+```
+
+Sem aprovação a primeira tentativa é recusada. Depois da revisão, repita **só**
+o job de deploy na mesma execução. Repetir a publicação pode gerar novos digests.
+Confira o estado ativo no host antes de tentar de novo se a conexão cair.
+Retire aprovações antigas para impedir que outra chamada selecione uma versão
+anterior. Na tag do marco confira também os dois pacotes no GHCR, a saúde da
+VPS, os instaladores Windows, as assinaturas `.sig` e o `latest.json` do Release.
+
 ## Aprovar e executar
 
 O administrador cria `/etc/disruptive/approved` como root (0700). Para cada versão,
@@ -31,7 +102,7 @@ inserção fora de ordem ou hash desconhecido impedem a troca.
 Execute `sudo systemctl start disruptive-update@v2.0.0.service`. O argumento só
 seleciona uma aprovação existente. Reserve ao disparador de deploy apenas essa
 operação, sem escrita nas aprovações, acesso ao Docker ou shell privilegiado.
-A integração por tag é da #187. A unidade usa o Docker local como root, com sistema
+A unidade usa o Docker local como root, com sistema
 de arquivos restrito. O socket do Docker continua equivalendo a acesso privilegiado.
 
 O script obtém a trava, baixa as imagens, verifica o histórico e pausa admissões
