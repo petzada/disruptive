@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 
 // Ponta a ponta: o comando real (postgres.js) cria o dono e o servidor real aceita o login.
@@ -22,7 +23,7 @@ describe("bootstrap-owner (processo)", () => {
   let env: Record<string, string>;
 
   beforeAll(async () => {
-    pg = await PGlite.create();
+    pg = await PGlite.create({ extensions: { vector } });
     const dbPort = freePort();
     socket = new PGLiteSocketServer({ db: pg, host: "127.0.0.1", port: dbPort });
     await socket.start();
