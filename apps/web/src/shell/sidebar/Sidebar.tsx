@@ -27,6 +27,7 @@ import { SetupStrip } from "../../onboarding/SetupStrip.tsx";
 import { settingsPath } from "../../settings/sections.ts";
 import { PANEL_IDS } from "../TitleBar.tsx";
 import { AddProjectDialogs, AddProjectNotice, createAddProject, DropOverlay } from "./add/AddProjectDialogs.tsx";
+import { BotsSection, botIdFromPath } from "./BotsSection.tsx";
 import { type ProjectNode, ProjectTree } from "./ProjectTree.tsx";
 
 const PROJECTS_TITLE_ID = "sidebar-projects-title";
@@ -376,6 +377,15 @@ export function Sidebar(): JSX.Element {
             </Match>
           </Switch>
         </section>
+
+        <BotsSection
+          selectedBotId={botIdFromPath(location.pathname)}
+          creating={location.pathname === "/bots/new"}
+          onCreate={() => navigate("/bots/new")}
+          onOpenBot={(botId) => navigate(`/bots/${encodeURIComponent(botId)}`)}
+          onEditBot={(botId) => navigate(`/bots/${encodeURIComponent(botId)}/edit`)}
+          onConnectVps={() => navigate(settingsPath("devices"))}
+        />
       </div>
       <SetupStrip />
       <div class="sb-foot">

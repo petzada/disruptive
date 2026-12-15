@@ -263,3 +263,113 @@
   color: var(--color-warn-text);
   font-size: var(--text-small);
 }
+
+/* Seção de bots e estado da conexão com a VPS */
+.sb-head-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.sb-vps-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.sb-vps-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  flex: none;
+  background: var(--color-text-disabled);
+}
+
+.sb-vps-status[data-tone="ok"] .sb-vps-dot {
+  background: var(--color-success);
+}
+
+.sb-vps-status[data-tone="busy"] .sb-vps-dot {
+  background: var(--color-warn);
+}
+
+.sb-vps-status[data-tone="off"] .sb-vps-dot {
+  background: var(--color-danger);
+}
+
+.sb-bots-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sb-bot-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.sidebar .sb-bot-item {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  --ground: var(--color-surface);
+}
+
+.sidebar .sb-bot-item.selected {
+  --ground: var(--color-tint-selected);
+}
+
+.sidebar .sb-bot-item.is-off {
+  color: var(--color-text-muted);
+}
+
+.sidebar .sb-bot-menu {
+  position: absolute;
+  right: var(--space-1);
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  opacity: 0;
+}
+
+.sb-bot-row:hover .sb-bot-menu,
+.sb-bot-row:focus-within .sb-bot-menu,
+.sb-bot-menu[aria-expanded="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .sidebar .sb-bot-menu {
+    opacity: 1;
+  }
+}
+
+.sb-empty-note {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.sb-skel-bot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sb-skel-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-md);
+  background: var(--color-fill-2);
+  flex: none;
+}
+
+.sb-skel-bot-name {
+  margin-left: 0;
+  width: 65%;
+}

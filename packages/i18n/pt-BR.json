@@ -1671,6 +1671,184 @@
       "network": "Não deu para falar com a VPS. Confira o endereço e a rede Tailscale.",
       "protocol": "A VPS respondeu de um jeito inesperado.",
       "vault": "Não deu para usar o cofre do Windows."
+    },
+    "connection": {
+      "connected": "Conectado",
+      "reconnecting": "Reconectando",
+      "offline": "Fora",
+      "label": "VPS dos bots: {state}"
+    },
+    "status": {
+      "starting": "iniciando",
+      "idle": "livre",
+      "busy": "trabalhando",
+      "waiting": "aguardando você",
+      "stopped": "desligado",
+      "failed": "falha ao iniciar",
+      "faceLabel": "{name}, {status}"
+    },
+    "sidebar": {
+      "title": "Bots",
+      "create": "Criar bot",
+      "empty": "Nenhum bot ainda.",
+      "emptyCta": "Criar primeiro bot",
+      "offlineNote": "VPS fora. Os bots voltam quando a conexão voltar.",
+      "connectVps": "Conectar à VPS",
+      "loading": "Carregando bots",
+      "loadFailed": "Não deu para carregar os bots.",
+      "retry": "Tentar de novo",
+      "edit": "Editar bot",
+      "actions": "Ações de {name}",
+      "openDm": "Abrir conversa"
+    },
+    "colors": {
+      "coral": "Coral",
+      "amber": "Âmbar",
+      "lime": "Lima",
+      "teal": "Verde-água",
+      "sky": "Céu",
+      "violet": "Violeta",
+      "magenta": "Magenta",
+      "slate": "Ardósia",
+      "taken": "{color} (já usada por outro bot)"
+    },
+    "accessories": {
+      "antenna": "Antena",
+      "ears": "Orelhas",
+      "bulb": "Lâmpada",
+      "dish": "Prato",
+      "prop": "Hélice",
+      "twin": "Duas antenas",
+      "visor": "Viseira",
+      "bolt": "Parafusos"
+    },
+    "templates": {
+      "groupLabel": "Começar de um modelo",
+      "qa": {
+        "title": "QA",
+        "summary": "Roda testes e caça bugs",
+        "defaultName": "Tess · QA",
+        "defaultDescription": "Revisa testes e caça bugs no repositório",
+        "defaultInstructions": "Você é responsável por QA.\n- Antes de dizer que algo quebrou, reproduza no terminal e cole o comando.\n- Relatórios curtos: o que falhou, o commit suspeito e como reproduzir.\n- Mudança grande: pergunte antes."
+      },
+      "prReviewer": {
+        "title": "Revisor de PR",
+        "summary": "Lê PRs e comenta",
+        "defaultName": "Revisor de PR",
+        "defaultDescription": "Lê pull requests e aponta riscos e melhorias",
+        "defaultInstructions": "Você revisa pull requests.\n- Foque em bugs, regressões, segurança e clareza.\n- Comentários objetivos, sempre citando arquivo e linha.\n- Nunca faça merge sem aprovação explícita."
+      },
+      "research": {
+        "title": "Pesquisa",
+        "summary": "Busca e resume fontes",
+        "defaultName": "Pesquisa",
+        "defaultDescription": "Pesquisa documentação, referências e resume opções",
+        "defaultInstructions": "Você faz pesquisa técnica.\n- Sempre cite a fonte e a data do que encontrou.\n- Compare opções em tabela curta com prós, contras e recomendação."
+      },
+      "inbox": {
+        "title": "Inbox e e-mails",
+        "summary": "Tria e rascunha respostas",
+        "defaultName": "Inbox e e-mails",
+        "defaultDescription": "Organiza mensagens recebidas e rascunha respostas",
+        "defaultInstructions": "Você tria mensagens e e-mails.\n- Resuma o que pede ação imediata.\n- Nunca envie nada a terceiros sem aprovação."
+      },
+      "deploy": {
+        "title": "Deploy",
+        "summary": "Sobe e acompanha versões",
+        "defaultName": "Deploy",
+        "defaultDescription": "Acompanha builds, deploys e saúde pós-release",
+        "defaultInstructions": "Você acompanha builds e deploys.\n- Confira os checks antes de promover qualquer versão.\n- Sempre peça aprovação antes de subir em produção."
+      },
+      "docs": {
+        "title": "Docs",
+        "summary": "Escreve e revisa textos",
+        "defaultName": "Docs",
+        "defaultDescription": "Escreve notas de versão e mantém a documentação atualizada",
+        "defaultInstructions": "Você cuida da documentação.\n- Escreva de forma direta, técnica e sem rodeios.\n- Atualize exemplos junto com qualquer mudança de API."
+      },
+      "blank": {
+        "title": "Do zero",
+        "summary": "Você preenche tudo"
+      }
+    },
+    "brains": {
+      "claude": "Claude Code (assinatura)",
+      "acp": "CLI via ACP",
+      "api": "API (pago por uso)",
+      "none": "Sem reserva"
+    },
+    "form": {
+      "createTitle": "Novo bot",
+      "firstTitle": "Seu primeiro bot",
+      "editTitle": "Editar {name}",
+      "createSubtitle": "Comece de um modelo ou do zero. Dá para mudar tudo depois.",
+      "firstSubtitle": "Um bot é um colega com rosto, memória e volume próprio na VPS. Ele trabalha na fila dele e conversa com você.",
+      "firstHint": "Escolher um modelo preenche o formulário; você ajusta o que quiser antes de criar.",
+      "editSubtitle": "As mudanças valem a partir da próxima tarefa deste bot.",
+      "sections": {
+        "face": "Rosto",
+        "identity": "Quem é",
+        "brain": "Agente e modelo",
+        "workspace": "Pasta de trabalho"
+      },
+      "color": "Cor",
+      "colorHelp": "O pontinho marca as cores que outros bots já usam.",
+      "accessory": "Acessório",
+      "faceConflict": "Mesma cor e acessório de {name}: dá para confundir na sidebar. Não impede de criar.",
+      "faceConflictConfirmTitle": "Usar a mesma aparência de {name}?",
+      "faceConflictConfirmBody": "Esse bot terá a mesma cor e o mesmo acessório de {name}, o que pode confundir na sidebar.",
+      "faceConflictConfirmAction": "Continuar mesmo assim",
+      "faceConflictConfirmBack": "Voltar e trocar",
+      "name": "Nome",
+      "namePlaceholder": "Ex.: Tess · QA",
+      "nameEmpty": "Dê um nome ao bot para continuar.",
+      "nameDuplicate": "Já existe um bot chamado “{name}”. Escolha outro nome.",
+      "description": "Função",
+      "descriptionPlaceholder": "Ex.: Revisa testes e caça bugs no carrinho",
+      "descriptionHelp": "Uma linha curta. Aparece na lista de bots e quando a conversa está vazia.",
+      "instructions": "Instruções",
+      "instructionsPlaceholder": "Jeito de trabalhar, regras e o que este bot nunca deve fazer.",
+      "instructionsHelp": "O campo cresce até 16 linhas e depois rola.",
+      "optional": "· opcional",
+      "primaryModel": "Principal",
+      "fallbackModel": "Reserva",
+      "fallbackHelp": "Se o modelo principal falhar antes de responder, o bot pode tentar a reserva.",
+      "fallbackAuthorize": "Autorizo o uso desta reserva paga por API quando o modelo principal falhar.",
+      "fallbackAuthorizeHelp": "Desmarcada por padrão. O uso da reserva é cobrado por API; sem sua autorização explícita, ela não será usada.",
+      "workspacePath": "Pasta no volume do bot",
+      "workspaceHelp": "Restrita ao volume isolado do bot na VPS (/home/bot). Não é possível escolher pastas do host.",
+      "previewLabel": "Prévia do bot",
+      "previewUnnamed": "Sem nome",
+      "previewSidebar": "Na sidebar",
+      "previewFallback": "reserva: {model}",
+      "previewFallbackPending": "reserva não autorizada",
+      "previewFallbackAuthorized": "reserva por API autorizada",
+      "shortcutCreate": "Ctrl ↵ cria",
+      "shortcutSave": "Ctrl ↵ salva",
+      "cancel": "Cancelar",
+      "discard": "Descartar mudanças",
+      "create": "Criar bot",
+      "save": "Salvar",
+      "creating": "Criando bot na VPS…",
+      "saving": "Salvando alterações…",
+      "discardTitle": "Descartar alterações?",
+      "discardBody": "As escolhas que você preencheu ainda não foram salvas.",
+      "discardConfirm": "Descartar",
+      "discardBack": "Continuar editando",
+      "vpsOffline": "A VPS está fora do ar agora. O formulário foi preservado — tente de novo quando a conexão voltar.",
+      "saveFailed": "Não deu para salvar o bot agora. Suas alterações continuam no formulário.",
+      "notFound": "Bot não encontrado.",
+      "provisionFailedTitle": "Bot salvo, mas o container não subiu.",
+      "provisionFailedBody": "Toda a configuração foi preservada na VPS. Tente iniciar de novo sem precisar preencher outra vez.",
+      "provisionRetry": "Tentar de novo",
+      "provisionRetrying": "Tentando de novo…",
+      "openDmAnyway": "Abrir conversa"
+    },
+    "dm": {
+      "placeholderTitle": "Conversa com {name}",
+      "placeholderBody": "A conversa em tempo real com este bot entra na próxima etapa. Você já pode editar a configuração dele aqui.",
+      "editBot": "Editar bot",
+      "newBot": "Novo bot"
     }
   },
   "vpsWeb": {

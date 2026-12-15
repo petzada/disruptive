@@ -1671,6 +1671,184 @@
       "network": "Could not reach the VPS. Check the address and the Tailscale network.",
       "protocol": "The VPS answered in an unexpected way.",
       "vault": "Could not use the Windows vault."
+    },
+    "connection": {
+      "connected": "Connected",
+      "reconnecting": "Reconnecting",
+      "offline": "Offline",
+      "label": "Bots VPS: {state}"
+    },
+    "status": {
+      "starting": "starting",
+      "idle": "idle",
+      "busy": "working",
+      "waiting": "waiting for you",
+      "stopped": "stopped",
+      "failed": "failed to start",
+      "faceLabel": "{name}, {status}"
+    },
+    "sidebar": {
+      "title": "Bots",
+      "create": "Create bot",
+      "empty": "No bots yet.",
+      "emptyCta": "Create first bot",
+      "offlineNote": "VPS offline. Bots come back when the connection returns.",
+      "connectVps": "Connect to VPS",
+      "loading": "Loading bots",
+      "loadFailed": "Could not load bots.",
+      "retry": "Try again",
+      "edit": "Edit bot",
+      "actions": "Actions for {name}",
+      "openDm": "Open conversation"
+    },
+    "colors": {
+      "coral": "Coral",
+      "amber": "Amber",
+      "lime": "Lime",
+      "teal": "Teal",
+      "sky": "Sky",
+      "violet": "Violet",
+      "magenta": "Magenta",
+      "slate": "Slate",
+      "taken": "{color} (already used by another bot)"
+    },
+    "accessories": {
+      "antenna": "Antenna",
+      "ears": "Ears",
+      "bulb": "Bulb",
+      "dish": "Dish",
+      "prop": "Propeller",
+      "twin": "Twin antennas",
+      "visor": "Visor",
+      "bolt": "Bolts"
+    },
+    "templates": {
+      "groupLabel": "Start from a template",
+      "qa": {
+        "title": "QA",
+        "summary": "Runs tests and hunts bugs",
+        "defaultName": "Tess · QA",
+        "defaultDescription": "Reviews tests and hunts bugs in the repository",
+        "defaultInstructions": "You are responsible for QA.\n- Before saying something broke, reproduce it in the terminal and paste the command.\n- Keep reports short: what failed, suspect commit, and how to reproduce.\n- Ask before making large changes."
+      },
+      "prReviewer": {
+        "title": "PR Reviewer",
+        "summary": "Reads PRs and comments",
+        "defaultName": "PR Reviewer",
+        "defaultDescription": "Reviews pull requests and flags risks and improvements",
+        "defaultInstructions": "You review pull requests.\n- Focus on bugs, regressions, security, and clarity.\n- Write concise comments citing file and line.\n- Never merge without explicit approval."
+      },
+      "research": {
+        "title": "Research",
+        "summary": "Searches and summarizes sources",
+        "defaultName": "Research",
+        "defaultDescription": "Researches docs and references and summarizes options",
+        "defaultInstructions": "You do technical research.\n- Always cite the source and date of what you found.\n- Compare options in a short table with pros, cons, and a recommendation."
+      },
+      "inbox": {
+        "title": "Inbox & email",
+        "summary": "Triages and drafts replies",
+        "defaultName": "Inbox & email",
+        "defaultDescription": "Triages incoming messages and drafts replies",
+        "defaultInstructions": "You triage messages and emails.\n- Summarize what needs immediate action.\n- Never send anything to third parties without approval."
+      },
+      "deploy": {
+        "title": "Deploy",
+        "summary": "Ships and monitors releases",
+        "defaultName": "Deploy",
+        "defaultDescription": "Tracks builds, deploys, and post-release health",
+        "defaultInstructions": "You monitor builds and deploys.\n- Check CI status before promoting any release.\n- Always ask for approval before deploying to production."
+      },
+      "docs": {
+        "title": "Docs",
+        "summary": "Writes and edits docs",
+        "defaultName": "Docs",
+        "defaultDescription": "Writes release notes and keeps documentation up to date",
+        "defaultInstructions": "You maintain documentation.\n- Write directly and clearly.\n- Update examples alongside any API change."
+      },
+      "blank": {
+        "title": "From scratch",
+        "summary": "You fill everything in"
+      }
+    },
+    "brains": {
+      "claude": "Claude Code (subscription)",
+      "acp": "CLI via ACP",
+      "api": "API (pay-per-use)",
+      "none": "No fallback"
+    },
+    "form": {
+      "createTitle": "New bot",
+      "firstTitle": "Your first bot",
+      "editTitle": "Edit {name}",
+      "createSubtitle": "Start from a template or from scratch. You can change everything later.",
+      "firstSubtitle": "A bot is a teammate with its own face, memory, and volume on the VPS. It works through its queue and chats with you.",
+      "firstHint": "Picking a template fills the form; adjust anything you want before creating.",
+      "editSubtitle": "Changes take effect on this bot's next task.",
+      "sections": {
+        "face": "Face",
+        "identity": "Identity",
+        "brain": "Agent & model",
+        "workspace": "Working folder"
+      },
+      "color": "Color",
+      "colorHelp": "The dot marks colors already used by other bots.",
+      "accessory": "Accessory",
+      "faceConflict": "Same color and accessory as {name}: easy to mix up in the sidebar. Still allowed.",
+      "faceConflictConfirmTitle": "Use the same look as {name}?",
+      "faceConflictConfirmBody": "This bot will share the same color and accessory as {name}, which may be confusing in the sidebar.",
+      "faceConflictConfirmAction": "Continue anyway",
+      "faceConflictConfirmBack": "Go back and change",
+      "name": "Name",
+      "namePlaceholder": "e.g. Tess · QA",
+      "nameEmpty": "Give the bot a name to continue.",
+      "nameDuplicate": "A bot named “{name}” already exists. Choose another name.",
+      "description": "Role",
+      "descriptionPlaceholder": "e.g. Reviews tests and hunts bugs in checkout",
+      "descriptionHelp": "One short line. Shown in the bots list and when the conversation is empty.",
+      "instructions": "Instructions",
+      "instructionsPlaceholder": "How this bot works, its rules, and what it should never do.",
+      "instructionsHelp": "Grows up to 16 lines, then scrolls.",
+      "optional": "· optional",
+      "primaryModel": "Primary",
+      "fallbackModel": "Fallback",
+      "fallbackHelp": "If the primary model fails before producing output, the bot can try the fallback.",
+      "fallbackAuthorize": "I authorize using this pay-per-use API fallback when the primary model fails.",
+      "fallbackAuthorizeHelp": "Unchecked by default. Fallback usage is billed via API; without explicit authorization, it will not be used.",
+      "workspacePath": "Folder inside bot volume",
+      "workspaceHelp": "Restricted to the bot's isolated volume on the VPS (/home/bot). Host folders cannot be selected.",
+      "previewLabel": "Bot preview",
+      "previewUnnamed": "Unnamed",
+      "previewSidebar": "In the sidebar",
+      "previewFallback": "fallback: {model}",
+      "previewFallbackPending": "fallback not authorized",
+      "previewFallbackAuthorized": "API fallback authorized",
+      "shortcutCreate": "Ctrl ↵ creates",
+      "shortcutSave": "Ctrl ↵ saves",
+      "cancel": "Cancel",
+      "discard": "Discard changes",
+      "create": "Create bot",
+      "save": "Save",
+      "creating": "Creating bot on VPS…",
+      "saving": "Saving changes…",
+      "discardTitle": "Discard changes?",
+      "discardBody": "Your edits have not been saved yet.",
+      "discardConfirm": "Discard",
+      "discardBack": "Keep editing",
+      "vpsOffline": "The VPS is offline right now. Your form is preserved — try again when the connection returns.",
+      "saveFailed": "Could not save the bot right now. Your changes are still in the form.",
+      "notFound": "Bot not found.",
+      "provisionFailedTitle": "Bot saved, but the container failed to start.",
+      "provisionFailedBody": "Your configuration is safely saved on the VPS. Try starting it again without re-entering anything.",
+      "provisionRetry": "Try again",
+      "provisionRetrying": "Trying again…",
+      "openDmAnyway": "Open conversation"
+    },
+    "dm": {
+      "placeholderTitle": "Conversation with {name}",
+      "placeholderBody": "Real-time DM conversation arrives in the next step. You can already edit this bot's configuration here.",
+      "editBot": "Edit bot",
+      "newBot": "New bot"
     }
   },
   "vpsWeb": {
