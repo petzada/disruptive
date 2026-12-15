@@ -10,6 +10,14 @@
  * - Duplicate name (409) and VPS offline preserve the whole form; provisioning failure shows
  *   "Tentar de novo" without losing configuration.
  */
+
+import {
+  BOT_DESCRIPTION_MAX_LENGTH,
+  BOT_NAME_MAX_LENGTH,
+  type BotBrain,
+  type BotCreateRequest,
+  type BotPatchRequest,
+} from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import {
   BOT_ACCESSORIES,
@@ -28,14 +36,6 @@ import {
 } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
-
-import {
-  BOT_DESCRIPTION_MAX_LENGTH,
-  BOT_NAME_MAX_LENGTH,
-  type BotBrain,
-  type BotCreateRequest,
-  type BotPatchRequest,
-} from "../../../../packages/contracts/src/bots/bots.ts";
 import {
   type Bot,
   type BotCreated,

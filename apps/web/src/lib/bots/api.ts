@@ -3,9 +3,6 @@
  * Uses the schemas from `packages/contracts/src/bots/bots.ts` and translates server error codes into
  * `BotsCommandError`.
  */
-import type { BotsCommandError, BotsErrorCode, BotsLinkSnapshot } from "@disruptive/desktop";
-import type { Presence } from "@disruptive/ui";
-
 import {
   type Bot,
   type BotCreated,
@@ -18,7 +15,16 @@ import {
   decodeBotCreated,
   decodeBotList,
   decodeDmOpened,
-} from "../../../../../packages/contracts/src/bots/bots.ts";
+} from "@disruptive/contracts";
+import type {
+  BotsApiRequest,
+  BotsApiResponse,
+  BotsCommandError,
+  BotsErrorCode,
+  BotsLinkSnapshot,
+} from "@disruptive/desktop";
+import type { Presence } from "@disruptive/ui";
+
 import { toBotsError } from "./native.ts";
 
 export type { Bot, BotCreated, BotCreateRequest, BotList, BotPatchRequest, BotStatus, DmOpened };
@@ -113,29 +119,61 @@ async function parseErrorResponse(response: Response): Promise<BotsCommandError>
   return { code: HTTP_STATUS_FALLBACK[response.status] ?? "protocol" };
 }
 
-/** HTTP v1 client for `apps/bots-server` (`/api/v1/bots*`). */
+export type BotsApiTransport = (request: BotsApiRequest) => Promise<BotsApiResponse>;
+
+/** Builds a typed `BotsApi` over any JSON transport (Tauri `bots_api` or HTTP `fetch`). */
+export function createBotsApi(transport: BotsApiTransport): BotsApi {
+  const call = async <T>(request: BotsApiRequest, decode: (raw: unknown) => T): Promise<T> => {
+    const response = await transport(request);
+    try {
+      return decode(response.body);
+    } catch {
+      throw { code: "protocol" } satisfies BotsCommandError;
+    }
+  };
+
+  return {
+    list: (after) =>
+      call(
+        { method: "GET", path: after === undefined ? "/bots" : `/bots?after=${encodeURIComponent(after)}` },
+        decodeBotList,
+      ),
+    get: (botId) => call({ method: "GET", path: `/bots/${encodeURIComponent(botId)}` }, decodeBot),
+    create: (input, idempotencyKey) =>
+      call({ method: "POST", path: "/bots", body: input, idempotencyKey }, decodeBotCreated),
+    patch: (botId, input, idempotencyKey) =>
+      call({ method: "PATCH", path: `/bots/${encodeURIComponent(botId)}`, body: input, idempotencyKey }, decodeBot),
+    start: (botId) => call({ method: "POST", path: `/bots/${encodeURIComponent(botId)}/start` }, decodeBot),
+    stop: (botId) => call({ method: "POST", path: `/bots/${encodeURIComponent(botId)}/stop` }, decodeBot),
+    openDm: (botId, projectId) =>
+      call(
+        {
+          method: "POST",
+          path: `/bots/${encodeURIComponent(botId)}/dm`,
+          body: projectId === undefined ? {} : { projectId },
+        },
+        decodeDmOpened,
+      ),
+  };
+}
+
+/** HTTP v1 client for `apps/bots-server` (`/api/v1/bots*`), usable directly in PWA/tests. */
 export function httpBotsApi(options: HttpBotsApiOptions): BotsApi {
   const base = options.origin.replace(/\/+$/, "");
   const doFetch = options.fetch ?? globalThis.fetch;
 
-  const request = async <T>(
-    method: "GET" | "POST" | "PATCH",
-    path: string,
-    decode: (raw: unknown) => T,
-    body?: unknown,
-    idempotencyKey?: string,
-  ): Promise<T> => {
+  return createBotsApi(async (request) => {
     const headers: Record<string, string> = {};
     if (options.token !== undefined) headers.Authorization = `Bearer ${options.token}`;
-    if (body !== undefined) headers["Content-Type"] = "application/json";
-    if (idempotencyKey !== undefined) headers["Idempotency-Key"] = idempotencyKey;
+    if (request.body !== undefined) headers["Content-Type"] = "application/json";
+    if (request.idempotencyKey !== undefined) headers["Idempotency-Key"] = request.idempotencyKey;
 
     let response: Response;
     try {
-      response = await doFetch(`${base}/api/v1${path}`, {
-        method,
+      response = await doFetch(`${base}/api/v1${request.path}`, {
+        method: request.method,
         headers,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
       });
     } catch {
       throw { code: "network" } satisfies BotsCommandError;
@@ -149,28 +187,6 @@ export function httpBotsApi(options: HttpBotsApiOptions): BotsApi {
     } catch {
       throw { code: "protocol" } satisfies BotsCommandError;
     }
-    try {
-      return decode(json);
-    } catch {
-      throw { code: "protocol" } satisfies BotsCommandError;
-    }
-  };
-
-  return {
-    list: (after) =>
-      request("GET", after === undefined ? "/bots" : `/bots?after=${encodeURIComponent(after)}`, decodeBotList),
-    get: (botId) => request("GET", `/bots/${encodeURIComponent(botId)}`, decodeBot),
-    create: (input, idempotencyKey) => request("POST", "/bots", decodeBotCreated, input, idempotencyKey),
-    patch: (botId, input, idempotencyKey) =>
-      request("PATCH", `/bots/${encodeURIComponent(botId)}`, decodeBot, input, idempotencyKey),
-    start: (botId) => request("POST", `/bots/${encodeURIComponent(botId)}/start`, decodeBot),
-    stop: (botId) => request("POST", `/bots/${encodeURIComponent(botId)}/stop`, decodeBot),
-    openDm: (botId, projectId) =>
-      request(
-        "POST",
-        `/bots/${encodeURIComponent(botId)}/dm`,
-        decodeDmOpened,
-        projectId === undefined ? {} : { projectId },
-      ),
-  };
+    return { status: response.status, body: json };
+  });
 }

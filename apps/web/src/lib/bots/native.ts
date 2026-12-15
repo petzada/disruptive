@@ -6,6 +6,8 @@
 import {
   BOTS_LINK_EVENT,
   BOTS_SERVER_EVENT,
+  type BotsApiRequest,
+  type BotsApiResponse,
   type BotsCommandError,
   type BotsErrorCode,
   type BotsLinkSnapshot,
@@ -16,7 +18,7 @@ import {
 import { type DeviceList, decodeDeviceList } from "../../../../../packages/contracts/src/bots/devices.ts";
 import { isTauri, loadTauriBridge, type TauriBridge } from "../ade/source.ts";
 
-export type { BotsErrorCode, BotsLinkSnapshot, BotsStatus };
+export type { BotsApiRequest, BotsApiResponse, BotsErrorCode, BotsLinkSnapshot, BotsStatus };
 
 export interface PairInput {
   /** The origin the person confirmed, `https://host[:port]`. */
@@ -32,6 +34,7 @@ export interface BotsNative {
   readonly revoke: (deviceId: string) => Promise<void>;
   readonly unpair: () => Promise<{ readonly remoteRevoked: boolean }>;
   readonly connect: () => Promise<BotsLinkSnapshot>;
+  readonly api?: (request: BotsApiRequest) => Promise<BotsApiResponse>;
   /** Returns the unsubscribe. */
   readonly onLink: (listener: (link: BotsLinkSnapshot) => void) => () => void;
   /** Each server frame (v1 envelope or `resync.required`). Returns the unsubscribe. */
@@ -119,6 +122,13 @@ export function nativeBots(bridge: () => Promise<TauriBridge>): BotsNative {
     revoke: (deviceId) => call<void>(DesktopCommand.botsRevoke, { deviceId }),
     unpair: () => call<{ remoteRevoked: boolean }>(DesktopCommand.botsUnpair),
     connect: () => call<BotsLinkSnapshot>(DesktopCommand.botsConnect),
+    api: (request) =>
+      call<BotsApiResponse>(DesktopCommand.botsApi, {
+        method: request.method,
+        path: request.path,
+        ...(request.body === undefined ? {} : { body: request.body }),
+        ...(request.idempotencyKey === undefined ? {} : { idempotencyKey: request.idempotencyKey }),
+      }),
     onLink: (listener) => subscribe<BotsLinkSnapshot>(bridge, BOTS_LINK_EVENT, listener),
     onEvent: (listener) => subscribe<unknown>(bridge, BOTS_SERVER_EVENT, listener),
   };

@@ -2,9 +2,9 @@
  * Bot creation templates (screen 03), brain/model catalog (compatible with `docs/contracts/bots-rpc.md`),
  * and appearance conflict helpers.
  */
-import type { BotAccessory, BotColor, IconName } from "@disruptive/ui";
 
-import type { BotBrain, BotBrainKind, BotFace } from "../../../../packages/contracts/src/bots/bots.ts";
+import type { BotBrain, BotBrainKind, BotFace } from "@disruptive/contracts";
+import type { BotAccessory, BotColor, IconName } from "@disruptive/ui";
 import type { Bot } from "../lib/bots/index.ts";
 
 export type BotTemplateId = "qa" | "prReviewer" | "research" | "inbox" | "deploy" | "docs" | "blank";

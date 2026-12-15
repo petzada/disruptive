@@ -38,8 +38,8 @@
 }
 
 .bot .presence {
-  right: -2px;
-  bottom: -2px;
+  right: calc(var(--space-1) * -0.5);
+  bottom: calc(var(--space-1) * -0.5);
 }
 
 .bot .eyes,

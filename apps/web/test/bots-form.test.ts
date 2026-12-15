@@ -4,9 +4,9 @@ import { setupDom } from "../../../packages/ui/test/setup.ts";
 
 setupDom();
 const { flush, settle } = await import("../../../packages/ui/test/fixtures/mount.tsx");
-const { botPresence, botVolumePath, createBotRosterController, httpBotsApi, vpsConnectionState } = await import(
-  "../src/lib/bots/index.ts"
-);
+const { botPresence, botVolumePath, createBotRosterController, createBotsApi, httpBotsApi, vpsConnectionState } =
+  await import("../src/lib/bots/index.ts");
+const { nativeBots } = await import("../src/lib/bots/native.ts");
 const { BOT_DEPLOY, BOT_TESS, mountBotForm, mountBotsSection } = await import("./fixtures/bots-form.tsx");
 
 let unmount: (() => void) | undefined;
@@ -102,6 +102,54 @@ describe("lógica de conexão, volume e API HTTP de bots", () => {
 
     await expect(api.start(BOT_TESS.id)).rejects.toEqual({ code: "unavailable" });
     expect(seen[1]?.idem).toBe("00000000-0000-4000-8000-000000000099");
+  });
+
+  test("transporte nativo bots_api chama o comando Tauri com método, caminho e Idempotency-Key sem token", async () => {
+    const invoked: Array<{ command: string; args?: Record<string, unknown> }> = [];
+    const native = nativeBots(async () => ({
+      invoke: async <T>(command: string, args?: Record<string, unknown>) => {
+        invoked.push(args === undefined ? { command } : { command, args });
+        if (command === "bots_api" && args?.method === "GET") {
+          return { status: 200, body: { items: [BOT_TESS], nextCursor: null } } as T;
+        }
+        return {
+          status: 201,
+          body: { ...BOT_TESS, conversationId: "conv-1", projectId: "proj-1" },
+        } as T;
+      },
+      listen: async () => () => {},
+    }));
+    if (native.api === undefined) throw new Error("missing native.api");
+    const api = createBotsApi(native.api);
+    const page = await api.list();
+    expect(page.items).toEqual([BOT_TESS]);
+
+    const created = await api.create(
+      {
+        name: "Tess · QA",
+        face: { color: "teal", accessory: "dish" },
+        brain: { kind: "claude", model: "claude-sonnet-4-5" },
+      },
+      "00000000-0000-4000-8000-000000000099",
+    );
+    expect(created.conversationId).toBe("conv-1");
+    expect(invoked).toEqual([
+      { command: "bots_api", args: { method: "GET", path: "/bots" } },
+      {
+        command: "bots_api",
+        args: {
+          method: "POST",
+          path: "/bots",
+          body: {
+            name: "Tess · QA",
+            face: { color: "teal", accessory: "dish" },
+            brain: { kind: "claude", model: "claude-sonnet-4-5" },
+          },
+          idempotencyKey: "00000000-0000-4000-8000-000000000099",
+        },
+      },
+    ]);
+    expect(JSON.stringify(invoked)).not.toMatch(/token|authorization|bearer/i);
   });
 
   test("roster reage a eventos bot.changed e recarrega em resync.required", async () => {

@@ -1,7 +1,7 @@
 import type { Element as SolidElement } from "solid-js";
 import { createComponent, createEffect, onCleanup, onSettled } from "solid-js";
 
-import { type BotsApi, vpsConnectionState } from "./api.ts";
+import { type BotsApi, createBotsApi, vpsConnectionState } from "./api.ts";
 import { type BotsNative, desktopBots } from "./native.ts";
 import { type BotRosterController, BotRosterProvider, createBotRosterController } from "./roster.ts";
 import { BotsContext, type BotsController, createBotsController } from "./store.ts";
@@ -14,9 +14,11 @@ export {
   type BotPatchRequest,
   type BotStatus,
   type BotsApi,
+  type BotsApiTransport,
   type BotVpsConnectionState,
   botPresence,
   botVolumePath,
+  createBotsApi,
   type DmOpened,
   generateIdempotencyKey,
   httpBotsApi,
@@ -51,10 +53,12 @@ export interface BotsProviderProps {
 export function BotsProvider(props: BotsProviderProps): SolidElement {
   const native = "native" in props ? props.native : desktopBots();
   const controller = props.controller ?? createBotsController(native);
+  const api: BotsApi | undefined =
+    "api" in props ? props.api : native?.api === undefined ? undefined : createBotsApi(native.api);
   const roster =
     props.roster ??
     createBotRosterController({
-      api: props.api,
+      api,
       initialConnection: vpsConnectionState(controller.state.link, controller.state.status === "paired"),
     });
 
@@ -68,7 +72,7 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
 
   onSettled(() => {
     void controller.start();
-    if (props.roster === undefined && props.api !== undefined) {
+    if (props.roster === undefined && api !== undefined && controller.state.status === "paired") {
       void roster.load();
     }
   });
