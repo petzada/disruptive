@@ -1,0 +1,49 @@
+# Destino local do Funnel (deploy/ingress/gate.ts), no loopback do host. Spec M2-01, "Separar Serve e Funnel".
+# Sobe junto do deploy/compose.yaml, no mesmo projeto: o install.sh (#156) passa os dois arquivos.
+#
+# - O Funnel do host (tailscale funnel --https=8443) só chega a http://127.0.0.1:3100. Para escutar nesse
+#   loopback, o container usa a rede do host. O próprio gate.ts recusa qualquer endereço fora do loopback.
+# - Não publica porta, não fala com o bots-server (o gate não tem upstream) e não entra em nenhuma rede do compose.
+# - Usa a imagem do bots-server só pelo Bun. Monta apenas o gate.ts, somente leitura. Sem segredo,
+#   socket do Docker ou chave mestra. Raiz somente leitura, sem capacidades, usuário sem root.
+# Regras conferidas em deploy/compose/gate.test.ts.
+
+services:
+  ingress-gate:
+    image: "${BOTS_SERVER_IMAGE:-ghcr.io/petzada/disruptive-bots-server:${DISRUPTIVE_VERSION:?defina DISRUPTIVE_VERSION}}"
+    command: ["bun", "/opt/disruptive-gate/gate.ts"]
+    network_mode: host
+    environment:
+      INGRESS_GATE_PORT: "${DISRUPTIVE_GATE_PORT:-3100}"
+      BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0"
+    volumes:
+      - type: bind
+        source: "${DISRUPTIVE_GATE_FILE:-/opt/disruptive/ingress/gate.ts}"
+        target: /opt/disruptive-gate/gate.ts
+        read_only: true
+    user: bun
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      # Saudável só se o destino recusa com 404 e se identifica como o gate (o mesmo que o ingress.sh sonda).
+      test:
+        - CMD
+        - bun
+        - -e
+        - "fetch('http://127.0.0.1:'+(process.env.INGRESS_GATE_PORT||3100)+'/healthz').then(r=>process.exit(r.status===404&&r.headers.get('x-disruptive-ingress')==='gate'?0:1),()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
