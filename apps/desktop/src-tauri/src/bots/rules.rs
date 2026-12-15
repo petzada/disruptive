@@ -14,6 +14,25 @@ pub const API_PREFIX: &str = "/api/v1";
 pub const EVENTS_PATH: &str = "/api/v1/events";
 /// Fechamento do WebSocket para ticket inválido ou dispositivo revogado.
 pub const CLOSE_UNAUTHORIZED: u16 = 4401;
+/// Limite de corpo enviado à API de bots (alinha com `MAX_BOT_BODY_BYTES` no servidor).
+pub const MAX_API_REQUEST_BYTES: usize = 256 * 1024;
+
+/// Métodos aceitos pelo transporte estreito `bots_api`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApiMethod {
+    Get,
+    Post,
+    Patch,
+}
+
+/// Pedido já validado contra a lista fechada de rotas de bots sob `/api/v1`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ValidatedApiRequest {
+    pub method: ApiMethod,
+    pub path: String,
+    pub query: Vec<(String, String)>,
+    pub idempotency_key: Option<String>,
+}
 
 /// Quem pode ser servidor. Em produção, só HTTPS. Os testes ligam `http://127.0.0.1` para o
 /// servidor falso local; a web nunca escolhe isso.
@@ -135,6 +154,167 @@ pub fn api_url(origin: &Url, path: &str) -> Url {
     let mut url = origin.clone();
     url.set_path(&format!("{API_PREFIX}{path}"));
     url
+}
+
+/// Constrói a URL final de um pedido validado, sempre na origem do pareamento.
+pub fn build_api_url(origin: &Url, req: &ValidatedApiRequest) -> Url {
+    let mut url = api_url(origin, &req.path);
+    if !req.query.is_empty() {
+        let mut pairs = url.query_pairs_mut();
+        for (key, value) in &req.query {
+            pairs.append_pair(key, value);
+        }
+    }
+    url
+}
+
+/// Valida método, caminho sob `/api/v1`, query permitida e `Idempotency-Key` opcional contra a
+/// lista fechada de operações de bots/DMs/execuções. Recusa `..`, host, percent-encoding, query
+/// arbitrária ou qualquer rota fora do contrato.
+pub fn validate_api_request(
+    method: &str,
+    raw_path: &str,
+    idempotency_key: Option<&str>,
+) -> Option<ValidatedApiRequest> {
+    let method = match method {
+        "GET" => ApiMethod::Get,
+        "POST" => ApiMethod::Post,
+        "PATCH" => ApiMethod::Patch,
+        _ => return None,
+    };
+
+    if raw_path.is_empty()
+        || raw_path.len() > 512
+        || !raw_path.starts_with('/')
+        || raw_path.starts_with("//")
+        || raw_path.contains("..")
+        || raw_path.contains('\\')
+        || raw_path.contains('#')
+        || raw_path.contains('%')
+        || raw_path
+            .chars()
+            .any(|ch| ch.is_control() || ch.is_whitespace())
+    {
+        return None;
+    }
+
+    let (path_part, query_part) = match raw_path.split_once('?') {
+        Some((p, q)) => {
+            if q.is_empty() || q.contains('?') {
+                return None;
+            }
+            (p, Some(q))
+        }
+        None => (raw_path, None),
+    };
+
+    // Rejeita segmentos vazios (barra dupla ou barra final).
+    let segments: Vec<&str> = path_part[1..].split('/').collect();
+    if segments.iter().any(|segment| segment.is_empty()) {
+        return None;
+    }
+
+    let (normalized_path, allowed_query): (String, QueryKind) = match (method, segments.as_slice())
+    {
+        (ApiMethod::Get, ["bots"]) => ("/bots".to_string(), QueryKind::BotsList),
+        (ApiMethod::Post, ["bots"]) => ("/bots".to_string(), QueryKind::None),
+        (ApiMethod::Get | ApiMethod::Patch, ["bots", id]) if valid_uuid(id) => (
+            format!("/bots/{}", id.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        (ApiMethod::Post, ["bots", id, action @ ("start" | "stop" | "dm")]) if valid_uuid(id) => (
+            format!("/bots/{}/{action}", id.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        (ApiMethod::Get, ["conversations", id, "messages"]) if valid_uuid(id) => (
+            format!("/conversations/{}/messages", id.to_ascii_lowercase()),
+            QueryKind::MessagesList,
+        ),
+        (ApiMethod::Post, ["conversations", id, "messages"]) if valid_uuid(id) => (
+            format!("/conversations/{}/messages", id.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        (ApiMethod::Get, ["runs", id]) if valid_uuid(id) => (
+            format!("/runs/{}", id.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        (ApiMethod::Post, ["runs", id, "interrupt"]) if valid_uuid(id) => (
+            format!("/runs/{}/interrupt", id.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        _ => return None,
+    };
+
+    let query = parse_allowed_query(query_part, allowed_query)?;
+
+    let idempotency_key = match idempotency_key {
+        Some(key) => {
+            if method == ApiMethod::Get || !valid_uuid(key) {
+                return None;
+            }
+            Some(key.to_ascii_lowercase())
+        }
+        None => None,
+    };
+
+    Some(ValidatedApiRequest {
+        method,
+        path: normalized_path,
+        query,
+        idempotency_key,
+    })
+}
+
+#[derive(Clone, Copy)]
+enum QueryKind {
+    None,
+    BotsList,
+    MessagesList,
+}
+
+fn valid_limit(value: &str) -> bool {
+    if value.is_empty() || value.len() > 3 || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    matches!(value.parse::<u16>(), Ok(1..=100))
+}
+
+fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String, String)>> {
+    let Some(raw) = raw else {
+        return Some(Vec::new());
+    };
+    if matches!(kind, QueryKind::None) {
+        return None;
+    }
+    let mut pairs = Vec::new();
+    let mut seen_after = false;
+    let mut seen_limit = false;
+    let mut seen_parent = false;
+    for part in raw.split('&') {
+        let (key, value) = part.split_once('=')?;
+        match (kind, key) {
+            (QueryKind::BotsList, "after") if !seen_after && valid_opaque(value, 1, 128) => {
+                seen_after = true;
+                pairs.push(("after".to_string(), value.to_string()));
+            }
+            (QueryKind::MessagesList, "after") if !seen_after && valid_opaque(value, 1, 256) => {
+                seen_after = true;
+                pairs.push(("after".to_string(), value.to_string()));
+            }
+            (QueryKind::BotsList | QueryKind::MessagesList, "limit")
+                if !seen_limit && valid_limit(value) =>
+            {
+                seen_limit = true;
+                pairs.push(("limit".to_string(), value.to_string()));
+            }
+            (QueryKind::MessagesList, "parentId") if !seen_parent && valid_uuid(value) => {
+                seen_parent = true;
+                pairs.push(("parentId".to_string(), value.to_ascii_lowercase()));
+            }
+            _ => return None,
+        }
+    }
+    Some(pairs)
 }
 
 /// `wss://host/api/v1/events` (ou `ws://` no servidor de teste).
@@ -346,5 +526,72 @@ mod tests {
         assert_eq!(error_from_response(302, b"").code, ErrorCode::Protocol);
         let json = serde_json::to_string(&error_from_response(410, b"")).unwrap();
         assert_eq!(json, r#"{"code":"expired"}"#);
+    }
+
+    #[test]
+    fn validates_closed_list_of_bots_api_routes() {
+        let id = "0b6f1c1e-6c2b-4d1a-9a7e-2f1d3c4b5a69";
+        let idem = "1c7a2d2f-7d3c-4e2b-8b8f-3a2e4d5c6b7a";
+
+        // Rotas aceitas
+        assert!(validate_api_request("GET", "/bots", None).is_some());
+        assert!(validate_api_request("GET", "/bots?after=cursor_1&limit=50", None).is_some());
+        assert!(validate_api_request("POST", "/bots", Some(idem)).is_some());
+        assert!(validate_api_request("GET", &format!("/bots/{id}"), None).is_some());
+        assert!(validate_api_request("PATCH", &format!("/bots/{id}"), Some(idem)).is_some());
+        assert!(validate_api_request("POST", &format!("/bots/{id}/start"), None).is_some());
+        assert!(validate_api_request("POST", &format!("/bots/{id}/stop"), None).is_some());
+        assert!(validate_api_request("POST", &format!("/bots/{id}/dm"), None).is_some());
+        assert!(validate_api_request(
+            "GET",
+            &format!("/conversations/{id}/messages?limit=25&parentId={idem}"),
+            None
+        )
+        .is_some());
+        assert!(validate_api_request(
+            "POST",
+            &format!("/conversations/{id}/messages"),
+            Some(idem)
+        )
+        .is_some());
+        assert!(validate_api_request("GET", &format!("/runs/{id}"), None).is_some());
+        assert!(validate_api_request("POST", &format!("/runs/{id}/interrupt"), None).is_some());
+
+        // Recusa métodos, caminhos, traversal, host, query arbitrária e ids inválidos
+        for (method, path, key) in [
+            ("DELETE", &format!("/bots/{id}") as &str, None),
+            ("PUT", "/bots", None),
+            ("GET", "/devices", None),
+            ("GET", "/secrets", None),
+            ("GET", "/bots/not-a-uuid", None),
+            ("POST", "/bots/not-a-uuid/start", None),
+            ("GET", "/bots/../devices", None),
+            ("GET", "https://evil.test/api/v1/bots", None),
+            ("GET", "//evil.test/bots", None),
+            ("GET", "/bots?foo=bar", None),
+            ("GET", "/bots?limit=0", None),
+            ("GET", "/bots?limit=101", None),
+            ("POST", "/bots?after=x", None),
+            ("GET", "/bots/%2e%2e/devices", None),
+            ("GET", "/bots", Some(idem)),
+            ("POST", "/bots", Some("not-a-uuid")),
+            (
+                "GET",
+                &format!("/conversations/{id}/messages?parentId=bad"),
+                None,
+            ),
+        ] {
+            assert!(
+                validate_api_request(method, path, key).is_none(),
+                "should reject {method} {path}"
+            );
+        }
+
+        let origin = parse_origin("https://vps.example.ts.net", STRICT).unwrap();
+        let req = validate_api_request("GET", "/bots?after=abc&limit=20", None).unwrap();
+        assert_eq!(
+            build_api_url(&origin, &req).as_str(),
+            "https://vps.example.ts.net/api/v1/bots?after=abc&limit=20"
+        );
     }
 }

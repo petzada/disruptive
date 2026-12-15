@@ -78,7 +78,7 @@ async fn ticket(inner: &Inner, pairing: &Pairing) -> Result<String, ErrorCode> {
     let origin = pairing.origin_url().map_err(|e| e.code)?;
     let url = rules::api_url(&origin, "/events/tickets");
     let (status, bytes) = inner
-        .send(Method::POST, url, Some(&pairing.token), None)
+        .send(Method::POST, url, Some(&pairing.token), None, None)
         .await
         .map_err(|e| e.code)?;
     if status != StatusCode::CREATED {
