@@ -274,6 +274,10 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
       "ExecStart=/bin/bash /opt/disruptive/backup/backup.sh",
     );
     expect(existsSync(join(root, "opt/disruptive/backup/backup.sh"))).toBe(true);
+    expect(existsSync(join(root, "opt/disruptive/update/update.sh"))).toBe(true);
+    expect(readFileSync(join(root, "etc/systemd/system/disruptive-update@.service"), "utf8")).toContain(
+      "ExecStart=/bin/bash /opt/disruptive/update/update.sh %i",
+    );
     expect(second.code).toBe(0);
     expect(snapshot(join(root, "etc"))).toEqual(before);
     expect(second.log.some((line) => line.startsWith("docker build"))).toBe(false);
