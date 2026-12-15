@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# tailscale simulado (bootstrap.test.ts): devolve $STUB_STATE/ts_status.json no status.
+printf 'tailscale %s\n' "$*" >>"$STUB_STATE/log"
+[ "$1" = status ] && cat "$STUB_STATE/ts_status.json" 2>/dev/null
+exit 0

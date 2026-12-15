@@ -23,9 +23,26 @@
 - O `runner` fica no perfil `runner`: `docker compose --profile runner pull runner` baixa a imagem, e `up` não cria container dele. Os containers dos bots são do bots-server (M2-03).
 - Nenhum serviço monta o socket do Docker, a chave mestra ou pastas do host. Banco em `pgdata`, logs da aplicação em `logs` (`/var/log/disruptive`), fila do Firecrawl em `firecrawl-nuq`.
 
+## Destino do Funnel (`gate.yaml`)
+
+`compose/gate.yaml` sobe o `deploy/ingress/gate.ts` no mesmo projeto, como o serviço `ingress-gate`:
+
+- usa o Bun da imagem do bots-server, na mesma versão, e monta só o `gate.ts`, somente leitura;
+- fica na rede do host para escutar em `127.0.0.1:3100`, onde o Funnel chega. O `gate.ts` recusa qualquer endereço fora do loopback. O serviço não publica porta e não entra em nenhuma rede do compose;
+- roda como `bun`, com raiz somente leitura, sem capacidades e com `no-new-privileges`;
+- fica saudável só se responder 404 com `x-disruptive-ingress: gate`, a mesma sonda do `ingress.sh`.
+
+Regras em `gate.test.ts`.
+
 ## O que o install.sh (#156) entrega
 
-- Variáveis num arquivo fora do repositório, passado com `--env-file`: `DISRUPTIVE_VERSION` e `FIRECRAWL_INTERNAL_PASSWORD` (aleatória). Opcionais: as `*_IMAGE`, `POSTGRES_USER`, `POSTGRES_DB` e `DISRUPTIVE_SECRETS_DIR` (padrão `/etc/disruptive/secrets`).
+Detalhes no [README do bootstrap](../bootstrap/README.md).
+
+- O compose roda de uma cópia em `/opt/disruptive` (`compose.yaml`, `compose/gate.yaml` e `ingress/gate.ts`), no projeto `disruptive`.
+- Variáveis em dois arquivos fora do repositório, passados com `--env-file`:
+  - `/etc/disruptive/compose.env` (0600): `DISRUPTIVE_VERSION`, `BOTS_SERVER_IMAGE`, `RUNNER_IMAGE`, `DISRUPTIVE_SECRETS_DIR`, `DISRUPTIVE_HTTP_PORT`, `DISRUPTIVE_GATE_PORT`, `DISRUPTIVE_GATE_FILE` e `BOTS_WEB_ORIGIN`;
+  - `/etc/disruptive/secrets/firecrawl.env` (0600): `FIRECRAWL_INTERNAL_PASSWORD`, aleatória.
+- `BOTS_WEB_ORIGIN` é a origem HTTPS do Serve (`https://<nó>.<tailnet>.ts.net`). Vazia, o login web responde 403.
 - Em `DISRUPTIVE_SECRETS_DIR` (pasta 0700 de root), dois arquivos legíveis pelo usuário do container, pois o compose monta o arquivo e não a pasta:
   - `postgres-password`: a senha do Postgres;
   - `database-url`: `postgres://<usuário>:<senha>@postgres:5432/<banco>`.
