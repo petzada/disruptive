@@ -1,0 +1,342 @@
+import {
+  type Bot,
+  type ConversationMessage,
+  MESSAGE_TEXT_MAX_LENGTH,
+  type Message,
+  type QueuedMessage,
+} from "@disruptive/contracts";
+import { useI18n } from "@disruptive/i18n";
+import { BotFace, Button, Icon, Spinner } from "@disruptive/ui";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createMemo, createSignal, For, Match, Show, Switch, useContext } from "solid-js";
+import { type Conversation, InboxContext, type Target } from "../lib/bots/conversation.ts";
+import { buildTimeline, type TimelineItem } from "../lib/thread/timeline.ts";
+import { AgentMessage, MarkerLine, UserMessage } from "../thread/Messages.tsx";
+import { QueueList } from "../thread/QueueList.tsx";
+import { type TimelineControls, TimelineFrame } from "../thread/Timeline.tsx";
+
+export function DmPage(props: { bot: Bot }): JSX.Element {
+  const inbox = useContext(InboxContext);
+  const [chat, setChat] = createSignal<Conversation>();
+  createEffect(
+    () => props.bot.id,
+    (id) => {
+      setChat(inbox?.open(id));
+      return () => inbox?.close();
+    },
+  );
+  return <Show when={chat()}>{(current) => <ConversationView bot={props.bot} chat={current()} />}</Show>;
+}
+
+function asMessage(m: ConversationMessage, tool: string): Message {
+  return {
+    id: m.id,
+    threadId: m.conversationId,
+    createdAt: m.createdAt,
+    role: m.role === "owner" ? "user" : "assistant",
+    ...(m.runId ? { turnId: m.runId } : {}),
+    parts:
+      m.role === "tool"
+        ? [{ type: "toolCall", name: m.source || tool, callId: m.id, input: {}, output: m.text, status: "done" }]
+        : [{ type: "text", text: m.text }],
+  };
+}
+
+function cardStatus(state: string) {
+  switch (state) {
+    case "pending":
+    case "approved":
+    case "denied":
+    case "expired":
+    case "cancelled":
+    case "accepted":
+    case "rejected":
+      return state;
+    default:
+      return "updated";
+  }
+}
+
+export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.Element {
+  const i18n = useI18n();
+  const state = () => props.chat.state;
+  const offline = () => !props.chat.online();
+  const messages = createMemo(() => new Map(state().messages.map((m) => [m.id, m])));
+  const runs = createMemo(() => new Map(state().runs.map((r) => [r.id, r])));
+  const requests = createMemo(
+    () =>
+      new Map(
+        state()
+          .messages.filter((m) => m.role === "owner")
+          .map((m) => [m.runId, m]),
+      ),
+  );
+  const active = createMemo(() => state().runs.filter((r) => r.state === "running" || r.state === "waiting"));
+  const queue = createMemo((): QueuedMessage[] =>
+    state().messages.flatMap((m) => {
+      if (m.role !== "owner" || !m.runId || runs().get(m.runId)?.state !== "queued") return [];
+      return [{ ...asMessage(m, ""), id: m.runId }];
+    }),
+  );
+  const rows = createMemo(() =>
+    state().messages.flatMap((m) => {
+      const run = m.runId ? runs().get(m.runId) : undefined;
+      const live = run?.state === "running" || run?.state === "waiting";
+      return buildTimeline([asMessage(m, i18n.t("bots.dm.tool"))], live ? run.id : undefined);
+    }),
+  );
+  let input: HTMLTextAreaElement | undefined;
+  let controls: TimelineControls | undefined;
+  const direct = (target?: Target) => {
+    props.chat.direct(target);
+    input?.focus();
+  };
+  const submit = async () => {
+    if (await props.chat.send()) controls?.jumpToEnd();
+  };
+  const prompt = () => i18n.t("bots.dm.prompt", { name: props.bot.name });
+  const excerpt = (text: string) => text.slice(0, 90);
+  const runLabel = (id: string) => excerpt(requests().get(id)?.text ?? id);
+  return (
+    <>
+      <Switch>
+        <Match when={state().status === "loading" && !offline() && rows().length === 0}>
+          <div class="bot-empty-page" role="status">
+            <Spinner label={i18n.t("bots.dm.loading")} />
+            {i18n.t("bots.dm.loading")}
+          </div>
+        </Match>
+        <Match when={rows().length === 0}>
+          <div class="bot-empty-page">
+            <BotFace color={props.bot.face.color} accessory={props.bot.face.accessory} size="xl" decorative />
+            <h1>{i18n.t("bots.dm.empty", { name: props.bot.name })}</h1>
+            <p class="muted small">{props.bot.description}</p>
+          </div>
+        </Match>
+        <Match when={true}>
+          <TimelineFrame
+            announcement={state().runs.some((r) => r.state === "waiting") ? i18n.t("bots.dm.waiting") : undefined}
+            count={rows().length}
+            controls={(value) => {
+              controls = value;
+            }}
+          >
+            <ol class="timeline-list" aria-busy={active().some((r) => r.state === "running") ? "true" : "false"}>
+              <For each={rows()} keyed={(item) => item.key}>
+                {(item) => {
+                  const message = () => messages().get(item().key);
+                  const run = () => runs().get(message()?.runId ?? "");
+                  const parent = () => messages().get(message()?.parentId ?? "");
+                  const waiting = () => run()?.state === "waiting" && message()?.role === "bot";
+                  const reply = () => {
+                    const m = message();
+                    if (!m) return;
+                    direct({
+                      label: excerpt(m.text),
+                      parentId: m.parentId ?? m.id,
+                      ...(waiting() && m.runId ? { replyToRunId: m.runId } : {}),
+                    });
+                  };
+                  return (
+                    <li class="tl-row">
+                      <Show when={parent()}>
+                        {(source) => (
+                          <div class="cap dm-quote">{i18n.t("bots.dm.target", { text: excerpt(source().text) })}</div>
+                        )}
+                      </Show>
+                      <Show when={message()?.untrusted}>
+                        <div class="notice warn">
+                          {i18n.t("bots.dm.external")} {message()?.source}
+                        </div>
+                      </Show>
+                      <Switch>
+                        <Match
+                          when={
+                            item().kind === "user" ? (item() as Extract<TimelineItem, { kind: "user" }>) : undefined
+                          }
+                        >
+                          {(user) => <UserMessage item={user()} />}
+                        </Match>
+                        <Match
+                          when={
+                            item().kind === "agent" ? (item() as Extract<TimelineItem, { kind: "agent" }>) : undefined
+                          }
+                        >
+                          {(agent) => (
+                            <AgentMessage
+                              item={agent()}
+                              author={props.bot.name}
+                              avatar={
+                                <BotFace
+                                  color={props.bot.face.color}
+                                  accessory={props.bot.face.accessory}
+                                  state={waiting() ? "wait" : agent().live ? "working" : "free"}
+                                  size="lg"
+                                  decorative
+                                />
+                              }
+                              model={props.bot.brain.model}
+                              waiting={waiting()}
+                              approvals={{}}
+                              cwd={undefined}
+                            />
+                          )}
+                        </Match>
+                      </Switch>
+                      <div class={["dm-line", { "notice warn": waiting() }]}>
+                        <Show when={waiting()}>
+                          <Icon name="hand-stop" />
+                          <b>{i18n.t("bots.dm.waiting")}</b>
+                        </Show>
+                        <Button
+                          size="sm"
+                          variant={waiting() ? "secondary" : "ghost"}
+                          disabled={state().sending}
+                          onClick={reply}
+                        >
+                          {i18n.t("bots.dm.reply")}
+                        </Button>
+                      </div>
+                      <Show when={message()?.role === "owner"}>
+                        <Show when={run()?.state === "interrupted"}>
+                          <MarkerLine marker="interrupted" at={message()?.createdAt ?? ""} />
+                        </Show>
+                        <Show when={run()?.state === "failed"}>
+                          <div class="notice danger">{i18n.t("bots.dm.failed")}</div>
+                        </Show>
+                        <For each={state().cards.filter((c) => c.runId === message()?.runId)}>
+                          {(card) => (
+                            <div class="card approval">
+                              <div class="card-head">
+                                <Icon name="hand-stop" />
+                                <b>
+                                  {i18n.t(card.type === "approval.changed" ? "bots.dm.approval" : "bots.dm.proposal")}
+                                </b>
+                                <span class="cap">{i18n.t(`bots.dm.${cardStatus(card.state)}`)}</span>
+                              </div>
+                            </div>
+                          )}
+                        </For>
+                      </Show>
+                    </li>
+                  );
+                }}
+              </For>
+            </ol>
+          </TimelineFrame>
+        </Match>
+      </Switch>
+      <div class="composer-wrap">
+        <div class="inner">
+          <Show when={offline()}>
+            <div role="status" class="notice warn">
+              <Icon name="alert-triangle" />
+              {i18n.t("bots.dm.offline")}
+            </div>
+          </Show>
+          <Show when={state().status === "error" && !offline()}>
+            <div role="alert" class="notice danger">
+              {i18n.t("bots.dm.loadError")}
+              <Button size="sm" variant="secondary" onClick={() => void props.chat.reload()}>
+                {i18n.t("thread.error.retry")}
+              </Button>
+            </div>
+          </Show>
+          <Show when={state().error}>
+            {(error) => (
+              <div role="alert" class="notice danger">
+                {i18n.t(`bots.dm.${error()}`)}
+              </div>
+            )}
+          </Show>
+          <Show when={active().length > 0}>
+            <div class="dm-work">
+              <span class="cap" role="status">
+                {i18n.t(
+                  active().length > 1
+                    ? "bots.dm.parallel"
+                    : active()[0]?.state === "waiting"
+                      ? "bots.dm.waiting"
+                      : "bots.dm.working",
+                )}
+              </span>
+              <For each={active()} keyed={(run) => run.id}>
+                {(run) => (
+                  <div class="dm-line">
+                    <span class="ellipsis">{runLabel(run().id)}</span>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon="player-stop"
+                      disabled={offline()}
+                      aria-label={i18n.t("bots.dm.stop", { text: runLabel(run().id) })}
+                      onClick={() => void props.chat.stop(run().id)}
+                    >
+                      {i18n.t("thread.composer.stop")}
+                    </Button>
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
+          <QueueList
+            queue={queue()}
+            paused={undefined}
+            disabled={offline()}
+            actions={{
+              remove: (id) => props.chat.stop(id),
+            }}
+          />
+          <div class="composer">
+            <Show when={state().target}>
+              {(target) => (
+                <div class="dm-line">
+                  <span class="cap ellipsis">{i18n.t("bots.dm.target", { text: target().label })}</span>
+                  <Button size="sm" variant="ghost" disabled={state().sending} onClick={() => direct()}>
+                    {i18n.t("bots.dm.cancel")}
+                  </Button>
+                </div>
+              )}
+            </Show>
+            <textarea
+              ref={(el) => {
+                input = el;
+              }}
+              class="composer-input"
+              aria-label={prompt()}
+              placeholder={prompt()}
+              maxlength={MESSAGE_TEXT_MAX_LENGTH}
+              rows={2}
+              value={state().draft}
+              readonly={state().sending}
+              onInput={(event) => props.chat.edit(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.isComposing) return;
+                if (event.key === "Escape" && state().target) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  direct();
+                }
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  if (!event.repeat) void submit();
+                }
+              }}
+            />
+            <div class="bar">
+              <span class="bar-spacer" />
+              <Button
+                icon="arrow-up"
+                loading={state().sending}
+                disabled={offline() || state().status !== "ready" || !state().draft.trim() || state().sending}
+                onClick={() => void submit()}
+              >
+                {i18n.t("thread.composer.send")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

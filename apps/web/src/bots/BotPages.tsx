@@ -1,15 +1,15 @@
 /**
  * Route pages for bot creation (`/bots/new`), edition (`/bots/:botId/edit`), and the DM route
- * placeholder (`/bots/:botId`, full conversation timeline arrives in #170).
+ * (`/bots/:botId`).
  */
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { BotFace, Button, Icon, Spinner } from "@disruptive/ui";
 import { useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Match, Show, Switch } from "solid-js";
-
 import { botPresence, useBotRoster } from "../lib/bots/index.ts";
 import { BotForm } from "./BotForm.tsx";
+import { DmPage } from "./Conversation.tsx";
 import { formatBrainLabel } from "./catalog.ts";
 
 export function botDmPath(botId: string, conversationId?: string): string {
@@ -91,8 +91,7 @@ export function EditBotPage(): JSX.Element {
   );
 }
 
-/** Placeholder DM page opened after creating/selecting a bot (full DM streaming is issue #170). */
-export function BotDmPlaceholderPage(): JSX.Element {
+export function BotDmPage(): JSX.Element {
   const i18n = useI18n();
   const navigate = useNavigate();
   const params = useParams<{ botId: string }>();
@@ -114,6 +113,9 @@ export function BotDmPlaceholderPage(): JSX.Element {
 
   return (
     <Switch>
+      <Match when={roster?.state.status === "loading" && !bot()}>
+        <Spinner label={i18n.t("bots.sidebar.loading")} />
+      </Match>
       <Match when={bot()}>
         {(current) => (
           <div class="bot-dm-page">
@@ -160,17 +162,7 @@ export function BotDmPlaceholderPage(): JSX.Element {
               </div>
             </Show>
 
-            <div class="bot-empty-page">
-              <BotFace
-                color={current().face.color}
-                accessory={current().face.accessory}
-                state={botPresence(current().status)}
-                size="xl"
-                decorative
-              />
-              <h1>{i18n.t("bots.dm.placeholderTitle", { name: current().name })}</h1>
-              <p class="muted small bot-dm-placeholder-body">{i18n.t("bots.dm.placeholderBody")}</p>
-            </div>
+            <DmPage bot={current()} />
           </div>
         )}
       </Match>

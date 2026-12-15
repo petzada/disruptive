@@ -1,0 +1,377 @@
+import type { ConversationMessage, MessageCreateRequest, RunView } from "@disruptive/contracts";
+import { createContext, createStore } from "solid-js";
+import {
+  decodeEventServerFrame,
+  EventCursor,
+  type EventEnvelope,
+} from "../../../../../packages/contracts/src/bots/events.ts";
+import { type BotsApi, generateIdempotencyKey } from "./api.ts";
+import { toBotsError } from "./native.ts";
+
+export type Target = { label: string; parentId?: string; replyToRunId?: string };
+export type Card = { type: "approval.changed" | "proposal.changed"; id: string; runId: string; state: string };
+export interface ConversationState {
+  status: "loading" | "ready" | "error";
+  messages: ConversationMessage[];
+  runs: RunView[];
+  cards: Card[];
+  draft: string;
+  target: Target | undefined;
+  sending: boolean;
+  error: "sendError" | "stopError" | undefined;
+}
+
+export function createConversation(
+  botId: string,
+  api: BotsApi,
+  online: () => boolean,
+  initial?: Partial<ConversationState>,
+) {
+  const [state, set] = createStore<ConversationState>({
+    status: "loading",
+    messages: [],
+    runs: [],
+    cards: [],
+    draft: "",
+    target: undefined,
+    sending: false,
+    error: undefined,
+    ...initial,
+  });
+  const messages = new Map<string, ConversationMessage>();
+  const runs = new Map<string, RunView>();
+  const streams = new Map<string, number>();
+  const revisions = new Map<string, number>();
+  const opening: EventEnvelope[] = [];
+  const pendingCards = new Map<string, Card>();
+  function addCard(card: Card) {
+    set((d) => {
+      d.cards = d.cards.filter((c) => c.type !== card.type || c.id !== card.id);
+      d.cards.push(card);
+    });
+  }
+  const encoder = new TextEncoder();
+  let id: string | undefined;
+  let after: string | undefined;
+  let pending: Promise<void> | undefined;
+  let again = false;
+  let reset = false;
+  let attempt: MessageCreateRequest | undefined;
+  let sending = false;
+  const stopping = new Set<string>();
+  const publish = () =>
+    set((d) => {
+      d.messages = Array.from(messages.values()).sort(
+        (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+      );
+      d.runs = Array.from(runs.values());
+    });
+
+  // A lista é crescente. Releia a última página incompleta para encontrar novas mensagens.
+  async function readHistory(full: boolean) {
+    if (!online()) return;
+    if (state.status === "error")
+      set((d) => {
+        d.status = "loading";
+      });
+    const before = new Map(revisions);
+    const conversationId = id ?? (await api.openDm(botId)).conversationId;
+    id = conversationId;
+    for (const frame of opening.splice(0)) apply(frame);
+    let cursor = full ? undefined : after;
+    const visited = new Set<string>();
+    const ids = new Set<string>();
+    for (;;) {
+      const page = await api.messages(conversationId, cursor);
+      for (const m of page.items) {
+        if (m.conversationId !== conversationId) continue;
+        streams.delete(m.id);
+        messages.set(m.id, m);
+        if (m.runId) ids.add(m.runId);
+      }
+      if (page.nextCursor === null) break;
+      if (visited.has(page.nextCursor)) throw new Error("cursor");
+      cursor = page.nextCursor;
+      visited.add(cursor);
+    }
+    after = cursor;
+    publish();
+    // Limite de concorrência ao recuperar os estados de turnos antigos.
+    const missing = Array.from(ids).filter((key) => {
+      const run = runs.get(key);
+      return !run || (full && (run.state === "queued" || run.state === "running" || run.state === "waiting"));
+    });
+    for (let start = 0; start < missing.length; start += 6) {
+      await Promise.all(
+        missing.slice(start, start + 6).map(async (key) => {
+          const revision = before.get(key);
+          try {
+            const run = await api.run(key);
+            if (run.conversationId === conversationId && run.id === key && revision === revisions.get(key))
+              runs.set(key, run);
+          } catch (cause) {
+            // A entrada pode estar persistida antes da admissão na fila.
+            if (toBotsError(cause).code !== "not_found") throw cause;
+          }
+        }),
+      );
+    }
+    for (const card of pendingCards.values()) if (runs.has(card.runId)) addCard(card);
+    pendingCards.clear();
+    for (const key of streams.keys()) {
+      const state = runs.get(messages.get(key)?.runId ?? "")?.state;
+      if (state === "failed" || state === "completed" || state === "interrupted") {
+        streams.delete(key);
+        messages.delete(key);
+      }
+    }
+    publish();
+    set((d) => {
+      d.status = "ready";
+    });
+  }
+  function reload(full = true): Promise<void> {
+    reset ||= full;
+    if (pending) {
+      again = true;
+      return pending;
+    }
+    pending = (async () => {
+      do {
+        again = false;
+        const fullRead = reset;
+        reset = false;
+        try {
+          await readHistory(fullRead);
+        } catch {
+          set((d) => {
+            d.status = "error";
+          });
+        }
+      } while (again);
+      pending = undefined;
+    })();
+    return pending;
+  }
+  function apply(event: EventEnvelope) {
+    if (event.type === "approval.changed" || event.type === "proposal.changed") {
+      const card: Card = { type: event.type, ...event.data };
+      if (runs.has(card.runId)) addCard(card);
+      else if (pending) pendingCards.set(`${card.type}:${card.id}`, card);
+      return;
+    }
+    if (!id && pending) {
+      opening.push(event);
+      return;
+    }
+    if (!id || !("conversationId" in event.data) || event.data.conversationId !== id) return;
+    if (event.type === "message.created") {
+      void reload(false);
+      return;
+    }
+    if (event.type === "run.changed" || event.type === "run.delta") {
+      const data = event.data;
+      const old = runs.get(data.runId);
+      revisions.set(data.runId, event.seq);
+      if (event.type === "run.changed") {
+        const status = event.data.state;
+        if (
+          status !== "queued" &&
+          status !== "running" &&
+          status !== "waiting" &&
+          status !== "interrupted" &&
+          status !== "completed" &&
+          status !== "failed"
+        )
+          return;
+        runs.set(data.runId, {
+          id: data.runId,
+          sessionId: data.sessionId,
+          conversationId: id,
+          state: status,
+          lastSeq: event.seq,
+        });
+        if (status === "failed")
+          for (const key of streams.keys())
+            if (messages.get(key)?.runId === data.runId) {
+              streams.delete(key);
+              messages.delete(key);
+            }
+        publish();
+        return;
+      }
+      const { messageId, offset, text, runId, sessionId } = event.data;
+      const current = messages.get(messageId);
+      if (current && !streams.has(messageId)) return;
+      const length = streams.get(messageId) ?? 0;
+      if (offset !== length) return;
+      streams.set(messageId, length + encoder.encode(text).length);
+      const next: ConversationMessage = {
+        id: messageId,
+        conversationId: id,
+        role: "bot",
+        runId,
+        createdAt: current?.createdAt ?? event.at,
+        text: (current?.text ?? "") + text,
+      };
+      messages.set(messageId, next);
+      if (!old) runs.set(runId, { id: runId, sessionId, conversationId: id, state: "running", lastSeq: event.seq });
+      // O texto cresce sem alterar a posição da linha na conversa.
+      if (current) {
+        set((d) => {
+          const index = d.messages.findIndex((m) => m.id === messageId);
+          if (index >= 0) d.messages[index] = next;
+        });
+      } else publish();
+    }
+  }
+  async function send() {
+    const text = state.draft.trim();
+    if (!online() || !id || !text || sending || state.status !== "ready") return false;
+    const target = state.target;
+    if (
+      !attempt ||
+      attempt.text !== text ||
+      attempt.parentId !== target?.parentId ||
+      attempt.replyToRunId !== target?.replyToRunId
+    ) {
+      attempt = {
+        text,
+        clientMessageId: generateIdempotencyKey(),
+        ...(target?.parentId ? { parentId: target.parentId } : {}),
+        ...(target?.replyToRunId ? { replyToRunId: target.replyToRunId } : {}),
+      };
+    }
+    sending = true;
+    set((d) => {
+      d.sending = true;
+      d.error = undefined;
+    });
+    try {
+      const accepted = await api.send(id, attempt);
+      if (!messages.has(accepted.messageId))
+        messages.set(accepted.messageId, {
+          id: accepted.messageId,
+          conversationId: id,
+          role: "owner",
+          text,
+          createdAt: new Date().toISOString(),
+          runId: accepted.runId,
+          ...(attempt.parentId ? { parentId: attempt.parentId } : {}),
+        });
+      attempt = undefined;
+      publish();
+      set((d) => {
+        d.draft = "";
+        d.target = undefined;
+      });
+      void reload(false);
+      return true;
+    } catch {
+      set((d) => {
+        d.error = "sendError";
+      });
+      return false;
+    } finally {
+      sending = false;
+      set((d) => {
+        d.sending = false;
+      });
+    }
+  }
+  async function stop(key: string) {
+    if (!online() || stopping.has(key)) return false;
+    stopping.add(key);
+    set((d) => {
+      d.error = undefined;
+    });
+    try {
+      const result = await api.interrupt(key);
+      return result.runId === key;
+    } catch {
+      set((d) => {
+        d.error = "stopError";
+      });
+      return false;
+    } finally {
+      stopping.delete(key);
+    }
+  }
+  return {
+    state,
+    online,
+    send,
+    stop,
+    reload,
+    apply,
+    conversationId: () => id,
+    edit: (text: string) =>
+      set((d) => {
+        d.draft = text;
+      }),
+    direct: (target?: Target) =>
+      set((d) => {
+        if (!d.sending) d.target = target;
+      }),
+  };
+}
+export type Conversation = ReturnType<typeof createConversation>;
+
+export function createInbox(api: BotsApi, online: () => boolean, notify: (botId: string | undefined) => void) {
+  const chats = new Map<string, Conversation>();
+  let cursor = new EventCursor();
+  let active: string | undefined;
+  const reload = () => {
+    if (active) void chats.get(active)?.reload();
+  };
+  function open(botId: string) {
+    let chat = chats.get(botId);
+    if (!chat) {
+      chat = createConversation(botId, api, online);
+      chats.set(botId, chat);
+    }
+    active = botId;
+    void chat.reload();
+    return chat;
+  }
+  function receive(raw: unknown) {
+    let frame: ReturnType<typeof decodeEventServerFrame>;
+    try {
+      frame = decodeEventServerFrame(raw);
+    } catch {
+      return;
+    }
+    const step = cursor.step(frame);
+    if (step.kind === "duplicate") return;
+    if (step.kind === "resync") {
+      reload();
+      return;
+    }
+    if (step.kind === "gap") {
+      cursor = new EventCursor(frame.type === "resync.required" ? frame.data.throughSeq : frame.seq);
+      reload();
+    }
+    if (frame.type === "resync.required") return;
+    // A ponte publica sessionId na resposta do bot, e só runId na entrada do dono.
+    if (frame.type === "message.created" && frame.data.sessionId) {
+      const conversation = frame.data.conversationId;
+      const bot = Array.from(chats).find(([, chat]) => chat.conversationId() === conversation)?.[0];
+      if (!bot || bot !== active || !document.hasFocus() || document.hidden) notify(bot);
+    }
+    for (const chat of chats.values()) chat.apply(frame);
+  }
+  return {
+    open,
+    receive,
+    reload,
+    close: () => {
+      active = undefined;
+    },
+    clear: () => {
+      active = undefined;
+      chats.clear();
+      cursor = new EventCursor();
+    },
+  };
+}
+export const InboxContext = createContext<ReturnType<typeof createInbox>>();

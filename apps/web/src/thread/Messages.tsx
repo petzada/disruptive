@@ -347,6 +347,8 @@ export function CompactedMarker(props: { readonly compaction: Compaction; readon
 }
 
 export interface AgentMessageProps {
+  readonly author?: string;
+  readonly avatar?: JSX.Element;
   readonly item: AgentItem;
   readonly approvals: Readonly<Record<string, Approval>>;
   /** The thread waits for an answer (approval pending). */
@@ -393,10 +395,18 @@ export function AgentMessage(props: AgentMessageProps): JSX.Element {
   const time = () => i18n.format.time(new Date(props.item.message.createdAt));
   const presence = () => (props.item.live ? (props.waiting ? "wait" : "working") : undefined);
   return (
-    <article class="msg msg-agent" aria-label={i18n.t("thread.agentName")}>
+    <article class="msg msg-agent" aria-label={props.author ?? i18n.t("thread.agentName")}>
       <div class="who">
-        <Avatar kind="agent" size="lg" icon="sparkles" label={i18n.t("thread.agentName")} presence={presence()} />
-        <b class="who-name">{i18n.t("thread.agentName")}</b>
+        {props.avatar ?? (
+          <Avatar
+            kind="agent"
+            size="lg"
+            icon="sparkles"
+            label={props.author ?? i18n.t("thread.agentName")}
+            presence={presence()}
+          />
+        )}
+        <b class="who-name">{props.author ?? i18n.t("thread.agentName")}</b>
         <Switch fallback={<span class="cap">{i18n.t("thread.who.meta", { model: model(), time: time() })}</span>}>
           <Match when={props.item.live && props.waiting}>
             <span class="cap wait">{i18n.t("thread.who.waiting")}</span>

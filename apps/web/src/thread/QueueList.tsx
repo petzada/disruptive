@@ -13,6 +13,7 @@ import { createSignal, For, Show } from "solid-js";
 import { editedParts, partsPreview, partsToDraft } from "../lib/composer/draft.ts";
 
 export interface QueueActions {
+  readonly removeOnly?: boolean;
   readonly edit: (queuedId: string, parts: ReadonlyArray<Part>) => Promise<boolean>;
   readonly remove: (queuedId: string) => Promise<boolean>;
   readonly sendNow: (queuedId: string) => Promise<boolean>;
@@ -26,7 +27,7 @@ export interface QueueListProps {
   readonly disabled?: boolean | undefined;
   /** The agent takes messages in the middle of the turn. Default true (Claude Code does). */
   readonly canSteer?: boolean | undefined;
-  readonly actions: QueueActions;
+  readonly actions: QueueActions | Pick<QueueActions, "remove">;
 }
 
 const PAUSE_KEYS: Record<QueuePauseReason, TranslationKey> = {
@@ -40,6 +41,7 @@ export function QueueList(props: QueueListProps): JSX.Element {
   const i18n = useI18n();
   const [editing, setEditing] = createSignal<string | undefined>(undefined);
   const [busyId, setBusyId] = createSignal<string | undefined>(undefined);
+  const full = () => ("edit" in props.actions ? props.actions : undefined);
   const steer = () => props.canSteer !== false;
   const preview = (parts: ReadonlyArray<Part>) =>
     partsPreview(parts, (count) => i18n.t("thread.queue.images", { count }));
@@ -61,7 +63,7 @@ export function QueueList(props: QueueListProps): JSX.Element {
       if (await act(item.id, () => props.actions.remove(item.id))) setEditing(undefined);
       return;
     }
-    if (await act(item.id, () => props.actions.edit(item.id, parts))) setEditing(undefined);
+    if (await act(item.id, () => full()?.edit(item.id, parts) ?? Promise.resolve(false))) setEditing(undefined);
   };
 
   return (
@@ -74,29 +76,31 @@ export function QueueList(props: QueueListProps): JSX.Element {
               ? i18n.t("thread.queue.title", { count: props.queue.length })
               : i18n.t(PAUSE_KEYS[props.paused])}
           </span>
-          <Show
-            when={props.paused !== undefined}
-            fallback={
-              <IconButton
-                variant="ghost"
-                size="sm"
-                icon="player-pause"
-                label={i18n.t("thread.queue.pause")}
-                disabled={props.disabled === true || busyId() !== undefined}
-                onClick={() => void act("pause", props.actions.pause)}
-              />
-            }
-          >
-            <Button
-              variant="secondary"
-              size="sm"
-              icon="player-play"
-              disabled={props.disabled === true}
-              loading={busyId() === "resume"}
-              onClick={() => void act("resume", props.actions.resume)}
+          <Show when={full()}>
+            <Show
+              when={props.paused !== undefined}
+              fallback={
+                <IconButton
+                  variant="ghost"
+                  size="sm"
+                  icon="player-pause"
+                  label={i18n.t("thread.queue.pause")}
+                  disabled={props.disabled === true || busyId() !== undefined}
+                  onClick={() => void act("pause", () => full()?.pause() ?? Promise.resolve(false))}
+                />
+              }
             >
-              {i18n.t("thread.queue.resume")}
-            </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="player-play"
+                disabled={props.disabled === true}
+                loading={busyId() === "resume"}
+                onClick={() => void act("resume", () => full()?.resume() ?? Promise.resolve(false))}
+              >
+                {i18n.t("thread.queue.resume")}
+              </Button>
+            </Show>
           </Show>
         </div>
         <ol class="queue-items">
@@ -111,25 +115,27 @@ export function QueueList(props: QueueListProps): JSX.Element {
                       <span class="queued-text" title={preview(item.parts)}>
                         {preview(item.parts)}
                       </span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        icon="bolt"
-                        title={steer() ? i18n.t("thread.queue.sendNowHint") : i18n.t("thread.queue.cannotSteer")}
-                        disabled={props.disabled === true || !steer() || busyId() !== undefined}
-                        loading={busyId() === item.id}
-                        onClick={() => void act(item.id, () => props.actions.sendNow(item.id))}
-                      >
-                        {i18n.t("thread.queue.sendNow")}
-                      </Button>
-                      <IconButton
-                        variant="ghost"
-                        size="sm"
-                        icon="pencil"
-                        label={i18n.t("thread.queue.edit")}
-                        disabled={props.disabled === true || busyId() !== undefined}
-                        onClick={() => setEditing(item.id)}
-                      />
+                      <Show when={full()}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon="bolt"
+                          title={steer() ? i18n.t("thread.queue.sendNowHint") : i18n.t("thread.queue.cannotSteer")}
+                          disabled={props.disabled === true || !steer() || busyId() !== undefined}
+                          loading={busyId() === item.id}
+                          onClick={() => void act(item.id, () => full()?.sendNow(item.id) ?? Promise.resolve(false))}
+                        >
+                          {i18n.t("thread.queue.sendNow")}
+                        </Button>
+                        <IconButton
+                          variant="ghost"
+                          size="sm"
+                          icon="pencil"
+                          label={i18n.t("thread.queue.edit")}
+                          disabled={props.disabled === true || busyId() !== undefined}
+                          onClick={() => setEditing(item.id)}
+                        />
+                      </Show>
                       <IconButton
                         variant="ghost"
                         size="sm"

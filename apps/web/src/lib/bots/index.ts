@@ -1,7 +1,9 @@
+import { useI18n } from "@disruptive/i18n";
 import type { Element as SolidElement } from "solid-js";
 import { createComponent, createEffect, onCleanup, onSettled } from "solid-js";
-
+import { systemNotify } from "../context/notify.ts";
 import { type BotsApi, createBotsApi, vpsConnectionState } from "./api.ts";
+import { createInbox, InboxContext } from "./conversation.ts";
 import { type BotsNative, desktopBots } from "./native.ts";
 import { type BotRosterController, BotRosterProvider, createBotRosterController } from "./roster.ts";
 import { BotsContext, type BotsController, createBotsController } from "./store.ts";
@@ -62,11 +64,30 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
       initialConnection: vpsConnectionState(controller.state.link, controller.state.status === "paired"),
     });
 
+  const i18n = useI18n();
+  const inbox =
+    api &&
+    createInbox(
+      api,
+      () => controller.state.status === "paired" && controller.state.link.state === "online",
+      (botId) => {
+        systemNotify({
+          title: (botId && roster.byId(botId)?.name) || i18n.t("bots.dm.notification"),
+          body: i18n.t("bots.dm.newMessage"),
+        });
+      },
+    );
+  createEffect(
+    () => controller.state.deviceId,
+    (device) => {
+      if (!device) inbox?.clear();
+    },
+  );
   createEffect(
     () => vpsConnectionState(controller.state.link, controller.state.status === "paired"),
     (next) => {
-      if (props.roster !== undefined) return;
-      roster.setConnection(next);
+      if (props.roster === undefined) roster.setConnection(next);
+      if (next === "connected") inbox?.reload();
     },
   );
 
@@ -76,7 +97,10 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
       void roster.load();
     }
   });
-  const unsubEvent = native?.onEvent((frame) => roster.applyEvent(frame));
+  const unsubEvent = native?.onEvent((frame) => {
+    roster.applyEvent(frame);
+    inbox?.receive(frame);
+  });
   onCleanup(() => {
     unsubEvent?.();
     controller.dispose();
@@ -87,7 +111,14 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
       return createComponent(BotRosterProvider, {
         controller: roster,
         get children() {
-          return props.children;
+          return inbox === undefined
+            ? props.children
+            : createComponent(InboxContext, {
+                value: inbox,
+                get children() {
+                  return props.children;
+                },
+              });
         },
       });
     },

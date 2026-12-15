@@ -403,9 +403,43 @@
   font-weight: var(--weight-strong);
 }
 
-.bot-dm-placeholder-body {
-  margin: 0;
-  max-width: 440px;
+.dm-line {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+.dm-work {
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-fill-1);
+  border-radius: var(--radius-md);
+}
+.dm-quote {
+  border-inline-start: 2px solid var(--color-border);
+  padding-inline-start: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.bot-dm-page .queue-items {
+  max-height: 20vh;
+  overflow-y: auto;
+}
+.bot-dm-page .inner > .notice,
+.dm-work,
+.dm-quote {
+  margin-bottom: var(--space-2);
+}
+.bot-dm-page .scroll:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: calc(-1 * var(--space-1));
+}
+.bot-dm-page .composer:focus-within {
+  outline: 2px solid var(--color-focus);
+}
+.bot-dm-page .msg-user + .dm-line {
+  justify-content: flex-end;
+}
+.bot-dm-page .tl-row {
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 900px) {
