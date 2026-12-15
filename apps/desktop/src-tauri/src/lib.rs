@@ -80,6 +80,7 @@ pub fn run() -> i32 {
             bots::commands::bots_revoke,
             bots::commands::bots_unpair,
             bots::commands::bots_connect,
+            bots::commands::bots_api,
             updater::updater_enabled,
             updater_private::updater_private,
             updater_private::updater_check,

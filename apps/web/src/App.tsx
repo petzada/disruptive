@@ -1,6 +1,7 @@
 import { createRouter, hashHistory } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 
+import { BotDmPlaceholderPage, EditBotPage, NewBotPage } from "./bots/BotPages.tsx";
 import { OnboardingRoot } from "./onboarding/OnboardingRoot.tsx";
 import { SettingsPage } from "./settings/SettingsPage.tsx";
 import { Home } from "./shell/Home.tsx";
@@ -20,6 +21,9 @@ export const Router = createRouter({
     { path: "/welcome/:step?", component: Home },
     { path: "/new/:projectId?", component: NewThreadPage },
     { path: "/thread/:threadId", component: ThreadPage },
+    { path: "/bots/new", component: NewBotPage },
+    { path: "/bots/:botId/edit", component: EditBotPage },
+    { path: "/bots/:botId", component: BotDmPlaceholderPage },
     { path: "*", component: Home },
   ],
   history: hashHistory(),

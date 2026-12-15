@@ -6,6 +6,7 @@ import "./shell/sidebar/sidebar.css";
 import "./shell/sidebar/add/add.css";
 import "./thread/thread.css";
 import "./issues/issues.css";
+import "./bots/bots.css";
 import { createI18n, I18nProvider } from "@disruptive/i18n";
 import { render } from "@solidjs/web";
 
@@ -27,6 +28,8 @@ if (import.meta.env.DEV && location.hash.startsWith("#/dev/gallery")) {
   void import("./dev/timeline.tsx").then((page) => page.mount(root));
 } else if (import.meta.env.DEV && location.hash.startsWith("#/dev/context")) {
   void import("./dev/context.tsx").then((page) => page.mount(root));
+} else if (import.meta.env.DEV && location.hash.startsWith("#/dev/bots")) {
+  void import("./dev/bots.tsx").then((page) => page.mount(root));
 } else {
   // Before the first render, so the page never shows the wrong theme or language.
   applyInitialTheme();

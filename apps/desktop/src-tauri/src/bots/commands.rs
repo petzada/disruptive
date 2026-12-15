@@ -3,7 +3,7 @@
 use tauri::State;
 
 use super::rules::BotsError;
-use super::{BotsLink, DeviceList, LinkSnapshot, StatusView, UnpairResult};
+use super::{ApiResponse, BotsLink, DeviceList, LinkSnapshot, StatusView, UnpairResult};
 
 /// Pareamento (origem e id, sem token) e estado da ligação.
 #[tauri::command]
@@ -44,4 +44,19 @@ pub async fn bots_unpair(link: State<'_, BotsLink>) -> Result<UnpairResult, Bots
 #[tauri::command]
 pub async fn bots_connect(link: State<'_, BotsLink>) -> Result<LinkSnapshot, BotsError> {
     link.inner().clone().connect().await
+}
+
+/// Chama uma rota permitida de bots/DMs/execuções sob `/api/v1`, com o token do cofre.
+#[tauri::command]
+pub async fn bots_api(
+    link: State<'_, BotsLink>,
+    method: String,
+    path: String,
+    body: Option<serde_json::Value>,
+    idempotency_key: Option<String>,
+) -> Result<ApiResponse, BotsError> {
+    link.inner()
+        .clone()
+        .api(&method, &path, body, idempotency_key.as_deref())
+        .await
 }

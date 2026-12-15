@@ -93,6 +93,14 @@ pub struct UnpairResult {
     pub remote_revoked: bool,
 }
 
+/// Resposta JSON de uma operação autenticada pelo comando estreito `bots_api`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiResponse {
+    pub status: u16,
+    pub body: serde_json::Value,
+}
+
 /// Saída para a web: o estado da ligação ou um quadro do servidor.
 #[derive(Clone, Debug)]
 pub enum Outbound {
@@ -213,6 +221,7 @@ impl BotsLink {
                 rules::api_url(&origin_url, "/devices"),
                 None,
                 Some(body),
+                None,
             )
             .await?;
         if status != StatusCode::CREATED {
@@ -305,6 +314,52 @@ impl BotsLink {
             self.inner.start(&pairing);
         }
         Ok(self.inner.lock().link.clone())
+    }
+
+    /// Transporte estreito para as rotas de bots/DMs/execuções sob `/api/v1`.
+    /// Valida método, caminho, query e `Idempotency-Key` contra a lista fechada em `rules.rs`,
+    /// injeta o token do dispositivo do cofre e nunca devolve credenciais.
+    pub async fn api(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<serde_json::Value>,
+        idempotency_key: Option<&str>,
+    ) -> Result<ApiResponse, BotsError> {
+        let validated =
+            rules::validate_api_request(method, path, idempotency_key).ok_or(ErrorCode::InvalidInput)?;
+        if validated.method == rules::ApiMethod::Get && body.is_some() {
+            return Err(ErrorCode::InvalidInput.into());
+        }
+        let pairing = self.inner.pairing().await?.ok_or(ErrorCode::NotPaired)?;
+        let url = rules::build_api_url(&pairing.origin_url()?, &validated);
+        let reqwest_method = match validated.method {
+            rules::ApiMethod::Get => Method::GET,
+            rules::ApiMethod::Post => Method::POST,
+            rules::ApiMethod::Patch => Method::PATCH,
+        };
+        let (status, bytes) = self
+            .inner
+            .authed_request(
+                &pairing,
+                reqwest_method,
+                url,
+                body,
+                validated.idempotency_key.as_deref(),
+            )
+            .await?;
+        if !status.is_success() {
+            return Err(rules::error_from_response(status.as_u16(), &bytes));
+        }
+        let parsed = if bytes.is_empty() {
+            serde_json::Value::Null
+        } else {
+            serde_json::from_slice(&bytes).map_err(|_| BotsError::new(ErrorCode::Protocol))?
+        };
+        Ok(ApiResponse {
+            status: status.as_u16(),
+            body: parsed,
+        })
     }
 }
 
@@ -434,7 +489,20 @@ impl Inner {
         method: Method,
         url: Url,
     ) -> Result<(StatusCode, Vec<u8>), BotsError> {
-        let (status, bytes) = self.send(method, url, Some(&pairing.token), None).await?;
+        self.authed_request(pairing, method, url, None, None).await
+    }
+
+    async fn authed_request(
+        &self,
+        pairing: &Pairing,
+        method: Method,
+        url: Url,
+        body: Option<serde_json::Value>,
+        idempotency_key: Option<&str>,
+    ) -> Result<(StatusCode, Vec<u8>), BotsError> {
+        let (status, bytes) = self
+            .send(method, url, Some(&pairing.token), body, idempotency_key)
+            .await?;
         if status == StatusCode::UNAUTHORIZED {
             let same =
                 matches!(&self.lock().pairing, Some(Some(p)) if p.device_id == pairing.device_id);
@@ -451,6 +519,7 @@ impl Inner {
         url: Url,
         token: Option<&str>,
         body: Option<serde_json::Value>,
+        idempotency_key: Option<&str>,
     ) -> Result<(StatusCode, Vec<u8>), BotsError> {
         let mut request = self.http.request(method, url);
         if let Some(token) = token {
@@ -459,10 +528,20 @@ impl Inner {
             value.set_sensitive(true);
             request = request.header(AUTHORIZATION, value);
         }
+        if let Some(key) = idempotency_key {
+            let value = HeaderValue::from_str(key)
+                .map_err(|_| BotsError::new(ErrorCode::InvalidInput))?;
+            request = request.header("Idempotency-Key", value);
+        }
         if let Some(body) = body {
+            let encoded =
+                serde_json::to_vec(&body).map_err(|_| BotsError::new(ErrorCode::Protocol))?;
+            if encoded.len() > rules::MAX_API_REQUEST_BYTES {
+                return Err(ErrorCode::InvalidInput.into());
+            }
             request = request
                 .header(CONTENT_TYPE, "application/json")
-                .body(serde_json::to_vec(&body).map_err(|_| BotsError::new(ErrorCode::Protocol))?);
+                .body(encoded);
         }
         let response = request
             .send()

@@ -83,6 +83,11 @@ export const DesktopCommand = {
   botsUnpair: "bots_unpair",
   /** `{}` → `BotsLinkSnapshot`. Liga o canal de eventos se houver pareamento. Idempotente. */
   botsConnect: "bots_connect",
+  /**
+   * `{ method, path, body?, idempotencyKey? }` → `BotsApiResponse`. Chama uma rota permitida de
+   * bots/DMs/execuções sob `/api/v1`, com o token do cofre injetado no lado nativo.
+   */
+  botsApi: "bots_api",
 } as const;
 
 /** Estado da ligação com a VPS, no evento `bots-link`. */
@@ -128,6 +133,21 @@ export type BotsErrorCode =
 export interface BotsCommandError {
   code: BotsErrorCode;
   retryAfterMs?: number;
+}
+
+export type BotsApiMethod = "GET" | "POST" | "PATCH";
+
+export interface BotsApiRequest {
+  readonly method: BotsApiMethod;
+  /** Caminho sob `/api/v1` (ex.: `/bots`, `/bots/<uuid>/start`). */
+  readonly path: string;
+  readonly body?: unknown;
+  readonly idempotencyKey?: string | undefined;
+}
+
+export interface BotsApiResponse {
+  readonly status: number;
+  readonly body: unknown;
 }
 
 /** Atualização achada pelo `updater_check` (o mesmo formato do `check()` do plugin). */

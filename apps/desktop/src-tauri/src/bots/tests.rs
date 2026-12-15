@@ -222,6 +222,27 @@ async fn serve(
                     unauth
                 }
             }
+            ("GET", p) if p == "/api/v1/bots" || p.starts_with("/api/v1/bots?") => {
+                if authed {
+                    (200, r#"{"items":[],"nextCursor":null}"#.to_string())
+                } else {
+                    unauth
+                }
+            }
+            ("POST", "/api/v1/bots") => {
+                if !authed {
+                    unauth
+                } else if body.contains("Dup") {
+                    (409, r#"{"error":{"code":"conflict","requestId":"r"}}"#.to_string())
+                } else {
+                    (
+                        201,
+                        format!(
+                            r#"{{"id":"{OTHER}","name":"Tess","face":{{"color":"teal","accessory":"dish"}},"description":"","instructions":"","brain":{{"kind":"claude","model":"claude-sonnet-4-5"}},"status":"idle","conversationId":"{DEVICE}","projectId":"{DEVICE}"}}"#
+                        ),
+                    )
+                }
+            }
             _ => (
                 404,
                 r#"{"error":{"code":"not_found","requestId":"r"}}"#.to_string(),
@@ -234,6 +255,7 @@ async fn serve(
         204 => "No Content",
         302 => "Found",
         401 => "Unauthorized",
+        409 => "Conflict",
         _ => "Not Found",
     };
     let location = if status == 302 {
@@ -788,4 +810,93 @@ async fn a_gap_reconnects_from_the_last_accepted_event() {
     assert_eq!(auths.len(), 2);
     assert_eq!(auths[1]["afterSeq"], 8);
     h.emitted_has_no_token();
+}
+
+#[tokio::test]
+async fn bots_api_injects_token_forwards_json_and_blocks_outside_routes() {
+    let fake = Fake::start().await;
+    let h = paired(&fake).await;
+
+    let listed = h.link.api("GET", "/bots", None, None).await.unwrap();
+    assert_eq!(listed.status, 200);
+    assert_eq!(listed.body["items"], serde_json::json!([]));
+
+    let idem = "22222222-2222-4222-8222-222222222222";
+    let created = h
+        .link
+        .api(
+            "POST",
+            "/bots",
+            Some(serde_json::json!({ "name": "Tess" })),
+            Some(idem),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created.status, 201);
+    assert_eq!(created.body["name"], "Tess");
+
+    let conflict = h
+        .link
+        .api(
+            "POST",
+            "/bots",
+            Some(serde_json::json!({ "name": "Dup" })),
+            Some(idem),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(conflict.code, ErrorCode::Conflict);
+
+    // Rota fora da lista fechada e traversal são barrados antes de qualquer chamada HTTP.
+    let before = fake.seen().len();
+    assert_eq!(
+        h.link.api("GET", "/secrets", None, None).await.unwrap_err().code,
+        ErrorCode::InvalidInput
+    );
+    assert_eq!(
+        h.link
+            .api("GET", "/bots/../devices", None, None)
+            .await
+            .unwrap_err()
+            .code,
+        ErrorCode::InvalidInput
+    );
+    assert_eq!(fake.seen().len(), before);
+
+    // Confere que o token saiu no cabeçalho e nunca vazou em eventos.
+    let bots_seen: Vec<_> = fake
+        .seen()
+        .into_iter()
+        .filter(|s| s.path.starts_with("/api/v1/bots"))
+        .collect();
+    assert!(bots_seen
+        .iter()
+        .all(|s| s.authorization.as_deref() == Some(&format!("Bearer {TOKEN}"))));
+    h.emitted_has_no_token();
+}
+
+#[tokio::test]
+async fn bots_api_maps_unreachable_vps_to_network_error() {
+    // Porta fechada em loopback simula VPS sem resposta.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dead_origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    drop(listener);
+
+    let store = Arc::new(MemoryStore::default());
+    store
+        .save(&Pairing {
+            origin: dead_origin,
+            device_id: DEVICE.to_string(),
+            token: TOKEN.to_string(),
+        })
+        .unwrap();
+    let link = BotsLink::with_policy(
+        store,
+        Arc::new(|_| {}),
+        Policy {
+            allow_insecure_loopback: true,
+        },
+    );
+    let err = link.api("GET", "/bots", None, None).await.unwrap_err();
+    assert_eq!(err.code, ErrorCode::Network);
 }
