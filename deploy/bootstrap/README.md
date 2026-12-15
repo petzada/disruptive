@@ -35,19 +35,20 @@ Use um terminal interativo (`ssh -t`). A cópia da chave mestra, a conta do dono
    - `firecrawl.env` (0600), com `FIRECRAWL_INTERNAL_PASSWORD`, passado ao compose por `--env-file`.
    - Um volume do banco ou da fila que já existe sem a senha que o criou para tudo. Gerar outra senha trancaria os dados.
    - Segredo existente vazio ou fora do formato, URL do banco que não bate com a senha ou URL sem a senha param tudo, sem regravar nada. Todos são conferidos antes de qualquer geração.
-5. **Deploy em `/opt/disruptive`.** O `compose.yaml`, o `compose/gate.yaml` e o `ingress/gate.ts` são copiados da distribuição. Apagar ou mover o clone não derruba nada.
+5. **Deploy em `/opt/disruptive`.** O `compose.yaml`, o `compose/gate.yaml`, o `ingress/gate.ts` e o `backup/backup.sh` são copiados da distribuição. Apagar ou mover o clone não derruba nada.
 6. **Imagens.** Sem imagens publicadas, `disruptive-bots-server:<versão>` e `disruptive-runner:<versão>` são construídas desta distribuição, uma vez por versão. A versão vem de `git describe --always --dirty` (ou de `DISRUPTIVE_VERSION`). Rode de um commit limpo: com mudanças locais, a versão termina em `-dirty` e não muda com novas edições. `BOTS_SERVER_IMAGE` e `RUNNER_IMAGE` trocam por imagens publicadas.
 7. **Compose** (`docker compose up -d --wait`): bots-server, Postgres, Firecrawl e o gate. O runner fica só como imagem. As variáveis sem segredo ficam em `/etc/disruptive/compose.env` (0600).
-8. **Conta do dono** pelo `bun bootstrap-owner.js` da imagem do bots-server (M2-02):
+8. **[Backup diário](../backup/README.md)** às 04h em America/Sao_Paulo. O bootstrap ativa o timer do systemd. Configure a chave pública age e as credenciais do R2 separadamente para habilitar o envio cifrado.
+9. **Conta do dono** pelo `bun bootstrap-owner.js` da imagem do bots-server (M2-02):
    - primeiro, uma sonda sem entrada. Com dono, o comando sai com 3 antes de ler qualquer coisa, e isso é sucesso;
    - sem dono, o comando roda ligado ao terminal, que pede e-mail e senha sem eco. O instalador nunca vê esses valores;
    - sem terminal, ou com entrada cancelada, fica pendente (código 3).
-9. **Ingresso** (`deploy/ingress/ingress.sh`, #155): Serve privado na 443 e Funnel de webhooks na 8443. Tailnet sem autorização (3) ou Funnel pendente (4) viram pendência; outro código é erro.
-10. **`BOTS_WEB_ORIGIN`**: `https://` mais o nome MagicDNS do nó (`tailscale status --json`, `Self.DNSName`), em minúsculas e sem o ponto final. Fora do formato, não é usado. Quando muda, o bots-server é recriado. Sem tailnet ativa, fica vazio e o login web responde 403 até a próxima execução. O valor não é impresso.
+10. **Ingresso** (`deploy/ingress/ingress.sh`, #155): Serve privado na 443 e Funnel de webhooks na 8443. Tailnet sem autorização (3) ou Funnel pendente (4) viram pendência; outro código é erro.
+11. **`BOTS_WEB_ORIGIN`**: `https://` mais o nome MagicDNS do nó (`tailscale status --json`, `Self.DNSName`), em minúsculas e sem o ponto final. Fora do formato, não é usado. Quando muda, o bots-server é recriado. Sem tailnet ativa, fica vazio e o login web responde 403 até a próxima execução. O valor não é impresso.
 
 ## Pastas e arquivos de estado
 
-Antes de ler, gravar ou mudar permissões, o bootstrap confere `/etc/disruptive`, `secrets/`, `/opt/disruptive` e as subpastas `compose` e `ingress`, além da chave, do marcador, dos segredos, do `compose.env` e dos arquivos do deploy:
+Antes de ler, gravar ou mudar permissões, o bootstrap confere `/etc/disruptive`, `secrets/`, `/opt/disruptive` e as subpastas `compose`, `backup` e `ingress`, além da chave, do marcador, dos segredos, do `compose.env` e dos arquivos do deploy:
 
 - precisam ser do usuário que roda (root na VPS). Numa árvore de teste (`DISRUPTIVE_HOST_ROOT`), do dono da árvore;
 - link simbólico, pasta que não é pasta, arquivo que não é comum e arquivo com hardlink param tudo, sem tocar em nada;

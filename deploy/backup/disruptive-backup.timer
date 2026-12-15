@@ -1,0 +1,10 @@
+[Unit]
+Description=Backup diário do disruptive
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 America/Sao_Paulo
+Persistent=true
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
