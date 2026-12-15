@@ -1,27 +1,16 @@
-/**
- * Turns of a bot's CLI session, from the server's side (spec M2-04 §Manter sessões Claude no runner). The interface
- * the next issues build on: the queue and parallel work (#167) decide when a turn starts and in which slot, the API
- * and DMs (#168) persist messages and runs, the judges (#166) read the results, and other brains (#165) use the same
- * path with another `brain.kind`.
- *
- * - `startTurn` resolves the session of (bot, project, conversation, slot), then sends `session.start` with the stored
- *   resume id and the turn's message. The same run started again sends nothing new (the channel deduplicates by
- *   `runId` and `messageId`).
- * - Results come back as events. `done` stores the CLI's resume id for the next turn; `resume_unavailable` clears it;
- *   `lost` means the runner that held the run is gone and nothing will be replayed: the caller fails the run (or
- *   starts a new one, which resumes the session).
- * - Tools: none until M2-07. The channel denies every request.
- */
-import type { SqlExecutor } from "../db/client.ts";
+import type { SqlClient } from "../db/client.ts";
 import type { Admission, ChannelEvent, MachineChannel } from "../machine/channel.ts";
 import type { MachineLogger } from "../machine/supervisor.ts";
-import { type BrainKind, clearResume, recordDone, resolveSession, SessionError } from "./store.ts";
+import { claim, closeTurn, enqueue, queuedScopes } from "./queue.ts";
+import { type BrainKind, clearResume, recordDone, type SessionScope } from "./store.ts";
 
 export interface TurnRequest {
   readonly workspaceId: string;
   readonly botId: string;
   readonly projectId: string;
   readonly conversationId: string;
+  /** Correções e respostas indicam a execução alvo ou um slot conhecido. */
+  readonly replyToRunId?: string;
   readonly slot?: number;
   readonly runId: string;
   readonly messageId: string;
@@ -32,7 +21,14 @@ export interface TurnRequest {
 }
 
 export type TurnStart =
-  | { readonly ok: true; readonly sessionId: string; readonly resumed: boolean; readonly duplicate: boolean }
+  | {
+      readonly ok: true;
+      readonly queued?: boolean;
+      readonly runId?: string;
+      readonly sessionId: string;
+      readonly resumed: boolean;
+      readonly duplicate: boolean;
+    }
   | {
       readonly ok: false;
       readonly reason: "bot_not_in_project" | Extract<Admission, { ok: false }>["reason"];
@@ -40,29 +36,36 @@ export type TurnStart =
     };
 
 /** A channel event with the workspace of its run. */
-export type TurnEvent = ChannelEvent & { readonly workspaceId: string };
+export type TurnEvent = ChannelEvent & { readonly workspaceId: string; readonly messageId?: string };
 
-type Channel = Pick<MachineChannel, "startRun" | "message" | "interrupt" | "subscribe">;
-
-interface ActiveRun {
-  readonly workspaceId: string;
-  readonly botId: string;
-  readonly sessionId: string;
+interface ActiveRun extends SessionScope {
+  sessionId: string;
+  messageId: string;
+  startedAt: number;
+  resumed: boolean;
 }
 
+/** Um coordenador por servidor de máquinas. Só os comandos e as escritas são
+ * serializados. Os runners trabalham em paralelo enquanto o banco está livre. */
 export class SessionCoordinator {
+  private readonly waiting = new Set<string>();
   private readonly active = new Map<string, ActiveRun>();
   private readonly listeners = new Set<(event: TurnEvent) => void>();
-  private readonly log: MachineLogger;
-  private pending: Promise<unknown> = Promise.resolve();
+  private readonly limit: number;
+  private readonly now: () => number;
+  private pending: Promise<void> = Promise.resolve();
 
   constructor(
-    private readonly sql: SqlExecutor,
-    private readonly channel: Channel,
-    opts: { log?: MachineLogger } = {},
+    private readonly sql: SqlClient,
+    private readonly channel: MachineChannel,
+    private readonly opts: { log?: MachineLogger; now?: () => number; maxSessions?: number } = {},
   ) {
-    this.log = opts.log ?? (() => {});
+    this.limit = opts.maxSessions ?? 2;
+    if (!Number.isInteger(this.limit) || this.limit < 1 || this.limit > 8) throw new RangeError("maxSessions");
+    this.now = opts.now ?? Date.now;
     channel.subscribe((event) => this.onEvent(event));
+    channel.onAvailable((botId) => void this.serial(() => this.resume(botId)));
+    void this.serial(() => this.recover());
   }
 
   subscribe(listener: (event: TurnEvent) => void): () => void {
@@ -70,88 +73,194 @@ export class SessionCoordinator {
     return () => this.listeners.delete(listener);
   }
 
-  async startTurn(req: TurnRequest): Promise<TurnStart> {
-    let session: { sessionId: string; resumeId?: string };
-    try {
-      session = await resolveSession(
-        this.sql,
-        {
-          workspaceId: req.workspaceId,
-          botId: req.botId,
-          projectId: req.projectId,
-          conversationId: req.conversationId,
-          ...(req.slot !== undefined ? { slot: req.slot } : {}),
-        },
-        req.brain.kind,
-      );
-    } catch (error) {
-      if (error instanceof SessionError && error.code === "bot_not_in_project")
-        return { ok: false, reason: "bot_not_in_project" };
-      throw error;
-    }
-    const started = this.channel.startRun(req.botId, {
-      runId: req.runId,
-      sessionId: session.sessionId,
-      projectId: req.projectId,
-      instructions: req.instructions,
-      brain: req.brain,
-      ...(session.resumeId !== undefined ? { resumeId: session.resumeId } : {}),
-    });
-    if (!started.ok) return { ok: false, reason: started.reason, sessionId: session.sessionId };
-    this.active.set(req.runId, { workspaceId: req.workspaceId, botId: req.botId, sessionId: session.sessionId });
-    const sent = this.channel.message(req.botId, req.runId, session.sessionId, req.messageId, req.text);
-    if (!sent.ok) {
-      // A run without its message would only wait: stop it.
-      this.channel.interrupt(req.botId, req.runId, session.sessionId);
-      return { ok: false, reason: sent.reason, sessionId: session.sessionId };
-    }
-    return {
-      ok: true,
-      sessionId: session.sessionId,
-      resumed: session.resumeId !== undefined,
-      duplicate: started.duplicate,
-    };
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.pending.then(work);
+    this.pending = result.then(
+      () => {},
+      () => this.opts.log?.("error", "falha ao processar fila de sessões"),
+    );
+    return result;
   }
 
-  /** Idempotent. A run this coordinator does not know (finished or never started) is a no-op. */
+  settled() {
+    return this.pending;
+  }
+
+  private async recover() {
+    // O supervisor substitui as instâncias ao reiniciar. A entrega de algo já
+    // em execução é incerta e não se pode reenviar nem confiar em um ack antigo.
+    const lost = await this.sql.query<{
+      workspace_id: string;
+      bot_id: string;
+      session_id: string;
+      run_id: string;
+      message_id: string;
+    }>(
+      `UPDATE bot_turn SET state='lost',payload=NULL WHERE state='running'
+       RETURNING workspace_id,bot_id,session_id,run_id,message_id`,
+    );
+    for (const row of lost)
+      this.publish({
+        type: "lost",
+        workspaceId: row.workspace_id,
+        botId: row.bot_id,
+        sessionId: row.session_id,
+        runId: row.run_id,
+        messageId: row.message_id,
+      });
+    for (const row of await this.sql.query<{ run_id: string }>("SELECT run_id FROM bot_turn WHERE state='queued'"))
+      this.waiting.add(row.run_id);
+    await this.resume();
+  }
+
+  private async resume(botId?: string) {
+    for (const scope of await queuedScopes(this.sql, botId)) await this.drain(scope);
+  }
+
+  private canFork = (runId: string): boolean => {
+    const run = this.active.get(runId);
+    return !!run && this.now() - run.startedAt > 60_000 && this.channel.requestedTool(run.botId, runId);
+  };
+
+  startTurn(req: TurnRequest): Promise<TurnStart> {
+    return this.serial(async (): Promise<TurnStart> => {
+      if (!this.channel.available(req.botId)) return { ok: false, reason: "offline" };
+      let entry: Awaited<ReturnType<typeof enqueue>>;
+      try {
+        entry = await enqueue(this.sql, req, this.limit, this.canFork);
+      } catch (error) {
+        if ((error as { code?: string }).code === "23503") return { ok: false, reason: "bot_not_in_project" };
+        throw error;
+      }
+      if (entry.error) return { ok: false, reason: entry.error };
+      const previous = entry.existing;
+      if (previous) {
+        const runId = previous.run_id;
+        if (previous.state === "queued")
+          return { ok: true, queued: true, runId, sessionId: previous.session_id, resumed: false, duplicate: true };
+        const run = this.active.get(runId);
+        if (!run) return { ok: false, reason: "finished" };
+        return { ok: true, queued: false, runId, sessionId: run.sessionId, resumed: run.resumed, duplicate: true };
+      }
+      this.waiting.add(req.runId);
+      const { workspaceId, botId, projectId, conversationId } = req;
+      return (
+        (await this.drain({ workspaceId, botId, projectId, conversationId }, req.runId)) ?? {
+          ok: true,
+          queued: true,
+          sessionId: entry.sessionId,
+          resumed: false,
+          duplicate: false,
+          runId: req.runId,
+        }
+      );
+    });
+  }
+
+  private async drain(scope: SessionScope, requested?: string): Promise<TurnStart | undefined> {
+    let result: TurnStart | undefined;
+    const { botId, projectId } = scope;
+    while (this.channel.canStartTurn(botId)) {
+      const turn = await claim(this.sql, scope, this.limit, this.canFork);
+      if (!turn) break;
+      const { sessionId, runId, messageId, brain, instructions, resumeId } = turn;
+      if (!this.waiting.has(runId) || !this.channel.canStartTurn(botId)) {
+        await this.sql.query("UPDATE bot_turn SET state='queued' WHERE run_id=$1", [runId]);
+        break;
+      }
+      this.waiting.delete(runId);
+      const started = this.channel.startRun(botId, {
+        runId,
+        sessionId,
+        projectId,
+        brain,
+        instructions,
+        ...(resumeId !== undefined ? { resumeId } : {}),
+      });
+      const resumed = resumeId !== undefined;
+      const run = { ...scope, sessionId, messageId, startedAt: this.now(), resumed };
+      if (started.ok) this.active.set(runId, run);
+      const sent = started.ok ? this.channel.message(botId, runId, sessionId, messageId, turn.text) : started;
+      if (!sent.ok) {
+        this.active.delete(runId);
+        if (started.ok) this.channel.interrupt(botId, runId, sessionId);
+        await closeTurn(this.sql, runId, "failed");
+        this.publish({
+          type: "failed",
+          workspaceId: scope.workspaceId,
+          botId,
+          sessionId,
+          runId,
+          messageId,
+          code: sent.reason,
+        });
+        if (runId === requested) result = { ok: false, reason: sent.reason, sessionId };
+      } else if (runId === requested) result = { ok: true, queued: false, runId, sessionId, resumed, duplicate: false };
+    }
+    return result;
+  }
+
   interrupt(runId: string): Admission {
     const run = this.active.get(runId);
-    if (!run) return { ok: true, duplicate: true };
-    return this.channel.interrupt(run.botId, runId, run.sessionId);
+    if (run) return this.channel.interrupt(run.botId, runId, run.sessionId);
+    if (!this.waiting.delete(runId)) return { ok: true, duplicate: true };
+    void this.serial(async () => {
+      const [scope] = await this.sql.query<
+        SessionScope & Record<string, unknown> & { messageId: string; sessionId: string }
+      >(
+        `UPDATE bot_turn SET state='interrupted',payload=NULL WHERE run_id=$1 AND state='queued'
+         RETURNING workspace_id AS "workspaceId",bot_id AS "botId",project_id AS "projectId",conversation_id AS "conversationId",message_id AS "messageId",session_id AS "sessionId"`,
+        [runId],
+      );
+      if (scope) {
+        this.publish({
+          type: "failed",
+          code: "interrupted",
+          runId,
+          botId: scope.botId,
+          sessionId: scope.sessionId,
+          messageId: scope.messageId,
+          workspaceId: scope.workspaceId,
+        });
+        await this.drain(scope);
+      }
+    });
+    return { ok: true, duplicate: false };
   }
 
-  /** Resolves when the database writes of the events seen so far are done (tests, shutdown). */
-  settled(): Promise<void> {
-    return this.pending.then(() => undefined);
-  }
-
-  private onEvent(event: ChannelEvent): void {
+  private onEvent(event: ChannelEvent) {
     const run = this.active.get(event.runId);
     if (!run || run.botId !== event.botId || run.sessionId !== event.sessionId) return;
-    if (event.type === "done" || event.type === "failed" || event.type === "lost") this.active.delete(event.runId);
-    if (event.type === "done" && event.resumeId !== undefined) {
-      const resumeId = event.resumeId;
-      this.track(
-        recordDone(this.sql, { workspaceId: run.workspaceId, sessionId: run.sessionId, runId: event.runId, resumeId }),
-      );
+    if (event.type === "done" || event.type === "failed" || event.type === "lost") {
+      this.active.delete(event.runId);
+      void this.serial(async () => {
+        await this.sql.transaction(async (tx) => {
+          if (event.type === "done" && event.resumeId !== undefined)
+            await recordDone(tx, { ...run, runId: event.runId, resumeId: event.resumeId });
+          if (event.type === "failed" && event.code === "resume_unavailable") await clearResume(tx, run);
+          await closeTurn(
+            tx,
+            event.runId,
+            event.type === "done"
+              ? "completed"
+              : event.type === "failed" && event.code === "interrupted"
+                ? "interrupted"
+                : event.type,
+          );
+        });
+        await this.drain(run);
+      });
     }
-    if (event.type === "failed" && event.code === "resume_unavailable")
-      this.track(clearResume(this.sql, { workspaceId: run.workspaceId, sessionId: run.sessionId }));
-    for (const listener of this.listeners) {
-      try {
-        listener({ ...event, workspaceId: run.workspaceId });
-      } catch {
-        this.log("error", "turn event listener failed", { type: event.type });
-      }
-    }
+    this.publish({ ...event, workspaceId: run.workspaceId, messageId: run.messageId });
   }
 
-  /**
-   * A write after a result. If it fails the runner's journal still resumes the session on the next turn, so the
-   * conversation is not lost; the failure is logged without data.
-   */
-  private track(write: Promise<unknown>): void {
-    const guarded = write.catch(() => this.log("error", "session reference write failed"));
-    this.pending = Promise.all([this.pending, guarded]);
+  private publish(event: TurnEvent) {
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch {
+        this.opts.log?.("error", "falha no ouvinte de sessão", { type: event.type });
+      }
+    }
   }
 }
