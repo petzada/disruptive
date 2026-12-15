@@ -22,7 +22,11 @@ class FakeCoordinator {
   readonly turns: TurnRequest[] = [];
   readonly interrupts: string[] = [];
   private readonly listeners = new Set<(e: TurnEvent) => void>();
+  /** Como o coordenador real: uma run só é conhecida depois que `startTurn` a registra. */
+  private readonly active = new Set<string>();
   refuse = false;
+  /** Segura o próximo `startTurn` até a promessa resolver (a sessão ainda sendo resolvida). */
+  hold: Promise<void> | undefined;
 
   subscribe(listener: (e: TurnEvent) => void) {
     this.listeners.add(listener);
@@ -30,10 +34,16 @@ class FakeCoordinator {
   }
   async startTurn(req: TurnRequest): Promise<TurnStart> {
     this.turns.push(req);
+    const hold = this.hold;
+    this.hold = undefined;
+    if (hold) await hold;
     if (this.refuse) return { ok: false, reason: "offline" };
+    this.active.add(req.runId);
     return { ok: true, sessionId: SESSION, resumed: false, duplicate: false };
   }
+  /** Run desconhecida é no-op, como no coordenador: o canal não recebe nada. */
   interrupt(runId: string) {
+    if (!this.active.has(runId)) return { ok: true as const, duplicate: true };
     this.interrupts.push(runId);
     return { ok: true as const, duplicate: false };
   }
@@ -359,6 +369,38 @@ describe("interrupção", () => {
     expect(coordinator.turns).toHaveLength(2);
     // Interromper de novo um pedido já encerrado não faz nada.
     expect(judges.interrupt(req.requestId)).toEqual({ ok: true, duplicate: true });
+  });
+  test("interrompido enquanto a continuação inicia: a run nova recebe o interrupt e nada mais continua", async () => {
+    const { coordinator, judges, events } = setup({ continuation: () => say.continue });
+    const req = request();
+    await judges.start(req);
+    let release: () => void = () => {};
+    coordinator.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    coordinator.reply(req.runId, "continuo");
+    // Espera o `startTurn` da continuação estar em andamento.
+    for (let i = 0; i < 50 && coordinator.turns.length < 2; i++) await Bun.sleep(1);
+    const next = coordinator.turns[1]?.runId ?? "";
+    expect(next).not.toBe("");
+    expect(events.map((e) => [e.outcome, e.nextRunId])).toEqual([["continue", next]]);
+    // O coordenador ainda não conhece a run nova: este interrupt é no-op.
+    expect(judges.interrupt(req.requestId)).toEqual({ ok: true, duplicate: true });
+    expect(coordinator.interrupts).toEqual([]);
+    release();
+    await judges.settled();
+    // Assim que a run existe, o interrupt chega ao canal.
+    expect(coordinator.interrupts).toEqual([next]);
+    // A run termina (mesmo com `done` e o juiz dizendo continuar): para como interrompida, uma vez só.
+    coordinator.reply(next, "ainda continuo");
+    await judges.settled();
+    coordinator.emit({ type: "failed", workspaceId: WS, botId: BOT, runId: next, sessionId: SESSION, code: "x" });
+    await judges.settled();
+    expect(events.map((e) => [e.outcome, e.rule])).toEqual([
+      ["continue", "promise"],
+      ["stopped", "interrupted"],
+    ]);
+    expect(coordinator.turns).toHaveLength(2);
   });
 });
 

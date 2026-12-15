@@ -192,6 +192,16 @@ export class TurnJudges {
         rule: request.interrupted ? "interrupted" : "run_failed",
         wording: [],
       });
+      return;
+    }
+    // The owner stopped the request while the run was starting: the coordinator did not know the run yet, so that
+    // interrupt was a no-op. Stop it now; its `done` or `failed` ends the request as `interrupted`, once.
+    if (request.interrupted && this.requests.get(requestId) === request) {
+      const stopped = this.coordinator.interrupt(next.runId);
+      if (!stopped.ok) {
+        this.runs.delete(next.runId);
+        this.finish(request, next.runId, { outcome: "stopped", rule: "interrupted", wording: [] });
+      }
     }
   }
 
