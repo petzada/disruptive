@@ -275,6 +275,13 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
     );
     expect(existsSync(join(root, "opt/disruptive/backup/backup.sh"))).toBe(true);
     expect(existsSync(join(root, "opt/disruptive/update/update.sh"))).toBe(true);
+    expect(existsSync(join(root, "opt/disruptive/update/trigger.py"))).toBe(true);
+    expect(readFileSync(join(root, "etc/systemd/system/disruptive-trigger.socket"), "utf8")).toContain(
+      "BindToDevice=tailscale0",
+    );
+    expect(readFileSync(join(root, "etc/systemd/system/disruptive-trigger@.service"), "utf8")).toContain(
+      "ExecStart=/usr/bin/python3 -I /opt/disruptive/update/trigger.py",
+    );
     expect(readFileSync(join(root, "etc/systemd/system/disruptive-update@.service"), "utf8")).toContain(
       "ExecStart=/bin/bash /opt/disruptive/update/update.sh %i",
     );

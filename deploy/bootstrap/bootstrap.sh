@@ -158,7 +158,7 @@ bs_state_dirs() {
 }
 bs_state_files() {
   printf '%s\n' "$MASTER_KEY" "$MASTER_CONFIRMED" "$PG_FILE" "$URL_FILE" "$FIRECRAWL_ENV" "$ENV_FILE" \
-    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh" "$DEPLOY_DIR/update/update.sh"
+    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh" "$DEPLOY_DIR/update/update.sh" "$DEPLOY_DIR/update/trigger.py"
 }
 
 # Na aplicação, qualquer problema para tudo antes de ler, gravar ou mudar permissões.
@@ -426,6 +426,10 @@ bs_apply() {
   bs_ingress
   BS_STEP="origem da web"
   bs_web_origin
+  if [ -z "$ROOT" ] && [ -z "$BS_PENDING" ] && [ "${DISRUPTIVE_SKIP_INGRESS:-0}" != 1 ]; then
+    BS_STEP="entrada de atualização pela tailnet"
+    systemctl enable --now disruptive-trigger.socket
+  fi
 
   bs_finish
 }
@@ -452,6 +456,8 @@ bs_prereqs() {
     [ ! -f "$BS_DIST/deploy/ingress/gate.ts" ] || [ ! -f "$BS_DIST/deploy/backup/backup.sh" ] ||
     [ ! -f "$BS_DIST/deploy/backup/disruptive-backup.service" ] ||
     [ ! -f "$BS_DIST/deploy/update/update.sh" ] || [ ! -f "$BS_DIST/deploy/update/disruptive-update@.service" ] ||
+    [ ! -f "$BS_DIST/deploy/update/trigger.py" ] || [ ! -f "$BS_DIST/deploy/update/disruptive-trigger.socket" ] ||
+    [ ! -f "$BS_DIST/deploy/update/disruptive-trigger@.service" ] ||
     [ ! -f "$BS_DIST/deploy/backup/disruptive-backup.timer" ]; then
     bs_block "A distribuição está incompleta (deploy/)." "Rode a partir de uma cópia completa do repositório."
   fi
@@ -622,7 +628,7 @@ bs_deploy_files() {
   local src dest dir
   bs_ensure_dir "$DEPLOY_DIR" 755
   for dir in compose ingress backup update; do bs_ensure_dir "$DEPLOY_DIR/$dir" 755; done
-  for src in compose.yaml compose/gate.yaml ingress/gate.ts backup/backup.sh update/update.sh; do
+  for src in compose.yaml compose/gate.yaml ingress/gate.ts backup/backup.sh update/update.sh update/trigger.py; do
     dest="$DEPLOY_DIR/$src"
     if ! bs_validate_path "$dest" file; then
       printf '%s. Nada foi alterado.\n' "$BS_PROBLEM" >&2
@@ -643,7 +649,8 @@ bs_deploy_files() {
 bs_operation_units() {
   local units="$ROOT/etc/systemd/system" unit src
   mkdir -p "$units"
-  for src in backup/disruptive-backup.service backup/disruptive-backup.timer update/disruptive-update@.service; do
+  for src in backup/disruptive-backup.service backup/disruptive-backup.timer update/disruptive-update@.service \
+    update/disruptive-trigger.socket update/disruptive-trigger@.service; do
     unit=${src##*/}
     if ! cmp -s "$BS_DIST/deploy/$src" "$units/$unit"; then
       BS_TMP=$(mktemp "$units/.backup.XXXXXXXX")

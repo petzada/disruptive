@@ -6,6 +6,7 @@ Requires=docker.service
 [Service]
 Type=oneshot
 ExecStart=/bin/bash /opt/disruptive/update/update.sh %i
+Environment=DOCKER_CONFIG=/etc/disruptive/registry
 UMask=0077
 StateDirectory=disruptive-update
 StateDirectoryMode=0700

@@ -1,0 +1,14 @@
+[Unit]
+Description=Solicitação de atualização do disruptive
+
+[Service]
+ExecStart=/usr/bin/python3 -I /opt/disruptive/update/trigger.py
+StandardInput=socket
+StandardOutput=null
+StandardError=null
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RuntimeMaxSec=40min
