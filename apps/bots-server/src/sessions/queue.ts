@@ -76,6 +76,15 @@ export async function enqueue(sql: SqlClient, req: TurnRequest, limit: number, c
         JSON.stringify({
           directed,
           brain: { kind: req.brain.kind, model: req.brain.model },
+          ...(req.fallback !== undefined
+            ? {
+                fallback: {
+                  kind: req.fallback.kind,
+                  model: req.fallback.model,
+                  authorized: req.fallback.authorized === true,
+                },
+              }
+            : {}),
           text: req.text,
           instructions: req.instructions,
         }),
@@ -90,7 +99,7 @@ type Head = {
   run_id: string;
   message_id: string;
   slot: number;
-  payload: Pick<TurnRequest, "brain" | "text" | "instructions"> & { directed: boolean };
+  payload: Pick<TurnRequest, "brain" | "fallback" | "text" | "instructions"> & { directed: boolean };
 };
 
 export async function claim(sql: SqlClient, scope: SessionScope, limit: number, canFork: (runId: string) => boolean) {

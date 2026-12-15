@@ -32,6 +32,7 @@ export const MAX_SERVER_UNACKED = 10_000;
 export const FINISHED_RUNS_KEPT = 2_000;
 
 type Brain = Extract<ServerSessionFrame, { type: "session.start" }>["payload"]["brain"];
+type Fallback = NonNullable<Extract<ServerSessionFrame, { type: "session.start" }>["payload"]["fallback"]>;
 
 export interface StartRun {
   readonly runId: string;
@@ -39,6 +40,7 @@ export interface StartRun {
   readonly projectId: string;
   readonly instructions: string;
   readonly brain: Brain;
+  readonly fallback?: Fallback;
   readonly resumeId?: string;
 }
 
@@ -183,6 +185,7 @@ export class MachineChannel {
       projectId: run.projectId,
       instructions: run.instructions,
       brain: run.brain,
+      ...(run.fallback !== undefined ? { fallback: run.fallback } : {}),
       ...(run.resumeId !== undefined ? { resumeId: run.resumeId } : {}),
     });
     if (!admitted.ok) return admitted;

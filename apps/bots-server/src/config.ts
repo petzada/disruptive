@@ -10,6 +10,8 @@ export interface Config {
    * recusam toda requisição: o servidor nunca deduz a origem de `Host`.
    */
   webOrigin?: string;
+  /** Socket Unix local do controle de máquina (`/v1/control`), quando disponível. */
+  machineControlSocket?: string;
 }
 
 export class ConfigError extends Error {
@@ -44,11 +46,15 @@ export function loadConfig(env: Env, readFile: (path: string) => string = (p) =>
   const port = Number(env.PORT ?? "3000");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ConfigError("PORT inválida");
   const hostname = env.HOST?.trim() || "0.0.0.0";
+  const rawControlSocket = env.MACHINE_CONTROL_SOCKET?.trim();
+  const machineControlSocket = rawControlSocket && rawControlSocket.length > 0 ? rawControlSocket : undefined;
   const rawOrigin = env.BOTS_WEB_ORIGIN?.trim();
-  if (!rawOrigin) return { databaseUrl, port, hostname };
+  if (!rawOrigin) {
+    return { databaseUrl, port, hostname, ...(machineControlSocket ? { machineControlSocket } : {}) };
+  }
   const webOrigin = parseWebOrigin(rawOrigin);
   if (webOrigin === null) throw new ConfigError("BOTS_WEB_ORIGIN precisa ser https://host[:porta], sem caminho");
-  return { databaseUrl, port, hostname, webOrigin };
+  return { databaseUrl, port, hostname, webOrigin, ...(machineControlSocket ? { machineControlSocket } : {}) };
 }
 
 /** Confere a forma da URL sem nunca repetir o valor (que contém a senha) numa mensagem. */

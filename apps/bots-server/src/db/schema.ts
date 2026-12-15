@@ -17,7 +17,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// Espelho tipado das migrações 0001 a 0003. A migração em SQL é a fonte; um teste confere as colunas.
+// Espelho tipado das migrações 0001 a 0004. A migração em SQL é a fonte; um teste confere as colunas.
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -88,6 +88,7 @@ export const bot = pgTable(
     instructions: text("instructions").notNull().default(""),
     brain: jsonb("brain").$type<Brain>().notNull(),
     fallback: jsonb("fallback").$type<Brain>(),
+    fallbackAuthorized: boolean("fallback_authorized").notNull().default(false),
     status: text("status", { enum: ["starting", "idle", "busy", "waiting", "stopped", "failed"] })
       .notNull()
       .default("stopped"),
@@ -338,6 +339,89 @@ export const botTurn = pgTable(
   ],
 );
 
+// 0004 (#168): conversas (DM), mensagens, respostas em thread e chaves de idempotência.
+export const conversation = pgTable(
+  "conversation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    kind: text("kind", { enum: ["dm"] })
+      .notNull()
+      .default("dm"),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("conversation_workspace_id_id_key").on(t.workspaceId, t.id),
+    unique("conversation_dm_scope_key").on(t.workspaceId, t.botId, t.projectId),
+    foreignKey({
+      name: "conversation_bot_project_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botProject.workspaceId, botProject.botId, botProject.projectId],
+    }).onDelete("cascade"),
+    index("conversation_workspace_updated_idx").on(t.workspaceId, t.updatedAt, t.id),
+  ],
+);
+
+export const message = pgTable(
+  "message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    parentId: uuid("parent_id"),
+    role: text("role", { enum: ["owner", "bot", "tool"] }).notNull(),
+    text: text("text").notNull(),
+    clientMessageId: uuid("client_message_id"),
+    runId: uuid("run_id"),
+    source: text("source"),
+    untrusted: boolean("untrusted").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("message_workspace_conversation_id_key").on(t.workspaceId, t.conversationId, t.id),
+    foreignKey({
+      name: "message_conversation_fkey",
+      columns: [t.workspaceId, t.conversationId],
+      foreignColumns: [conversation.workspaceId, conversation.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "message_parent_fkey",
+      columns: [t.workspaceId, t.conversationId, t.parentId],
+      foreignColumns: [t.workspaceId, t.conversationId, t.id],
+    }).onDelete("cascade"),
+    uniqueIndex("message_client_dedup_idx")
+      .on(t.workspaceId, t.conversationId, t.clientMessageId)
+      .where(sql`client_message_id IS NOT NULL`),
+    index("message_conversation_order_idx").on(t.workspaceId, t.conversationId, t.createdAt, t.id),
+    index("message_parent_idx")
+      .on(t.workspaceId, t.conversationId, t.parentId, t.createdAt, t.id)
+      .where(sql`parent_id IS NOT NULL`),
+  ],
+);
+
+export const idempotencyKey = pgTable(
+  "idempotency_key",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    actorKey: text("actor_key").notNull(),
+    operation: text("operation").notNull(),
+    key: uuid("key").notNull(),
+    bodyHash: bytea("body_hash").notNull(),
+    status: smallint("status").notNull(),
+    response: jsonb("response").$type<Record<string, unknown>>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "idempotency_key_pkey", columns: [t.workspaceId, t.actorKey, t.operation, t.key] }),
+    index("idempotency_key_created_idx").on(t.createdAt),
+  ],
+);
+
 export const tables = {
   botTurn,
   workspace,
@@ -353,4 +437,7 @@ export const tables = {
   workspaceEventSeq,
   workspaceEvent,
   botSession,
+  conversation,
+  message,
+  idempotencyKey,
 };

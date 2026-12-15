@@ -25,9 +25,9 @@ Cookie HttpOnly, Secure e SameSite=Strict. Validar Origin em operações web e u
 
 ## Bots, DM e execuções · M2-03 a M2-06
 
-- Bot = {id, name, face:{color, accessory}, description, instructions, brain:{kind, model}, fallback?, status}. kind = claude | acp | api. status = starting | idle | busy | waiting | stopped | failed. Sem dados de login.
-- GET /bots, GET /bots/:id, POST /bots e PATCH /bots/:id. Criação recebe campos editáveis, edição aceita subconjunto. Servidor controla id e status. POST /bots/:id/start e /stop retornam estado desejado. POST /bots/:id/login inicia fluxo do provedor com instruções efêmeras apenas para o dono, sem persistir código em DM.
-- POST /bots/:id/dm com {projectId?} retorna {conversationId, projectId} existente ou novo. Padrão Pessoal. GET /conversations/:id/messages lista {id, conversationId, parentId?, role, text, createdAt, runId?}. role = owner | bot | tool. Dados externos carregam origem e marca untrusted.
+- Bot = {id, name, face:{color, accessory}, description, instructions, brain:{kind, model}, fallback?:{kind, model, authorized}, status}. kind = claude | acp | api. status = starting | idle | busy | waiting | stopped | failed. Sem dados de login. `fallback.authorized` é falso por padrão e só fica verdadeiro quando o dono autoriza explicitamente.
+- GET /bots, GET /bots/:id, POST /bots e PATCH /bots/:id. Criação recebe campos editáveis, abre a DM no projeto Pessoal na mesma transação e retorna 201 com o Bot mais `{conversationId, projectId}`. Edição aceita subconjunto. Nome único por workspace (até 40 caracteres); repetição retorna 409 conflict sem efeito parcial. Servidor controla id e status. POST /bots/:id/start e /stop retornam o Bot atualizado (ou 503 unavailable se o provisionador estiver fora, mantendo a configuração salva). POST /bots/:id/login inicia fluxo do provedor com instruções efêmeras apenas para o dono, sem persistir código em DM.
+- POST /bots/:id/dm com {projectId?} retorna {conversationId, projectId} existente (200) ou novo (201). Padrão Pessoal. GET /conversations/:id/messages aceita `?after=<cursor>&limit=50&parentId=` e lista {id, conversationId, parentId?, role, text, createdAt, runId?, source?, untrusted?}. role = owner | bot | tool. Dados externos carregam origem e marca untrusted.
 - POST /conversations/:id/messages com {clientMessageId, text, parentId?, replyToRunId?} retorna 202 com {messageId, runId}. Deduplicar também por conversa e clientMessageId. GET /runs/:id retorna {id, conversationId, sessionId, state, lastSeq}. POST /runs/:id/interrupt é idempotente. Estados queued → running ↔ waiting → completed | failed | interrupted. Cancelamento também vale na fila.
 - POST /messages/:id/feedback com {kind:correction|refusal, text?} retorna {id, proposalId?}. GET /proposals/:id retorna {id, botId, projectId, before, after, version, state}. POST /proposals/:id/decision recebe {version, decision:accept|reject}. Conflito exige recarga. Não há busca de memória sem escopo pelo cliente.
 
@@ -53,9 +53,9 @@ Envelope {v:1, eventId, seq, type, at, data}. seq crescente por workspace, intei
 | Tipo | data |
 |---|---|
 | bot.changed | botId, status |
-| message.created | conversationId, messageId, runId? |
-| run.changed | runId, sessionId, state |
-| run.delta | runId, messageId, offset em bytes UTF-8, text |
+| message.created | conversationId, messageId, runId?, sessionId? |
+| run.changed | conversationId, runId, sessionId, state |
+| run.delta | conversationId, runId, sessionId, messageId, offset em bytes UTF-8, text |
 | approval.changed, proposal.changed, key-request.changed | id, runId, state |
 | connection.changed | provider, state |
 | device.revoked | deviceId |

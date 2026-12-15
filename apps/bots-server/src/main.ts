@@ -1,5 +1,7 @@
 import { createApp } from "./app.ts";
 import { createPasswordHasher } from "./auth/password.ts";
+import { passiveJudgeEvaluator, TurnBridge } from "./bots/bridge.ts";
+import { unavailableProvisioner, unixControlProvisioner } from "./bots/provisioner.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { connectPostgres, createPostgresClient } from "./db/client.ts";
 import { latestMigrationId, loadMigrations, MigrationError, migrate } from "./db/migrate.ts";
@@ -7,7 +9,11 @@ import { RealtimeHub } from "./events/hub.ts";
 import { createEventSocket } from "./events/socket.ts";
 import { isDatabaseReady } from "./health.ts";
 import { errorCode, isTransient, log } from "./log.ts";
+import { MachineChannel } from "./machine/channel.ts";
+import type { MachineLogger } from "./machine/supervisor.ts";
 import { startServer } from "./server.ts";
+import { SessionCoordinator } from "./sessions/coordinator.ts";
+import { TurnJudges } from "./sessions/judges/supervisor.ts";
 import { loadWebAssets } from "./web/assets.ts";
 
 const MIGRATE_ATTEMPTS = 30;
@@ -40,13 +46,38 @@ const migrations = loadMigrations();
 const latest = latestMigrationId(migrations);
 let migrated = false;
 
+const machineLog: MachineLogger = (level, msg, fields) => {
+  if (fields === undefined) {
+    log(level, msg);
+    return;
+  }
+  const normalized: Record<string, string | number> = {};
+  for (const [k, v] of Object.entries(fields)) normalized[k] = typeof v === "boolean" ? (v ? 1 : 0) : v;
+  log(level, msg, normalized);
+};
+
 const hub = new RealtimeHub();
+const channel = new MachineChannel({ log: machineLog });
+const bridge = new TurnBridge(client, hub);
+const coordinator = new SessionCoordinator(client, channel, {
+  log: machineLog,
+  deferRecover: true,
+  onRunStarted: (run) => bridge.onRunStarted(run),
+});
+bridge.attach(coordinator);
+const judges = new TurnJudges(coordinator, passiveJudgeEvaluator, { log: machineLog });
+const provisioner =
+  config.machineControlSocket !== undefined
+    ? unixControlProvisioner(config.machineControlSocket)
+    : unavailableProvisioner;
+
 // A página do dono só existe com a origem web configurada; sem ela, o login web fica desligado.
 const web = config.webOrigin === undefined ? undefined : await loadWebAssets();
 const app = createApp({
   isReady: async () => migrated && (await isDatabaseReady(client, latest)),
   auth: { client, hasher: createPasswordHasher(), webOrigin: config.webOrigin },
   devices: { client, hub, webOrigin: config.webOrigin },
+  bots: { client, hub, webOrigin: config.webOrigin, coordinator, judges, bridge, provisioner },
   ...(web === undefined ? {} : { web }),
 });
 const events = createEventSocket({ client, hub, webOrigin: config.webOrigin });
@@ -57,7 +88,10 @@ if (config.webOrigin === undefined) log("warn", "BOTS_WEB_ORIGIN ausente: login 
 
 async function shutdown(signal: string): Promise<never> {
   log("info", "encerrando", { signal });
+  judges.dispose();
+  bridge.dispose();
   await server.stop();
+  await bridge.settled().catch(() => {});
   await client.close().catch(() => {});
   process.exit(0);
 }
@@ -68,6 +102,7 @@ for (let attempt = 1; ; attempt++) {
   try {
     const applied = await migrate(client, migrations);
     log("info", "migrações em dia", { applied: applied.length, latest });
+    await coordinator.recover();
     migrated = true;
     break;
   } catch (err) {
