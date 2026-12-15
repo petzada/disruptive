@@ -43,9 +43,21 @@ const RunState = Schema.String;
 /** `data` de cada tipo de evento da versão 1. */
 export const EventData = {
   "bot.changed": Schema.Struct({ botId: Id, status: Schema.String }),
-  "message.created": Schema.Struct({ conversationId: Id, messageId: Id, runId: Schema.optionalKey(Id) }),
-  "run.changed": Schema.Struct({ runId: Id, sessionId: Id, state: RunState }),
-  "run.delta": Schema.Struct({ runId: Id, messageId: Id, offset: Seq, text: Schema.String }),
+  "message.created": Schema.Struct({
+    conversationId: Id,
+    messageId: Id,
+    runId: Schema.optionalKey(Id),
+    sessionId: Schema.optionalKey(Id),
+  }),
+  "run.changed": Schema.Struct({ conversationId: Id, runId: Id, sessionId: Id, state: RunState }),
+  "run.delta": Schema.Struct({
+    conversationId: Id,
+    runId: Id,
+    sessionId: Id,
+    messageId: Id,
+    offset: Seq,
+    text: Schema.String,
+  }),
   "approval.changed": Schema.Struct({ id: Id, runId: Id, state: Schema.String }),
   "proposal.changed": Schema.Struct({ id: Id, runId: Id, state: Schema.String }),
   "key-request.changed": Schema.Struct({ id: Id, runId: Id, state: Schema.String }),

@@ -85,9 +85,10 @@ describe("bots-server (processo)", () => {
 
     const second = await boot();
     expect(await waitFor(async () => (await second.health()).status === 200, 30_000)).toBe(true);
-    // Rotas de dispositivos e o WebSocket de eventos estão ligados no processo (#159).
+    // Rotas de dispositivos, bots e o WebSocket de eventos estão ligados no processo (#159, #168).
     const base = second.health.url;
     expect((await fetch(`${base}/api/v1/devices`)).status).toBe(401);
+    expect((await fetch(`${base}/api/v1/bots`)).status).toBe(401);
     const ws = new WebSocket(`${base.replace("http", "ws")}/api/v1/events`);
     const closed = new Promise<number>((resolve) => ws.addEventListener("close", (e) => resolve(e.code)));
     ws.addEventListener("open", () => ws.send(JSON.stringify({ type: "auth", ticket: "A".repeat(43) })));

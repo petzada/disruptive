@@ -4,6 +4,12 @@ import type { MachineLogger } from "../machine/supervisor.ts";
 import { claim, closeTurn, enqueue, queuedScopes } from "./queue.ts";
 import { type BrainKind, clearResume, recordDone, type SessionScope } from "./store.ts";
 
+export interface TurnFallback {
+  readonly kind: BrainKind;
+  readonly model: string;
+  readonly authorized: boolean;
+}
+
 export interface TurnRequest {
   readonly workspaceId: string;
   readonly botId: string;
@@ -16,6 +22,7 @@ export interface TurnRequest {
   readonly messageId: string;
   readonly text: string;
   readonly brain: { readonly kind: BrainKind; readonly model: string };
+  readonly fallback?: TurnFallback;
   /** The fixed prefix (`buildInstructionPrefix`). */
   readonly instructions: string;
 }
@@ -35,8 +42,22 @@ export type TurnStart =
       readonly sessionId?: string;
     };
 
-/** A channel event with the workspace of its run. */
-export type TurnEvent = ChannelEvent & { readonly workspaceId: string; readonly messageId?: string };
+/** A channel event with the workspace and conversation of its run. */
+export type TurnEvent = ChannelEvent & {
+  readonly workspaceId: string;
+  readonly conversationId?: string;
+  readonly messageId?: string;
+};
+
+export interface RunStartedInfo {
+  readonly workspaceId: string;
+  readonly botId: string;
+  readonly projectId: string;
+  readonly conversationId: string;
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly messageId: string;
+}
 
 interface ActiveRun extends SessionScope {
   sessionId: string;
@@ -58,14 +79,25 @@ export class SessionCoordinator {
   constructor(
     private readonly sql: SqlClient,
     private readonly channel: MachineChannel,
-    private readonly opts: { log?: MachineLogger; now?: () => number; maxSessions?: number } = {},
+    private readonly opts: {
+      log?: MachineLogger;
+      now?: () => number;
+      maxSessions?: number;
+      deferRecover?: boolean;
+      onRunStarted?: (run: RunStartedInfo) => void;
+    } = {},
   ) {
     this.limit = opts.maxSessions ?? 2;
     if (!Number.isInteger(this.limit) || this.limit < 1 || this.limit > 8) throw new RangeError("maxSessions");
     this.now = opts.now ?? Date.now;
     channel.subscribe((event) => this.onEvent(event));
     channel.onAvailable((botId) => void this.serial(() => this.resume(botId)));
-    void this.serial(() => this.recover());
+    if (!opts.deferRecover) void this.serial(() => this.recoverRuns());
+  }
+
+  /** Recupera turnos em aberto após as migrações (usado quando `deferRecover: true`). */
+  recover(): Promise<void> {
+    return this.serial(() => this.recoverRuns());
   }
 
   subscribe(listener: (event: TurnEvent) => void): () => void {
@@ -86,24 +118,26 @@ export class SessionCoordinator {
     return this.pending;
   }
 
-  private async recover() {
+  private async recoverRuns() {
     // O supervisor substitui as instâncias ao reiniciar. A entrega de algo já
     // em execução é incerta e não se pode reenviar nem confiar em um ack antigo.
     const lost = await this.sql.query<{
       workspace_id: string;
       bot_id: string;
+      conversation_id: string;
       session_id: string;
       run_id: string;
       message_id: string;
     }>(
       `UPDATE bot_turn SET state='lost',payload=NULL WHERE state='running'
-       RETURNING workspace_id,bot_id,session_id,run_id,message_id`,
+       RETURNING workspace_id,bot_id,conversation_id,session_id,run_id,message_id`,
     );
     for (const row of lost)
       this.publish({
         type: "lost",
         workspaceId: row.workspace_id,
         botId: row.bot_id,
+        conversationId: row.conversation_id,
         sessionId: row.session_id,
         runId: row.run_id,
         messageId: row.message_id,
@@ -163,7 +197,7 @@ export class SessionCoordinator {
     while (this.channel.canStartTurn(botId)) {
       const turn = await claim(this.sql, scope, this.limit, this.canFork);
       if (!turn) break;
-      const { sessionId, runId, messageId, brain, instructions, resumeId } = turn;
+      const { sessionId, runId, messageId, brain, fallback, instructions, resumeId } = turn;
       if (!this.waiting.has(runId) || !this.channel.canStartTurn(botId)) {
         await this.sql.query("UPDATE bot_turn SET state='queued' WHERE run_id=$1", [runId]);
         break;
@@ -174,6 +208,7 @@ export class SessionCoordinator {
         sessionId,
         projectId,
         brain,
+        ...(fallback !== undefined ? { fallback } : {}),
         instructions,
         ...(resumeId !== undefined ? { resumeId } : {}),
       });
@@ -189,13 +224,29 @@ export class SessionCoordinator {
           type: "failed",
           workspaceId: scope.workspaceId,
           botId,
+          conversationId: scope.conversationId,
           sessionId,
           runId,
           messageId,
           code: sent.reason,
         });
         if (runId === requested) result = { ok: false, reason: sent.reason, sessionId };
-      } else if (runId === requested) result = { ok: true, queued: false, runId, sessionId, resumed, duplicate: false };
+      } else {
+        try {
+          this.opts.onRunStarted?.({
+            workspaceId: scope.workspaceId,
+            botId,
+            projectId,
+            conversationId: scope.conversationId,
+            runId,
+            sessionId,
+            messageId,
+          });
+        } catch {
+          this.opts.log?.("error", "falha ao notificar início de turno");
+        }
+        if (runId === requested) result = { ok: true, queued: false, runId, sessionId, resumed, duplicate: false };
+      }
     }
     return result;
   }
@@ -218,6 +269,7 @@ export class SessionCoordinator {
           code: "interrupted",
           runId,
           botId: scope.botId,
+          conversationId: scope.conversationId,
           sessionId: scope.sessionId,
           messageId: scope.messageId,
           workspaceId: scope.workspaceId,
@@ -251,7 +303,12 @@ export class SessionCoordinator {
         await this.drain(run);
       });
     }
-    this.publish({ ...event, workspaceId: run.workspaceId, messageId: run.messageId });
+    this.publish({
+      ...event,
+      workspaceId: run.workspaceId,
+      conversationId: run.conversationId,
+      messageId: run.messageId,
+    });
   }
 
   private publish(event: TurnEvent) {
