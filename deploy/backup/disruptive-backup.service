@@ -1,0 +1,9 @@
+[Unit]
+Description=Backup do Postgres do disruptive
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/bin/bash /opt/disruptive/backup/backup.sh

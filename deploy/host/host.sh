@@ -509,6 +509,15 @@ step_base_packages() {
   for pkg in ca-certificates curl gnupg ufw; do
     if ! pkg_installed "$pkg"; then missing="$missing $pkg"; fi
   done
+  # Versões do Ubuntu 24.04 (universe). Preservar atualizações de segurança mais recentes.
+  local pin version
+  for pin in age=1.1.1-1ubuntu0.24.04.3 rclone=1.60.1+dfsg-3ubuntu0.24.04.6; do
+    pkg=${pin%%=*}
+    version=$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null || true)
+    if ! pkg_installed "$pkg" || ! dpkg --compare-versions "$version" ge "${pin#*=}"; then
+      missing="$missing $pin"
+    fi
+  done
   if [ -z "$missing" ]; then
     ok "pacotes base presentes"
     return 0
