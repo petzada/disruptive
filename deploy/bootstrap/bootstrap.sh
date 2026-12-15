@@ -154,11 +154,11 @@ bs_validate_path() {
 
 # Pastas e arquivos de estado e de deploy, na ordem: pastas antes do que fica dentro delas.
 bs_state_dirs() {
-  printf '%s\n' "$CONF_DIR" "$SECRETS_DIR" "$DEPLOY_DIR" "$DEPLOY_DIR/compose" "$DEPLOY_DIR/ingress" "$DEPLOY_DIR/backup"
+  printf '%s\n' "$CONF_DIR" "$SECRETS_DIR" "$DEPLOY_DIR" "$DEPLOY_DIR/compose" "$DEPLOY_DIR/ingress" "$DEPLOY_DIR/backup" "$DEPLOY_DIR/update"
 }
 bs_state_files() {
   printf '%s\n' "$MASTER_KEY" "$MASTER_CONFIRMED" "$PG_FILE" "$URL_FILE" "$FIRECRAWL_ENV" "$ENV_FILE" \
-    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh"
+    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh" "$DEPLOY_DIR/update/update.sh"
 }
 
 # Na aplicação, qualquer problema para tudo antes de ler, gravar ou mudar permissões.
@@ -413,7 +413,7 @@ bs_apply() {
   BS_STEP="compose"
   bs_compose_up
   BS_STEP="backup diário"
-  bs_backup_timer
+  bs_operation_units
 
   bs_say ""
   bs_say "Conta do dono:"
@@ -451,6 +451,7 @@ bs_prereqs() {
   if [ ! -f "$BS_DIST/deploy/compose.yaml" ] || [ ! -f "$BS_DIST/deploy/compose/gate.yaml" ] ||
     [ ! -f "$BS_DIST/deploy/ingress/gate.ts" ] || [ ! -f "$BS_DIST/deploy/backup/backup.sh" ] ||
     [ ! -f "$BS_DIST/deploy/backup/disruptive-backup.service" ] ||
+    [ ! -f "$BS_DIST/deploy/update/update.sh" ] || [ ! -f "$BS_DIST/deploy/update/disruptive-update@.service" ] ||
     [ ! -f "$BS_DIST/deploy/backup/disruptive-backup.timer" ]; then
     bs_block "A distribuição está incompleta (deploy/)." "Rode a partir de uma cópia completa do repositório."
   fi
@@ -620,8 +621,8 @@ bs_compose_secrets() {
 bs_deploy_files() {
   local src dest dir
   bs_ensure_dir "$DEPLOY_DIR" 755
-  for dir in compose ingress backup; do bs_ensure_dir "$DEPLOY_DIR/$dir" 755; done
-  for src in compose.yaml compose/gate.yaml ingress/gate.ts backup/backup.sh; do
+  for dir in compose ingress backup update; do bs_ensure_dir "$DEPLOY_DIR/$dir" 755; done
+  for src in compose.yaml compose/gate.yaml ingress/gate.ts backup/backup.sh update/update.sh; do
     dest="$DEPLOY_DIR/$src"
     if ! bs_validate_path "$dest" file; then
       printf '%s. Nada foi alterado.\n' "$BS_PROBLEM" >&2
@@ -639,13 +640,14 @@ bs_deploy_files() {
   bs_ok "arquivos do deploy em /opt/disruptive"
 }
 
-bs_backup_timer() {
-  local units="$ROOT/etc/systemd/system" unit
+bs_operation_units() {
+  local units="$ROOT/etc/systemd/system" unit src
   mkdir -p "$units"
-  for unit in disruptive-backup.service disruptive-backup.timer; do
-    if ! cmp -s "$BS_DIST/deploy/backup/$unit" "$units/$unit"; then
+  for src in backup/disruptive-backup.service backup/disruptive-backup.timer update/disruptive-update@.service; do
+    unit=${src##*/}
+    if ! cmp -s "$BS_DIST/deploy/$src" "$units/$unit"; then
       BS_TMP=$(mktemp "$units/.backup.XXXXXXXX")
-      install -m 644 "$BS_DIST/deploy/backup/$unit" "$BS_TMP"
+      install -m 644 "$BS_DIST/deploy/$src" "$BS_TMP"
       mv -T -- "$BS_TMP" "$units/$unit"
       BS_TMP=""
     fi

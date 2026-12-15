@@ -11,6 +11,7 @@ import { isDatabaseReady } from "./health.ts";
 import { errorCode, isTransient, log } from "./log.ts";
 import { MachineChannel } from "./machine/channel.ts";
 import type { MachineLogger } from "./machine/supervisor.ts";
+import { startMaintenance } from "./maintenance.ts";
 import { startServer } from "./server.ts";
 import { SessionCoordinator } from "./sessions/coordinator.ts";
 import { TurnJudges } from "./sessions/judges/supervisor.ts";
@@ -73,8 +74,10 @@ const provisioner =
 
 // A página do dono só existe com a origem web configurada; sem ela, o login web fica desligado.
 const web = config.webOrigin === undefined ? undefined : await loadWebAssets();
+const isReady = async () => migrated && (await isDatabaseReady(client, latest));
+startMaintenance(client, isReady);
 const app = createApp({
-  isReady: async () => migrated && (await isDatabaseReady(client, latest)),
+  isReady,
   auth: { client, hasher: createPasswordHasher(), webOrigin: config.webOrigin },
   devices: { client, hub, webOrigin: config.webOrigin },
   bots: { client, hub, webOrigin: config.webOrigin, coordinator, judges, bridge, provisioner },

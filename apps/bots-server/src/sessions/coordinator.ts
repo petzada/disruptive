@@ -1,6 +1,7 @@
 import type { SqlClient } from "../db/client.ts";
 import type { Admission, ChannelEvent, MachineChannel } from "../machine/channel.ts";
 import type { MachineLogger } from "../machine/supervisor.ts";
+import { maintenance } from "../maintenance.ts";
 import { claim, closeTurn, enqueue, queuedScopes } from "./queue.ts";
 import { type BrainKind, clearResume, recordDone, type SessionScope } from "./store.ts";
 
@@ -157,6 +158,10 @@ export class SessionCoordinator {
   };
 
   startTurn(req: TurnRequest): Promise<TurnStart> {
+    return maintenance.admit(() => this.enqueueTurn(req));
+  }
+
+  private enqueueTurn(req: TurnRequest): Promise<TurnStart> {
     return this.serial(async (): Promise<TurnStart> => {
       if (!this.channel.available(req.botId)) return { ok: false, reason: "offline" };
       let entry: Awaited<ReturnType<typeof enqueue>>;
