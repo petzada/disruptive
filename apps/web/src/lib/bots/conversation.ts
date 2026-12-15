@@ -6,7 +6,7 @@ import {
   type EventEnvelope,
 } from "../../../../../packages/contracts/src/bots/events.ts";
 import { type BotsApi, generateIdempotencyKey } from "./api.ts";
-import { toBotsError } from "./native.ts";
+import { toBotsError } from "./errors.ts";
 
 export type Target = { label: string; parentId?: string; replyToRunId?: string };
 export type Card = {

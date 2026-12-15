@@ -1,9 +1,11 @@
 import solid from "@solidjs/vite-plugin";
 import { defineConfig } from "vite";
 
-// UI do disruptive (ADR 0001). O mesmo build serve o desktop (Tauri) e, a partir do M2, o PWA.
-export default defineConfig({
+// O modo pwa usa a mesma UI sem empacotar a entrada nativa do Tauri.
+export default defineConfig(({ mode }) => ({
+  base: mode === "pwa" ? "/bots/" : "/",
+  publicDir: mode === "pwa" ? "pwa" : "public",
   plugins: [solid()],
   server: { port: 5173, strictPort: true },
-  build: { target: "es2022" },
-});
+  build: { target: "es2022", outDir: mode === "pwa" ? "build/pwa" : "dist" },
+}));

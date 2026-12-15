@@ -5,6 +5,7 @@ import { createDeviceRoutes, type DeviceDeps } from "./devices/routes.ts";
 import { fail } from "./http.ts";
 import type { WebAssets } from "./web/assets.ts";
 import { createWebRoutes } from "./web/page.ts";
+import { createPwaRoutes } from "./web/pwa.ts";
 
 export interface AppDeps {
   /** Verdadeiro só depois das migrações e com o banco saudável. */
@@ -25,7 +26,8 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
 
   app.use(async (c, next) => {
     await next();
-    c.header("Cache-Control", "no-store");
+    if (!c.req.path.startsWith("/bots/assets/") || !c.res.headers.has("Cache-Control"))
+      c.header("Cache-Control", "no-store");
     c.header("X-Content-Type-Options", "nosniff");
   });
 
@@ -38,6 +40,8 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   if (deps.devices !== undefined) app.route("/api/v1", createDeviceRoutes(deps.devices));
   if (deps.bots !== undefined) app.route("/api/v1", createBotsRoutes(deps.bots));
   if (deps.web !== undefined && deps.auth !== undefined) app.route("/", createWebRoutes(deps.web));
+
+  if (deps.web && deps.auth?.webOrigin) app.route("/", createPwaRoutes(deps.auth.webOrigin));
 
   app.notFound((c) => fail(c, "not_found"));
   app.onError((_err, c) => fail(c, "unavailable"));

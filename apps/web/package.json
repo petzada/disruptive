@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "bun --bun vite --port 5173 --strictPort",
     "build": "bun --bun vite build",
+    "build:pwa": "bun --bun vite build --mode pwa && bun build-pwa.ts",
     "preview": "bun --bun vite preview --port 5173",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json"
   },
