@@ -91,12 +91,12 @@ case $NAME in
     esac
     ;;
   dpkg-query) [ -f "$S/pkg/$last" ] && printf 'install ok installed' || exit 1 ;;
-  dpkg) echo amd64 ;;
+  dpkg) if [ "$1" != --compare-versions ]; then echo amd64; fi ;;
   apt-get)
     seen=0
     for a in "$@"; do
       if [ $seen = 1 ]; then
-        case $a in -*) ;; *) mkdir -p "$S/pkg"; touch "$S/pkg/$a" ;; esac
+        case $a in -*) ;; *) mkdir -p "$S/pkg"; touch "$S/pkg/$(echo "$a" | cut -d= -f1)" ;; esac
       fi
       if [ "$a" = install ]; then seen=1; fi
     done
@@ -325,6 +325,7 @@ describe.skipIf(!BASH)("install.sh · etapa de host (simulada)", () => {
     const allow = indexOf(result.log, /^ufw allow 22\/tcp/);
     const deny = indexOf(result.log, /^ufw default deny incoming/);
     const enable = indexOf(result.log, /^ufw --force enable/);
+    expect(result.log.some((line) => /install .*age=\S+ rclone=\S+/.test(line))).toBe(true);
     const docker = indexOf(result.log, /^apt-get .*install.*docker-ce/);
     expect(allow).toBeGreaterThanOrEqual(0);
     expect(allow).toBeLessThan(deny);
@@ -481,6 +482,8 @@ describe.skipIf(!BASH)("install.sh · etapa de host (simulada)", () => {
   });
 
   slow("chave com impressão digital errada não é instalada", () => {
+    installPackage("age");
+    installPackage("rclone");
     setState("docker_fpr", "0000000000000000000000000000000000000000");
     const result = run(["--host-only"]);
     expect(result.code).not.toBe(0);

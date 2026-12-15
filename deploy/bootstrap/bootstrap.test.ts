@@ -262,7 +262,18 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
 
     // Segunda execução: nada muda, nada é construído e a conta não duplica.
     const before = snapshot(join(root, "etc"));
+    const timer = join(root, "etc/systemd/system/disruptive-backup.timer");
+    const unit = readFileSync(timer, "utf8");
+    expect(unit).toContain("OnCalendar=*-*-* 04:00:00 America/Sao_Paulo");
+    expect(unit).toContain("Persistent=true");
+    const installed = statSync(timer).mtimeMs;
     const second = run("apply");
+    expect(statSync(timer).mtimeMs).toBe(installed);
+    expect(readFileSync(timer, "utf8")).toBe(unit);
+    expect(readFileSync(join(root, "etc/systemd/system/disruptive-backup.service"), "utf8")).toContain(
+      "ExecStart=/bin/bash /opt/disruptive/backup/backup.sh",
+    );
+    expect(existsSync(join(root, "opt/disruptive/backup/backup.sh"))).toBe(true);
     expect(second.code).toBe(0);
     expect(snapshot(join(root, "etc"))).toEqual(before);
     expect(second.log.some((line) => line.startsWith("docker build"))).toBe(false);

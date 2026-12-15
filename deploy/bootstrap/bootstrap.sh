@@ -154,11 +154,11 @@ bs_validate_path() {
 
 # Pastas e arquivos de estado e de deploy, na ordem: pastas antes do que fica dentro delas.
 bs_state_dirs() {
-  printf '%s\n' "$CONF_DIR" "$SECRETS_DIR" "$DEPLOY_DIR" "$DEPLOY_DIR/compose" "$DEPLOY_DIR/ingress"
+  printf '%s\n' "$CONF_DIR" "$SECRETS_DIR" "$DEPLOY_DIR" "$DEPLOY_DIR/compose" "$DEPLOY_DIR/ingress" "$DEPLOY_DIR/backup"
 }
 bs_state_files() {
   printf '%s\n' "$MASTER_KEY" "$MASTER_CONFIRMED" "$PG_FILE" "$URL_FILE" "$FIRECRAWL_ENV" "$ENV_FILE" \
-    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$DEPLOY_DIR/ingress/gate.ts"
+    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh"
 }
 
 # Na aplicação, qualquer problema para tudo antes de ler, gravar ou mudar permissões.
@@ -412,6 +412,8 @@ bs_apply() {
   bs_say "Compose:"
   BS_STEP="compose"
   bs_compose_up
+  BS_STEP="backup diário"
+  bs_backup_timer
 
   bs_say ""
   bs_say "Conta do dono:"
@@ -447,7 +449,9 @@ bs_prereqs() {
     done
   fi
   if [ ! -f "$BS_DIST/deploy/compose.yaml" ] || [ ! -f "$BS_DIST/deploy/compose/gate.yaml" ] ||
-    [ ! -f "$BS_DIST/deploy/ingress/gate.ts" ]; then
+    [ ! -f "$BS_DIST/deploy/ingress/gate.ts" ] || [ ! -f "$BS_DIST/deploy/backup/backup.sh" ] ||
+    [ ! -f "$BS_DIST/deploy/backup/disruptive-backup.service" ] ||
+    [ ! -f "$BS_DIST/deploy/backup/disruptive-backup.timer" ]; then
     bs_block "A distribuição está incompleta (deploy/)." "Rode a partir de uma cópia completa do repositório."
   fi
   if [ "$BS_BLOCKERS" = 0 ]; then bs_ok "Docker Compose v2 e arquivos da distribuição"; fi
@@ -616,8 +620,8 @@ bs_compose_secrets() {
 bs_deploy_files() {
   local src dest dir
   bs_ensure_dir "$DEPLOY_DIR" 755
-  for dir in compose ingress; do bs_ensure_dir "$DEPLOY_DIR/$dir" 755; done
-  for src in compose.yaml compose/gate.yaml ingress/gate.ts; do
+  for dir in compose ingress backup; do bs_ensure_dir "$DEPLOY_DIR/$dir" 755; done
+  for src in compose.yaml compose/gate.yaml ingress/gate.ts backup/backup.sh; do
     dest="$DEPLOY_DIR/$src"
     if ! bs_validate_path "$dest" file; then
       printf '%s. Nada foi alterado.\n' "$BS_PROBLEM" >&2
@@ -633,6 +637,25 @@ bs_deploy_files() {
     bs_done "copiar deploy/$src para /opt/disruptive/$src"
   done
   bs_ok "arquivos do deploy em /opt/disruptive"
+}
+
+bs_backup_timer() {
+  local units="$ROOT/etc/systemd/system" unit
+  mkdir -p "$units"
+  for unit in disruptive-backup.service disruptive-backup.timer; do
+    if ! cmp -s "$BS_DIST/deploy/backup/$unit" "$units/$unit"; then
+      BS_TMP=$(mktemp "$units/.backup.XXXXXXXX")
+      install -m 644 "$BS_DIST/deploy/backup/$unit" "$BS_TMP"
+      mv -T -- "$BS_TMP" "$units/$unit"
+      BS_TMP=""
+    fi
+  done
+  # Uma árvore de teste nunca deve ativar o systemd do host.
+  if [ -z "$ROOT" ]; then
+    systemctl daemon-reload
+    systemctl enable --now disruptive-backup.timer
+  fi
+  bs_ok "backup diário às 04h em America/Sao_Paulo"
 }
 
 bs_version() {
@@ -865,6 +888,7 @@ bs_check() {
   if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
     BS_DOCKER=1
   fi
+  bs_plan "garantir o timer diário de backup às 04h em America/Sao_Paulo"
   bs_check_runtime
 
   bs_say ""
