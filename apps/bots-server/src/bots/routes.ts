@@ -580,8 +580,8 @@ export function createBotsRoutes(deps: BotsDeps): Hono<AuthEnv> {
 
     const responseBody = { messageId: persisted.messageId, runId: persisted.runId };
 
-    // Envio repetido (mesmo clientMessageId): nunca cria um segundo turno.
-    if (persisted.duplicate) {
+    // Envio repetido cujo turno já entrou na fila/executou: nunca cria um segundo turno.
+    if (persisted.duplicate && persisted.hasTurn) {
       if (idemKey !== undefined) {
         await saveIdempotency(deps.client, {
           workspaceId: device.workspaceId,
@@ -630,7 +630,7 @@ export function createBotsRoutes(deps: BotsDeps): Hono<AuthEnv> {
       conversationId,
       runId: persisted.runId,
       messageId: persisted.messageId,
-      text: rawText,
+      text: persisted.text,
       brain: persisted.scope.botBrain,
       ...(fallback !== undefined ? { fallback } : {}),
       instructions,
@@ -638,13 +638,28 @@ export function createBotsRoutes(deps: BotsDeps): Hono<AuthEnv> {
     });
 
     if (!started.ok) {
+      // Corrida: outro reenvio já concluiu o mesmo turno entre o SELECT e o startTurn.
+      if (persisted.duplicate && started.reason === "finished") {
+        if (idemKey !== undefined) {
+          await saveIdempotency(deps.client, {
+            workspaceId: device.workspaceId,
+            actorKey: device.deviceId,
+            operation,
+            key: idemKey,
+            bodyHash,
+            status: 202,
+            response: responseBody,
+          });
+        }
+        return c.json(responseBody, 202);
+      }
       if (started.reason === "offline" || started.reason === "backlog_full") return fail(c, "unavailable");
       if (started.reason === "bot_not_in_project") return fail(c, "forbidden");
       if (started.reason === "unknown_run" || started.reason === "invalid") return fail(c, "invalid_input");
       return fail(c, "conflict");
     }
 
-    if (started.queued) {
+    if (started.queued && !started.duplicate) {
       deps.bridge.recordQueued(device.workspaceId, conversationId, persisted.runId, started.sessionId);
     }
 

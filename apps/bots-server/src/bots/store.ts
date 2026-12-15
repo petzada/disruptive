@@ -452,8 +452,10 @@ export type PersistOwnerMessageResult =
   | {
       readonly ok: true;
       readonly duplicate: boolean;
+      readonly hasTurn: boolean;
       readonly messageId: string;
       readonly runId: string;
+      readonly text: string;
       readonly parentId?: string;
       readonly scope: ConversationScope;
     }
@@ -530,17 +532,25 @@ export async function persistOwnerMessage(
 
     // Deduplicação por (workspace, conversation, clientMessageId) sob lock da conversa.
     await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`msg:${input.conversationId}`]);
-    const [existing] = await tx.query<{ id: string; run_id: string | null; parent_id: string | null }>(
-      `SELECT id, run_id, parent_id FROM message
+    const [existing] = await tx.query<{ id: string; run_id: string | null; text: string; parent_id: string | null }>(
+      `SELECT id, run_id, text, parent_id FROM message
         WHERE workspace_id = $1 AND conversation_id = $2 AND client_message_id = $3`,
       [input.workspaceId, input.conversationId, input.clientMessageId],
     );
     if (existing !== undefined && existing.run_id !== null) {
+      const [turn] = await tx.query<{ run_id: string }>(
+        `SELECT run_id FROM bot_turn
+          WHERE workspace_id = $1 AND conversation_id = $2 AND (run_id = $3 OR message_id = $4)
+          LIMIT 1`,
+        [input.workspaceId, input.conversationId, existing.run_id, existing.id],
+      );
       return {
         ok: true,
         duplicate: true,
+        hasTurn: turn !== undefined,
         messageId: existing.id,
         runId: existing.run_id,
+        text: existing.text,
         ...(existing.parent_id !== null ? { parentId: existing.parent_id } : {}),
         scope,
       };
@@ -586,8 +596,10 @@ export async function persistOwnerMessage(
     return {
       ok: true,
       duplicate: false,
+      hasTurn: false,
       messageId: inserted.id,
       runId,
+      text: input.text,
       ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
       scope,
     };

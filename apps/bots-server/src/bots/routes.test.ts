@@ -448,6 +448,96 @@ describe("bots, DMs, mensagens e execuções (#168)", () => {
     }
   });
 
+  test("runner offline dá 503 sem perder mensagem nem gravar idempotência de sucesso; reenvio ao voltar cria e executa um único turno", async () => {
+    const bot = decodeBotCreated(await (await createBot({ name: "RetryOffline" })).json());
+    const clientMessageId = crypto.randomUUID();
+    const idemKey = crypto.randomUUID();
+    const send = (extraHeaders: Record<string, string> = { "Idempotency-Key": idemKey }) =>
+      app.fetch(
+        new Request(`http://interno/api/v1/conversations/${bot.conversationId}/messages`, {
+          method: "POST",
+          headers: new Headers({
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+            ...extraHeaders,
+          }),
+          body: JSON.stringify({ clientMessageId, text: "Tente quando o runner voltar" }),
+        }),
+        { remoteAddress: "192.0.2.10" },
+      );
+
+    // 1. Runner offline -> 503, mensagem persistida, nenhum turno e nenhuma idempotência gravada.
+    const first = await send();
+    expect(first.status).toBe(503);
+    expect(
+      await client.query<{ n: number }>("SELECT count(*)::int AS n FROM message WHERE conversation_id = $1", [
+        bot.conversationId,
+      ]),
+    ).toEqual([{ n: 1 }]);
+    expect(
+      await client.query<{ n: number }>("SELECT count(*)::int AS n FROM bot_turn WHERE conversation_id = $1", [
+        bot.conversationId,
+      ]),
+    ).toEqual([{ n: 0 }]);
+    expect(await client.query<{ n: number }>("SELECT count(*)::int AS n FROM idempotency_key")).toEqual([{ n: 0 }]);
+
+    // 2. Reenvio ainda offline com o mesmo clientMessageId (e mesma Idempotency-Key) -> 503 sem segundo registro.
+    const second = await send();
+    expect(second.status).toBe(503);
+    expect(
+      await client.query<{ n: number }>("SELECT count(*)::int AS n FROM message WHERE conversation_id = $1", [
+        bot.conversationId,
+      ]),
+    ).toEqual([{ n: 1 }]);
+    expect(
+      await client.query<{ n: number }>("SELECT count(*)::int AS n FROM bot_turn WHERE conversation_id = $1", [
+        bot.conversationId,
+      ]),
+    ).toEqual([{ n: 0 }]);
+
+    // 3. Runner volta -> reenvio devolve 202, cria e executa exatamente um turno.
+    const runner = attachRunner(bot.id);
+    const third = await send();
+    expect(third.status).toBe(202);
+    const accepted = decodeMessageAccepted(await third.json());
+
+    const startFrame = await waitFor(() =>
+      runner.received.find((f) => f.type === "session.start" && f.runId === accepted.runId),
+    );
+    runner.sendDelta(accepted.runId, startFrame.sessionId, 0, "Voltei!");
+    runner.sendDone(accepted.runId, startFrame.sessionId, "cli-retry");
+    await coordinator.settled();
+    await bridge.settled();
+
+    expect(
+      await client.query<{ n: number }>("SELECT count(*)::int AS n FROM bot_turn WHERE conversation_id = $1", [
+        bot.conversationId,
+      ]),
+    ).toEqual([{ n: 1 }]);
+
+    // 4. Reenvio após execução (com a mesma Idempotency-Key e também sem ela) -> 202 com o mesmo recibo, sem novo turno.
+    const fourth = await send();
+    expect(fourth.status).toBe(202);
+    expect(decodeMessageAccepted(await fourth.json())).toEqual(accepted);
+
+    const fifth = await send({});
+    expect(fifth.status).toBe(202);
+    expect(decodeMessageAccepted(await fifth.json())).toEqual(accepted);
+
+    expect(
+      await client.query<{ n: number }>("SELECT count(*)::int AS n FROM bot_turn WHERE conversation_id = $1", [
+        bot.conversationId,
+      ]),
+    ).toEqual([{ n: 1 }]);
+    const history = decodeConversationMessageList(
+      await (await call(app, "GET", `/api/v1/conversations/${bot.conversationId}/messages`, { bearer: token })).json(),
+    );
+    expect(history.items.map((m) => [m.role, m.text])).toEqual([
+      ["owner", "Tente quando o runner voltar"],
+      ["bot", "Voltei!"],
+    ]);
+  });
+
   test("histórico paginado e respostas em thread retomam após perda do WS sem duplicar mensagens", async () => {
     const bot = decodeBotCreated(await (await createBot({ name: "Duda" })).json());
     const runner = attachRunner(bot.id);
