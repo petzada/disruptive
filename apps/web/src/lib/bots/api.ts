@@ -10,11 +10,20 @@ import {
   type BotList,
   type BotPatchRequest,
   type BotStatus,
+  type ConversationMessageList,
   type DmOpened,
   decodeBot,
   decodeBotCreated,
   decodeBotList,
+  decodeConversationMessageList,
   decodeDmOpened,
+  decodeMessageAccepted,
+  decodeRunInterruptAccepted,
+  decodeRunView,
+  type MessageAccepted,
+  type MessageCreateRequest,
+  type RunInterruptAccepted,
+  type RunView,
 } from "@disruptive/contracts";
 import type {
   BotsApiRequest,
@@ -33,6 +42,10 @@ export type { Bot, BotCreated, BotCreateRequest, BotList, BotPatchRequest, BotSt
 export type BotVpsConnectionState = "connected" | "reconnecting" | "offline";
 
 export interface BotsApi {
+  readonly messages: (id: string, after?: string) => Promise<ConversationMessageList>;
+  readonly send: (id: string, input: MessageCreateRequest) => Promise<MessageAccepted>;
+  readonly run: (id: string) => Promise<RunView>;
+  readonly interrupt: (id: string) => Promise<RunInterruptAccepted>;
   readonly list: (after?: string) => Promise<BotList>;
   readonly get: (botId: string) => Promise<Bot>;
   readonly create: (input: BotCreateRequest, idempotencyKey: string) => Promise<BotCreated>;
@@ -133,6 +146,27 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
   };
 
   return {
+    messages: (id, after) =>
+      call(
+        {
+          method: "GET",
+          path: `/conversations/${encodeURIComponent(id)}/messages?limit=100${after === undefined ? "" : `&after=${encodeURIComponent(after)}`}`,
+        },
+        decodeConversationMessageList,
+      ),
+    send: (id, input) =>
+      call(
+        {
+          method: "POST",
+          path: `/conversations/${encodeURIComponent(id)}/messages`,
+          body: input,
+          idempotencyKey: input.clientMessageId,
+        },
+        decodeMessageAccepted,
+      ),
+    run: (id) => call({ method: "GET", path: `/runs/${encodeURIComponent(id)}` }, decodeRunView),
+    interrupt: (id) =>
+      call({ method: "POST", path: `/runs/${encodeURIComponent(id)}/interrupt` }, decodeRunInterruptAccepted),
     list: (after) =>
       call(
         { method: "GET", path: after === undefined ? "/bots" : `/bots?after=${encodeURIComponent(after)}` },

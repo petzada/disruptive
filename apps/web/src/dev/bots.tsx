@@ -5,12 +5,12 @@
  *
  * URL params (after the hash): `theme=light|dark|both` and `state=<name>`.
  */
-import { I18nProvider } from "@disruptive/i18n";
+import { I18nProvider, useI18n } from "@disruptive/i18n";
 import { Button } from "@disruptive/ui";
 import { type JSX, render } from "@solidjs/web";
 import { createMemo, createSignal, For } from "solid-js";
-
 import { BotForm } from "../bots/BotForm.tsx";
+import { ConversationView } from "../bots/Conversation.tsx";
 import type { BotTemplateId } from "../bots/catalog.ts";
 import {
   type Bot,
@@ -19,6 +19,7 @@ import {
   createBotRosterController,
 } from "../lib/bots/index.ts";
 import { BotsSection } from "../shell/sidebar/BotsSection.tsx";
+import { dmCases, galleryConversation } from "./dm.ts";
 
 const SAMPLE_BOTS: readonly Bot[] = [
   {
@@ -168,7 +169,10 @@ function readParams(): { theme: ThemeMode; state: string | undefined } {
   const state = query.get("state") ?? undefined;
   return {
     theme: theme === "light" || theme === "dark" ? theme : "both",
-    state: CASES.some((item) => item.name === state) ? state : undefined,
+    state:
+      state === "dm" || dmCases.some((key) => state === `dm-${key}`) || CASES.some((item) => item.name === state)
+        ? state
+        : undefined,
   };
 }
 
@@ -225,6 +229,7 @@ function CasePreview(props: { readonly item: GalleryCase }): JSX.Element {
 }
 
 function BotsGallery(): JSX.Element {
+  const i18n = useI18n();
   const params = readParams();
   const [mode, setMode] = createSignal<ThemeMode>(params.theme);
   const themes = createMemo((): readonly ("light" | "dark")[] => {
@@ -262,6 +267,20 @@ function BotsGallery(): JSX.Element {
         <For each={themes()}>
           {(theme) => (
             <div class="bg-column theme-scope" data-theme={theme}>
+              <For
+                each={dmCases.filter((key) => !params.state || params.state === "dm" || params.state === `dm-${key}`)}
+              >
+                {(key) => (
+                  <section class="bg-case">
+                    <h2 class="bg-case-title">
+                      {i18n.t("bots.dm.gallery")} · {i18n.t(`bots.dm.${key}`)}
+                    </h2>
+                    <div class="bot-dm-page bg-chat">
+                      <ConversationView bot={SAMPLE_BOTS[0] as Bot} chat={galleryConversation(key, i18n)} />
+                    </div>
+                  </section>
+                )}
+              </For>
               <For each={cases()}>{(item) => <CasePreview item={item} />}</For>
             </div>
           )}
@@ -279,6 +298,7 @@ export function mount(root: HTMLElement): void {
     .bg-modes { display: flex; gap: var(--space-2); margin-left: auto; }
     .bg-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(640px, 1fr)); }
     .bg-column { background: var(--color-canvas); color: var(--color-text); padding: var(--space-4); border-right: 1px solid var(--color-divider); }
+    .bg-chat { height: 580px; border: 1px solid var(--color-divider); border-radius: var(--radius-lg); }
     .bg-case { margin-bottom: var(--space-6); }
     .bg-case-title { font-size: var(--text-small); color: var(--color-text-muted); margin: 0 0 var(--space-2); font-weight: var(--weight-medium); }
     .bg-frame { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 540px; border: 1px solid var(--color-divider); border-radius: var(--radius-lg); overflow: hidden; background: var(--color-canvas); }
