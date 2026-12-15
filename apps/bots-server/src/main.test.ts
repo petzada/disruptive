@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { loadMigrations } from "./db/migrate.ts";
 
@@ -40,7 +41,7 @@ describe("bots-server (processo)", () => {
   let dbPort: number;
 
   beforeAll(async () => {
-    pg = await PGlite.create();
+    pg = await PGlite.create({ extensions: { vector } });
     dbPort = freePort();
     socket = new PGLiteSocketServer({ db: pg, host: "127.0.0.1", port: dbPort });
     await socket.start();

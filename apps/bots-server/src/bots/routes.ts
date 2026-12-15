@@ -13,6 +13,8 @@ import { authenticateDevice, type DeviceAuth } from "../devices/store.ts";
 import type { RealtimeHub } from "../events/hub.ts";
 import { fail } from "../http.ts";
 import { log } from "../log.ts";
+import { type Embeddings, redact } from "../memory/embeddings.ts";
+import { MemoryStore } from "../memory/store.ts";
 import type { SessionCoordinator } from "../sessions/coordinator.ts";
 import type { TurnJudges } from "../sessions/judges/supervisor.ts";
 import { buildInstructionPrefix, PrefixError } from "../sessions/prefix.ts";
@@ -49,6 +51,7 @@ const MAX_MESSAGE_LEN = 100_000;
 const BRAIN_KINDS = new Set<BrainKind>(["claude", "acp", "api"]);
 
 export interface BotsDeps {
+  embeddings?: Embeddings;
   client: SqlClient;
   hub: RealtimeHub;
   webOrigin: string | undefined;
@@ -630,10 +633,13 @@ export function createBotsRoutes(deps: BotsDeps): Hono<AuthEnv> {
       conversationId,
       runId: persisted.runId,
       messageId: persisted.messageId,
-      text: persisted.text,
+      text: await new MemoryStore(deps.client, deps.embeddings).context(
+        { workspaceId: device.workspaceId, botId: persisted.scope.botId, projectId: persisted.scope.projectId },
+        persisted.text,
+      ),
       brain: persisted.scope.botBrain,
       ...(fallback !== undefined ? { fallback } : {}),
-      instructions,
+      instructions: redact(instructions),
       ...(replyToRunId !== undefined ? { replyToRunId } : {}),
     });
 

@@ -7,6 +7,7 @@
  * stdin fecha (o processo pai terminou ou desistiu).
  */
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 
 const port = Number(process.argv[2]);
@@ -15,7 +16,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   process.exit(2);
 }
 
-const pg = await PGlite.create();
+const pg = await PGlite.create({ extensions: { vector } });
 const server = new PGLiteSocketServer({ db: pg, host: "127.0.0.1", port });
 await server.start();
 process.stdout.write("ready\n");

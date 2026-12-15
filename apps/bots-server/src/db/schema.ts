@@ -15,9 +15,10 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  vector,
 } from "drizzle-orm/pg-core";
 
-// Espelho tipado das migrações 0001 a 0004. A migração em SQL é a fonte; um teste confere as colunas.
+// Espelho tipado das migrações 0001 a 0005. A migração em SQL é a fonte; um teste confere as colunas.
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -422,7 +423,38 @@ export const idempotencyKey = pgTable(
   ],
 );
 
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+export const botMemory = pgTable(
+  "bot_memory",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id"),
+    content: text("content").notNull(),
+    external: boolean("external").notNull(),
+    document: tsvector("document").generatedAlwaysAs(sql`to_tsvector('simple', content)`).notNull(),
+    embedding: vector("embedding", { dimensions: 1024 }),
+    pending: boolean("pending").generatedAlwaysAs(sql`embedding IS NULL`).notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "memory_bot_fkey",
+      columns: [t.workspaceId, t.botId],
+      foreignColumns: [bot.workspaceId, bot.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "memory_project_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botProject.workspaceId, botProject.botId, botProject.projectId],
+    }).onDelete("cascade"),
+    index("memory_scope_idx").on(t.workspaceId, t.botId, t.projectId),
+    index("memory_document_idx").using("gin", t.document),
+  ],
+);
+
 export const tables = {
+  botMemory,
   botTurn,
   workspace,
   member,
