@@ -72,11 +72,31 @@ describe("migrações", () => {
       await withClient(undefined, async (client) => {
         const migrations = loadMigrations();
         const previous = migrations.slice(0, 6);
+        const memoria = migrations.find((m) => m.id === "0005_memoria");
+        if (!memoria) throw new Error("0005_memoria ausente");
         await migrate(client, previous);
         await client.exec("CREATE EXTENSION vector");
-        expect(await migrate(client, migrations.slice(0, 7))).toEqual(["0005_memoria"]);
+        expect(await migrate(client, [...previous, memoria])).toEqual(["0005_memoria"]);
         expect(await migrate(client, previous)).toEqual([]);
         expect(await client.query("SELECT document, embedding, pending FROM bot_memory")).toEqual([]);
+      });
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "0005_aprendizado é aditiva sobre 0005_memoria e permite rollback para a imagem anterior",
+    async () => {
+      await withClient(undefined, async (client) => {
+        const migrations = loadMigrations();
+        const beforeLearning = migrations.filter((m) => m.id !== "0005_aprendizado");
+        await migrate(client, beforeLearning);
+        expect(await migrate(client, migrations)).toEqual(["0005_aprendizado"]);
+        // Rollback para a imagem anterior (sem 0005_aprendizado) é tolerado sem erro.
+        expect(await migrate(client, beforeLearning)).toEqual([]);
+        expect(await client.query("SELECT instructions_version FROM bot")).toEqual([]);
+        expect(await client.query("SELECT id, external FROM bot_feedback")).toEqual([]);
+        expect(await client.query("SELECT id, base_version, state FROM instruction_proposal")).toEqual([]);
       });
     },
     TIMEOUT,
@@ -93,7 +113,8 @@ describe("migrações", () => {
     expect(migrations[3]?.id).toBe("0002_sessoes_bots");
     expect(migrations[4]?.id).toBe("0003_fila_bots");
     expect(migrations[5]?.id).toBe("0004_conversas_mensagens");
-    expect(migrations[6]?.id).toBe("0005_memoria");
+    expect(migrations[6]?.id).toBe("0005_aprendizado");
+    expect(migrations[7]?.id).toBe("0005_memoria");
     expect(latestMigrationId(migrations)).toBe(migrations.at(-1)?.id ?? "");
     expect(checksum("a\r\nb")).toBe(checksum("a\nb"));
   });

@@ -87,6 +87,7 @@ export const bot = pgTable(
     face: jsonb("face").$type<Face>().notNull(),
     description: text("description").notNull().default(""),
     instructions: text("instructions").notNull().default(""),
+    instructionsVersion: integer("instructions_version").notNull().default(1),
     brain: jsonb("brain").$type<Brain>().notNull(),
     fallback: jsonb("fallback").$type<Brain>(),
     fallbackAuthorized: boolean("fallback_authorized").notNull().default(false),
@@ -453,9 +454,99 @@ export const botMemory = pgTable(
   ],
 );
 
+// 0005 (#172): feedback do dono (correção/recusa) e propostas versionadas de alteração de instruções.
+export const botFeedback = pgTable(
+  "bot_feedback",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    runId: uuid("run_id"),
+    kind: text("kind", { enum: ["correction", "refusal"] }).notNull(),
+    text: text("text"),
+    external: boolean("external").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("bot_feedback_workspace_id_id_key").on(t.workspaceId, t.id),
+    foreignKey({
+      name: "bot_feedback_bot_project_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botProject.workspaceId, botProject.botId, botProject.projectId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "bot_feedback_conversation_fkey",
+      columns: [t.workspaceId, t.conversationId],
+      foreignColumns: [conversation.workspaceId, conversation.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "bot_feedback_message_fkey",
+      columns: [t.workspaceId, t.conversationId, t.messageId],
+      foreignColumns: [message.workspaceId, message.conversationId, message.id],
+    }).onDelete("cascade"),
+    index("bot_feedback_scope_idx").on(t.workspaceId, t.botId, t.projectId, t.createdAt),
+    index("bot_feedback_message_idx").on(t.workspaceId, t.messageId),
+  ],
+);
+
+export const instructionProposal = pgTable(
+  "instruction_proposal",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    runId: uuid("run_id"),
+    feedbackId: uuid("feedback_id").notNull(),
+    kind: text("kind", { enum: ["correction", "refusal"] }).notNull(),
+    beforeInstructions: text("before_instructions").notNull(),
+    afterInstructions: text("after_instructions").notNull(),
+    baseVersion: integer("base_version").notNull(),
+    state: text("state", { enum: ["pending", "accepted", "rejected", "obsolete"] })
+      .notNull()
+      .default("pending"),
+    createdAt: createdAt(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("instruction_proposal_workspace_id_id_key").on(t.workspaceId, t.id),
+    unique("instruction_proposal_feedback_key").on(t.workspaceId, t.feedbackId),
+    foreignKey({
+      name: "instruction_proposal_bot_project_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botProject.workspaceId, botProject.botId, botProject.projectId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "instruction_proposal_conversation_fkey",
+      columns: [t.workspaceId, t.conversationId],
+      foreignColumns: [conversation.workspaceId, conversation.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "instruction_proposal_message_fkey",
+      columns: [t.workspaceId, t.conversationId, t.messageId],
+      foreignColumns: [message.workspaceId, message.conversationId, message.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "instruction_proposal_feedback_fkey",
+      columns: [t.workspaceId, t.feedbackId],
+      foreignColumns: [botFeedback.workspaceId, botFeedback.id],
+    }).onDelete("cascade"),
+    index("instruction_proposal_list_idx").on(t.workspaceId, t.createdAt, t.id),
+    index("instruction_proposal_bot_state_idx").on(t.workspaceId, t.botId, t.state),
+    index("instruction_proposal_conversation_idx").on(t.workspaceId, t.conversationId, t.createdAt, t.id),
+  ],
+);
+
 export const tables = {
+  botFeedback,
   botMemory,
   botTurn,
+  instructionProposal,
   workspace,
   member,
   project,

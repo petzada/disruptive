@@ -14,6 +14,16 @@ import type { RealtimeHub } from "../events/hub.ts";
 import { fail } from "../http.ts";
 import { log } from "../log.ts";
 import { type Embeddings, redact } from "../memory/embeddings.ts";
+import {
+  decideProposal,
+  type FeedbackKind,
+  getProposal,
+  listProposals,
+  MAX_FEEDBACK_TEXT_LENGTH,
+  type ProposalDecisionKind,
+  type ProposalState,
+  recordMessageFeedback,
+} from "../memory/learning.ts";
 import { MemoryStore } from "../memory/store.ts";
 import type { SessionCoordinator } from "../sessions/coordinator.ts";
 import type { TurnJudges } from "../sessions/judges/supervisor.ts";
@@ -42,13 +52,18 @@ import {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_BOT_BODY_BYTES = 256 * 1024;
 const MAX_MSG_BODY_BYTES = 256 * 1024;
+const MAX_FEEDBACK_BODY_BYTES = 32 * 1024;
 const MAX_NAME_LEN = 40;
 const MAX_DESCRIPTION_LEN = 500;
 const MAX_INSTRUCTIONS_LEN = 100_000;
 const MAX_FACE_FIELD_LEN = 64;
 const MAX_MODEL_LEN = 200;
 const MAX_MESSAGE_LEN = 100_000;
+const MAX_PG_INT = 2_147_483_647;
 const BRAIN_KINDS = new Set<BrainKind>(["claude", "acp", "api"]);
+const FEEDBACK_KINDS = new Set<FeedbackKind>(["correction", "refusal"]);
+const PROPOSAL_STATES = new Set<ProposalState>(["pending", "accepted", "rejected", "obsolete"]);
+const PROPOSAL_DECISIONS = new Set<ProposalDecisionKind>(["accept", "reject"]);
 
 export interface BotsDeps {
   embeddings?: Embeddings;
@@ -98,6 +113,55 @@ export function decodeMessageCursor(
   if (
     convId !== expected.conversationId ||
     parentToken !== (expected.parentId ?? "-") ||
+    !createdAt ||
+    !id ||
+    !UUID.test(id) ||
+    Number.isNaN(Date.parse(createdAt))
+  ) {
+    return null;
+  }
+  return { createdAt, id: id.toLowerCase() };
+}
+
+export function encodeProposalCursor(input: {
+  botId?: string | undefined;
+  projectId?: string | undefined;
+  conversationId?: string | undefined;
+  state?: ProposalState | undefined;
+  createdAt: string;
+  id: string;
+}): string {
+  const payload = [
+    "p1",
+    input.botId ?? "-",
+    input.projectId ?? "-",
+    input.conversationId ?? "-",
+    input.state ?? "-",
+    input.createdAt,
+    input.id,
+  ].join("|");
+  return Buffer.from(payload, "utf8").toString("base64url");
+}
+
+export function decodeProposalCursor(
+  cursor: string,
+  expected: {
+    botId?: string | undefined;
+    projectId?: string | undefined;
+    conversationId?: string | undefined;
+    state?: ProposalState | undefined;
+  },
+): { createdAt: string; id: string } | null {
+  if (!/^[A-Za-z0-9_-]{1,384}$/.test(cursor)) return null;
+  const text = Buffer.from(cursor, "base64url").toString("utf8");
+  const parts = text.split("|");
+  if (parts.length !== 7 || parts[0] !== "p1") return null;
+  const [, botToken, projectToken, convToken, stateToken, createdAt, id] = parts;
+  if (
+    botToken !== (expected.botId ?? "-") ||
+    projectToken !== (expected.projectId ?? "-") ||
+    convToken !== (expected.conversationId ?? "-") ||
+    stateToken !== (expected.state ?? "-") ||
     !createdAt ||
     !id ||
     !UUID.test(id) ||
@@ -283,6 +347,8 @@ const BOT_CREATE_KEYS = new Set(["name", "face", "description", "instructions", 
 const BOT_PATCH_KEYS = BOT_CREATE_KEYS;
 const DM_OPEN_KEYS = new Set(["projectId"]);
 const MESSAGE_CREATE_KEYS = new Set(["clientMessageId", "text", "parentId", "replyToRunId"]);
+const FEEDBACK_CREATE_KEYS = new Set(["kind", "text"]);
+const PROPOSAL_DECISION_KEYS = new Set(["version", "decision"]);
 
 export function createBotsRoutes(deps: BotsDeps): Hono<AuthEnv> {
   const routes = new Hono<AuthEnv>();
@@ -708,6 +774,209 @@ export function createBotsRoutes(deps: BotsDeps): Hono<AuthEnv> {
       deps.coordinator.interrupt(runId);
     }
     return c.json({ runId }, 202);
+  });
+
+  routes.post("/messages/:id/feedback", async (c) => {
+    const device = await requireDevice(c, deps);
+    if (device instanceof Response) return device;
+    const rawId = c.req.param("id");
+    if (!UUID.test(rawId)) return fail(c, "invalid_input");
+    const messageId = rawId.toLowerCase();
+
+    const idemKey = parseIdempotencyHeader(c);
+    if (idemKey === "invalid") return fail(c, "invalid_input");
+
+    const body = await readJsonObject(c, MAX_FEEDBACK_BODY_BYTES, FEEDBACK_CREATE_KEYS);
+    if (body === null) return fail(c, "invalid_input");
+
+    const rawKind = body.data.kind;
+    if (typeof rawKind !== "string" || !FEEDBACK_KINDS.has(rawKind as FeedbackKind)) {
+      return fail(c, "invalid_input");
+    }
+    const kind = rawKind as FeedbackKind;
+
+    let text: string | undefined;
+    if (body.data.text !== undefined) {
+      if (
+        typeof body.data.text !== "string" ||
+        body.data.text.trim().length === 0 ||
+        body.data.text.length > MAX_FEEDBACK_TEXT_LENGTH
+      ) {
+        return fail(c, "invalid_input");
+      }
+      text = body.data.text;
+    } else if (kind === "correction") {
+      return fail(c, "invalid_input");
+    }
+
+    const bodyHash = hashBody(body.raw);
+    const operation = `POST /messages/${messageId}/feedback`;
+    if (idemKey !== undefined) {
+      const prior = await lookupIdempotency(deps.client, {
+        workspaceId: device.workspaceId,
+        actorKey: device.deviceId,
+        operation,
+        key: idemKey,
+        bodyHash,
+      });
+      if (prior.kind === "conflict") return fail(c, "conflict");
+      if (prior.kind === "hit") return c.json(prior.response, prior.status as 201);
+    }
+
+    const result = await recordMessageFeedback(deps.client, {
+      workspaceId: device.workspaceId,
+      messageId,
+      kind,
+      ...(text !== undefined ? { text } : {}),
+    });
+    if (!result.ok) return fail(c, "not_found");
+
+    if (result.proposalId !== undefined) {
+      deps.hub.notify(device.workspaceId);
+    }
+
+    const responseBody: Record<string, unknown> =
+      result.proposalId !== undefined ? { id: result.id, proposalId: result.proposalId } : { id: result.id };
+
+    if (idemKey !== undefined) {
+      await saveIdempotency(deps.client, {
+        workspaceId: device.workspaceId,
+        actorKey: device.deviceId,
+        operation,
+        key: idemKey,
+        bodyHash,
+        status: 201,
+        response: responseBody,
+      });
+    }
+    return c.json(responseBody, 201);
+  });
+
+  routes.get("/proposals", async (c) => {
+    const device = await requireDevice(c, deps);
+    if (device instanceof Response) return device;
+
+    const limit = parseLimit(c.req.query("limit"));
+    const rawBotId = c.req.query("botId");
+    const rawProjectId = c.req.query("projectId");
+    const rawConversationId = c.req.query("conversationId");
+    const rawState = c.req.query("state");
+
+    if (rawBotId !== undefined && !UUID.test(rawBotId)) return fail(c, "invalid_input");
+    if (rawProjectId !== undefined && !UUID.test(rawProjectId)) return fail(c, "invalid_input");
+    if (rawConversationId !== undefined && !UUID.test(rawConversationId)) return fail(c, "invalid_input");
+    if (rawState !== undefined && !PROPOSAL_STATES.has(rawState as ProposalState)) return fail(c, "invalid_input");
+
+    const botId = rawBotId?.toLowerCase();
+    const projectId = rawProjectId?.toLowerCase();
+    const conversationId = rawConversationId?.toLowerCase();
+    const state = rawState as ProposalState | undefined;
+
+    const rawAfter = c.req.query("after");
+    const after =
+      rawAfter === undefined ? undefined : decodeProposalCursor(rawAfter, { botId, projectId, conversationId, state });
+    if (limit === null || after === null) return fail(c, "invalid_input");
+
+    const page = await listProposals(deps.client, device.workspaceId, {
+      ...(botId !== undefined ? { botId } : {}),
+      ...(projectId !== undefined ? { projectId } : {}),
+      ...(conversationId !== undefined ? { conversationId } : {}),
+      ...(state !== undefined ? { state } : {}),
+      ...(after !== undefined ? { after } : {}),
+      limit,
+    });
+    const last = page.items.at(-1);
+    return c.json(
+      {
+        items: page.items,
+        nextCursor:
+          page.hasMore && last
+            ? encodeProposalCursor({
+                botId,
+                projectId,
+                conversationId,
+                state,
+                createdAt: last.createdAt,
+                id: last.id,
+              })
+            : null,
+      },
+      200,
+    );
+  });
+
+  routes.get("/proposals/:id", async (c) => {
+    const device = await requireDevice(c, deps);
+    if (device instanceof Response) return device;
+    const rawId = c.req.param("id");
+    if (!UUID.test(rawId)) return fail(c, "invalid_input");
+    const proposal = await getProposal(deps.client, device.workspaceId, rawId.toLowerCase());
+    if (proposal === undefined) return fail(c, "not_found");
+    return c.json(proposal, 200);
+  });
+
+  routes.post("/proposals/:id/decision", async (c) => {
+    const device = await requireDevice(c, deps);
+    if (device instanceof Response) return device;
+    const rawId = c.req.param("id");
+    if (!UUID.test(rawId)) return fail(c, "invalid_input");
+    const proposalId = rawId.toLowerCase();
+
+    const idemKey = parseIdempotencyHeader(c);
+    if (idemKey === "invalid") return fail(c, "invalid_input");
+
+    const body = await readJsonObject(c, 4096, PROPOSAL_DECISION_KEYS);
+    if (body === null) return fail(c, "invalid_input");
+
+    const rawVersion = body.data.version;
+    const rawDecision = body.data.decision;
+    if (typeof rawVersion !== "number" || !Number.isInteger(rawVersion) || rawVersion < 1 || rawVersion > MAX_PG_INT) {
+      return fail(c, "invalid_input");
+    }
+    if (typeof rawDecision !== "string" || !PROPOSAL_DECISIONS.has(rawDecision as ProposalDecisionKind)) {
+      return fail(c, "invalid_input");
+    }
+    const decision = rawDecision as ProposalDecisionKind;
+
+    const bodyHash = hashBody(body.raw);
+    const operation = `POST /proposals/${proposalId}/decision`;
+    if (idemKey !== undefined) {
+      const prior = await lookupIdempotency(deps.client, {
+        workspaceId: device.workspaceId,
+        actorKey: device.deviceId,
+        operation,
+        key: idemKey,
+        bodyHash,
+      });
+      if (prior.kind === "conflict") return fail(c, "conflict");
+      if (prior.kind === "hit") return c.json(prior.response, prior.status as 200);
+    }
+
+    const result = await decideProposal(deps.client, {
+      workspaceId: device.workspaceId,
+      proposalId,
+      version: rawVersion,
+      decision,
+    });
+    if (result.changed) deps.hub.notify(device.workspaceId);
+
+    if (!result.ok) {
+      if (result.reason === "not_found") return fail(c, "not_found");
+      return fail(c, "conflict");
+    }
+
+    if (idemKey !== undefined) {
+      await saveIdempotency(deps.client, {
+        workspaceId: device.workspaceId,
+        actorKey: device.deviceId,
+        operation,
+        key: idemKey,
+        bodyHash,
+        status: 200,
+        response: result.proposal as unknown as Record<string, unknown>,
+      });
+    }
+    return c.json(result.proposal, 200);
   });
 
   return routes;

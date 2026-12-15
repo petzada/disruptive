@@ -11,6 +11,16 @@ export const BOT_INSTRUCTIONS_MAX_LENGTH = 100_000;
 export const BOT_FACE_FIELD_MAX_LENGTH = 64;
 export const BOT_MODEL_MAX_LENGTH = 200;
 export const MESSAGE_TEXT_MAX_LENGTH = 100_000;
+export const FEEDBACK_TEXT_MAX_LENGTH = 8_000;
+
+export const FeedbackKind = Schema.Literals(["correction", "refusal"]);
+export type FeedbackKind = typeof FeedbackKind.Type;
+
+export const ProposalState = Schema.Literals(["pending", "accepted", "rejected", "obsolete"]);
+export type ProposalState = typeof ProposalState.Type;
+
+export const ProposalDecisionKind = Schema.Literals(["accept", "reject"]);
+export type ProposalDecisionKind = typeof ProposalDecisionKind.Type;
 
 export const BotBrainKind = Schema.Literals(["claude", "acp", "api"]);
 export type BotBrainKind = typeof BotBrainKind.Type;
@@ -162,6 +172,48 @@ export const RunInterruptAccepted = Schema.Struct({
 });
 export type RunInterruptAccepted = typeof RunInterruptAccepted.Type;
 
+export const MessageFeedbackRequest = Schema.Struct({
+  kind: FeedbackKind,
+  text: Schema.optionalKey(Schema.String),
+});
+export type MessageFeedbackRequest = typeof MessageFeedbackRequest.Type;
+
+export const MessageFeedbackCreated = Schema.Struct({
+  id: Schema.String,
+  proposalId: Schema.optionalKey(Schema.String),
+});
+export type MessageFeedbackCreated = typeof MessageFeedbackCreated.Type;
+
+export const InstructionProposal = Schema.Struct({
+  id: Schema.String,
+  botId: Schema.String,
+  projectId: Schema.String,
+  conversationId: Schema.String,
+  messageId: Schema.String,
+  feedbackId: Schema.String,
+  kind: FeedbackKind,
+  before: Schema.String,
+  after: Schema.String,
+  version: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+  state: ProposalState,
+  createdAt: Schema.String,
+  decidedAt: Schema.optionalKey(Schema.String),
+  runId: Schema.optionalKey(Schema.String),
+});
+export type InstructionProposal = typeof InstructionProposal.Type;
+
+export const InstructionProposalList = Schema.Struct({
+  items: Schema.Array(InstructionProposal),
+  nextCursor: Schema.NullOr(Schema.String),
+});
+export type InstructionProposalList = typeof InstructionProposalList.Type;
+
+export const ProposalDecisionRequest = Schema.Struct({
+  version: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+  decision: ProposalDecisionKind,
+});
+export type ProposalDecisionRequest = typeof ProposalDecisionRequest.Type;
+
 export const decodeBot = Schema.decodeUnknownSync(Bot);
 export const decodeBotCreated = Schema.decodeUnknownSync(BotCreated);
 export const decodeBotList = Schema.decodeUnknownSync(BotList);
@@ -170,3 +222,6 @@ export const decodeConversationMessageList = Schema.decodeUnknownSync(Conversati
 export const decodeMessageAccepted = Schema.decodeUnknownSync(MessageAccepted);
 export const decodeRunView = Schema.decodeUnknownSync(RunView);
 export const decodeRunInterruptAccepted = Schema.decodeUnknownSync(RunInterruptAccepted);
+export const decodeMessageFeedbackCreated = Schema.decodeUnknownSync(MessageFeedbackCreated);
+export const decodeInstructionProposal = Schema.decodeUnknownSync(InstructionProposal);
+export const decodeInstructionProposalList = Schema.decodeUnknownSync(InstructionProposalList);

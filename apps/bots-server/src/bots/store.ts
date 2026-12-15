@@ -285,6 +285,8 @@ export async function patchBot(
         ? existing.fallback_authorized
         : patch.fallback !== null && patch.fallback.authorized === true;
 
+    const instructionsChanged = patch.instructions !== undefined && patch.instructions !== existing.instructions;
+
     let updated: BotRow | undefined;
     await tx.exec("SAVEPOINT bot_patch_update");
     try {
@@ -294,6 +296,7 @@ export async function patchBot(
                 face = $4::text::jsonb,
                 description = $5,
                 instructions = $6,
+                instructions_version = CASE WHEN $10 THEN instructions_version + 1 ELSE instructions_version END,
                 brain = $7::text::jsonb,
                 fallback = $8::text::jsonb,
                 fallback_authorized = $9,
@@ -310,6 +313,7 @@ export async function patchBot(
           JSON.stringify(nextBrain),
           nextFallback === null ? null : JSON.stringify(nextFallback),
           nextFallbackAuthorized,
+          instructionsChanged,
         ],
       );
       await tx.exec("RELEASE SAVEPOINT bot_patch_update");
