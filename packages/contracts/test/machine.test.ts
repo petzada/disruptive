@@ -100,6 +100,23 @@ describe("commands outside the contract", () => {
     ).toBe(false);
     expect(decodeServerFrame(session("tool.result", { callId: "c1", outcome: "maybe" })).ok).toBe(false);
   });
+
+  test("a reserve brain is optional, typed and always says whether the owner authorized it", () => {
+    const start = (fallback: unknown) =>
+      decodeServerFrame(
+        session("session.start", {
+          projectId: PROJECT,
+          instructions: "",
+          brain: { kind: "claude", model: "claude-sonnet-5-5" },
+          fallback,
+        }),
+      ).ok;
+    expect(start({ kind: "api", model: "anthropic/claude-haiku-5-5", authorized: true })).toBe(true);
+    expect(start({ kind: "api", model: "anthropic/claude-haiku-5-5", authorized: false })).toBe(true);
+    expect(start({ kind: "api", model: "anthropic/claude-haiku-5-5" })).toBe(false);
+    expect(start({ kind: "shell", model: "x", authorized: true })).toBe(false);
+    expect(start({ kind: "api", model: "m", authorized: true, apiKey: "sk-x" })).toBe(false);
+  });
 });
 
 describe("identity and envelope", () => {

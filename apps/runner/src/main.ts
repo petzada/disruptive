@@ -6,6 +6,11 @@
  */
 import { join } from "node:path";
 
+import { AcpBrainDriver } from "./brains/acp/driver.ts";
+import { ApiBrainDriver } from "./brains/api/driver.ts";
+import { vaultPendingCredentials } from "./brains/credentials.ts";
+import { BrainRouter } from "./brains/router.ts";
+import { BrainStore } from "./brains/store.ts";
 import { ClaudeCodeDriver } from "./claude/driver.ts";
 import { SessionJournal } from "./claude/journal.ts";
 import { claudePaths } from "./claude/launch.ts";
@@ -31,8 +36,9 @@ export async function main(): Promise<number> {
     scrubEnv(process.env);
   }
 
-  // Claude Code on the bot's own subscription (M2-04). ACP and API drivers come with #165; no tool until the gateway
-  // (M2-07): the CLI starts with every tool off and the runner's policy is empty.
+  // Claude Code on the bot's own subscription (M2-04), API and ACP brains (#165) whose keys come only from the Vault
+  // (M2-08; until then every key is missing and those runs fail closed), and a reserve only when the owner authorized
+  // it (`BrainRouter`). No tool until the gateway (M2-07): every brain starts with tools off and the policy is empty.
   const paths = claudePaths(process.env.HOME?.trim() || "/home/bot");
   const claude = new ClaudeCodeDriver({
     paths,
@@ -41,7 +47,25 @@ export async function main(): Promise<number> {
     env: process.env,
     log: jsonLogger,
   });
-  const host = new SessionHost({ drivers: { claude }, policy: EMPTY_POLICY, log: jsonLogger });
+  const api = new ApiBrainDriver({
+    credentials: vaultPendingCredentials,
+    store: new BrainStore(join(paths.stateDir, "brains", "api")),
+    log: jsonLogger,
+  });
+  const acp = new AcpBrainDriver({
+    paths,
+    store: new BrainStore(join(paths.stateDir, "brains", "acp")),
+    credentials: vaultPendingCredentials,
+    spawn: bunSpawnCli,
+    env: process.env,
+    log: jsonLogger,
+  });
+  const router = new BrainRouter({ claude, api, acp }, { log: jsonLogger });
+  const host = new SessionHost({
+    drivers: { claude: router, api: router, acp: router },
+    policy: EMPTY_POLICY,
+    log: jsonLogger,
+  });
   const connection = new RunnerConnection({
     ...config,
     onSessionFrame: (frame) => host.handle(frame),
@@ -52,7 +76,7 @@ export async function main(): Promise<number> {
 
   const stop = () => {
     host.abortAll();
-    claude.close();
+    router.close();
     connection.stop();
   };
   process.on("SIGTERM", stop);
@@ -60,7 +84,7 @@ export async function main(): Promise<number> {
 
   const outcome = await connection.run();
   host.abortAll();
-  claude.close();
+  router.close();
   jsonLogger("info", "runner stopped", { reason: outcome.reason });
   return outcome.exitCode;
 }
