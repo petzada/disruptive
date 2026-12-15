@@ -152,6 +152,24 @@ export class MachineChannel {
     return this.bots.has(botId.toLowerCase());
   }
 
+  /** Reservar espaço para o par session.start + message antes de retirar da fila. */
+  canStartTurn(botId: string): boolean {
+    const bot = this.bots.get(botId.toLowerCase());
+    return !!bot && bot.outbox.length + 2 <= (this.opts.maxUnacked ?? MAX_SERVER_UNACKED);
+  }
+
+  private readonly readyListeners = new Set<(botId: string) => void>();
+
+  onAvailable(listener: (botId: string) => void): () => void {
+    this.readyListeners.add(listener);
+    return () => this.readyListeners.delete(listener);
+  }
+
+  /** Conta também pedidos negados. Nenhum argumento de ferramenta sai do canal. */
+  requestedTool(botId: string, runId: string): boolean {
+    return Boolean(this.bots.get(botId.toLowerCase())?.runs.get(runId)?.requested.size);
+  }
+
   startRun(botId: string, run: StartRun): Admission {
     const bot = this.bots.get(botId.toLowerCase());
     if (!bot) return { ok: false, reason: "offline" };
@@ -258,6 +276,7 @@ export class MachineChannel {
     if (!this.ack(bot, lastAck)) return false;
     bot.send = send;
     for (const frame of bot.outbox) send(frame);
+    for (const listener of this.readyListeners) listener(key);
     return true;
   }
 
@@ -276,7 +295,13 @@ export class MachineChannel {
   /** The runner's cumulative ack. False when it acknowledges what was never sent. */
   acknowledge(instanceId: string, seq: number): boolean {
     const bot = this.streamOf(instanceId);
-    return bot ? this.ack(bot, seq) : seq === 0;
+    if (!bot) return seq === 0;
+    const blocked = !this.canStartTurn(bot.botId);
+    if (!this.ack(bot, seq)) return false;
+    if (blocked && this.canStartTurn(bot.botId)) {
+      for (const listener of this.readyListeners) listener(bot.botId);
+    }
+    return true;
   }
 
   /**

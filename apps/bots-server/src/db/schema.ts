@@ -17,7 +17,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-// Espelho tipado das migrações 0001 e 0002. A migração em SQL é a fonte; um teste confere as colunas.
+// Espelho tipado das migrações 0001 a 0003. A migração em SQL é a fonte; um teste confere as colunas.
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -302,7 +302,44 @@ export const botSession = pgTable(
   ],
 );
 
+export const botTurn = pgTable(
+  "bot_turn",
+  {
+    position: bigint("position", { mode: "bigint" }).primaryKey().generatedAlwaysAsIdentity(),
+    workspaceId: uuid("workspace_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    runId: uuid("run_id").notNull().unique(),
+    messageId: uuid("message_id").notNull(),
+    slot: smallint("slot").notNull(),
+    sessionId: uuid("session_id").notNull(),
+    state: text("state", { enum: ["queued", "running", "completed", "failed", "interrupted", "lost"] })
+      .notNull()
+      .default("queued"),
+    payload: jsonb("payload"),
+  },
+  (t) => [
+    unique("bot_turn_message_key").on(t.workspaceId, t.botId, t.projectId, t.conversationId, t.messageId),
+    foreignKey({
+      name: "bot_turn_project_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botProject.workspaceId, botProject.botId, botProject.projectId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "bot_turn_session_fkey",
+      columns: [t.workspaceId, t.sessionId],
+      foreignColumns: [botSession.workspaceId, botSession.id],
+    }).onDelete("cascade"),
+    index("bot_turn_queue_idx")
+      .on(t.workspaceId, t.botId, t.projectId, t.conversationId, t.position)
+      .where(sql`${t.state} = 'queued'`),
+    uniqueIndex("bot_turn_busy_idx").on(t.sessionId).where(sql`${t.state} = 'running'`),
+  ],
+);
+
 export const tables = {
+  botTurn,
   workspace,
   member,
   project,

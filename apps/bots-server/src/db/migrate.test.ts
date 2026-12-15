@@ -34,6 +34,21 @@ describe("migrações", () => {
     await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }, CLEANUP_TIMEOUT);
 
+  test(
+    "0003 adiciona a fila e permite voltar à imagem com 0002",
+    async () => {
+      await withClient(undefined, async (client) => {
+        const migrations = loadMigrations();
+        const previous = migrations.slice(0, 4);
+        await migrate(client, previous);
+        expect(await migrate(client, migrations.slice(0, 5))).toEqual(["0003_fila_bots"]);
+        expect(await migrate(client, previous)).toEqual([]);
+        expect(await client.query("SELECT run_id FROM bot_turn")).toEqual([]);
+      });
+    },
+    TIMEOUT,
+  );
+
   test("lista as migrações em ordem, começando pela 0001", () => {
     const migrations = loadMigrations();
     expect(migrations[0]?.id).toBe("0001_schema_inicial");
@@ -43,6 +58,7 @@ describe("migrações", () => {
     expect(migrations[2]?.id).toBe("0001_tokens_dispositivos");
     // A 0002 (#164) guarda a referência de sessão de CLI por bot, projeto e conversa.
     expect(migrations[3]?.id).toBe("0002_sessoes_bots");
+    expect(migrations[4]?.id).toBe("0003_fila_bots");
     expect(latestMigrationId(migrations)).toBe(migrations.at(-1)?.id ?? "");
     expect(checksum("a\r\nb")).toBe(checksum("a\nb"));
   });
