@@ -229,3 +229,31 @@ test("eventos entre a abertura e a resposta HTTP não se perdem nem regridem o t
   await settle();
   expect(chat.state.runs.find((r) => r.id === "a")?.state).toBe("interrupted");
 });
+
+test("proposta sem turno aparece apenas na DM indicada, mesmo sem mensagens", async () => {
+  const { chat, history, inbox } = setup();
+  history.length = 0;
+  await settle();
+  const view = mountChat(chat);
+  const proposal = (seq: number, conversationId: string) =>
+    inbox.receive({
+      v: 1,
+      seq,
+      eventId: String(seq),
+      at,
+      type: "proposal.changed",
+      data: { id: String(seq), conversationId, botId: "bot", state: "pending" },
+    });
+  try {
+    proposal(1, "outra");
+    flush();
+    expect(view.root.querySelectorAll(".card")).toHaveLength(0);
+    proposal(2, "dm");
+    flush();
+    expect(view.root.querySelectorAll(".card")).toHaveLength(1);
+    expect(view.root.querySelector(".card")?.textContent).toContain("Proposta");
+    expect(chat.state.cards[0]).toMatchObject({ id: "2", conversationId: "dm", botId: "bot" });
+  } finally {
+    view.unmount();
+  }
+});

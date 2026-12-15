@@ -9,7 +9,7 @@ import { useI18n } from "@disruptive/i18n";
 import { BotFace, Button, Icon, Spinner } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch, useContext } from "solid-js";
-import { type Conversation, InboxContext, type Target } from "../lib/bots/conversation.ts";
+import { type Card, type Conversation, InboxContext, type Target } from "../lib/bots/conversation.ts";
 import { buildTimeline, type TimelineItem } from "../lib/thread/timeline.ts";
 import { AgentMessage, MarkerLine, UserMessage } from "../thread/Messages.tsx";
 import { QueueList } from "../thread/QueueList.tsx";
@@ -57,6 +57,19 @@ function cardStatus(state: string) {
   }
 }
 
+function ConversationCard(props: { card: Card }): JSX.Element {
+  const i18n = useI18n();
+  return (
+    <div class="card approval">
+      <div class="card-head">
+        <Icon name="hand-stop" />
+        <b>{i18n.t(props.card.type === "approval.changed" ? "bots.dm.approval" : "bots.dm.proposal")}</b>
+        <span class="cap">{i18n.t(`bots.dm.${cardStatus(props.card.state)}`)}</span>
+      </div>
+    </div>
+  );
+}
+
 export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.Element {
   const i18n = useI18n();
   const state = () => props.chat.state;
@@ -85,6 +98,8 @@ export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.E
       return buildTimeline([asMessage(m, i18n.t("bots.dm.tool"))], live ? run.id : undefined);
     }),
   );
+  const standaloneCards = createMemo(() => state().cards.filter((card) => card.runId === undefined));
+  const count = () => rows().length + standaloneCards().length;
   let input: HTMLTextAreaElement | undefined;
   let controls: TimelineControls | undefined;
   const direct = (target?: Target) => {
@@ -100,13 +115,13 @@ export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.E
   return (
     <>
       <Switch>
-        <Match when={state().status === "loading" && !offline() && rows().length === 0}>
+        <Match when={state().status === "loading" && !offline() && count() === 0}>
           <div class="bot-empty-page" role="status">
             <Spinner label={i18n.t("bots.dm.loading")} />
             {i18n.t("bots.dm.loading")}
           </div>
         </Match>
-        <Match when={rows().length === 0}>
+        <Match when={count() === 0}>
           <div class="bot-empty-page">
             <BotFace color={props.bot.face.color} accessory={props.bot.face.accessory} size="xl" decorative />
             <h1>{i18n.t("bots.dm.empty", { name: props.bot.name })}</h1>
@@ -116,7 +131,7 @@ export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.E
         <Match when={true}>
           <TimelineFrame
             announcement={state().runs.some((r) => r.state === "waiting") ? i18n.t("bots.dm.waiting") : undefined}
-            count={rows().length}
+            count={count()}
             controls={(value) => {
               controls = value;
             }}
@@ -204,23 +219,20 @@ export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.E
                         <Show when={run()?.state === "failed"}>
                           <div class="notice danger">{i18n.t("bots.dm.failed")}</div>
                         </Show>
-                        <For each={state().cards.filter((c) => c.runId === message()?.runId)}>
-                          {(card) => (
-                            <div class="card approval">
-                              <div class="card-head">
-                                <Icon name="hand-stop" />
-                                <b>
-                                  {i18n.t(card.type === "approval.changed" ? "bots.dm.approval" : "bots.dm.proposal")}
-                                </b>
-                                <span class="cap">{i18n.t(`bots.dm.${cardStatus(card.state)}`)}</span>
-                              </div>
-                            </div>
-                          )}
+                        <For each={state().cards.filter((c) => c.runId !== undefined && c.runId === message()?.runId)}>
+                          {(card) => <ConversationCard card={card} />}
                         </For>
                       </Show>
                     </li>
                   );
                 }}
+              </For>
+              <For each={standaloneCards()}>
+                {(card) => (
+                  <li class="tl-row">
+                    <ConversationCard card={card} />
+                  </li>
+                )}
               </For>
             </ol>
           </TimelineFrame>
