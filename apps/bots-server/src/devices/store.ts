@@ -1,3 +1,4 @@
+import { type AuditActor, appendAudit } from "../audit/chain.ts";
 import { hashToken, isWellFormedToken, newSessionToken } from "../auth/session.ts";
 import type { SqlClient, SqlExecutor } from "../db/client.ts";
 import { appendEvent, type EventEnvelope } from "../events/log.ts";
@@ -91,16 +92,27 @@ export async function listDevices(
   return { items, hasMore: rows.length > limit };
 }
 
+export interface RevokeDeviceOptions {
+  actor?: AuditActor;
+  /** Injetável em testes para verificar que falha na auditoria aborta a revogação. */
+  recordAudit?: typeof appendAudit;
+}
+
 /**
- * Revoga um dispositivo do workspace: o token deixa de valer, os tickets pendentes são invalidados e o evento
- * `device.revoked` é gravado na mesma transação. Fechar os canais abertos e avisar os assinantes fica com quem
- * chama, depois do commit. `revoked` é falso se já estava revogado; `undefined` se não existe no workspace.
+ * Revoga um dispositivo do workspace: o token deixa de valer, os tickets pendentes são invalidados, o evento
+ * `device.revoked` e a entrada de auditoria encadeada são gravados na mesma transação. Se a auditoria falhar,
+ * a transação inteira é desfeita e o dispositivo permanece ativo. Fechar os canais abertos e avisar os
+ * assinantes fica com quem chama, depois do commit. `revoked` é falso se já estava revogado; `undefined` se
+ * não existe no workspace.
  */
 export async function revokeDevice(
   client: SqlClient,
   workspaceId: string,
   deviceId: string,
+  options: RevokeDeviceOptions = {},
 ): Promise<{ revoked: boolean; event?: EventEnvelope } | undefined> {
+  const writeAudit = options.recordAudit ?? appendAudit;
+  const actor: AuditActor = options.actor ?? { type: "system", id: "system" };
   return client.transaction(async (tx) => {
     const [row] = await tx.query<{ id: string; revoked_at: Date | string | null }>(
       "SELECT id, revoked_at FROM device WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
@@ -113,6 +125,14 @@ export async function revokeDevice(
       deviceId,
     ]);
     const event = await appendEvent(tx, workspaceId, "device.revoked", { deviceId });
+    await writeAudit(tx, {
+      workspaceId,
+      actor,
+      action: "device.revoked",
+      target: `device:${deviceId.toLowerCase()}`,
+      purpose: "device_revocation",
+      result: "succeeded",
+    });
     return { revoked: true, event };
   });
 }
