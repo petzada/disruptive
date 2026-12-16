@@ -1,20 +1,38 @@
 import type { Bot } from "@disruptive/contracts";
 import { useI18n } from "@disruptive/i18n";
 import { Button, Icon, Spinner } from "@disruptive/ui";
-import { createMemo, createSignal, For, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
+import {
+  createContext,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  onCleanup,
+  onSettled,
+  Show,
+  Switch,
+  useContext,
+} from "solid-js";
 import type { Card } from "../lib/bots/conversation.ts";
+import { useBotRoster } from "../lib/bots/roster.ts";
 import { type Access, kinds, type Secret, type Vault } from "../lib/bots/vault.ts";
 import { SetSection } from "../settings/parts.tsx";
 
 const master = "cloudflare_master";
 const empty = (): Access => ({ botIds: [], projectIds: [], ade: false, allBots: false });
+type Choice = { readonly id: string; readonly name: string };
+const Directory = createContext<{ bots: readonly Choice[]; projects: readonly Choice[] }>({ bots: [], projects: [] });
+
 function AccessText(props: { access: Access }) {
   const i = useI18n();
+  const directory = useContext(Directory);
   const labels = createMemo(() => {
     const a = props.access;
     const result: string[] = [];
-    for (const id of a.botIds) result.push(i.t("vault.bot", { id }));
-    for (const id of a.projectIds) result.push(i.t("vault.project", { id }));
+    for (const id of a.botIds)
+      result.push(i.t("vault.bot", { id: directory.bots.find((b) => b.id === id)?.name ?? id }));
+    for (const id of a.projectIds)
+      result.push(i.t("vault.project", { id: directory.projects.find((p) => p.id === id)?.name ?? id }));
     if (a.allBots) result.push(i.t("vault.allBots"));
     if (a.ade) result.push(i.t("vault.ade"));
     return result.join(" · ") || i.t("vault.none");
@@ -52,15 +70,42 @@ function take(input: HTMLInputElement) {
 }
 
 type Request = { id: string; bot: Bot; projectId: string; offline: boolean };
-const ids = (text: string) =>
-  Array.from(
-    new Set(
-      text
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-    ),
+function Choices(props: {
+  title: string;
+  items: readonly Choice[];
+  selected: readonly string[];
+  change: (ids: string[]) => void;
+}) {
+  return (
+    <Show when={props.items.length}>
+      <fieldset>
+        <legend>{props.title}</legend>
+        <For each={props.items}>
+          {(entry) => (
+            <label>
+              <input
+                type="checkbox"
+                checked={props.selected.includes(entry.id)}
+                onChange={(e) =>
+                  props.change(
+                    e.currentTarget.checked
+                      ? [...props.selected, entry.id]
+                      : props.selected.filter((id) => id !== entry.id),
+                  )
+                }
+              />
+              {entry.name}
+            </label>
+          )}
+        </For>
+      </fieldset>
+    </Show>
   );
+}
+
+function selectedIds(selected: readonly string[], available: readonly Choice[]) {
+  return selected.filter((id) => available.some((entry) => entry.id === id));
+}
 function KeyForm(props: {
   vault: Vault;
   items: Secret[];
@@ -74,8 +119,9 @@ function KeyForm(props: {
   const item = createMemo(() => created() ?? props.items.find((s) => s.id === selected()));
   const [kind, setKind] = createSignal<Secret["type"] | typeof master>("api_key");
   const [name, setName] = createSignal("");
-  const [bots, setBots] = createSignal(props.request?.bot.id ?? "");
-  const [projects, setProjects] = createSignal(props.request?.projectId ?? "");
+  const directory = useContext(Directory);
+  const [bots, setBots] = createSignal<string[]>(props.request ? [props.request.bot.id] : []);
+  const [projects, setProjects] = createSignal<string[]>(props.request ? [props.request.projectId] : []);
   const [all, setAll] = createSignal(false);
   const [ade, setAde] = createSignal(false);
   const [confirmed, confirm] = createSignal(false);
@@ -86,9 +132,11 @@ function KeyForm(props: {
   const reserved = () => kind() !== master && name().trim().toLowerCase() === master;
   const access = createMemo(() => {
     const old = item()?.access ?? empty();
+    const botIds = props.request ? bots() : selectedIds(bots(), directory.bots);
+    const projectIds = props.request ? projects() : selectedIds(projects(), directory.projects);
     return {
-      botIds: Array.from(new Set([...old.botIds, ...ids(bots())])),
-      projectIds: Array.from(new Set([...old.projectIds, ...ids(projects())])),
+      botIds: Array.from(new Set([...old.botIds, ...botIds])),
+      projectIds: Array.from(new Set([...old.projectIds, ...projectIds])),
       allBots: old.allBots || all(),
       ade: old.ade || ade(),
     };
@@ -96,6 +144,7 @@ function KeyForm(props: {
   const wider = () => {
     const old = item()?.access;
     const a = access();
+    if (!props.request) return a.botIds.length > 0 || a.projectIds.length > 0 || a.allBots || a.ade;
     return (
       (a.ade && !old?.ade) ||
       (a.allBots && !old?.allBots) ||
@@ -235,14 +284,13 @@ function KeyForm(props: {
           when={props.request}
           fallback={
             <>
-              <label>
-                {i.t("vault.botIds")}
-                <input class="text" value={bots()} onInput={(e) => setBots(e.currentTarget.value)} />
-              </label>
-              <label>
-                {i.t("vault.projectIds")}
-                <input class="text" value={projects()} onInput={(e) => setProjects(e.currentTarget.value)} />
-              </label>
+              <Choices title={i.t("vault.bots")} items={directory.bots} selected={bots()} change={setBots} />
+              <Choices
+                title={i.t("vault.projects")}
+                items={directory.projects}
+                selected={projects()}
+                change={setProjects}
+              />
             </>
           }
         >
@@ -252,16 +300,16 @@ function KeyForm(props: {
               <label>
                 <input
                   type="checkbox"
-                  checked={!!bots()}
-                  onChange={(e) => setBots(e.currentTarget.checked ? r().bot.id : "")}
+                  checked={bots().length > 0}
+                  onChange={(e) => setBots(e.currentTarget.checked ? [r().bot.id] : [])}
                 />
                 {i.t("vault.bot", { id: r().bot.name })}
               </label>
               <label>
                 <input
                   type="checkbox"
-                  checked={!!projects()}
-                  onChange={(e) => setProjects(e.currentTarget.checked ? r().projectId : "")}
+                  checked={projects().length > 0}
+                  onChange={(e) => setProjects(e.currentTarget.checked ? [r().projectId] : [])}
                 />
                 {i.t("vault.project", { id: r().projectId })}
               </label>
@@ -474,12 +522,23 @@ function KeyList(props: { vault: Vault; request?: Request; done?: () => void }) 
   );
 }
 
-export function VaultSection(props: { vault: Vault }) {
+export function VaultSection(props: { vault: Vault; projects: readonly Choice[] }) {
   const i = useI18n();
+  const roster = useBotRoster();
+  const directory = {
+    get bots() {
+      return roster?.state.items ?? [];
+    },
+    get projects() {
+      return props.projects;
+    },
+  };
   return (
     <SetSection title={i.t("vault.title")}>
       <p class="muted">{i.t("vault.intro")}</p>
-      <KeyList vault={props.vault} />
+      <Directory value={directory}>
+        <KeyList vault={props.vault} />
+      </Directory>
     </SetSection>
   );
 }

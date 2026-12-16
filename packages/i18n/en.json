@@ -42,8 +42,8 @@
     "done": "Key provided",
     "closed": "Request closed",
     "reserved": "For this name, select Cloudflare master token.",
-    "botIds": "Bot IDs, comma-separated",
-    "projectIds": "Project IDs, comma-separated"
+    "bots": "Bots",
+    "projects": "Projects"
   },
   "app": {
     "name": "disruptive"

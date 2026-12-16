@@ -3,7 +3,8 @@ import { setupDom } from "../../../packages/ui/test/setup.ts";
 
 setupDom();
 const { flush, settle, waitFor } = await import("../../../packages/ui/test/fixtures/mount.tsx");
-const { mountVault, mountRequest } = await import("./fixtures/vault.tsx");
+const { BOT_TESS } = await import("./fixtures/bots-form.tsx");
+const { checkout, mountVault, mountRequest } = await import("./fixtures/vault.tsx");
 const { createVault } = await import("../src/lib/bots/vault.ts");
 const marker = "sentinel-179-only";
 const access = { botIds: [], projectIds: [], allBots: false, ade: false };
@@ -199,6 +200,66 @@ test("Cloudflare master usa o nome reservado e a listagem percorre o cursor", as
     await settle();
     expect(saved).toEqual({ name: "cloudflare_master", type: "api_key", access });
     expect(view.root.textContent).toContain("Token master do Cloudflare");
+  } finally {
+    view.unmount();
+  }
+});
+
+test("cofre seleciona bots e projetos pelo nome e só aceita Ctrl+Enter após confirmar o escopo atual", async () => {
+  let saved: unknown;
+  const view = mountVault(
+    createVault(async (req) => {
+      if (req.method === "GET") return listing([]);
+      saved = (req.body as { access: unknown }).access;
+      return { status: 201, body: { ...secret, access: saved } };
+    }),
+  );
+  try {
+    await waitFor(() => !!view.root.querySelector(".vault-bar button"));
+    get(".vault-bar button").click();
+    flush();
+    const choices = Array.from(view.root.querySelectorAll<HTMLInputElement>("input[type=checkbox]"));
+    expect(choices.map((box) => box.closest("label")?.textContent?.trim())).toEqual([
+      BOT_TESS.name,
+      "Deploy",
+      checkout.name,
+      "Todos os bots",
+      "ADE",
+    ]);
+    expect(choices.every((box) => !box.checked && box.tabIndex === 0)).toBe(true);
+    expect(view.root.querySelectorAll(".vault-form input:not([type])")).toHaveLength(1);
+    type(get(".vault-form input:not([type])"), secret.name);
+    type(get("[type=password]"), marker);
+    function activate(box: HTMLInputElement) {
+      box.focus();
+      expect(document.activeElement).toBe(box);
+      box.click();
+      flush();
+    }
+    function shortcut() {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { ctrlKey: true, key: "Enter", bubbles: true, cancelable: true }),
+      );
+    }
+    const [bot, , project, , ade] = choices;
+    if (!bot || !project || !ade) throw Error("missing choices");
+    activate(bot);
+    shortcut();
+    expect(saved).toBeUndefined();
+    activate(get("[data-confirm]"));
+    activate(project);
+    expect(get("[data-confirm]").checked).toBe(false);
+    activate(ade);
+    shortcut();
+    expect(saved).toBeUndefined();
+    activate(get("[data-confirm]"));
+    shortcut();
+    await settle();
+    expect(saved).toEqual({ ...access, botIds: [BOT_TESS.id], projectIds: [checkout.id], ade: true });
+    const table = get(".vault-table");
+    expect(table.textContent).toContain(BOT_TESS.name);
+    expect(table.textContent).toContain(checkout.name);
+    expect(table.textContent).not.toContain(checkout.id);
   } finally {
     view.unmount();
   }

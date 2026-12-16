@@ -1,16 +1,32 @@
 import { createI18n, I18nProvider, type Locale } from "@disruptive/i18n";
 import { mount } from "../../../../packages/ui/test/fixtures/mount.tsx";
 import { ConversationView } from "../../src/bots/Conversation.tsx";
-import { VaultSection } from "../../src/bots/Vault.tsx";
 import { createBotsApi } from "../../src/lib/bots/api.ts";
 import { createInbox, InboxContext } from "../../src/lib/bots/conversation.ts";
+import { BotRosterProvider, createBotRosterController } from "../../src/lib/bots/roster.ts";
 import type { Vault } from "../../src/lib/bots/vault.ts";
-import { BOT_TESS } from "./bots-form.tsx";
+import { createProjects, ProjectsProvider } from "../../src/lib/projects/store.ts";
+import { DesktopVault } from "../../src/settings/KeysSection.tsx";
+import { project } from "./add-project.tsx";
+import { BOT_DEPLOY, BOT_TESS } from "./bots-form.tsx";
 
+export const checkout = project("Loja Checkout", { id: "33333333-3333-4333-8333-333333333333" });
+function VaultFixture(props: { vault: Vault }) {
+  const roster = createBotRosterController({ api: undefined, initialItems: [BOT_TESS, BOT_DEPLOY] });
+  const projects = createProjects(undefined);
+  projects.added(checkout);
+  return (
+    <BotRosterProvider controller={roster}>
+      <ProjectsProvider projects={projects}>
+        <DesktopVault vault={props.vault} />
+      </ProjectsProvider>
+    </BotRosterProvider>
+  );
+}
 export function mountVault(vault: Vault) {
   return mount(() => (
     <I18nProvider i18n={createI18n({ locale: "pt-BR" })}>
-      <VaultSection vault={vault} />
+      <VaultFixture vault={vault} />
     </I18nProvider>
   ));
 }

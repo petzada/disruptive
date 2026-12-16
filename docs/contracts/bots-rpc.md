@@ -69,4 +69,6 @@ Quadros {v:1, id, seq, type, runId, sessionId, payload}. Servidor envia session.
 
 ## Cofre no desktop (#179)
 
+Na criação fora da DM, o cofre oferece somente os bots do roster e os projetos carregados na barra lateral. A lista local não garante que o projeto já exista na VPS. O servidor valida os IDs no workspace. Projetos ausentes no cliente não aparecem como opções. Nas concessões já salvas, o ID identifica um item sem nome disponível.
+
 O cofre fica em Ajustes › Chaves (tela 06). A PWA da M2-10 mostra o aviso do pedido na DM e orienta a abrir o desktop. Só o desktop recebe o cliente do cofre. Revogar acessos envia PATCH com a versão e a lista completa vazia. Remover envia DELETE, que revoga a chave no servidor. O cartão associa o runId ao bot e ao projectId da DM. As concessões de bot e de projeto são alternativas. O cartão preserva as concessões existentes e exige confirmação para ampliá-las.

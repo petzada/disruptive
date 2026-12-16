@@ -42,8 +42,8 @@
     "done": "Chave fornecida",
     "closed": "Pedido encerrado",
     "reserved": "Para esse nome, escolha o tipo Token master do Cloudflare.",
-    "botIds": "IDs de bots, separados por vírgulas",
-    "projectIds": "IDs de projetos, separados por vírgulas"
+    "bots": "Bots",
+    "projects": "Projetos"
   },
   "app": {
     "name": "disruptive"
