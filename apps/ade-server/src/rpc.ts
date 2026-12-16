@@ -29,6 +29,7 @@ import { EventStore } from "./persistence/EventStore.ts";
 import { ProjectEvents } from "./project/ProjectEvents.ts";
 import { ProjectService } from "./project/ProjectService.ts";
 import { PrWatcher } from "./prWatch/PrWatcher.ts";
+import { SearchService } from "./search/service.ts";
 import { SettingsService } from "./settings/Settings.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import { makeTerminalHandlers } from "./terminal/rpcHandlers.ts";
@@ -61,6 +62,7 @@ export const rpcHandlers = (info: ServerInfo, bridge?: VaultBridgeConfig) =>
     const attachments = yield* AttachmentStore;
     const commands = yield* CommandsService;
     const handoff = yield* HandoffService;
+    const search = yield* SearchService;
     return yield* AdeRpcGroup.toHandlers({
       "connections.check": ({ provider }) => checkConnection(provider, { bridge }),
       "server.info": () => Effect.succeed(info),
@@ -165,6 +167,7 @@ export const rpcHandlers = (info: ServerInfo, bridge?: VaultBridgeConfig) =>
       "handoff.pushBranch": (input) => handoff.pushBranch(input),
       "handoff.readExcerpts": (input) => handoff.readExcerpts(input),
       "handoff.recordSent": (input) => handoff.recordSent(input),
+      "search.query": (input) => search.query(input),
     });
   });
 

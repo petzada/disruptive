@@ -79,6 +79,115 @@
     "secretOnce": "O segredo do webhook aparece só agora. Copie e guarde; depois ele não é mostrado de novo.",
     "proposedBy": "O bot propôs esta rotina. Nada é agendado até você aceitar."
   },
+  "botProjects": {
+    "personal": "Pessoal",
+    "sidebar": {
+      "create": "Criar projeto de bots",
+      "open": "Abrir projeto {name}",
+      "emptyProject": "Nenhum bot neste projeto.",
+      "row": "{name}, {status}, em {project}",
+      "actions": "Ações de {name} em {project}"
+    },
+    "dm": {
+      "in": "no projeto {name}"
+    },
+    "page": {
+      "newTitle": "Novo projeto de bots",
+      "newLead": "Um projeto reúne bots, contexto, repositórios, segredos e memória. O que fica num projeto não aparece em outro.",
+      "personalBadge": "Pessoal",
+      "archivedBadge": "Arquivado",
+      "summary": {
+        "one": "{count} bot · {repos} repositórios",
+        "other": "{count} bots · {repos} repositórios"
+      },
+      "loading": "Carregando projeto…",
+      "notFound": "Projeto não encontrado.",
+      "loadFailed": "Não deu para carregar os projetos de bots.",
+      "retry": "Tentar de novo",
+      "offline": "A VPS está fora. Dá para ver o projeto, mas as mudanças só podem ser feitas quando ela voltar.",
+      "routines": "Rotinas",
+      "archive": "Arquivar projeto",
+      "archiveConfirm": "Confirmar arquivamento",
+      "unarchive": "Desarquivar",
+      "archiveHint": "Arquivar tira o projeto da barra lateral. Bots, conversas e memória ficam guardados e voltam ao desarquivar.",
+      "archivedNote": "Este projeto está arquivado e não aparece na barra lateral.",
+      "personalHint": "O projeto Pessoal recebe os bots que não estão em outro projeto. Ele não pode ser renomeado nem arquivado.",
+      "back": "Voltar"
+    },
+    "about": {
+      "section": "Sobre o projeto",
+      "name": "Nome",
+      "description": "Descrição",
+      "context": "Contexto e instruções",
+      "contextHelp": "Os bots recebem este texto no começo de cada sessão neste projeto.",
+      "contextWarning": "Não cole chaves, senhas ou tokens aqui. Guarde segredos no cofre e conceda acesso ao projeto.",
+      "openVault": "Abrir Ajustes › Chaves",
+      "save": "Salvar",
+      "create": "Criar projeto",
+      "cancel": "Cancelar",
+      "saved": "Projeto salvo.",
+      "nameRequired": "Dê um nome ao projeto."
+    },
+    "bots": {
+      "section": "Bots do projeto",
+      "lead": "Cada bot leva a própria técnica para todos os projetos, mas aqui só enxerga o contexto, a memória, os repositórios e os segredos deste.",
+      "empty": "Nenhum bot vinculado.",
+      "choose": "Bot para vincular",
+      "add": "Vincular",
+      "allLinked": "Todos os bots já estão neste projeto.",
+      "openDm": "Abrir conversa",
+      "openDmLabel": "Abrir conversa com {name} neste projeto",
+      "remove": "Remover",
+      "removeLabel": "Remover {name} do projeto",
+      "removeHint": "Remover revoga na hora o acesso do bot aos segredos, repositórios e memória deste projeto. O histórico fica guardado."
+    },
+    "repos": {
+      "section": "Repositórios",
+      "lead": "Os bots só fazem git nos repositórios desta lista, pelo proxy da VPS.",
+      "empty": "Nenhum repositório.",
+      "field": "Repositório (dono/nome)",
+      "add": "Adicionar",
+      "invalid": "Use o formato dono/nome, como empresa/site.",
+      "remove": "Remover",
+      "removeLabel": "Remover {repo} do projeto"
+    },
+    "secrets": {
+      "section": "Segredos com acesso ao projeto",
+      "lead": "Só nomes e tipos. Os valores ficam cifrados na VPS e nunca aparecem aqui.",
+      "empty": "Nenhuma chave concedida a este projeto.",
+      "manage": "Gerenciar no cofre",
+      "unavailable": "O resumo do cofre aparece só no app do computador.",
+      "loadFailed": "Não deu para carregar o cofre."
+    },
+    "memory": {
+      "section": "Memória compartilhada",
+      "lead": "Fatos que todos os bots deste projeto podem consultar. Bots de outros projetos não veem.",
+      "empty": "Nada guardado ainda.",
+      "field": "Novo fato",
+      "add": "Guardar",
+      "remove": "Excluir",
+      "removeLabel": "Excluir o fato de {date}",
+      "confirm": "Confirmar exclusão",
+      "external": "Origem externa",
+      "pending": "Indexando",
+      "byBot": "Por {name}",
+      "byOwner": "Por você",
+      "loadFailed": "Não deu para carregar a memória.",
+      "loading": "Carregando memória…"
+    },
+    "errors": {
+      "nameTaken": "Já existe um projeto com esse nome. Escolha outro.",
+      "linked": "Esse bot já está neste projeto.",
+      "repoTaken": "Esse repositório já está no projeto.",
+      "changed": "Algo mudou enquanto você editava. Atualize e tente de novo.",
+      "forbidden": "O projeto Pessoal não pode ser renomeado nem arquivado.",
+      "personalUnlink": "Este bot só está no Pessoal. Vincule-o a outro projeto antes de tirá-lo daqui.",
+      "notFound": "O projeto ou o item não existe mais. Atualize a página.",
+      "invalid": "Confira os campos e tente de novo.",
+      "offline": "A VPS está fora. Tente de novo quando ela voltar.",
+      "generic": "Não deu para concluir. Tente de novo."
+    }
+  },
   "prReview": {
     "open": "Abrir na ADE",
     "desktop": "Para revisar a PR, abra a ADE no computador.",

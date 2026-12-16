@@ -133,6 +133,10 @@ Fonte dos valores: `design/tokens.css`. Guia: `design/guide-foundations.html`. A
   - Um passo com a meta já cumprida aparece com ✓ mesmo à frente; Ferramentas deixada com algo faltando aparece como "pulado".
   - "Entrar" abre um terminal pequeno dentro do cartão com o comando já digitado; a linha fica verde sozinha quando o login passa.
   - Faixa "Deixe tudo pronto (n de 4)" nova, acima do rodapé da sidebar: botão fantasma com ícone, texto e contagem, e uma barrinha de progresso de 4px. Abre um menu com git, Claude Code, GitHub e "VPS · em breve"; um item pendente abre a primeira abertura em Ferramentas. Some quando os três disponíveis estão prontos.
+- 2026-12-16: **Projetos de bots na sidebar e página do projeto (spec M3-04 [3.4.3], §F5)**, sem tela própria no design; montados com peças existentes:
+  - Na seção Bots, cada projeto ativo vira um grupo recolhível com o mesmo cabeçalho de projeto da árvore da ADE (chevron e nome em peso médio), "Pessoal" sempre por último. Um bot em dois projetos aparece nos dois, e o nome acessível da linha diz o projeto. Ao lado do nome, um botão de ícone (engrenagem) abre a página do projeto, visível no hover e no foco, como o menu da linha do bot. No cabeçalho da seção entra "Criar projeto de bots" (pasta com +) antes do + de criar bot.
+  - A página do projeto segue o padrão de Ajustes (coluna `set-col`, seções `set-sec`) dentro do cabeçalho das telas de bots: Sobre (nome, descrição, contexto com aviso para não colar chaves e atalho para Ajustes › Chaves), Bots, Repositórios, Segredos (só nome e tipo, vindos do cofre) e Memória compartilhada. Arquivar pede confirmação no próprio botão; Pessoal não mostra Arquivar e tem o nome só para leitura.
+  - A DM aberta pelo projeto mostra "no projeto X" no subtítulo do cabeçalho.
 
 ## Questões em aberto
 - **Marca:** antes da nuvem paga, um advogado de marcas faz a busca formal de "Disruptive" (risco conhecido: pedido 99569806 da Disruptive Technologies Research AS nas classes 9 e 42).

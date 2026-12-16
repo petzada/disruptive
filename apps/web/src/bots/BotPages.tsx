@@ -7,7 +7,7 @@ import { BotFace, Button, Icon, Spinner } from "@disruptive/ui";
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Match, Show, Switch } from "solid-js";
-import { botPresence, useBotRoster } from "../lib/bots/index.ts";
+import { botPresence, useBotProjects, useBotRoster } from "../lib/bots/index.ts";
 import { ReviewActionContext } from "./AdeSuggestionCard.tsx";
 import { ApprovalsPage } from "./ApprovalsPage.tsx";
 import { BotForm } from "./BotForm.tsx";
@@ -109,6 +109,14 @@ export function BotDmPage(): JSX.Element {
   const bot = createMemo(() => roster?.byId(botId()));
   const [query] = useSearchParams<{ project?: string }>();
   const [retrying, setRetrying] = createSignal(false);
+  const botProjects = useBotProjects();
+  // Each (bot, project) pair has its own DM: the header says which project this one belongs to.
+  const projectName = createMemo(() => {
+    const id = query.project;
+    const project = id === undefined ? undefined : botProjects?.byId(id);
+    if (project === undefined) return undefined;
+    return project.personal ? i18n.t("botProjects.personal") : project.name;
+  });
 
   const retry = async () => {
     const current = bot();
@@ -146,6 +154,7 @@ export function BotDmPage(): JSX.Element {
                   <Show when={current().description !== ""} fallback={formatBrainLabel(current().brain)}>
                     {current().description}
                   </Show>
+                  <Show when={projectName()}>{(name) => ` · ${i18n.t("botProjects.dm.in", { name: name() })}`}</Show>
                 </span>
               </div>
               <span class="banner-spacer" />
