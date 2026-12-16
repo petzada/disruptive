@@ -46,17 +46,26 @@ function parse(method: string, id: string, raw: string): Change {
     invalid();
   }
   const create = method === "POST";
-  const { name, type, value, access, version } = fields(data, ["name", "value", "access", create ? "type" : "version"]);
+  const { name, type, value, access, version, purpose } = fields(
+    data,
+    create ? ["name", "value", "access", "type", "purpose"] : ["name", "value", "access", "version"],
+  );
+  // Finalidade `connector` (#283): segredo de integração lido só pelo servidor (chave de API ou cliente OAuth de um
+  // conector MCP). Só concessão a projeto; nunca a bot, a todos os bots nem à ADE.
+  if (purpose !== undefined && (purpose !== "connector" || type === "github_token")) invalid();
   if (name !== undefined && (typeof name !== "string" || !name.trim() || name.includes("\0"))) invalid();
   if (value !== undefined && (typeof value !== "string" || !value || Buffer.byteLength(value) > 512 * 1024)) invalid();
   if (create) {
     if (!name || !value || !types.includes(type as Secret["type"])) invalid();
+    const granted = accessOf(access === undefined ? {} : access);
+    if (purpose === "connector" && (granted.botIds.length > 0 || granted.allBots || granted.ade)) invalid();
     return {
       kind: "create",
       name: name.trim(),
       type: type as Secret["type"],
       value,
-      access: accessOf(access === undefined ? {} : access),
+      access: granted,
+      ...(purpose === "connector" ? { purpose: "connector" as const } : {}),
     };
   }
   if (

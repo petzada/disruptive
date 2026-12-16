@@ -5,6 +5,7 @@ import { type AuditRoutesDeps, createAuditRoutes } from "./audit/routes.ts";
 import { type AuthDeps, type AuthEnv, createAuthRoutes } from "./auth/routes.ts";
 import { createBoardRoutes } from "./board/routes.ts";
 import { type BotsDeps, createBotsRoutes } from "./bots/routes.ts";
+import { type ConnectorDeps, createConnectorRoutes } from "./connectors/routes.ts";
 import { createDecisionRoutes } from "./decisions/routes.ts";
 import { createDeviceRoutes, type DeviceDeps } from "./devices/routes.ts";
 import type { FirecrawlHealth } from "./firecrawl/health.ts";
@@ -58,6 +59,8 @@ export interface AppDeps {
   firecrawl?: FirecrawlHealth;
   /** Página web do dono (#160): login, QR e código, aparelhos. Só com o login web configurado. */
   web?: WebAssets;
+  /** Conectores MCP por projeto, OAuth e chave de API (#283). */
+  connectors?: ConnectorDeps;
 }
 
 /** App HTTP do ingresso privado: `/healthz` e as rotas de `/api/v1`. */
@@ -128,6 +131,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   if (deps.vault) app.route("/api/v1", createVaultRoutes(deps.vault));
   if (deps.usage !== undefined) app.route("/api/v1", createUsageRoutes(deps.usage));
   if (deps.audit !== undefined) app.route("/api/v1", createAuditRoutes(deps.audit));
+  if (deps.connectors) app.route("/api/v1", createConnectorRoutes(deps.connectors));
   if (deps.web !== undefined && deps.auth !== undefined) app.route("/", createWebRoutes(deps.web));
 
   if (deps.web && deps.auth?.webOrigin) app.route("/", createPwaRoutes(deps.auth.webOrigin));

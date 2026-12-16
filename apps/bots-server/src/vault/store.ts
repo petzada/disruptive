@@ -4,7 +4,16 @@ import type { DeviceAuth } from "../devices/store.ts";
 import { type Access, listSecretMetadata, type Purpose, type Secret, type VaultSocket } from "./client.ts";
 
 export type Change =
-  | { kind: "create"; type: Secret["type"]; master?: "cloudflare_master"; name: string; access: Access; value: string }
+  | {
+      kind: "create";
+      type: Secret["type"];
+      master?: "cloudflare_master";
+      /** Segredo de integração do servidor (#283): nunca injetado no container nem entregue à ADE. */
+      purpose?: "connector";
+      name: string;
+      access: Access;
+      value: string;
+    }
   | { kind: "update"; id: string; version: number; name?: string; access?: Access; value?: string }
   | { kind: "revoke"; id: string };
 
@@ -54,7 +63,7 @@ export async function changeSecret(tx: SqlExecutor, socket: VaultSocket, device:
   let purpose: Purpose;
   if (change.kind === "create") {
     // O onboarding pode indicar a finalidade diretamente, independente do nome exibido.
-    purpose = change.master ?? classify(change.type, change.name);
+    purpose = change.master ?? change.purpose ?? classify(change.type, change.name);
     const ciphertext = await socket("seal", id, change.type, change.value);
     await tx.query("INSERT INTO vault_secret(id,workspace_id,name,type,purpose,ciphertext) VALUES($1,$2,$3,$4,$5,$6)", [
       id,
@@ -87,6 +96,13 @@ export async function changeSecret(tx: SqlExecutor, socket: VaultSocket, device:
       );
     }
   }
+  if (
+    purpose === "connector" &&
+    change.kind !== "revoke" &&
+    change.access &&
+    (change.access.botIds.length > 0 || change.access.allBots || change.access.ade)
+  )
+    throw new VaultError("invalid_input");
   if (change.kind !== "revoke" && change.access) await replaceAccess(tx, workspaceId, id, purpose, change.access);
   const action = change.kind === "update" && change.value !== undefined ? "rotate" : change.kind;
   await appendAudit(tx, {

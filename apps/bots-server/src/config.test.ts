@@ -72,6 +72,16 @@ describe("configuração", () => {
     }
   });
 
+  test("BOTS_PUBLIC_ORIGIN (documento CIMD dos conectores) aceita só uma origem HTTPS exata", () => {
+    expect(loadConfig({ DATABASE_URL: URL, BOTS_PUBLIC_ORIGIN: "https://bots.exemplo.test:8443" }).publicOrigin).toBe(
+      "https://bots.exemplo.test:8443",
+    );
+    expect(loadConfig({ DATABASE_URL: URL }).publicOrigin).toBeUndefined();
+    for (const bad of ["http://bots.exemplo.test", "https://bots.exemplo.test/webhooks", "*"]) {
+      expect(() => loadConfig({ DATABASE_URL: URL, BOTS_PUBLIC_ORIGIN: bad })).toThrow(ConfigError);
+    }
+  });
+
   test("só repete a migração em erro de conexão", () => {
     expect(isTransient(Object.assign(new Error("x"), { code: "ECONNREFUSED" }))).toBe(true);
     expect(isTransient(Object.assign(new Error("x"), { code: "57P03" }))).toBe(true);

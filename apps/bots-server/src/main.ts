@@ -5,6 +5,7 @@ import { createPasswordHasher } from "./auth/password.ts";
 import { passiveJudgeEvaluator, TurnBridge } from "./bots/bridge.ts";
 import { unavailableProvisioner, unixControlProvisioner } from "./bots/provisioner.ts";
 import { ConfigError, loadConfig } from "./config.ts";
+import { cimdDocument, connectorOAuthUrls } from "./connectors/cimd.ts";
 import { connectPostgres, createPostgresClient } from "./db/client.ts";
 import { latestMigrationId, loadMigrations, MigrationError, migrate } from "./db/migrate.ts";
 import { RealtimeHub } from "./events/hub.ts";
@@ -159,6 +160,18 @@ const app = createApp({
   firecrawl: createFirecrawlHealth({ baseUrl: config.firecrawlUrl }),
   skillsGithub: { fetch: guardedFetch, vault: resolver },
   ...(web === undefined ? {} : { web }),
+  connectors: {
+    client,
+    hub,
+    webOrigin: config.webOrigin,
+    publicOrigin: config.publicOrigin,
+    socket: vaultSocket,
+    // Formulários com código, refresh token ou segredo de cliente nunca seguem um redirecionamento.
+    fetch: createGuardedFetch({
+      maxRedirects: 0,
+      ...(config.egressServerProxy !== undefined ? { proxy: config.egressServerProxy } : {}),
+    }),
+  },
 });
 // O diretório de controle é privado aos dois processos. Nunca montar essas rotas no app HTTP.
 function startGitSocket(control: string) {
@@ -173,7 +186,12 @@ const server = startServer({ app, events, port: config.port, hostname: config.ho
 log("info", "bots-server ouvindo", { port: config.port });
 if (config.webOrigin === undefined) log("warn", "BOTS_WEB_ORIGIN ausente: login web desativado");
 
-const receive = webhookListener(client, vaultSocket);
+const receive = webhookListener(
+  client,
+  vaultSocket,
+  undefined,
+  cimdDocument(connectorOAuthUrls(config.webOrigin, config.publicOrigin)),
+);
 const unix = process.env.WEBHOOK_SOCKET;
 if (unix) rmSync(unix, { force: true });
 const webhooks = Bun.serve({
