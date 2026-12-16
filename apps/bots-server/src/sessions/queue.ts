@@ -1,5 +1,6 @@
 import type { SqlClient, SqlExecutor } from "../db/client.ts";
 import type { TurnRequest } from "./coordinator.ts";
+import { withProjectContext } from "./prefix.ts";
 import { resolveSession, type SessionScope } from "./store.ts";
 
 const scopeWhere = "workspace_id=$1 AND bot_id=$2 AND project_id=$3 AND conversation_id=$4";
@@ -126,10 +127,11 @@ export async function claim(sql: SqlClient, scope: SessionScope, limit: number, 
     if (busy.length >= limit || busy.some((row) => row.slot === slot)) return;
     // A execução longa pode ter terminado enquanto o pedido aguardava, inclusive em um reinício.
     if (!head.payload.directed && busy.length && !busy.some((row) => canFork(row.run_id))) return;
-    const [activeLink] = await tx.query(
-      `SELECT 1 FROM bot_project
-        WHERE workspace_id=$1 AND bot_id=$2 AND project_id=$3 AND removed_at IS NULL
-        FOR SHARE`,
+    const [activeLink] = await tx.query<{ context: string }>(
+      `SELECT p.context FROM bot_project bp
+         JOIN project p ON p.workspace_id=bp.workspace_id AND p.id=bp.project_id
+        WHERE bp.workspace_id=$1 AND bp.bot_id=$2 AND bp.project_id=$3 AND bp.removed_at IS NULL
+        FOR SHARE OF bp`,
       [scope.workspaceId, scope.botId, scope.projectId],
     );
     if (!activeLink) {
@@ -141,7 +143,8 @@ export async function claim(sql: SqlClient, scope: SessionScope, limit: number, 
     const session = await resolveSession(tx, { ...scope, slot }, head.payload.brain.kind);
     // Confirmar antes de enviar. Após queda, um turno já entregue nunca é repetido.
     await tx.query("UPDATE bot_turn SET state='running' WHERE run_id=$1", [head.run_id]);
-    return { ...head.payload, ...session, runId: head.run_id, messageId: head.message_id };
+    const instructions = withProjectContext(head.payload.instructions, activeLink.context);
+    return { ...head.payload, instructions, ...session, runId: head.run_id, messageId: head.message_id };
   });
 }
 
