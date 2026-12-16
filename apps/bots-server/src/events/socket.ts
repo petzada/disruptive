@@ -103,7 +103,8 @@ export function createEventSocket(deps: EventSocketDeps) {
               close(ws, CLOSE_UNAUTHORIZED, "revoked");
               return;
             }
-            if (!send(ws, event)) return;
+            const extra = deps.hub.overlay(event.eventId);
+            if (!send(ws, extra ? { ...event, data: { ...event.data, ...extra } } : event)) return;
             ws.data.cursor = event.seq;
           }
           if (events.length < PAGE) break;

@@ -15,6 +15,11 @@ export interface Subscriber {
 export class RealtimeHub {
   private readonly byWorkspace = new Map<string, Set<Subscriber>>();
   private readonly byDevice = new Map<string, Set<Subscriber>>();
+  /**
+   * Campos que só existem na entrega ao vivo de um evento, nunca no banco (o QR e o código de pareamento do WhatsApp,
+   * spec M4-03 §Regras 9). Chave: `eventId`. Some sozinho depois do prazo.
+   */
+  private readonly overlays = new Map<string, { data: Record<string, string>; expiresAt: number }>();
 
   attach(subscriber: Subscriber): () => void {
     add(this.byWorkspace, subscriber.workspaceId, subscriber);
@@ -28,6 +33,27 @@ export class RealtimeHub {
   /** Avisa os assinantes do workspace depois de um commit com eventos. */
   notify(workspaceId: string): void {
     for (const subscriber of [...(this.byWorkspace.get(workspaceId) ?? [])]) subscriber.wake();
+  }
+
+  /**
+   * Junta `data` ao evento `eventId` só na entrega pelo WebSocket, por `ttlMs`. O banco guarda o evento sem esses
+   * campos; quem reconectar depois do prazo recebe o evento sem eles.
+   */
+  setOverlay(eventId: string, data: Record<string, string>, ttlMs: number, now = Date.now()): void {
+    for (const [id, item] of this.overlays) if (item.expiresAt <= now) this.overlays.delete(id);
+    if (this.overlays.size >= 1000) return;
+    this.overlays.set(eventId, { data, expiresAt: now + ttlMs });
+  }
+
+  /** Campos efêmeros ainda válidos de um evento, se houver. */
+  overlay(eventId: string, now = Date.now()): Record<string, string> | undefined {
+    const item = this.overlays.get(eventId);
+    if (item === undefined) return undefined;
+    if (item.expiresAt <= now) {
+      this.overlays.delete(eventId);
+      return undefined;
+    }
+    return item.data;
   }
 
   /** Fecha na hora todos os canais abertos de um dispositivo. Retorna quantos fechou. */

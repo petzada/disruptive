@@ -28,6 +28,7 @@ import { createVaultRoutes, type VaultDeps } from "./vault/routes.ts";
 import type { WebAssets } from "./web/assets.ts";
 import { createWebRoutes } from "./web/page.ts";
 import { createPwaRoutes } from "./web/pwa.ts";
+import { createWhatsAppAccountRoutes, type WhatsAppAccountDeps } from "./whatsapp/account.ts";
 import { createWhatsAppRoutes } from "./whatsapp/routes.ts";
 
 export interface AppDeps {
@@ -61,6 +62,8 @@ export interface AppDeps {
   web?: WebAssets;
   /** Conectores MCP por projeto, OAuth e chave de API (#283). */
   connectors?: ConnectorDeps;
+  /** Conta do WhatsApp, pareamento e leitura de conversas (#290). */
+  whatsapp?: WhatsAppAccountDeps;
 }
 
 /** App HTTP do ingresso privado: `/healthz` e as rotas de `/api/v1`. */
@@ -132,6 +135,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   if (deps.usage !== undefined) app.route("/api/v1", createUsageRoutes(deps.usage));
   if (deps.audit !== undefined) app.route("/api/v1", createAuditRoutes(deps.audit));
   if (deps.connectors) app.route("/api/v1", createConnectorRoutes(deps.connectors));
+  if (deps.whatsapp) app.route("/api/v1", createWhatsAppAccountRoutes(deps.whatsapp));
   if (deps.web !== undefined && deps.auth !== undefined) app.route("/", createWebRoutes(deps.web));
 
   if (deps.web && deps.auth?.webOrigin) app.route("/", createPwaRoutes(deps.auth.webOrigin));

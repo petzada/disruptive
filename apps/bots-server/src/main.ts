@@ -35,6 +35,9 @@ import { UsageRecorder } from "./usage/recorder.ts";
 import { vaultClient } from "./vault/client.ts";
 import { vaultResolver } from "./vault/resolve.ts";
 import { loadWebAssets } from "./web/assets.ts";
+import { whatsappWebhookOrigin } from "./whatsapp/account.ts";
+import { createWhatsMiauGateway } from "./whatsapp/gateway/whatsmiau.ts";
+import { createWhatsAppWebhook, WHATSAPP_MAX_BODY } from "./whatsapp/webhook.ts";
 
 const MIGRATE_ATTEMPTS = 30;
 const RETRY_MS = 2000;
@@ -120,6 +123,17 @@ const toolGateway = createToolGateway({
 });
 approvals.attachGateway(toolGateway);
 keyRequests.attachGateway(toolGateway);
+// WhatsApp (#290): só com `WHATSMIAU_URL`. Toda chamada ao WhatsMiau sai pela saída protegida, sem seguir redirecionamento.
+const whatsappGateway =
+  config.whatsmiauUrl === undefined
+    ? undefined
+    : createWhatsMiauGateway({
+        baseUrl: config.whatsmiauUrl,
+        fetch: createGuardedFetch({
+          maxRedirects: 0,
+          ...(config.egressServerProxy !== undefined ? { proxy: config.egressServerProxy } : {}),
+        }),
+      });
 const bridge = new TurnBridge(client, hub, push);
 const coordinator = new SessionCoordinator(client, channel, {
   log: machineLog,
@@ -160,6 +174,14 @@ const app = createApp({
   firecrawl: createFirecrawlHealth({ baseUrl: config.firecrawlUrl }),
   skillsGithub: { fetch: guardedFetch, vault: resolver },
   ...(web === undefined ? {} : { web }),
+  whatsapp: {
+    client,
+    hub,
+    webOrigin: config.webOrigin,
+    socket: vaultSocket,
+    gateway: whatsappGateway,
+    webhookOrigin: whatsappWebhookOrigin(config.webOrigin, config.publicOrigin),
+  },
   connectors: {
     client,
     hub,
@@ -191,13 +213,14 @@ const receive = webhookListener(
   vaultSocket,
   undefined,
   cimdDocument(connectorOAuthUrls(config.webOrigin, config.publicOrigin)),
+  whatsappGateway ? createWhatsAppWebhook({ client, hub, gateway: whatsappGateway }) : undefined,
 );
 const unix = process.env.WEBHOOK_SOCKET;
 if (unix) rmSync(unix, { force: true });
 const webhooks = Bun.serve({
   ...(unix ? { unix } : { hostname: "127.0.0.1", port: 3101 }),
   development: false,
-  maxRequestBodySize: MAX_BODY + 1,
+  maxRequestBodySize: Math.max(MAX_BODY, WHATSAPP_MAX_BODY) + 1,
   fetch(request, server) {
     if (!migrated) return new Response(null, { status: 503 });
     return receive(
