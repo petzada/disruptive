@@ -18,6 +18,7 @@ export {
   createToolGateway,
   type GatewayDecision,
   type GatewayDenyReason,
+  type GatewayRevalidationResult,
   hashToolArgs,
   type PendingToolCall,
   type ScopeDenyReason,
