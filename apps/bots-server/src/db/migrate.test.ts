@@ -130,7 +130,8 @@ describe("migrações", () => {
         const migrations = loadMigrations();
         const previous = migrations.filter((m) => !m.id.startsWith("0008_vault"));
         await migrate(client, previous);
-        const base = migrations.filter((m) => m.id !== "0008_vault_concessoes");
+        const grants = migrations.filter((m) => m.id !== "0008_vault_usos_ade");
+        const base = grants.filter((m) => m.id !== "0008_vault_concessoes");
         expect(await migrate(client, base)).toEqual(["0008_vault"]);
         const workspaceId = crypto.randomUUID();
         await client.query("INSERT INTO workspace (id, name) VALUES ($1, 'w')", [workspaceId]);
@@ -140,7 +141,9 @@ describe("migrações", () => {
             [crypto.randomUUID(), workspaceId, type, "sentinela-confidencial"],
           );
         }
-        expect(await migrate(client, migrations)).toEqual(["0008_vault_concessoes"]);
+        expect(await migrate(client, grants)).toEqual(["0008_vault_concessoes"]);
+        expect(await migrate(client, migrations)).toEqual(["0008_vault_usos_ade"]);
+        expect(await migrate(client, grants)).toEqual([]);
         expect(await migrate(client, base)).toEqual([]);
         expect(await migrate(client, previous)).toEqual([]);
         const items = await listSecretMetadata(client, workspaceId);
