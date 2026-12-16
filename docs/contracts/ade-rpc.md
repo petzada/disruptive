@@ -118,6 +118,7 @@ Terminal  { id, title, cwd, cols, rows, status: "running"|"exited", exitCode? }
 | | `terminal.subscribe` | `{}` → stream: primeiro um `terminal.snapshot` por terminal aberto (a saída recente), depois `terminal.output` / `terminal.exited` ao vivo (sem `seq`) |
 | settings | `settings.get` | `{}` → `{settings: Settings, defaults: SettingsDefaults}`. Ver [Ajustes (1.8.2)](#ajustes-182) |
 | | `settings.update` | `SettingsPatch` (só as chaves que mudam) → `{settings, defaults}` (erro: `InvalidSetting {key}`, e nada do pedido é salvo). Emite `settings.updated` |
+| connections | `connections.check` | `{provider: "pairing"\|"claude"\|"github"}` → `"ok"\|"absent"\|"invalid"\|"missing_scope"\|"unavailable"`. Consulta nova pelo transporte nativo para pareamento e GitHub do Vault. Sem master, verifica a credencial local na ordem da ADE. Claude usa apenas `auth status --json`. |
 | providers | `providers.status` | `{refresh?}` → `{claude: {installed, loggedIn, version?, path?, minVersion, outdated}, git: {installed, version?}}` (cache de 1 min, só da resposta positiva; o `gh` entra na 1.7.x) |
 
 ## Eventos (servidor → UI, assinatura `events.subscribe`)

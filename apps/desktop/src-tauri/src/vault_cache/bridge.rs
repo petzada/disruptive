@@ -6,7 +6,7 @@
 //!   de abrir qualquer processo filho (agentes, terminais, git).
 //! - O token de ponte é gerado aleatoriamente (32 bytes hex) a cada execução do app e comparado em
 //!   tempo constante.
-//! - Único endpoint: `POST /github-token` -> `200 {"token":"..."}` (com `Cache-Control: no-store`)
+//! - Estado sem credenciais em /pairing-status e /github-status. Token para operações Git em `POST /github-token` -> `200 {"token":"..."}` (com `Cache-Control: no-store`)
 //!   ou `204 No Content` quando não há token do Vault disponível.
 
 use std::fmt;
@@ -157,6 +157,16 @@ fn handle_connection(mut stream: TcpStream, expected_token: &str, cache: &VaultC
         return;
     }
 
+    if method == "POST" && matches!(path, "/pairing-status" | "/github-status") {
+        let state =
+            tauri::async_runtime::block_on(cache.connection_status(path == "/github-status"));
+        write_response(
+            &mut stream,
+            "200 OK",
+            Some(&serde_json::json!(state).to_string()),
+        );
+        return;
+    }
     if method != "POST" || path != "/github-token" {
         write_response(&mut stream, "404 Not Found", None);
         return;

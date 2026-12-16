@@ -20,6 +20,7 @@
  */
 import {
   type AckFrame,
+  type ConnectionState,
   DEFAULT_HEARTBEAT_MS,
   decodeRunnerFrame,
   decodeServerFrame,
@@ -37,6 +38,7 @@ import {
   type ServerSessionFrame,
 } from "@disruptive/contracts/machine";
 
+import { checkClaude } from "./claude/status.ts";
 import { type Logger, silentLogger } from "./log.ts";
 import { realScheduler, type Scheduler } from "./scheduler.ts";
 
@@ -136,6 +138,7 @@ export class InvalidFrameError extends Error {
 }
 
 export interface ConnectionOptions {
+  readonly claudeStatus?: () => Promise<ConnectionState>;
   readonly url: string;
   readonly instanceId: string;
   readonly botId: string;
@@ -417,6 +420,11 @@ export class RunnerConnection {
         switch (frame.type) {
           case "ready":
             violation("second_ready");
+            return;
+          case "claude.check":
+            void (opts.claudeStatus ?? checkClaude)()
+              .catch(() => "unavailable" as const)
+              .then((state) => transmit({ v: 1, type: "claude.status", id: frame.id, state }));
             return;
           case "ping":
             transmit({ v: MACHINE_PROTOCOL_VERSION, type: "pong", at: frame.at });

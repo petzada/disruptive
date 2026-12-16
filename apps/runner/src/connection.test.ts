@@ -35,6 +35,7 @@ import {
 } from "./testing/fakes.ts";
 
 interface Extra {
+  claudeStatus?: () => Promise<"ok">;
   maxUnacked?: number;
   onPoisonFrame?: (frame: ServerSessionFrame) => void;
 }
@@ -76,6 +77,29 @@ async function connected(ctx: ReturnType<typeof setup>) {
   ctx.dialer.last.receive(ready());
   await flush();
 }
+
+test("consulta de login responde fora da sessão e não transmite a falha da CLI", async () => {
+  let attempt = 0;
+  const ctx = setup({
+    claudeStatus: async () => {
+      if (attempt++) throw new Error("sentinela");
+      return "ok" as const;
+    },
+  });
+  await connected(ctx);
+  const socket = ctx.dialer.last;
+  for (const id of [RUN_ID, SESSION_ID]) {
+    socket.receive({ v: 1, type: "claude.check", id });
+    await flush();
+  }
+  expect(socket.ofType("claude.status")).toEqual([
+    { v: 1, type: "claude.status", id: RUN_ID, state: "ok" },
+    { v: 1, type: "claude.status", id: SESSION_ID, state: "unavailable" },
+  ]);
+  expect(ctx.received).toHaveLength(0);
+  ctx.connection.stop();
+  await ctx.done;
+});
 
 describe("handshake", () => {
   test("hello goes first with the instance, the credential and the last ack; nothing else before ready", async () => {

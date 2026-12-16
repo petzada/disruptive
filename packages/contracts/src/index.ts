@@ -55,6 +55,7 @@ export {
   SecretAccess,
   SecretPurpose,
 } from "./bots/bots.ts";
+export * from "./connections.ts";
 export {
   AdeError,
   type AdeErrorTag,

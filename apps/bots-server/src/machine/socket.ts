@@ -18,6 +18,7 @@ import type { Server, ServerWebSocket } from "bun";
 import type { MachineChannel } from "./channel.ts";
 import {
   type AckFrame,
+  type ConnectionState,
   decodeRunnerFrame,
   encodeFrame,
   isRunnerSessionFrame,
@@ -78,6 +79,10 @@ export function normalizeAddress(address: string): string {
 export function createMachineSocket(opts: MachineSocketOptions) {
   const log = opts.log ?? (() => {});
   const now = opts.now ?? Date.now;
+  const pending = new Map<
+    ServerWebSocket<MachineSocketData>,
+    { id: string; finish: (state: ConnectionState) => void }
+  >();
   const live = new Map<string, ServerWebSocket<MachineSocketData>>();
   /** Last runner seq processed, per instance, across reconnects. */
   const received = new Map<string, number>();
@@ -211,6 +216,11 @@ export function createMachineSocket(opts: MachineSocketOptions) {
       return;
     }
     switch (frame.type) {
+      case "claude.status": {
+        const check = pending.get(ws);
+        if (check?.id === frame.id) check.finish(frame.state);
+        return;
+      }
       case "pong":
         return;
       case "ack":
@@ -238,6 +248,28 @@ export function createMachineSocket(opts: MachineSocketOptions) {
 
   return {
     control,
+    claudeStatus(instanceId: string): Promise<ConnectionState> {
+      const ws = live.get(instanceId);
+      if (ws?.data.state !== "ready" || pending.has(ws) || opts.store.get(instanceId)?.state !== "active")
+        return Promise.resolve("unavailable");
+      return new Promise((resolve) => {
+        const id = crypto.randomUUID();
+        const timer = setTimeout(() => finish("unavailable"), 6500);
+        function finish(state: ConnectionState) {
+          clearTimeout(timer);
+          if (ws) pending.delete(ws);
+          resolve(
+            live.get(instanceId) === ws && opts.store.get(instanceId)?.state === "active" ? state : "unavailable",
+          );
+        }
+        pending.set(ws, { id, finish });
+        try {
+          ws.send(encodeFrame({ v: 1, type: "claude.check", id }));
+        } catch {
+          finish("unavailable");
+        }
+      });
+    },
     /** Upgrades `GET /api/machines/connect`. `null` for any other path (not this listener's business). */
     upgrade(req: Request, server: Server<MachineSocketData>): Response | undefined | null {
       const url = new URL(req.url);
@@ -276,6 +308,7 @@ export function createMachineSocket(opts: MachineSocketOptions) {
         }
       },
       close(ws: ServerWebSocket<MachineSocketData>) {
+        pending.get(ws)?.finish("unavailable");
         const wasLive = ws.data.instanceId !== undefined && live.get(ws.data.instanceId) === ws;
         ws.data.state = "closed";
         clearTimeout(ws.data.timer);

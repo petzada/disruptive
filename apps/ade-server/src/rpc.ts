@@ -12,13 +12,14 @@ import * as Effect from "effect/Effect";
 import { HttpServerRequest, type HttpServerResponse } from "effect/http";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
-
 import { AttachmentStore } from "./attachments/AttachmentStore.ts";
 import { CommandsService } from "./commands/CommandsService.ts";
+import { checkConnection } from "./connections.ts";
 import { DiffService } from "./diff/DiffService.ts";
 import { subscribeFrom } from "./events/EventFeed.ts";
 import { FilesService } from "./files/FilesService.ts";
 import { GitService } from "./git/GitService.ts";
+import type { VaultBridgeConfig } from "./github/auth.ts";
 import { GitHubAuth } from "./github/GitHubAuth.ts";
 import { GitHubRepos } from "./github/GitHubRepos.ts";
 import { GitHubIssues } from "./issues/GitHubIssues.ts";
@@ -37,7 +38,7 @@ import { WorkspaceSearch } from "./workspace/WorkspaceSearch.ts";
 import { WorktreeSetup } from "./worktreeSetup/WorktreeSetup.ts";
 
 /** Handlers of every RPC in `AdeRpcGroup`. Built once per server; they close over the services. */
-export const rpcHandlers = (info: ServerInfo) =>
+export const rpcHandlers = (info: ServerInfo, bridge?: VaultBridgeConfig) =>
   Effect.gen(function* () {
     const projects = yield* ProjectService;
     const github = yield* GitHubRepos;
@@ -59,6 +60,7 @@ export const rpcHandlers = (info: ServerInfo) =>
     const attachments = yield* AttachmentStore;
     const commands = yield* CommandsService;
     return yield* AdeRpcGroup.toHandlers({
+      "connections.check": ({ provider }) => checkConnection(provider, { bridge }),
       "server.info": () => Effect.succeed(info),
       "project.list": () => projects.list,
       "project.addFolder": ({ path }) => projects.addFolder(path),

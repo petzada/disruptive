@@ -319,6 +319,46 @@ impl VaultCache {
         }
     }
 
+    pub(super) async fn connection_status(&self, github: bool) -> &'static str {
+        let pairing = match self.inner.load_pairing().await {
+            Ok(Some(p)) => p,
+            Ok(None) => return "absent",
+            Err(_) => return "unavailable",
+        };
+        let (method, path, body) = if github {
+            (
+                reqwest::Method::POST,
+                "/connections/github/check",
+                Some(serde_json::json!({})),
+            )
+        } else {
+            (reqwest::Method::GET, "/devices?limit=1", None)
+        };
+        let Ok(url) = api_url(&pairing.origin, path) else {
+            return "unavailable";
+        };
+        match self
+            .inner
+            .send_authed(method, url, &pairing.token, body)
+            .await
+        {
+            Ok((StatusCode::OK, bytes)) if github => {
+                let data = serde_json::from_slice::<serde_json::Value>(&bytes).unwrap_or_default();
+                match data["state"].as_str() {
+                    Some("ok") => "ok",
+                    Some("invalid") => "invalid",
+                    Some("absent") => "absent",
+                    Some("missing_scope") => "missing_scope",
+                    _ => "unavailable",
+                }
+            }
+            Ok((StatusCode::OK, _)) => "ok",
+            Ok((StatusCode::UNAUTHORIZED, _)) => "invalid",
+            Ok((StatusCode::FORBIDDEN, _)) => "missing_scope",
+            _ => "unavailable",
+        }
+    }
+
     pub async fn resolve_github_token(&self) -> Result<Option<SecretValue>, CacheError> {
         let _guard = self.inner.ops.lock().await;
         let pairing = self.inner.pairing().await?;
