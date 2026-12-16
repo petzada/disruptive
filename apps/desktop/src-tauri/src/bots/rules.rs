@@ -236,7 +236,27 @@ pub fn validate_api_request(
         (ApiMethod::Post, ["routine-proposals", id, "decision"])
             if valid_uuid(id) && idempotency_key.is_some() =>
             (format!("/routine-proposals/{}/decision", id.to_ascii_lowercase()), QueryKind::None),
-        (ApiMethod::Get, ["projects"]) => ("/projects".to_string(), QueryKind::BotsList),
+        (ApiMethod::Get, ["projects"]) => ("/projects".to_string(), QueryKind::Projects),
+        (ApiMethod::Post, ["projects"]) if idempotency_key.is_some() =>
+            ("/projects".to_string(), QueryKind::None),
+        (ApiMethod::Get, ["projects", id]) if valid_uuid(id) =>
+            (format!("/projects/{}", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Patch, ["projects", id]) if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/projects/{}", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Post, ["projects", id, op @ ("archive" | "unarchive" | "bots" | "memory" | "repos")])
+            if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/projects/{}/{op}", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Get, ["projects", id, "memory"]) if valid_uuid(id) =>
+            (format!("/projects/{}/memory", id.to_ascii_lowercase()), QueryKind::BotsList),
+        (ApiMethod::Delete, ["projects", id, kind @ ("bots" | "memory" | "repos"), item])
+            if valid_uuid(id) && valid_uuid(item) && idempotency_key.is_some() => (
+            format!(
+                "/projects/{}/{kind}/{}",
+                id.to_ascii_lowercase(),
+                item.to_ascii_lowercase()
+            ),
+            QueryKind::None,
+        ),
         (ApiMethod::Get, ["conversations", id, "suggestions"]) if valid_uuid(id) => (
             format!("/conversations/{}/suggestions", id.to_ascii_lowercase()),
             QueryKind::BotsList,
@@ -343,6 +363,8 @@ enum QueryKind {
     Usage,
     Audit,
     BotsList,
+    /// `GET /projects`: paginação e `includeArchived=true|false`.
+    Projects,
     Proposals,
     MessagesList,
     ApprovalsList,
@@ -442,6 +464,7 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
     let mut seen_bot_id = false;
     let mut seen_project_id = false;
     let mut seen_run_id = false;
+    let mut seen_archived = false;
     for part in raw.split('&') {
         let (key, value) = part.split_once('=')?;
         match (kind, key) {
@@ -449,7 +472,15 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
                 seen_state = true;
                 pairs.push(("state".into(), value.into()));
             }
-            (QueryKind::BotsList | QueryKind::Proposals, "after") if !seen_after && valid_opaque(value, 1, 128) => {
+            (QueryKind::Projects, "includeArchived")
+                if !seen_archived && matches!(value, "true" | "false") =>
+            {
+                seen_archived = true;
+                pairs.push(("includeArchived".into(), value.into()));
+            }
+            (QueryKind::BotsList | QueryKind::Projects | QueryKind::Proposals, "after")
+                if !seen_after && valid_opaque(value, 1, 128) =>
+            {
                 seen_after = true;
                 pairs.push(("after".to_string(), value.to_string()));
             }
@@ -461,7 +492,10 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
                 seen_after = true;
                 pairs.push(("after".to_string(), value.to_string()));
             }
-            (QueryKind::BotsList | QueryKind::MessagesList | QueryKind::ApprovalsList, "limit")
+            (
+                QueryKind::BotsList | QueryKind::Projects | QueryKind::MessagesList | QueryKind::ApprovalsList,
+                "limit",
+            )
                 if !seen_limit && valid_limit(value) =>
             {
                 seen_limit = true;
@@ -767,6 +801,82 @@ mod tests {
         assert!(validate_api_request("GET","/routines/bad/runs",None).is_none());
         assert!(validate_api_request("POST",&format!("/routines/{id}/decision"),Some(id)).is_none());
         assert!(validate_api_request("POST","/routine-proposals/bad/decision",Some(id)).is_none());
+    }
+
+    #[test]
+    fn project_routes_are_scoped() {
+        let id = "0b6f1c1e-6c2b-4d1a-9a7e-2f1d3c4b5a69";
+        let item = "22222222-2222-4222-8222-222222222222";
+        let idem = "1c7a2d2f-7d3c-4e2b-8b8f-3a2e4d5c6b7a";
+        let upper = id.to_ascii_uppercase();
+
+        // Leituras: sem chave de idempotência; a de projetos aceita includeArchived.
+        for path in [
+            "/projects".to_string(),
+            "/projects?includeArchived=true&after=cursor_1&limit=50".to_string(),
+            "/projects?includeArchived=false".to_string(),
+            format!("/projects/{id}"),
+            format!("/projects/{id}/memory"),
+            format!("/projects/{id}/memory?after=abc&limit=100"),
+        ] {
+            assert!(validate_api_request("GET", &path, None).is_some(), "{path}");
+            assert!(validate_api_request("GET", &path, Some(idem)).is_none(), "{path}");
+        }
+
+        // Mutações: exigem Idempotency-Key em UUID e não aceitam query.
+        for (method, path) in [
+            ("POST", "/projects".to_string()),
+            ("PATCH", format!("/projects/{id}")),
+            ("POST", format!("/projects/{id}/archive")),
+            ("POST", format!("/projects/{id}/unarchive")),
+            ("POST", format!("/projects/{id}/bots")),
+            ("DELETE", format!("/projects/{id}/bots/{item}")),
+            ("POST", format!("/projects/{id}/memory")),
+            ("DELETE", format!("/projects/{id}/memory/{item}")),
+            ("POST", format!("/projects/{id}/repos")),
+            ("DELETE", format!("/projects/{id}/repos/{item}")),
+        ] {
+            assert!(validate_api_request(method, &path, Some(idem)).is_some(), "{method} {path}");
+            assert!(validate_api_request(method, &path, None).is_none(), "{method} {path}");
+            assert!(validate_api_request(method, &path, Some("bad")).is_none(), "{method} {path}");
+            assert!(
+                validate_api_request(method, &format!("{path}?limit=1"), Some(idem)).is_none(),
+                "{method} {path}"
+            );
+        }
+
+        // Ids normalizados em minúsculas.
+        let req = validate_api_request("DELETE", &format!("/projects/{upper}/bots/{}", item.to_ascii_uppercase()), Some(idem)).unwrap();
+        assert_eq!(req.path, format!("/projects/{id}/bots/{item}"));
+        assert_eq!(req.method, ApiMethod::Delete);
+
+        // Recusa ids inválidos, métodos errados, rotas fora da lista e query desconhecida.
+        for (method, path, key) in [
+            ("GET", "/projects/bad".to_string(), None),
+            ("PATCH", "/projects/bad".to_string(), Some(idem)),
+            ("POST", "/projects/bad/archive".to_string(), Some(idem)),
+            ("DELETE", format!("/projects/{id}/bots/bad"), Some(idem)),
+            ("DELETE", format!("/projects/bad/memory/{item}"), Some(idem)),
+            ("DELETE", format!("/projects/{id}/repos/../{item}"), Some(idem)),
+            ("DELETE", format!("/projects/{id}"), Some(idem)),
+            ("PUT", format!("/projects/{id}"), Some(idem)),
+            ("POST", format!("/projects/{id}"), Some(idem)),
+            ("GET", format!("/projects/{id}/archive"), None),
+            ("PATCH", format!("/projects/{id}/memory"), Some(idem)),
+            ("GET", format!("/projects/{id}/bots"), None),
+            ("GET", format!("/projects/{id}/repos"), None),
+            ("POST", format!("/projects/{id}/delete"), Some(idem)),
+            ("POST", format!("/projects/{id}/bots/{item}"), Some(idem)),
+            ("DELETE", format!("/projects/{id}/secrets/{item}"), Some(idem)),
+            ("GET", "/projects?includeArchived=yes".to_string(), None),
+            ("GET", "/projects?includeArchived=true&includeArchived=false".to_string(), None),
+            ("GET", "/projects?personal=true".to_string(), None),
+            ("GET", format!("/projects/{id}?includeArchived=true"), None),
+            ("GET", format!("/projects/{id}/memory?includeArchived=true"), None),
+            ("GET", format!("/projects/{id}/memory?limit=0"), None),
+        ] {
+            assert!(validate_api_request(method, &path, key).is_none(), "should reject {method} {path}");
+        }
     }
 
     #[test]
