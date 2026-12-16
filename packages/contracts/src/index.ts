@@ -2,6 +2,7 @@
 export const packageName = "@disruptive/contracts";
 
 export * from "./bots/ade-suggestions.ts";
+export * from "./bots/board.ts";
 export {
   APPROVAL_REASON_MAX_LENGTH,
   BOT_DESCRIPTION_MAX_LENGTH,

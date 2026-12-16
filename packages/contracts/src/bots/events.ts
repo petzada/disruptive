@@ -73,6 +73,7 @@ export const EventData = {
   "key-request.changed": Schema.Struct({ id: Id, runId: Id, state: Schema.String }),
   "connection.changed": Schema.Struct({ provider: Schema.String, state: Schema.String }),
   "device.revoked": Schema.Struct({ deviceId: Id }),
+  "board.changed": Schema.Struct({ projectId: Id, taskId: Schema.optionalKey(Id), columnId: Schema.optionalKey(Id) }),
   "project.changed": Schema.Struct({ projectId: Id, archived: Schema.optionalKey(Schema.Boolean) }),
   "handoff.created": Schema.Struct({
     handoffId: Id,
@@ -108,6 +109,7 @@ export const EventEnvelope = Schema.Union([
   envelope("key-request.changed"),
   envelope("connection.changed"),
   envelope("device.revoked"),
+  envelope("board.changed"),
   envelope("project.changed"),
   envelope("handoff.created"),
 ]);
