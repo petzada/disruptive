@@ -2001,7 +2001,18 @@
     "pending": "As aprovações ainda não estão disponíveis neste dispositivo.",
     "choose": "Escolha um bot para conversar.",
     "back": "Voltar aos bots",
-    "connecting": "Conectando à VPS…"
+    "connecting": "Conectando à VPS…",
+    "push": {
+      "enable": "Ativar notificações",
+      "disable": "Desativar notificações",
+      "active": "Notificações ativas neste dispositivo",
+      "denied": "Notificações bloqueadas no navegador.",
+      "failed": "Não foi possível atualizar as notificações. Tente de novo.",
+      "unavailable": "Notificações não configuradas no servidor.",
+      "title": "disruptive",
+      "messageBody": "Nova mensagem do bot.",
+      "approvalBody": "Nova aprovação pendente."
+    }
   },
   "vpsWeb": {
     "openBots": "Abrir bots",

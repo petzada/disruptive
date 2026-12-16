@@ -129,6 +129,9 @@ describe("deploy/compose.yaml", () => {
     expect(server?.environment?.DATABASE_URL).toBeUndefined();
     expect(server?.environment?.DATABASE_URL_FILE).toBe("/run/secrets/database_url");
     expect(server?.secrets).toContain("database_url");
+    expect(server?.environment?.VAPID_PRIVATE_KEY).toBeUndefined();
+    expect(server?.environment?.VAPID_PRIVATE_KEY_FILE).toBe("/run/secrets/vapid_private_key");
+    expect(server?.secrets).toContain("vapid_private_key");
     expect(services.postgres?.environment?.POSTGRES_PASSWORD).toBeUndefined();
     expect(services.postgres?.environment?.POSTGRES_PASSWORD_FILE).toBe("/run/secrets/postgres_password");
     for (const secret of Object.values(compose.secrets)) {
@@ -236,6 +239,7 @@ describe("deploy/compose.yaml", () => {
       const secretsDir = mkdtempSync(join(tmpdir(), "dsr-compose-"));
       writeFileSync(join(secretsDir, "postgres-password"), "test-only");
       writeFileSync(join(secretsDir, "database-url"), "postgres://disruptive:test-only@postgres:5432/disruptive");
+      writeFileSync(join(secretsDir, "vapid-private-key"), "01".repeat(32));
       const result = Bun.spawnSync(
         [
           "docker",

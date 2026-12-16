@@ -55,6 +55,20 @@ export {
   SecretAccess,
   SecretPurpose,
 } from "./bots/bots.ts";
+export {
+  decodePushKeyResponse,
+  decodePushNotificationPayload,
+  decodePushSubscriptionCreated,
+  decodePushSubscriptionCreateRequest,
+  PUSH_KEY_PATH,
+  PUSH_SUBSCRIPTIONS_PATH,
+  PushKeyResponse,
+  PushNotificationKind,
+  PushNotificationPayload,
+  PushSubscriptionCreated,
+  PushSubscriptionCreateRequest,
+  PushSubscriptionKeys,
+} from "./bots/push.ts";
 export * from "./connections.ts";
 export {
   AdeError,

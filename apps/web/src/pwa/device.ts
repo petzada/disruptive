@@ -30,6 +30,15 @@ export function device(
 
 export async function forget(deviceId: string) {
   await device({ remove: deviceId });
+  if ("serviceWorker" in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration?.("/bots/");
+      const sub = await reg?.pushManager?.getSubscription();
+      await sub?.unsubscribe();
+    } catch {
+      // Melhor esforço: a revogação no servidor já apaga a assinatura.
+    }
+  }
   if ("caches" in globalThis) {
     for (const name of await caches.keys()) if (name.startsWith("disruptive-bots-")) await caches.delete(name);
   }

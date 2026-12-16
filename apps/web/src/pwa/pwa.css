@@ -78,6 +78,28 @@
   color: var(--color-text-muted);
   font-size: var(--text-small);
 }
+.pwa nav button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.pwa-push {
+  margin-top: var(--space-1);
+}
+.pwa-push-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.pwa-push-error {
+  margin: var(--space-1) 0 0;
+  padding: 0 var(--space-3);
+  color: var(--color-danger-text);
+  font-size: var(--text-small);
+}
 .pwa :focus-visible,
 .pairing :focus-visible {
   outline: 2px solid var(--color-focus);

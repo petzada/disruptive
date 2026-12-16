@@ -65,8 +65,9 @@ random_hex() { od -An -tx1 -N24 /dev/urandom | tr -d ' \n'; }
 pg_password="$(random_hex)"
 printf '%s' "$pg_password" >"$secrets_dir/postgres-password"
 printf 'postgres://disruptive:%s@postgres:5432/disruptive' "$pg_password" >"$secrets_dir/database-url"
+printf '01%s' "$(od -An -tx1 -N31 /dev/urandom | tr -d ' \n')" >"$secrets_dir/vapid-private-key"
 # O compose monta arquivos, não a pasta: a pasta fica 0700 e o arquivo legível pelo usuário do container.
-chmod 0644 "$secrets_dir/postgres-password" "$secrets_dir/database-url"
+chmod 0644 "$secrets_dir/postgres-password" "$secrets_dir/database-url" "$secrets_dir/vapid-private-key"
 unset pg_password
 
 export DISRUPTIVE_VERSION=it

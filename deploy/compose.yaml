@@ -58,6 +58,7 @@ services:
       PORT: "3000"
       # A URL do banco (com a senha) vem de um arquivo montado, nunca do ambiente em claro nem deste arquivo.
       DATABASE_URL_FILE: /run/secrets/database_url
+      VAPID_PRIVATE_KEY_FILE: /run/secrets/vapid_private_key
       FIRECRAWL_URL: http://firecrawl-api:3002
       LOG_DIR: /var/log/disruptive
       # Origem HTTPS exata do Serve (https://<nó>.<tailnet>.ts.net), gravada pelo install.sh. Vazia, o login web
@@ -65,6 +66,7 @@ services:
       BOTS_WEB_ORIGIN: "${BOTS_WEB_ORIGIN:-}"
     secrets:
       - database_url
+      - vapid_private_key
     volumes:
       - logs:/var/log/disruptive
       # Diretório dedicado para acompanhar a recriação do socket pelo systemd.
@@ -255,6 +257,8 @@ secrets:
     file: "${DISRUPTIVE_SECRETS_DIR:-/etc/disruptive/secrets}/postgres-password"
   database_url:
     file: "${DISRUPTIVE_SECRETS_DIR:-/etc/disruptive/secrets}/database-url"
+  vapid_private_key:
+    file: "${DISRUPTIVE_SECRETS_DIR:-/etc/disruptive/secrets}/vapid-private-key"
 
 configs:
   postgres-vector:

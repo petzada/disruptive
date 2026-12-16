@@ -16,6 +16,7 @@ import type { MachineChannel, ToolDecider, ToolDeciderResult } from "../machine/
 import type { ToolOutcome } from "../machine/contracts.ts";
 import type { MachineLogger } from "../machine/supervisor.ts";
 import { recordMessageFeedback } from "../memory/learning.ts";
+import type { PushService } from "../push/service.ts";
 import { isPlainJsonObject, type ToolCatalogEntry } from "../tools/catalog.ts";
 import {
   type ApprovalDecisionHook,
@@ -59,6 +60,7 @@ export interface ApprovalServiceOptions {
   readonly now?: () => Date;
   readonly recordAudit?: AuditRecorder;
   readonly log?: MachineLogger;
+  readonly push?: Pick<PushService, "notifyEvent">;
 }
 
 export type DecideResult =
@@ -281,6 +283,12 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
       });
       if (decision.status === "pending") {
         opts.hub.notify(decision.pending.workspaceId);
+        void opts.push?.notifyEvent(decision.pending.workspaceId, {
+          kind: "approval",
+          conversationId: decision.pending.conversationId,
+          botId: decision.pending.botId,
+          eventId: decision.pending.id,
+        });
         return undefined;
       }
       if (decision.status === "allowed") {

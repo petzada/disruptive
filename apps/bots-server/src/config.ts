@@ -12,6 +12,10 @@ export interface Config {
   webOrigin?: string;
   /** Socket Unix local do controle de máquina (`/v1/control`), quando disponível. */
   machineControlSocket?: string;
+  /** Chave privada VAPID (P-256 em hex 64 chars ou base64url 43 chars), lida de VAPID_PRIVATE_KEY(_FILE). */
+  vapidPrivateKey?: string;
+  /** Assunto VAPID (`https://...` ou `mailto:...`). */
+  vapidSubject?: string;
 }
 
 export class ConfigError extends Error {
@@ -48,13 +52,54 @@ export function loadConfig(env: Env, readFile: (path: string) => string = (p) =>
   const hostname = env.HOST?.trim() || "0.0.0.0";
   const rawControlSocket = env.MACHINE_CONTROL_SOCKET?.trim();
   const machineControlSocket = rawControlSocket && rawControlSocket.length > 0 ? rawControlSocket : undefined;
+
+  const directVapid = env.VAPID_PRIVATE_KEY?.trim();
+  const fileVapid = env.VAPID_PRIVATE_KEY_FILE?.trim();
+  if (directVapid && fileVapid) throw new ConfigError("use VAPID_PRIVATE_KEY ou VAPID_PRIVATE_KEY_FILE, não os dois");
+  let vapidPrivateKey: string | undefined;
+  if (fileVapid) {
+    try {
+      vapidPrivateKey = readFile(fileVapid).trim();
+    } catch {
+      throw new ConfigError("não foi possível ler VAPID_PRIVATE_KEY_FILE");
+    }
+  } else if (directVapid) {
+    vapidPrivateKey = directVapid;
+  }
+  if (vapidPrivateKey !== undefined && !isValidVapidPrivateKeyFormat(vapidPrivateKey)) {
+    throw new ConfigError("VAPID_PRIVATE_KEY inválida");
+  }
+
+  const rawVapidSubject = env.VAPID_SUBJECT?.trim();
+  let vapidSubject: string | undefined;
+  if (rawVapidSubject) {
+    if (!isValidVapidSubject(rawVapidSubject)) {
+      throw new ConfigError("VAPID_SUBJECT precisa ser https://... ou mailto:...");
+    }
+    vapidSubject = rawVapidSubject;
+  }
+
   const rawOrigin = env.BOTS_WEB_ORIGIN?.trim();
+  const extras = {
+    ...(machineControlSocket ? { machineControlSocket } : {}),
+    ...(vapidPrivateKey ? { vapidPrivateKey } : {}),
+    ...(vapidSubject ? { vapidSubject } : {}),
+  };
   if (!rawOrigin) {
-    return { databaseUrl, port, hostname, ...(machineControlSocket ? { machineControlSocket } : {}) };
+    return { databaseUrl, port, hostname, ...extras };
   }
   const webOrigin = parseWebOrigin(rawOrigin);
   if (webOrigin === null) throw new ConfigError("BOTS_WEB_ORIGIN precisa ser https://host[:porta], sem caminho");
-  return { databaseUrl, port, hostname, webOrigin, ...(machineControlSocket ? { machineControlSocket } : {}) };
+  return { databaseUrl, port, hostname, webOrigin, ...extras };
+}
+
+function isValidVapidPrivateKeyFormat(value: string): boolean {
+  return /^[0-9a-f]{64}$/i.test(value) || /^[A-Za-z0-9_-]{43}$/.test(value);
+}
+
+function isValidVapidSubject(value: string): boolean {
+  if (value.startsWith("mailto:")) return value.length > "mailto:".length && !/\s/.test(value);
+  return parseWebOrigin(value) !== null;
 }
 
 /** Confere a forma da URL sem nunca repetir o valor (que contém a senha) numa mensagem. */

@@ -5,6 +5,7 @@ import { type BotsDeps, createBotsRoutes } from "./bots/routes.ts";
 import { createDeviceRoutes, type DeviceDeps } from "./devices/routes.ts";
 import { fail } from "./http.ts";
 import { createKeyRequestRoutes, type KeyRequestRoutesDeps } from "./key-requests/routes.ts";
+import { createPushRoutes, type PushRoutesDeps } from "./push/routes.ts";
 import { createVaultRoutes, type VaultDeps } from "./vault/routes.ts";
 import type { WebAssets } from "./web/assets.ts";
 import { createWebRoutes } from "./web/page.ts";
@@ -23,6 +24,8 @@ export interface AppDeps {
   approvals?: ApprovalRoutesDeps;
   /** Pedidos de chave para `secret.use` (#224). */
   keyRequests?: KeyRequestRoutesDeps;
+  /** Web Push por dispositivo (#184). */
+  push?: PushRoutesDeps;
   vault?: VaultDeps;
   /** Página web do dono (#160): login, QR e código, aparelhos. Só com o login web configurado. */
   web?: WebAssets;
@@ -49,6 +52,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   if (deps.bots !== undefined) app.route("/api/v1", createBotsRoutes(deps.bots));
   if (deps.approvals !== undefined) app.route("/api/v1", createApprovalRoutes(deps.approvals));
   if (deps.keyRequests !== undefined) app.route("/api/v1", createKeyRequestRoutes(deps.keyRequests));
+  if (deps.push !== undefined) app.route("/api/v1", createPushRoutes(deps.push));
   if (deps.vault) app.route("/api/v1", createVaultRoutes(deps.vault));
   if (deps.web !== undefined && deps.auth !== undefined) app.route("/", createWebRoutes(deps.web));
 

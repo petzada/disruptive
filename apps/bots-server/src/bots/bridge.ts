@@ -5,8 +5,9 @@
  */
 import type { SqlClient } from "../db/client.ts";
 import type { RealtimeHub } from "../events/hub.ts";
-import { appendEvent } from "../events/log.ts";
+import { appendEvent, type EventEnvelope } from "../events/log.ts";
 import { errorCode, log } from "../log.ts";
+import type { PushService } from "../push/service.ts";
 import type { RunStartedInfo, SessionCoordinator, TurnEvent } from "../sessions/coordinator.ts";
 import type { JudgeEvaluator } from "../sessions/judges/evaluator.ts";
 
@@ -35,6 +36,7 @@ export class TurnBridge {
   constructor(
     private readonly client: SqlClient,
     private readonly hub: RealtimeHub,
+    private readonly push?: Pick<PushService, "notifyEvent">,
   ) {}
 
   attach(coordinator: Pick<SessionCoordinator, "subscribe">): void {
@@ -127,6 +129,8 @@ export class TurnBridge {
       const replyMessageId = buf?.replyMessageId ?? crypto.randomUUID();
       const parentId = buf?.parentId ?? null;
       this.enqueue(event.workspaceId, async () => {
+        let createdEvent: EventEnvelope | undefined;
+        let botId: string | undefined;
         await this.client.transaction(async (tx) => {
           if (replyText.length > 0) {
             await tx.query(
@@ -139,7 +143,12 @@ export class TurnBridge {
               event.workspaceId,
               conversationId,
             ]);
-            await appendEvent(tx, event.workspaceId, "message.created", {
+            const [conv] = await tx.query<{ bot_id: string }>(
+              "SELECT bot_id FROM conversation WHERE workspace_id = $1 AND id = $2",
+              [event.workspaceId, conversationId],
+            );
+            botId = conv?.bot_id?.toLowerCase();
+            createdEvent = await appendEvent(tx, event.workspaceId, "message.created", {
               conversationId,
               messageId: replyMessageId,
               runId: event.runId,
@@ -153,6 +162,14 @@ export class TurnBridge {
             state: "completed",
           });
         });
+        if (createdEvent !== undefined) {
+          void this.push?.notifyEvent(event.workspaceId, {
+            kind: "message",
+            conversationId,
+            ...(botId !== undefined ? { botId } : {}),
+            eventId: createdEvent.eventId,
+          });
+        }
       });
       return;
     }
