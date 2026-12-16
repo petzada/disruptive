@@ -674,6 +674,8 @@ export const vaultSecret = pgTable(
     name: text("name").notNull(),
     type: text("type", { enum: ["github_token", "api_key", "oauth", "env_bundle", "custom"] }).notNull(),
     ciphertext: text("ciphertext").notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    purpose: text("purpose", { enum: ["github_master", "cloudflare_master", "environment", "oauth"] }),
     version: integer("version").notNull().default(1),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -681,7 +683,19 @@ export const vaultSecret = pgTable(
   (t) => [index("vault_secret_workspace_created_idx").on(t.workspaceId, t.createdAt, t.id)],
 );
 
+export const vaultGrant = pgTable("vault_grant", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id").notNull(),
+  secretId: uuid("secret_id").notNull(),
+  purpose: text("purpose").notNull(),
+  botId: uuid("bot_id"),
+  projectId: uuid("project_id"),
+  allBots: boolean("all_bots").notNull().default(false),
+  ade: boolean("ade").notNull().default(false),
+});
+
 export const tables = {
+  vaultGrant,
   vaultSecret,
   auditLog,
   toolApproval,
