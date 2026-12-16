@@ -15,8 +15,11 @@ import type {
   BotSkill,
   BotSkillPutRequest,
   Skill,
+  SkillImportPreview,
+  SkillImportSource,
   SkillVersion,
   SkillVersionDetail,
+  SkillVersionDiff,
   SkillVersionRef,
 } from "../../../../packages/contracts/src/bots/skills.ts";
 import type { SqlExecutor } from "../db/client.ts";
@@ -435,6 +438,189 @@ export async function getSkillVersion(
     ...(row.note === null ? {} : { note: row.note }),
     createdAt: toIso(row.created_at),
   };
+}
+
+// ── Importação: versões em `staged`, publicação e descarte (#305) ─────────────────────────────────────────────────
+
+const ZIP_NOTE = "Importada de um zip";
+const GITHUB_NOTE = "Importada do GitHub: ";
+
+/** Nota da versão importada: mostra a origem e guarda o `source_ref` até a publicação. */
+export function importNote(source: SkillImportSource): string {
+  return source.kind === "github" ? `${GITHUB_NOTE}${source.ref ?? ""}` : ZIP_NOTE;
+}
+
+function sourceFromNote(note: string | null): SkillImportSource | undefined {
+  if (note === ZIP_NOTE) return { kind: "zip" };
+  if (note?.startsWith(GITHUB_NOTE) && note.length > GITHUB_NOTE.length)
+    return { kind: "github", ref: note.slice(GITHUB_NOTE.length) };
+  return undefined;
+}
+
+const bytesHex = (value: Uint8Array) => Buffer.from(value).toString("hex");
+
+/** Diferença por arquivo entre o pacote e a versão atual da skill. */
+async function diffFrom(
+  tx: SqlExecutor,
+  workspaceId: string,
+  current: SkillVersionRef,
+  pkg: SkillPackage,
+): Promise<SkillVersionDiff> {
+  const rows = await tx.query<{ path: string; sha256: Uint8Array }>(
+    "SELECT path, sha256 FROM skill_file WHERE workspace_id = $1 AND version_id = $2",
+    [workspaceId, current.id],
+  );
+  const before = new Map(rows.map((r) => [r.path, bytesHex(r.sha256)]));
+  const added: string[] = [];
+  const changed: string[] = [];
+  let unchanged = 0;
+  for (const file of pkg.files) {
+    const old = before.get(file.path);
+    if (old === undefined) added.push(file.path);
+    else if (old !== bytesHex(file.sha256)) changed.push(file.path);
+    else unchanged++;
+    before.delete(file.path);
+  }
+  const byPath = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  return {
+    from: current,
+    added: added.sort(byPath),
+    removed: [...before.keys()].sort(byPath),
+    changed: changed.sort(byPath),
+    unchanged,
+  };
+}
+
+/**
+ * Importação por zip ou GitHub: grava o pacote como versão `staged` e devolve a prévia. Nada vira atual nem chega ao
+ * bot antes de {@link publishSkillVersion}. Com uma skill ativa do mesmo nome, a versão entra nela (com a diferença
+ * para a atual); sem, nasce uma skill nova sem versão atual, com a origem da importação.
+ */
+export async function stageImportedVersion(
+  tx: SqlExecutor,
+  workspaceId: string,
+  pkg: SkillPackage,
+  source: SkillImportSource,
+): Promise<SkillImportPreview | SkillStoreError> {
+  const [existing] = await tx.query<{ id: string; version: number }>(
+    "SELECT id, version FROM skill WHERE workspace_id = $1 AND name = $2 AND archived_at IS NULL FOR UPDATE",
+    [workspaceId, pkg.name],
+  );
+  let skillId: string;
+  if (existing) skillId = existing.id;
+  else {
+    let row: { id: string } | undefined;
+    await tx.exec("SAVEPOINT skill_import");
+    try {
+      [row] = await tx.query<{ id: string }>(
+        `INSERT INTO skill (workspace_id, name, description, source_kind, source_ref)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        [workspaceId, pkg.name, pkg.description, source.kind, source.ref ?? null],
+      );
+      await tx.exec("RELEASE SAVEPOINT skill_import");
+    } catch (error) {
+      await tx.exec("ROLLBACK TO SAVEPOINT skill_import");
+      await tx.exec("RELEASE SAVEPOINT skill_import");
+      if (sqlState(error) === UNIQUE_VIOLATION) return "conflict";
+      throw error;
+    }
+    if (!row) throw new Error("skill");
+    skillId = row.id;
+  }
+  const version = await insertVersion(tx, workspaceId, skillId, pkg, { note: importNote(source), publish: false });
+  const skill = await getSkill(tx, workspaceId, skillId);
+  if (typeof skill === "string") return skill;
+  const diff = skill.currentVersion ? await diffFrom(tx, workspaceId, skill.currentVersion, pkg) : undefined;
+  return {
+    skillId,
+    versionId: version.id,
+    number: version.number,
+    version: skill.version,
+    name: pkg.name,
+    description: pkg.description,
+    source,
+    files: pkg.files.map((f) => ({ path: f.path, mime: f.mime, bytes: f.content.byteLength })),
+    ...(diff ? { diffFromCurrent: diff } : {}),
+  };
+}
+
+/** Trava uma versão e a skill dela. `not_found` de outro workspace; `conflict` fora de `staged`. */
+async function lockStaged(
+  tx: SqlExecutor,
+  workspaceId: string,
+  versionId: string,
+): Promise<{ skillId: string; note: string | null; description: string | null } | SkillStoreError> {
+  const [row] = await tx.query<{ skill_id: string; state: string; note: string | null; description: string | null }>(
+    `SELECT skill_id, state, note, btrim(frontmatter ->> 'description') AS description FROM skill_version
+      WHERE workspace_id = $1 AND id = $2 FOR UPDATE`,
+    [workspaceId, versionId],
+  );
+  if (!row) return "not_found";
+  if (row.state !== "staged") return "conflict";
+  return { skillId: row.skill_id, note: row.note, description: row.description };
+}
+
+/**
+ * `POST /skill-versions/:id/publish`: a versão `staged` vira `published` e passa a ser a atual da skill (descrição e
+ * origem da importação junto). `version` é a da skill: divergente ou skill arquivada dão `conflict`.
+ */
+export async function publishSkillVersion(
+  tx: SqlExecutor,
+  workspaceId: string,
+  versionId: string,
+  input: { version: number },
+): Promise<{ skill: Skill; number: number } | SkillStoreError> {
+  const staged = await lockStaged(tx, workspaceId, versionId);
+  if (typeof staged === "string") return staged;
+  const locked = await lockSkill(tx, workspaceId, staged.skillId, input.version);
+  if (typeof locked === "string") return locked;
+  const [published] = await tx.query<{ number: number }>(
+    "UPDATE skill_version SET state = 'published' WHERE workspace_id = $1 AND id = $2 RETURNING number",
+    [workspaceId, versionId],
+  );
+  if (!published) throw new Error("skill_version");
+  const source = sourceFromNote(staged.note);
+  await tx.query(
+    `UPDATE skill SET current_version_id = $3, description = COALESCE(NULLIF($4, ''), description),
+            source_kind = COALESCE($5, source_kind), source_ref = CASE WHEN $5::text IS NULL THEN source_ref ELSE $6 END,
+            version = version + 1, updated_at = now()
+      WHERE workspace_id = $1 AND id = $2`,
+    [workspaceId, staged.skillId, versionId, staged.description ?? "", source?.kind ?? null, source?.ref ?? null],
+  );
+  const skill = await getSkill(tx, workspaceId, staged.skillId);
+  if (typeof skill === "string") return skill;
+  return { skill, number: published.number };
+}
+
+/**
+ * `POST /skill-versions/:id/discard`: a versão `staged` vira `discarded` (imutável). Uma skill nascida da importação
+ * que fica sem versão publicada nem outra `staged` é apagada, e o nome volta a ficar livre.
+ */
+export async function discardSkillVersion(
+  tx: SqlExecutor,
+  workspaceId: string,
+  versionId: string,
+): Promise<{ skillId: string; skill?: Skill } | SkillStoreError> {
+  const staged = await lockStaged(tx, workspaceId, versionId);
+  if (typeof staged === "string") return staged;
+  await tx.query("SELECT 1 FROM skill WHERE workspace_id = $1 AND id = $2 FOR UPDATE", [workspaceId, staged.skillId]);
+  await tx.query("UPDATE skill_version SET state = 'discarded' WHERE workspace_id = $1 AND id = $2", [
+    workspaceId,
+    versionId,
+  ]);
+  const [kept] = await tx.query(
+    `SELECT 1 FROM skill s WHERE s.workspace_id = $1 AND s.id = $2
+        AND (s.current_version_id IS NOT NULL
+             OR EXISTS (SELECT 1 FROM skill_version v WHERE v.workspace_id = s.workspace_id AND v.skill_id = s.id
+                                                       AND v.state <> 'discarded'))`,
+    [workspaceId, staged.skillId],
+  );
+  if (!kept) {
+    await tx.query("DELETE FROM skill WHERE workspace_id = $1 AND id = $2", [workspaceId, staged.skillId]);
+    return { skillId: staged.skillId };
+  }
+  const skill = await getSkill(tx, workspaceId, staged.skillId);
+  return typeof skill === "string" ? skill : { skillId: staged.skillId, skill };
 }
 
 // ── Ligação aos bots ────────────────────────────────────────────────────────────────────────────────────────────────

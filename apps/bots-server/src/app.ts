@@ -19,7 +19,7 @@ import { createProjectsRoutes, type ProjectsDeps } from "./projects/routes.ts";
 import { createPushRoutes, type PushRoutesDeps } from "./push/routes.ts";
 import { createRoutineRoutes } from "./routines/routes.ts";
 import { createSearchRoutes } from "./search/routes.ts";
-import { createSkillRoutes } from "./skills/routes.ts";
+import { createSkillRoutes, type SkillGithubDeps } from "./skills/routes.ts";
 import { createGrantRoutes } from "./tools/grants.ts";
 import { createUsageRoutes, type UsageRoutesDeps } from "./usage/routes.ts";
 import { vaultResolver } from "./vault/resolve.ts";
@@ -41,6 +41,8 @@ export interface AppDeps {
   /** Projetos de bots e memória compartilhada (#243). */
   projects?: ProjectsDeps;
   boardGit?: GitDeps;
+  /** Importação de skills pelo GitHub (#305): saída protegida e cofre. Sem isso, a rota responde `unavailable`. */
+  skillsGithub?: SkillGithubDeps;
   /** Aprovações de ferramentas (#175). */
   approvals?: ApprovalRoutesDeps;
   /** Pedidos de chave para `secret.use` (#224). */
@@ -83,7 +85,11 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   if (deps.devices) app.route("/api/v1", createWhatsAppRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createSuggestionRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createSearchRoutes(deps.devices));
-  if (deps.devices) app.route("/api/v1", createSkillRoutes(deps.devices));
+  if (deps.devices)
+    app.route(
+      "/api/v1",
+      createSkillRoutes({ ...deps.devices, ...(deps.skillsGithub ? { github: deps.skillsGithub } : {}) }),
+    );
   if (deps.devices && deps.firecrawl) app.route("/api/v1", createFirecrawlRoutes(deps.devices, deps.firecrawl));
   const messages = deps.bots ? createBotsRoutes(deps.bots) : undefined;
   const projects = deps.projects ?? deps.devices;

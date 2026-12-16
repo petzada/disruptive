@@ -26,6 +26,7 @@ import type { GitDeps } from "../git/access.ts";
 import { createPrExecutor } from "../git/pr-tool.ts";
 import { propose } from "../routines/proposals.ts";
 import { RoutineError } from "../routines/store.ts";
+import { skillReadExecutor } from "../skills/tool.ts";
 import { isPlainJsonObject, isValidToolName, type ToolCatalogEntry } from "./catalog.ts";
 import type { ToolExecutor, VerifiedRunScope } from "./gateway.ts";
 
@@ -287,6 +288,7 @@ export function builtinExecutors(): ToolExecutorDefinition[] {
       audit: "self",
       run: suggestRun,
     },
+    skillReadExecutor(() => new ExecutorDenied("invalid_args")),
   ];
 }
 

@@ -28,6 +28,7 @@ import { readBearer } from "../devices/routes.ts";
 import { authenticateDevice } from "../devices/store.ts";
 import { getGitPermissions } from "../git/permissions-store.ts";
 import { fail } from "../http.ts";
+import { resolveBotSkills } from "../skills/store.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GRANTS_PATH = "/bots/:id/projects/:projectId/grants";
@@ -121,6 +122,8 @@ export async function resolveGrantRules(sql: SqlExecutor, scope: GrantScope): Pr
   const permissions = await getGitPermissions(sql, scope.workspaceId, scope.botId);
   if (permissions?.gitRead) grants.add("ade:suggest");
   if (permissions?.gitWrite && permissions.gitRead) grants.add("tool:git.open_pr");
+  // Skills (#305): `skills:read` só enquanto o bot tem skills ativas neste projeto; negativa explícita ainda vence.
+  if ((await resolveBotSkills(sql, scope)).length > 0) grants.add("skills:read");
   const rows = await sql.query<{ rule: string }>(
     `SELECT g.rule FROM bot_tool_grant g
       JOIN bot_project bp USING (workspace_id, bot_id, project_id)

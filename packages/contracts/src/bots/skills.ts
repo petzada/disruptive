@@ -54,6 +54,16 @@ export const SkillRejectReason = Schema.Literals([
   "skill.duplicate_path",
   "skill.not_utf8",
   "skill.binary_not_allowed",
+  // Importação (#305).
+  "skill.zip_too_large",
+  "skill.invalid_zip",
+  "skill.symlink",
+  "skill.compression_ratio",
+  "skill.no_skill_md",
+  "skill.github_invalid_url",
+  "skill.github_not_found",
+  "skill.github_too_large",
+  "skill.github_unavailable",
 ]);
 export type SkillRejectReason = typeof SkillRejectReason.Type;
 
@@ -196,6 +206,67 @@ export const BotSkillPutRequest = Schema.Struct({
 });
 export type BotSkillPutRequest = typeof BotSkillPutRequest.Type;
 
+/** Limites da importação (spec M4-08 §Regras de segurança 4 e 5). */
+export const SKILL_IMPORT_LIMITS = {
+  /** Bytes do zip enviado em `POST /skills/import/zip`. */
+  zipBytes: 10 * 1024 * 1024,
+  /** Razão máxima entre o tamanho descompactado e o compactado de um arquivo do zip. */
+  compressionRatio: 100,
+  /** Caracteres do link em `POST /skills/import/github`. */
+  urlChars: 1024,
+} as const;
+
+/** Tipos aceitos em `POST /skills/import/zip` (navegadores no Windows enviam `application/x-zip-compressed`). */
+export const SKILL_ZIP_CONTENT_TYPES = ["application/zip", "application/x-zip-compressed"] as const;
+
+/** `POST /skills/import/github`: `https://github.com/<owner>/<repo>` com `tree/<ref>/<caminho>` opcional. */
+export const SkillGithubImportRequest = Schema.Struct({
+  url: Schema.String.check(
+    Schema.makeFilter(
+      (value) => noNullByte(value) && value.length >= 1 && value.length <= SKILL_IMPORT_LIMITS.urlChars,
+    ),
+  ),
+});
+export type SkillGithubImportRequest = typeof SkillGithubImportRequest.Type;
+
+/** Origem de uma versão importada. No GitHub, `ref` é `owner/repo@<sha>` mais `:<caminho>` quando não é a raiz. */
+export const SkillImportSource = Schema.Struct({
+  kind: Schema.Literals(["zip", "github"]),
+  ref: Schema.optionalKey(Schema.String),
+});
+export type SkillImportSource = typeof SkillImportSource.Type;
+
+/** Diferença por arquivo entre a versão importada e a atual da skill (mesmo caminho, outro SHA-256: `changed`). */
+export const SkillVersionDiff = Schema.Struct({
+  from: SkillVersionRef,
+  added: Schema.Array(Schema.String),
+  removed: Schema.Array(Schema.String),
+  changed: Schema.Array(Schema.String),
+  unchanged: Schema.Int,
+});
+export type SkillVersionDiff = typeof SkillVersionDiff.Type;
+
+/**
+ * Prévia de uma importação: a versão fica em `staged` até `POST /skill-versions/:id/publish`. `version` é a versão
+ * otimista da skill, a enviar na publicação. `diffFromCurrent` só existe quando a skill já tem versão atual.
+ */
+export const SkillImportPreview = Schema.Struct({
+  skillId: Uuid,
+  versionId: Uuid,
+  number: Schema.Int,
+  version: Version,
+  name: Schema.String,
+  description: Schema.String,
+  source: SkillImportSource,
+  files: Schema.Array(SkillFileInfo),
+  diffFromCurrent: Schema.optionalKey(SkillVersionDiff),
+});
+export type SkillImportPreview = typeof SkillImportPreview.Type;
+
+/** `POST /skill-versions/:id/publish`: publica a versão `staged`, que vira a atual. `version` é a da skill. */
+export const SkillVersionPublishRequest = Schema.Struct({ version: Version });
+export type SkillVersionPublishRequest = typeof SkillVersionPublishRequest.Type;
+
 /** `data` do evento `skill.changed`. `currentVersionId` é `null` só sem versão publicada. */
 export const SkillChanged = Schema.Struct({ skillId: Uuid, currentVersionId: Schema.NullOr(Uuid) });
 export type SkillChanged = typeof SkillChanged.Type;
@@ -212,3 +283,6 @@ export const decodeSkillPatchRequest = Schema.decodeUnknownSync(SkillPatchReques
 export const decodeSkillVersionCreateRequest = Schema.decodeUnknownSync(SkillVersionCreateRequest, strict);
 export const decodeSkillSetCurrentRequest = Schema.decodeUnknownSync(SkillSetCurrentRequest, strict);
 export const decodeBotSkillPutRequest = Schema.decodeUnknownSync(BotSkillPutRequest, strict);
+export const decodeSkillImportPreview = Schema.decodeUnknownSync(SkillImportPreview);
+export const decodeSkillGithubImportRequest = Schema.decodeUnknownSync(SkillGithubImportRequest, strict);
+export const decodeSkillVersionPublishRequest = Schema.decodeUnknownSync(SkillVersionPublishRequest, strict);

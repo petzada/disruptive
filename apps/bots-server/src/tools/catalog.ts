@@ -11,6 +11,7 @@
  */
 
 import { parseSuggestion } from "../ade-suggestions/suggestions.ts";
+import { validSkillReadArgs } from "../skills/tool.ts";
 
 /** Classe de risco e autorização de cada ferramenta no catálogo. */
 export type ToolClass =
@@ -129,6 +130,8 @@ export const DEFAULT_TOOL_CATALOG: ToolCatalog = createToolCatalog([
   { name: "files.read", toolClass: "read", scope: "files:read" },
   { name: "git.status", toolClass: "read", scope: "git:read" },
   { name: "issues.list", toolClass: "read", scope: "issues:read" },
+  // Skills do bot (M4-08, #305): só as ligadas ao bot do turno; o conteúdo nunca concede permissão.
+  { name: "skill.read", toolClass: "read", scope: "skills:read", validateArgs: validSkillReadArgs, maxArgsChars: 1024 },
 
   // Escrita no escopo do projeto/bot
   {
