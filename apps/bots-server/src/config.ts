@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { parseWebOrigin } from "./auth/origin.ts";
+import { egressProxyFromEnv } from "./net/guarded-fetch.ts";
 
 export interface Config {
   databaseUrl: string;
@@ -18,6 +19,8 @@ export interface Config {
   vapidSubject?: string;
   /** Diretório de logs JSON rotacionados no volume (`LOG_DIR`). */
   logDir?: string;
+  /** Proxy de saída do servidor (`EGRESS_SERVER_PROXY`, serviço `egress-server`). Ausente: saída direta já checada. */
+  egressServerProxy?: string;
 }
 
 export class ConfigError extends Error {
@@ -83,8 +86,16 @@ export function loadConfig(env: Env, readFile: (path: string) => string = (p) =>
   const rawLogDir = env.LOG_DIR?.trim();
   const logDir = rawLogDir && rawLogDir.length > 0 ? rawLogDir : undefined;
 
+  let egressServerProxy: string | undefined;
+  try {
+    egressServerProxy = egressProxyFromEnv(env.EGRESS_SERVER_PROXY);
+  } catch {
+    throw new ConfigError("EGRESS_SERVER_PROXY precisa ser http://host:porta");
+  }
+
   const rawOrigin = env.BOTS_WEB_ORIGIN?.trim();
   const extras = {
+    ...(egressServerProxy ? { egressServerProxy } : {}),
     ...(machineControlSocket ? { machineControlSocket } : {}),
     ...(vapidPrivateKey ? { vapidPrivateKey } : {}),
     ...(vapidSubject ? { vapidSubject } : {}),

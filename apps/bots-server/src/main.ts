@@ -10,8 +10,6 @@ import { latestMigrationId, loadMigrations, MigrationError, migrate } from "./db
 import { RealtimeHub } from "./events/hub.ts";
 import { createEventSocket } from "./events/socket.ts";
 import { pushLimit } from "./git/body.ts";
-import { getGitPermissions } from "./git/permissions-store.ts";
-import { createPrExecutor } from "./git/pr-tool.ts";
 import { gitBackend } from "./git/proxy.ts";
 import { isDatabaseReady } from "./health.ts";
 import { createKeyRequestService } from "./key-requests/service.ts";
@@ -21,13 +19,16 @@ import { claudeStatus } from "./machine/claude.ts";
 import { CredentialStore } from "./machine/credentials.ts";
 import type { MachineLogger } from "./machine/supervisor.ts";
 import { startMaintenance } from "./maintenance.ts";
+import { createGuardedFetch } from "./net/guarded-fetch.ts";
 import { createPushService } from "./push/service.ts";
 import { scheduler } from "./routines/scheduler.ts";
 import { MAX_BODY, webhookListener } from "./routines/webhooks.ts";
 import { startServer } from "./server.ts";
 import { SessionCoordinator } from "./sessions/coordinator.ts";
 import { TurnJudges } from "./sessions/judges/supervisor.ts";
+import { builtinExecutors, createExecutorRegistry, gitOpenPrExecutor } from "./tools/executors.ts";
 import { createToolGateway } from "./tools/gateway.ts";
+import { resolveGrantRules } from "./tools/grants.ts";
 import { UsageRecorder } from "./usage/recorder.ts";
 import { vaultClient } from "./vault/client.ts";
 import { vaultResolver } from "./vault/resolve.ts";
@@ -75,8 +76,13 @@ const machineLog: MachineLogger = (level, msg, fields) => {
 };
 
 const hub = new RealtimeHub();
+// Toda saída do servidor para terceiros passa pela checagem de destino e, se configurado, pelo egress-server.
+const guardedFetch = createGuardedFetch(
+  config.egressServerProxy !== undefined ? { proxy: config.egressServerProxy } : {},
+);
 const push = createPushService({
   client,
+  send: async (endpoint, init) => ({ status: (await guardedFetch(endpoint, init)).status }),
   ...(config.vapidPrivateKey !== undefined ? { vapidPrivateKey: config.vapidPrivateKey } : {}),
   ...(config.vapidSubject !== undefined
     ? { subject: config.vapidSubject }
@@ -102,14 +108,9 @@ const keyRequests = createKeyRequestService({
 const git = { sql: client, vault: resolver, github: fetch, maxPushBytes: pushLimit(process.env.GIT_MAX_PUSH_BYTES) };
 const toolGateway = createToolGateway({
   hub,
-  executeTool: createPrExecutor(git),
-  resolvePolicy: async (scope) => {
-    const permissions = await getGitPermissions(client, scope.workspaceId, scope.botId);
-    const grants = new Set<string>();
-    if (permissions?.gitRead) grants.add("ade:suggest");
-    if (permissions?.gitWrite && permissions.gitRead) grants.add("tool:git.open_pr");
-    return { grants };
-  },
+  executors: createExecutorRegistry([...builtinExecutors(), gitOpenPrExecutor(git)]),
+  // Permissões de git do bot mais as regras de `bot_tool_grant` do projeto do turno (vínculo ativo).
+  resolvePolicy: async (scope) => ({ grants: await resolveGrantRules(client, scope) }),
   sql: client,
   log: machineLog,
   approvalHook: approvals.approvalHook,
@@ -122,6 +123,7 @@ const coordinator = new SessionCoordinator(client, channel, {
   log: machineLog,
   deferRecover: true,
   onRunStarted: (run) => bridge.onRunStarted(run),
+  toolsFor: (run) => toolGateway.offeredTools(run),
 });
 bridge.attach(coordinator);
 const usageRecorder = new UsageRecorder(client);

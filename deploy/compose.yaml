@@ -66,6 +66,9 @@ services:
       # Origem HTTPS exata do Serve (https://<nó>.<tailnet>.ts.net), gravada pelo install.sh. Vazia, o login web
       # fica fechado (403) até a tailnet ser autorizada e o instalador rodar de novo.
       BOTS_WEB_ORIGIN: "${BOTS_WEB_ORIGIN:-}"
+      # Saída protegida do servidor (spec M4-01, issue #282): Web Push, MCP e e-mail passam pelo egress-server, que
+      # recusa rede privada, tailnet e metadata depois de resolver. Vazia, a checagem fica só no bots-server.
+      EGRESS_SERVER_PROXY: "${EGRESS_SERVER_PROXY-http://egress-server:3128}"
     secrets:
       - database_url
       - vapid_private_key
@@ -81,9 +84,11 @@ services:
       # Só loopback: o ingresso local (#155) é o único caminho até a aplicação. Docker publica portas pelo
       # iptables, por cima do firewall do host, por isso nunca 0.0.0.0. DISRUPTIVE_HTTP_PORT só muda a porta do host.
       - "127.0.0.1:${DISRUPTIVE_HTTP_PORT:-3000}:3000"
-    networks: [edge, data, crawl, machines]
+    networks: [edge, data, crawl, machines, server-egress]
     depends_on:
       postgres:
+        condition: service_healthy
+      egress-server:
         condition: service_healthy
       firecrawl-api:
         condition: service_started
@@ -105,6 +110,36 @@ services:
       timeout: 5s
       retries: 6
       start_period: 30s
+
+  egress-server:
+    # Proxy de saída do próprio bots-server (spec M4-01, issue #282): mesma imagem do proxy dos bots, outra instância.
+    # Só o bots-server chega aqui (server-egress, interna); a saída é por server-egress-out. Nenhuma porta no host.
+    <<: *hardening
+    image: "${EGRESS_PROXY_IMAGE:-ghcr.io/petzada/disruptive-egress-proxy:${DISRUPTIVE_VERSION:?defina DISRUPTIVE_VERSION}}"
+    read_only: true
+    user: "bun"
+    cap_drop:
+      - ALL
+    sysctls:
+      net.ipv4.ip_forward: "0"
+    environment:
+      EGRESS_PORT: "3128"
+      # HTTPS e e-mail (IMAPS, SMTPS e submissão). Nada de porta 80.
+      EGRESS_ALLOWED_PORTS: "443,993,465,587"
+      EGRESS_MAX_CONNECTIONS: "${EGRESS_SERVER_MAX_CONNECTIONS:-256}"
+    labels:
+      disruptive.role: egress-server
+    networks: [server-egress, server-egress-out]
+    mem_limit: 256m
+    pids_limit: 256
+    restart: unless-stopped
+    healthcheck:
+      # O mesmo da imagem (apps/egress-proxy/Dockerfile), explícito aqui.
+      test: ["CMD", "bun", "/app/health.js"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
 
   runner:
     # Imagem base de cada bot (ADR 0004). Só é preparada: docker compose --profile runner pull runner.
@@ -249,6 +284,11 @@ networks:
   # Canal de máquina: os containers dos bots entram aqui (M2-03), sem acesso ao Postgres nem ao Firecrawl.
   machines:
     internal: true
+  # bots-server ↔ egress-server (M4-01). Interna: o proxy não aparece em nenhuma outra rede de serviço.
+  server-egress:
+    internal: true
+  # Saída do egress-server para a internet. Só ele entra aqui.
+  server-egress-out: {}
 
 volumes:
   webhooks:
