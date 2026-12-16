@@ -257,6 +257,30 @@ pub fn validate_api_request(
             ),
             QueryKind::None,
         ),
+        // Quadro de tarefas (#250): leitura paginada, colunas e tarefas sempre com Idempotency-Key, e o
+        // seletor de issues do GitHub com `repo`, `query` e `page` validados.
+        (ApiMethod::Get, ["projects", id, "board"]) if valid_uuid(id) =>
+            (format!("/projects/{}/board", id.to_ascii_lowercase()), QueryKind::Board),
+        (ApiMethod::Post, ["projects", id, "board", "columns"]) if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/projects/{}/board/columns", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Patch | ApiMethod::Delete, ["projects", id, "board", "columns", column])
+            if valid_uuid(id) && valid_uuid(column) && idempotency_key.is_some() => (
+            format!(
+                "/projects/{}/board/columns/{}",
+                id.to_ascii_lowercase(),
+                column.to_ascii_lowercase()
+            ),
+            QueryKind::None,
+        ),
+        (ApiMethod::Post, ["projects", id, "tasks"]) if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/projects/{}/tasks", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Patch | ApiMethod::Delete, ["projects", id, "tasks", task])
+            if valid_uuid(id) && valid_uuid(task) && idempotency_key.is_some() => (
+            format!("/projects/{}/tasks/{}", id.to_ascii_lowercase(), task.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        (ApiMethod::Get, ["projects", id, "github-issues"]) if valid_uuid(id) =>
+            (format!("/projects/{}/github-issues", id.to_ascii_lowercase()), QueryKind::GithubIssues),
         (ApiMethod::Get, ["conversations", id, "suggestions"]) if valid_uuid(id) => (
             format!("/conversations/{}/suggestions", id.to_ascii_lowercase()),
             QueryKind::BotsList,
@@ -376,6 +400,74 @@ enum QueryKind {
     ApprovalsList,
     /// `GET /decisions`: `state`, `kind`, `botId`, `projectId`, `after` e `limit`.
     Decisions,
+    /// `GET /projects/:id/board`: `limit` (1 a 100) e `after` (cursor opaco).
+    Board,
+    /// `GET /projects/:id/github-issues`: `repo` obrigatório, `query` e `page` opcionais.
+    GithubIssues,
+}
+
+/// `owner/name` como o servidor aceita em `project_repo`, devolvido em minúsculas.
+fn normalize_repo(value: &str) -> Option<String> {
+    let (owner, name) = value.split_once('/')?;
+    let part_ok = |part: &str| {
+        !part.is_empty()
+            && part.len() <= 100
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+    };
+    let lower = value.to_ascii_lowercase();
+    if !part_ok(owner)
+        || !part_ok(name)
+        || value.contains("..")
+        || owner == "."
+        || name == "."
+        || lower.ends_with(".git")
+    {
+        return None;
+    }
+    Some(lower)
+}
+
+/// Texto curto da busca de issues: letras, dígitos, `_`, `.`, `-` e `+` (espaço), até 60 caracteres. O `+`
+/// volta a ser espaço aqui; a URL final codifica de novo.
+fn issue_search_text(value: &str) -> Option<String> {
+    let size = value.chars().count();
+    if size == 0
+        || size > 60
+        || !value
+            .chars()
+            .all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '.' | '-' | '+'))
+        || value.trim_matches('+').is_empty()
+    {
+        return None;
+    }
+    Some(value.replace('+', " "))
+}
+
+/// Query de `GET github-issues`: `repo` obrigatório; `query` e `page` opcionais; nada repetido.
+fn issues_query(raw: &str) -> Option<Vec<(String, String)>> {
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    for part in raw.split('&') {
+        let (key, value) = part.split_once('=')?;
+        if pairs.iter().any(|(k, _)| k == key) {
+            return None;
+        }
+        let value = match key {
+            "repo" => normalize_repo(value)?,
+            "query" => issue_search_text(value)?,
+            "page"
+                if (1..=6).contains(&value.len())
+                    && value.bytes().all(|b| b.is_ascii_digit())
+                    && !value.starts_with('0') =>
+            {
+                value.to_string()
+            }
+            _ => return None,
+        };
+        pairs.push((key.to_string(), value));
+    }
+    pairs.iter().any(|(k, _)| k == "repo").then_some(pairs)
 }
 
 fn valid_decision_kind(value: &str) -> bool {
@@ -462,6 +554,9 @@ fn history_query(raw: &str, audit: bool) -> Option<Vec<(String, String)>> {
 }
 
 fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String, String)>> {
+    if matches!(kind, QueryKind::GithubIssues) {
+        return issues_query(raw?);
+    }
     let Some(raw) = raw else {
         return Some(Vec::new());
     };
@@ -506,7 +601,7 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
                 seen_archived = true;
                 pairs.push(("includeArchived".into(), value.into()));
             }
-            (QueryKind::BotsList | QueryKind::Projects | QueryKind::Proposals, "after")
+            (QueryKind::BotsList | QueryKind::Projects | QueryKind::Proposals | QueryKind::Board, "after")
                 if !seen_after && valid_opaque(value, 1, 128) =>
             {
                 seen_after = true;
@@ -525,7 +620,8 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
                 | QueryKind::Projects
                 | QueryKind::MessagesList
                 | QueryKind::ApprovalsList
-                | QueryKind::Decisions,
+                | QueryKind::Decisions
+                | QueryKind::Board,
                 "limit",
             )
                 if !seen_limit && valid_limit(value) =>
@@ -967,6 +1063,113 @@ mod tests {
             ("GET", format!("/projects/{id}?includeArchived=true"), None),
             ("GET", format!("/projects/{id}/memory?includeArchived=true"), None),
             ("GET", format!("/projects/{id}/memory?limit=0"), None),
+        ] {
+            assert!(validate_api_request(method, &path, key).is_none(), "should reject {method} {path}");
+        }
+    }
+
+    #[test]
+    fn board_routes_are_scoped() {
+        let id = "0b6f1c1e-6c2b-4d1a-9a7e-2f1d3c4b5a69";
+        let item = "22222222-2222-4222-8222-222222222222";
+        let idem = "1c7a2d2f-7d3c-4e2b-8b8f-3a2e4d5c6b7a";
+
+        // Leituras: sem chave; o quadro pagina por limit/after e as issues pedem repo.
+        for path in [
+            format!("/projects/{id}/board"),
+            format!("/projects/{id}/board?limit=100"),
+            format!("/projects/{id}/board?limit=100&after=YjE6YWJj-_x"),
+            format!("/projects/{id}/github-issues?repo=acme/site"),
+            format!("/projects/{id}/github-issues?repo=Acme/Site.io&page=2"),
+            format!("/projects/{id}/github-issues?repo=acme/site&page=1&query=login+bug"),
+            format!("/projects/{id}/github-issues?query=ação&repo=acme/site"),
+        ] {
+            assert!(validate_api_request("GET", &path, None).is_some(), "{path}");
+            assert!(validate_api_request("GET", &path, Some(idem)).is_none(), "{path}");
+        }
+
+        // Mutações: exigem Idempotency-Key em UUID e não aceitam query.
+        for (method, path) in [
+            ("POST", format!("/projects/{id}/board/columns")),
+            ("PATCH", format!("/projects/{id}/board/columns/{item}")),
+            ("DELETE", format!("/projects/{id}/board/columns/{item}")),
+            ("POST", format!("/projects/{id}/tasks")),
+            ("PATCH", format!("/projects/{id}/tasks/{item}")),
+            ("DELETE", format!("/projects/{id}/tasks/{item}")),
+        ] {
+            assert!(validate_api_request(method, &path, Some(idem)).is_some(), "{method} {path}");
+            assert!(validate_api_request(method, &path, None).is_none(), "{method} {path}");
+            assert!(validate_api_request(method, &path, Some("bad")).is_none(), "{method} {path}");
+            assert!(
+                validate_api_request(method, &format!("{path}?limit=1"), Some(idem)).is_none(),
+                "{method} {path}"
+            );
+        }
+
+        // Ids normalizados em minúsculas; repo em minúsculas; `+` da busca vira espaço.
+        let upper = id.to_ascii_uppercase();
+        let req = validate_api_request(
+            "PATCH",
+            &format!("/projects/{upper}/tasks/{}", item.to_ascii_uppercase()),
+            Some(idem),
+        )
+        .unwrap();
+        assert_eq!(req.path, format!("/projects/{id}/tasks/{item}"));
+        let req = validate_api_request(
+            "GET",
+            &format!("/projects/{upper}/github-issues?repo=Acme/Site&query=login+bug&page=3"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(req.path, format!("/projects/{id}/github-issues"));
+        assert_eq!(
+            req.query,
+            vec![
+                ("repo".to_string(), "acme/site".to_string()),
+                ("query".to_string(), "login bug".to_string()),
+                ("page".to_string(), "3".to_string()),
+            ]
+        );
+        let origin = parse_origin("https://bots.example", Policy::default()).unwrap();
+        assert_eq!(
+            build_api_url(&origin, &req).as_str(),
+            format!("https://bots.example/api/v1/projects/{id}/github-issues?repo=acme%2Fsite&query=login+bug&page=3")
+        );
+
+        // Recusa UUID inválido, query desconhecida ou repetida, repo inválido e falta de repo.
+        for (method, path, key) in [
+            ("GET", "/projects/bad/board".to_string(), None),
+            ("GET", "/projects/bad/github-issues?repo=acme/site".to_string(), None),
+            ("POST", "/projects/bad/tasks".to_string(), Some(idem)),
+            ("PATCH", format!("/projects/{id}/tasks/bad"), Some(idem)),
+            ("DELETE", format!("/projects/{id}/board/columns/bad"), Some(idem)),
+            ("GET", format!("/projects/{id}/tasks"), None),
+            ("GET", format!("/projects/{id}/tasks/{item}"), None),
+            ("POST", format!("/projects/{id}/board"), Some(idem)),
+            ("PUT", format!("/projects/{id}/tasks/{item}"), Some(idem)),
+            ("POST", format!("/projects/{id}/tasks/{item}"), Some(idem)),
+            ("GET", format!("/projects/{id}/board?limit=0"), None),
+            ("GET", format!("/projects/{id}/board?limit=101"), None),
+            ("GET", format!("/projects/{id}/board?after=a&after=b"), None),
+            ("GET", format!("/projects/{id}/board?state=open"), None),
+            ("GET", format!("/projects/{id}/board?after=a.b"), None),
+            ("GET", format!("/projects/{id}/github-issues"), None),
+            ("GET", format!("/projects/{id}/github-issues?page=1"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme/site/x"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme/site.git"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme/../x"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=https://github.com/acme/site"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme/site&repo=acme/other"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme/site&state=closed"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme/site&page=0"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme/site&page=1234567"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme/site&page=x"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme/site&query="), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme/site&query=+++"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme/site&query=<img>"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme/site&query=a%20b"), None),
+            ("GET", format!("/projects/{id}/github-issues?repo=acme/site&query={}", "x".repeat(61)), None),
         ] {
             assert!(validate_api_request(method, &path, key).is_none(), "should reject {method} {path}");
         }
