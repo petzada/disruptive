@@ -5,11 +5,19 @@ import { createMemo, createSignal, For, onSettled, Show, useContext } from "soli
 import { InboxContext } from "../lib/bots/conversation.ts";
 import { useBotRoster } from "../lib/bots/roster.ts";
 import { type CopySecret, edits, filtered, type Tab, tabKey, tabs } from "../lib/bots/routines.ts";
+import { useUiMode } from "../lib/prefs/uiMode.ts";
+import { SimpleModeHint, UiModeSwitch } from "../shell/UiModeSwitch.tsx";
 import { actions, RoutineEditor, RoutineSummary, stack, trigger, useLabels, WebhookCopy } from "./RoutineEditor.tsx";
 
+/**
+ * Rotinas (spec M3-05). No modo simples (spec M3-08 [3.8.3]) ficam escondidos a URL e o segredo do webhook, a troca
+ * do segredo, os identificadores das ações e os códigos de erro das execuções. Um segredo recém-criado aparece nos
+ * dois modos, porque só dá para copiá-lo uma vez.
+ */
 export function RoutinesPage() {
   const t = useLabels(),
     i = useI18n(),
+    uiMode = useUiMode(),
     bots = useContext(InboxContext)?.api,
     api = bots?.routines,
     roster = useBotRoster();
@@ -146,7 +154,7 @@ export function RoutinesPage() {
   return (
     <div class="ap-page">
       <header class="thread-head ap-page-head">
-        <Icon name="clock-hour-4" />
+        <Icon name="calendar-time" />
         <div class="who">
           <b>{t("title")}</b>
           <span class="cap">
@@ -154,6 +162,7 @@ export function RoutinesPage() {
           </span>
         </div>
         <span class="ap-head-spacer" />
+        <UiModeSwitch />
         <Button variant="secondary" disabled={busy()} onClick={load}>
           {t("refresh")}
         </Button>
@@ -226,8 +235,10 @@ export function RoutinesPage() {
             {(r) => (
               <article class="card">
                 <div class="card-body" style={stack}>
-                  <RoutineSummary draft={r()} />
-                  <WebhookCopy routine={r()} copy={secret()?.copy} onCopied={() => setSecret(undefined)} />
+                  <RoutineSummary draft={r()} technical={uiMode.advanced()} />
+                  <Show when={uiMode.advanced() || secret()?.copy !== undefined}>
+                    <WebhookCopy routine={r()} copy={secret()?.copy} onCopied={() => setSecret(undefined)} />
+                  </Show>
                   <div style={actions}>
                     <Button
                       variant="primary"
@@ -242,7 +253,7 @@ export function RoutinesPage() {
                     <Button variant="secondary" disabled={busy()} onClick={() => act(r(), "toggle")}>
                       {t(r().state === "paused" ? "resume" : "pause")}
                     </Button>
-                    <Show when={r().triggerConfig.hookId}>
+                    <Show when={uiMode.advanced() && r().triggerConfig.hookId}>
                       <Button variant="secondary" disabled={busy()} onClick={() => act(r(), "rotate")}>
                         {t(confirm() === "rotate" ? "confirmRotate" : "rotate")}
                       </Button>
@@ -254,6 +265,7 @@ export function RoutinesPage() {
                       {t("cancel")}
                     </Button>
                   </div>
+                  <SimpleModeHint text={i.t("uiMode.routineHint")} />
                 </div>
               </article>
             )}
@@ -330,7 +342,8 @@ export function RoutinesPage() {
               <For each={runs()} fallback={<span>{t("never")}</span>}>
                 {(r) => (
                   <div>
-                    {date(r.startedAt)} · {t(r.triggerSource)} · {status(r.status)} {r.errorCode}
+                    {date(r.startedAt)} · {t(r.triggerSource)} · {status(r.status)}{" "}
+                    <Show when={uiMode.advanced()}>{r.errorCode}</Show>
                   </div>
                 )}
               </For>

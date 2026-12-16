@@ -9,6 +9,8 @@
  * - Appearance conflict shown as non-blocking warning with confirmation before submit
  * - Duplicate name (409) and VPS offline preserve the whole form; provisioning failure shows
  *   "Tentar de novo" without losing configuration.
+ * - Simple mode (spec M3-08 [3.8.3]) hides the fallback model, the bot folder and the Git permissions. It is
+ *   only visual: hidden values stay in the form state and go to the server exactly as in Advanced mode.
  */
 
 import {
@@ -48,6 +50,8 @@ import {
   botVolumePath,
   generateIdempotencyKey,
 } from "../lib/bots/index.ts";
+import { useUiMode } from "../lib/prefs/uiMode.ts";
+import { SimpleModeHint, UiModeSwitch } from "../shell/UiModeSwitch.tsx";
 import {
   BOT_MODEL_OPTIONS,
   BOT_TEMPLATES,
@@ -102,6 +106,7 @@ function radioKeyIndex(event: KeyboardEvent, current: number, length: number): n
 
 export function BotForm(props: BotFormProps): JSX.Element {
   const i18n = useI18n();
+  const uiMode = useUiMode();
   const ids = createUniqueId();
   const initialBot = props.mode === "edit" ? props.bot : undefined;
   const isFirstTime = createMemo(() => props.mode === "create" && (props.firstTime ?? props.existingBots.length === 0));
@@ -449,7 +454,10 @@ export function BotForm(props: BotFormProps): JSX.Element {
   return (
     <div class="botform-page scroll">
       <div class="form-head">
-        <h1>{title()}</h1>
+        <div class="form-head-row">
+          <h1>{title()}</h1>
+          <UiModeSwitch />
+        </div>
         <p class="cap form-sub">{subtitle()}</p>
 
         <Show when={props.mode === "create"}>
@@ -743,18 +751,22 @@ export function BotForm(props: BotFormProps): JSX.Element {
                     setDirty(true);
                   }}
                 />
-                <Select
-                  label={i18n.t("bots.form.fallbackModel")}
-                  optional={i18n.t("bots.form.optional")}
-                  options={fallbackOptions()}
-                  value={fallbackValue()}
-                  disabled={submitting()}
-                  onChange={handleFallbackChange}
-                />
+                <Show when={uiMode.advanced()}>
+                  <Select
+                    label={i18n.t("bots.form.fallbackModel")}
+                    optional={i18n.t("bots.form.optional")}
+                    options={fallbackOptions()}
+                    value={fallbackValue()}
+                    disabled={submitting()}
+                    onChange={handleFallbackChange}
+                  />
+                </Show>
               </div>
-              <span class="help botform-brain-help">{i18n.t("bots.form.fallbackHelp")}</span>
+              <Show when={uiMode.advanced()}>
+                <span class="help botform-brain-help">{i18n.t("bots.form.fallbackHelp")}</span>
+              </Show>
 
-              <Show when={fallbackBrain() !== undefined}>
+              <Show when={uiMode.advanced() && fallbackBrain() !== undefined}>
                 <div class="botform-fallback-auth">
                   <Checkbox
                     checked={fallbackAuthorized()}
@@ -770,20 +782,22 @@ export function BotForm(props: BotFormProps): JSX.Element {
               </Show>
             </section>
 
-            <section class="fsec">
-              <h3>{i18n.t("bots.form.sections.workspace")}</h3>
+            <Show when={uiMode.advanced()}>
+              <section class="fsec">
+                <h3>{i18n.t("bots.form.sections.workspace")}</h3>
 
-              <Input
-                id={`bot-volume-${ids}`}
-                label={i18n.t("bots.form.workspacePath")}
-                help={i18n.t("bots.form.workspaceHelp")}
-                mono
-                readonly
-                value={volumePath()}
-              />
-            </section>
+                <Input
+                  id={`bot-volume-${ids}`}
+                  label={i18n.t("bots.form.workspacePath")}
+                  help={i18n.t("bots.form.workspaceHelp")}
+                  mono
+                  readonly
+                  value={volumePath()}
+                />
+              </section>
+            </Show>
 
-            <Show when={props.mode === "edit" && props.permissionApi}>
+            <Show when={uiMode.advanced() && props.mode === "edit" && props.permissionApi}>
               <section class="fsec" aria-labelledby={`git-title-${ids}`}>
                 <h3 id={`git-title-${ids}`}>
                   <Icon name="shield-check" /> {i18n.t("bots.form.git.title")}
@@ -818,6 +832,8 @@ export function BotForm(props: BotFormProps): JSX.Element {
                 </Show>
               </section>
             </Show>
+
+            <SimpleModeHint text={i18n.t("uiMode.botFormHint")} />
 
             <div class="form-foot">
               <span class="cap botform-foot-hint">
@@ -867,7 +883,7 @@ export function BotForm(props: BotFormProps): JSX.Element {
 
             <div class="side">
               <div class="cap">{formatBrainLabel(primaryBrain())}</div>
-              <Show when={fallbackBrain()}>
+              <Show when={uiMode.advanced() && fallbackBrain()}>
                 {(fb) => (
                   <>
                     <div class="cap">{i18n.t("bots.form.previewFallback", { model: formatBrainLabel(fb()) })}</div>

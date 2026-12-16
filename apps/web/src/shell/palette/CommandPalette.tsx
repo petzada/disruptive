@@ -30,6 +30,7 @@ import { useBots } from "../../lib/bots/store.ts";
 import { threadIdOfPath } from "../../lib/context/state.ts";
 import { fileUrl } from "../../lib/files/hub.ts";
 import { usePrefs } from "../../lib/prefs/context.ts";
+import { useUiMode } from "../../lib/prefs/uiMode.ts";
 import { useProjects } from "../../lib/projects/store.ts";
 import {
   actionItems,
@@ -494,6 +495,7 @@ export function PaletteProvider(props: { readonly children?: JSX.Element }): JSX
   const ade = useAde();
   const projects = useProjects();
   const prefs = usePrefs();
+  const uiMode = useUiMode();
   const roster = useBotRoster();
   const botSearch = useBotSearch();
   const vpsLink = useVpsLink();
@@ -522,6 +524,8 @@ export function PaletteProvider(props: { readonly children?: JSX.Element }): JSX
     },
     toggleTheme: () => prefs.setTheme(prefs.appliedTheme() === "dark" ? "light" : "dark"),
     isDark: () => prefs.appliedTheme() === "dark",
+    toggleUiMode: () => uiMode.toggle(),
+    isAdvanced: () => uiMode.advanced(),
     activeProject,
     bots: () => (roster?.state.items ?? []).filter((bot) => bot.status !== "failed"),
     recentThreads: () =>

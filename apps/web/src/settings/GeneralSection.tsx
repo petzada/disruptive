@@ -1,4 +1,7 @@
-/** Ajustes › Geral (screen 12, spec m1/08): language, theme, folders, terminal shell and notifications. */
+/**
+ * Ajustes › Geral (screen 12, spec m1/08): language, theme, simple or Advanced mode (spec M3-08 [3.8.3]), folders,
+ * terminal shell and notifications.
+ */
 import type { Settings } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Button, Icon, Select } from "@disruptive/ui";
@@ -10,6 +13,7 @@ import { usePrefs } from "../lib/prefs/context.ts";
 import { isLocalePreference } from "../lib/prefs/locale.ts";
 import type { NotificationPreference } from "../lib/prefs/notifications.ts";
 import { type ThemePreference, themePreferences } from "../lib/prefs/theme.ts";
+import { UiModeSwitch } from "../shell/UiModeSwitch.tsx";
 import { PathField, PathListField, Scope, SetRow, SetSection } from "./parts.tsx";
 import { ServerSettingsGate, settingError } from "./ServerSettingsGate.tsx";
 import { useSettings } from "./store.ts";
@@ -23,6 +27,7 @@ export function GeneralSection(): JSX.Element {
   const ids = {
     language: `set-lang-${createUniqueId()}`,
     theme: `set-theme-${createUniqueId()}`,
+    uiMode: `set-ui-mode-${createUniqueId()}`,
     worktrees: `set-wt-${createUniqueId()}`,
     clone: `set-clone-${createUniqueId()}`,
     detect: `set-detect-${createUniqueId()}`,
@@ -93,6 +98,9 @@ export function GeneralSection(): JSX.Element {
               )}
             </For>
           </fieldset>
+        </SetRow>
+        <SetRow titleId={ids.uiMode} title={i18n.t("uiMode.label")} caption={i18n.t("uiMode.help")}>
+          <UiModeSwitch labelledBy={ids.uiMode} />
         </SetRow>
       </SetSection>
 

@@ -2764,7 +2764,10 @@
       "audit": "Abrir Auditoria",
       "settings": "Ajustes",
       "themeDark": "Usar tema escuro",
-      "themeLight": "Usar tema claro"
+      "themeLight": "Usar tema claro",
+      "tools": "Abrir Ferramentas",
+      "uiModeAdvanced": "Usar modo Avançado",
+      "uiModeSimple": "Usar modo simples"
     },
     "free": {
       "newSession": "Nova sessão sobre “{text}”",
@@ -2778,6 +2781,56 @@
       "botProject": "projeto de bots",
       "routine": "rotina",
       "task": "tarefa"
+    }
+  },
+  "uiMode": {
+    "label": "Modo da interface",
+    "help": "O simples esconde detalhes técnicos; o Avançado mostra tudo. Não muda permissões nem aprovações.",
+    "simple": "Simples",
+    "advanced": "Avançado",
+    "botFormHint": "Modelo de reserva, pasta do bot e permissões de Git ficam no modo Avançado.",
+    "routineHint": "Webhook, segredo e identificadores das ações ficam no modo Avançado.",
+    "projectHint": "Os segredos do projeto ficam no modo Avançado.",
+    "auditHint": "Identificador, sequência e hashes do registro ficam no modo Avançado."
+  },
+  "tools": {
+    "nav": "Ferramentas",
+    "title": "Ferramentas",
+    "subtitle": "Tudo o que os bots usam, num lugar só.",
+    "gridLabel": "Ferramentas",
+    "keyboardHint": "Setas ou Tab andam entre as ferramentas; Enter abre.",
+    "advancedHint": "A Auditoria aparece no modo Avançado.",
+    "tasks": {
+      "title": "Tarefas",
+      "description": "O quadro de tarefas de cada projeto de bots."
+    },
+    "routines": {
+      "title": "Rotinas",
+      "description": "O que os bots fazem sozinhos, por horário ou por evento.",
+      "count": {
+        "one": "{count} ativa",
+        "other": "{count} ativas"
+      }
+    },
+    "memory": {
+      "title": "Memória",
+      "description": "O que os bots lembram em cada projeto.",
+      "count": {
+        "one": "{count} projeto",
+        "other": "{count} projetos"
+      }
+    },
+    "usage": {
+      "title": "Uso e custo",
+      "description": "Quanto cada bot gastou, e com qual modelo."
+    },
+    "vault": {
+      "title": "Cofre de chaves",
+      "description": "Chaves e tokens que os bots usam, sem mostrar o valor."
+    },
+    "audit": {
+      "title": "Auditoria",
+      "description": "Tudo o que bots e agentes fizeram, com o resultado."
     }
   }
 }

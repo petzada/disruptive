@@ -5,6 +5,7 @@ import { createEffect, createMemo, createStore, For, Match, onCleanup, onSettled
 import type { BotsApiTransport } from "../lib/bots/api.ts";
 import { useBotRoster } from "../lib/bots/roster.ts";
 import { useBots } from "../lib/bots/store.ts";
+import { useUiMode } from "../lib/prefs/uiMode.ts";
 import { createHistory, period, type Report } from "./history.ts";
 import "./history.css";
 
@@ -31,8 +32,13 @@ function Costs(props: { costs: readonly UsageCurrencyTotal[]; unknown: boolean }
   );
 }
 
+/**
+ * Uso e custo / Auditoria. No modo simples (spec M3-08 [3.8.3]), o detalhe de um registro de auditoria esconde o
+ * identificador, a sequência e os hashes da cadeia; o Avançado mostra tudo.
+ */
 export function HistorySection(props: { report: Report; send?: BotsApiTransport }) {
   const i = useI18n();
+  const uiMode = useUiMode();
   const roster = useBotRoster();
   const bots = useBots();
   const history = createHistory(props.report, props.send ?? bots?.native?.api);
@@ -347,19 +353,24 @@ export function HistorySection(props: { report: Report; send?: BotsApiTransport 
                       </>
                     )}
                   </Show>
-                  <dt>{i.t("history.id")}</dt>
-                  <dd>{item().id}</dd>
-                  <dt>{i.t("history.seq")}</dt>
-                  <dd>{i.format.number(item().seq)}</dd>
-                  <dt>{i.t("history.hash")}</dt>
-                  <dd>
-                    <code>{item().hash}</code>
-                  </dd>
-                  <dt>{i.t("history.previousHash")}</dt>
-                  <dd>
-                    <code>{item().previousHash}</code>
-                  </dd>
+                  <Show when={uiMode.advanced()}>
+                    <dt>{i.t("history.id")}</dt>
+                    <dd>{item().id}</dd>
+                    <dt>{i.t("history.seq")}</dt>
+                    <dd>{i.format.number(item().seq)}</dd>
+                    <dt>{i.t("history.hash")}</dt>
+                    <dd>
+                      <code>{item().hash}</code>
+                    </dd>
+                    <dt>{i.t("history.previousHash")}</dt>
+                    <dd>
+                      <code>{item().previousHash}</code>
+                    </dd>
+                  </Show>
                 </dl>
+                <Show when={!uiMode.advanced()}>
+                  <p class="cap ui-mode-hint">{i.t("uiMode.auditHint")}</p>
+                </Show>
               </aside>
             )}
           </Show>

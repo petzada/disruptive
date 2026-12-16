@@ -267,6 +267,38 @@ describe("página do projeto", () => {
     expect(view.visited).toEqual(["/settings/keys"]);
   });
 
+  test("modo simples esconde o resumo do cofre; o seletor no topo traz de volta", async () => {
+    const server = fakeServer();
+    const controller = projectsController(server.transport);
+    await controller.load();
+    const view = mountProjectPage(
+      ALPHA,
+      controller,
+      {
+        list: async () => [
+          {
+            id: "s1",
+            name: "STRIPE_KEY",
+            type: "api_key" as const,
+            version: 1,
+            access: { botIds: [], projectIds: [ALPHA], allBots: false, ade: false },
+          },
+        ],
+      },
+      "pt-BR",
+      "simple",
+    );
+    unmount = view.unmount;
+    await waitFor(() => !!view.root.textContent?.includes("Memória compartilhada"));
+    expect(view.root.textContent).not.toContain("Segredos com acesso ao projeto");
+    expect(view.root.textContent).not.toContain("STRIPE_KEY");
+    expect(view.root.textContent).toContain("Os segredos do projeto ficam no modo Avançado.");
+    buttonByText(view.root, "Avançado").click();
+    await waitFor(() => !!view.root.textContent?.includes("STRIPE_KEY"));
+    expect(view.root.textContent).toContain("Segredos com acesso ao projeto");
+    expect(view.uiMode.mode()).toBe("advanced");
+  });
+
   test("nome duplicado (409) e Pessoal (403) dão mensagens claras e mantêm o rascunho", async () => {
     let status: "conflict" | "forbidden" = "conflict";
     const server = fakeServer((request) => {

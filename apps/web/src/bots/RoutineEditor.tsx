@@ -17,7 +17,11 @@ export function toolName(tool: string, t: ReturnType<typeof useLabels>) {
 }
 export const stack = { display: "grid", gap: "var(--space-3)" };
 export const actions = { display: "flex", "flex-wrap": "wrap", gap: "var(--space-2)" } as const;
-export function RoutineSummary(props: { draft: RoutineDraft }) {
+/**
+ * Resumo de uma rotina. `technical={false}` (modo simples, spec M3-08 [3.8.3]) esconde o identificador bruto de
+ * cada ação pré-aprovada; o nome legível continua.
+ */
+export function RoutineSummary(props: { draft: RoutineDraft; technical?: boolean | undefined }) {
   const t = useLabels();
   return (
     <div style={{ ...stack, "overflow-wrap": "anywhere" }}>
@@ -29,8 +33,11 @@ export function RoutineSummary(props: { draft: RoutineDraft }) {
         <For each={props.draft.preapprovals} fallback={<li>{t("none")}</li>}>
           {(r) => (
             <li>
-              {t("preapproved", { tool: toolName(r.tool, t), target: r.targetPattern ?? "" })}{" "}
-              <code class="cap">{r.tool}</code>
+              {t("preapproved", { tool: toolName(r.tool, t), target: r.targetPattern ?? "" })}
+              <Show when={props.technical !== false}>
+                {" "}
+                <code class="cap">{r.tool}</code>
+              </Show>
             </li>
           )}
         </For>

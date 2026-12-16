@@ -8,6 +8,8 @@ import { RoutinesPage } from "../../src/bots/RoutinesPage.tsx";
 import { createBotsApi } from "../../src/lib/bots/api.ts";
 import { createInbox, InboxContext } from "../../src/lib/bots/conversation.ts";
 import { BotsContext } from "../../src/lib/bots/store.ts";
+import { memoryStore } from "../../src/lib/prefs/storage.ts";
+import { createUiMode, UI_MODE_STORAGE_KEY, type UiMode, UiModeProvider } from "../../src/lib/prefs/uiMode.ts";
 
 export const BOT = "11111111-1111-4111-8111-111111111111";
 export const PROJECT = "33333333-3333-4333-8333-333333333333";
@@ -25,7 +27,9 @@ const project = {
   updatedAt: "2026-12-15T10:00:00.000Z",
 };
 
-export function mountRoutines(transport: Transport) {
+/** A tela de rotinas com o modo dado (Avançado por padrão: mostra webhook e segredo). */
+export function mountRoutines(transport: Transport, mode: UiMode = "advanced") {
+  const uiMode = createUiMode({ store: memoryStore({ [UI_MODE_STORAGE_KEY]: mode }) });
   const api = createBotsApi(async (request) =>
     request.path === "/projects" ? { status: 200, body: { items: [project], nextCursor: null } } : transport(request),
   );
@@ -34,15 +38,18 @@ export function mountRoutines(transport: Transport) {
     () => true,
     () => {},
   );
-  return mount(() => (
+  const mounted = mount(() => (
     <I18nProvider i18n={createI18n({ locale: "pt-BR" })}>
-      <BotsContext value={bots}>
-        <InboxContext value={inbox}>
-          <RoutinesPage />
-        </InboxContext>
-      </BotsContext>
+      <UiModeProvider controller={uiMode}>
+        <BotsContext value={bots}>
+          <InboxContext value={inbox}>
+            <RoutinesPage />
+          </InboxContext>
+        </BotsContext>
+      </UiModeProvider>
     </I18nProvider>
   ));
+  return { ...mounted, uiMode };
 }
 
 export function mountProposal(proposal: RoutineProposal, transport: Transport) {

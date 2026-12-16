@@ -3,8 +3,8 @@
  * filtros, catálogo de ações rápidas, conversão dos resultados da ADE e da VPS em linhas da lista e o realce
  * do termo por divisão de strings (nunca `innerHTML`).
  *
- * O catálogo é uma lista: uma ação nova (como "Alternar modo simples/Avançado", da #255) entra como mais um
- * item de `PALETTE_ACTIONS`, com ícone, rótulo em `packages/i18n` e o que faz.
+ * O catálogo é uma lista: uma ação nova entra como mais um item de `PALETTE_ACTIONS`, com ícone, rótulo em
+ * `packages/i18n` e o que faz (como "Abrir Ferramentas" e "Alternar modo simples/Avançado", da #255).
  */
 import type { AdeSearchHit, AdeSearchKind, BotSearchHit, BotSearchKind } from "@disruptive/contracts";
 import type { TranslationKey } from "@disruptive/i18n";
@@ -85,6 +85,9 @@ export interface PaletteEnv {
   readonly openFile: (projectId: string, path: string) => void;
   readonly toggleTheme: () => void;
   readonly isDark: () => boolean;
+  /** Modo simples/Avançado (spec M3-08 [3.8.3]): só visual. */
+  readonly toggleUiMode: () => void;
+  readonly isAdvanced: () => boolean;
   /** O projeto ADE das novas sessões e da busca de arquivos. */
   readonly activeProject: () => { readonly id: string; readonly name: string } | undefined;
   /** Bots a quem dá para pedir algo ("Pedir a <bot> sobre…"). */
@@ -157,8 +160,14 @@ export const PALETTE_ACTIONS: readonly PaletteAction[] = [
     run: (env) => env.navigate("/decisions"),
   },
   {
+    id: "tools",
+    icon: () => "layout-grid",
+    label: () => "palette.action.tools",
+    run: (env) => env.navigate("/tools"),
+  },
+  {
     id: "routines",
-    icon: () => "clock-hour-4",
+    icon: () => "calendar-time",
     label: () => "palette.action.routines",
     run: (env) => env.navigate("/routines"),
   },
@@ -193,6 +202,12 @@ export const PALETTE_ACTIONS: readonly PaletteAction[] = [
     icon: (env) => (env.isDark() ? "sun" : "moon"),
     label: (env) => (env.isDark() ? "palette.action.themeLight" : "palette.action.themeDark"),
     run: (env) => env.toggleTheme(),
+  },
+  {
+    id: "ui-mode",
+    icon: () => "adjustments",
+    label: (env) => (env.isAdvanced() ? "palette.action.uiModeSimple" : "palette.action.uiModeAdvanced"),
+    run: (env) => env.toggleUiMode(),
   },
 ];
 
@@ -334,7 +349,7 @@ export function vpsItem(hit: BotSearchHit, env: PaletteEnv, t: Translate): Palet
     case "routines":
       return {
         ...base,
-        icon: "clock-hour-4",
+        icon: "calendar-time",
         title: hit.title,
         caption: join(hit.subtitle, hit.snippet),
         end: t("palette.end.routine"),

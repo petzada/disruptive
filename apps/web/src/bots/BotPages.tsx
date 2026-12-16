@@ -9,6 +9,7 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import { OpenDecisionsContext } from "../lib/bots/decisions.ts";
 import { botPresence, useBotProjects, useBotRoster } from "../lib/bots/index.ts";
+import { UiModeSwitch } from "../shell/UiModeSwitch.tsx";
 import { ReviewActionContext } from "./AdeSuggestionCard.tsx";
 import { BotForm } from "./BotForm.tsx";
 import { DmPage } from "./Conversation.tsx";
@@ -166,6 +167,8 @@ export function BotDmPage(): JSX.Element {
                 </span>
               </div>
               <span class="banner-spacer" />
+              {/* Modo simples/Avançado no topo da tela do bot (spec M3-08 [3.8.3]). */}
+              <UiModeSwitch />
               <Button
                 size="sm"
                 variant="secondary"
