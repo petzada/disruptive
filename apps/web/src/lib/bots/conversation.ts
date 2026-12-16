@@ -432,4 +432,4 @@ export function createInbox(
     },
   };
 }
-export const InboxContext = createContext<ReturnType<typeof createInbox>>();
+export const InboxContext = createContext<ReturnType<typeof createInbox> | null>(null);
