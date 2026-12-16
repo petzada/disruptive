@@ -14,7 +14,7 @@
  * The plugin only affects modules loaded after it is registered: tests call `setupDom()` and
  * then load components with `await import()`.
  */
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { plugin } from "bun";
 
@@ -22,8 +22,10 @@ let ready = false;
 
 const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(solid-js|@solidjs\/web|@disruptive\/i18n)\2/g;
 const RELATIVE_TS = /(["'])(\.\/[^"']+\.ts)\1/g;
-/** Query that gives the i18n modules a second, browser-only instance (see `setupDom`). */
+/** Query that gives browser-only modules a second instance isolated from Bun's server-build cache. */
 const DOM_QUERY = "?dom";
+const WEB_REACTIVE =
+  /[\\/]apps[\\/]web[\\/]src[\\/](lib[\\/](ade[\\/]context|prefs[\\/]context|updater[\\/]index|onboarding[\\/]store|projects[\\/](actions|store)|bots[\\/](store|roster|index|conversation|approvals))|settings[\\/][^\\/]+)\.ts(\?dom)?$/;
 
 function rewrite(code: string, targets: Record<string, string>): string {
   return code.replace(SPECIFIER, (match, lead: string, quote: string, name: string) => {
@@ -90,16 +92,18 @@ export function setupDom(): void {
         contents: rewrite(await Bun.file(args.path).text(), targets),
         loader: "ts",
       }));
-      // Plain `.ts` of `apps/web` that hold reactive state shared with components (the prefs
-      // context, the ade-server context, the updater binding, the Ajustes controller, the first run and
-      // the project actions, the link with the bots VPS): on the server build their signals would never update the DOM.
-      build.onLoad(
-        {
-          filter:
-            /[\\/]apps[\\/]web[\\/]src[\\/](lib[\\/](ade[\\/]context|prefs[\\/]context|updater[\\/]index|onboarding[\\/]store|projects[\\/](actions|store)|bots[\\/](store|roster|index|conversation|approvals))|settings[\\/][^\\/]+)\.ts$/,
-        },
-        async (args) => ({ contents: rewrite(await Bun.file(args.path).text(), targets), loader: "ts" }),
-      );
+      // A non-DOM test can cache a reactive module on Solid's server build before setupDom()
+      // (e.g. thread/store imports projects/store). Use one browser instance per module, shared
+      // by fixtures and components, just like the i18n context.
+      build.onResolve({ filter: /\.ts$/ }, ({ path, importer }) => {
+        if (!importer || (!path.startsWith(".") && !isAbsolute(path))) return;
+        const resolved = resolve(dirname(importer), path);
+        if (WEB_REACTIVE.test(resolved)) return { path: resolved + DOM_QUERY };
+      });
+      build.onLoad({ filter: WEB_REACTIVE }, async ({ path }) => ({
+        contents: rewrite(await Bun.file(path.replace(/\?dom$/, "")).text(), targets),
+        loader: "ts",
+      }));
       build.onLoad({ filter: /[\\/]packages[\\/]i18n[\\/]src[\\/][^\\/]+\.ts\?dom$/ }, async (args) => {
         const source = await Bun.file(args.path.slice(0, -DOM_QUERY.length)).text();
         const local = source.replace(
