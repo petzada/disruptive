@@ -1,4 +1,10 @@
-import type { AdeSuggestion, ConversationMessage, MessageCreateRequest, RunView } from "@disruptive/contracts";
+import type {
+  AdeSuggestion,
+  ConversationMessage,
+  MessageCreateRequest,
+  RoutineProposal,
+  RunView,
+} from "@disruptive/contracts";
 import { createContext, createStore } from "solid-js";
 import {
   decodeEventServerFrame,
@@ -20,6 +26,7 @@ export type Card = {
 };
 export interface ConversationState {
   status: "loading" | "ready" | "error";
+  proposals: RoutineProposal[];
   suggestions: AdeSuggestion[];
   messages: ConversationMessage[];
   runs: RunView[];
@@ -40,6 +47,7 @@ export function createConversation(
 ) {
   const [state, set] = createStore<ConversationState>({
     status: "loading",
+    proposals: [],
     suggestions: [],
     messages: [],
     runs: [],
@@ -90,6 +98,26 @@ export function createConversation(
       d.runs = Array.from(runs.values());
     });
 
+  // Propostas de rotina pendentes desta DM. Corre em paralelo à leitura da conversa e falha em silêncio.
+  async function loadProposals() {
+    const conversationId = id;
+    if (!api.routines || !conversationId || !online()) return;
+    try {
+      const proposals = await api.routines.proposals(botId);
+      set((d) => {
+        d.proposals = proposals.filter(
+          (p) =>
+            p.botId === botId &&
+            p.conversationId === conversationId &&
+            p.projectId === d.projectId &&
+            p.state === "pending",
+        );
+      });
+    } catch {
+      // A DM continua disponível se a consulta de propostas falhar.
+    }
+  }
+
   // A lista é crescente. Releia a última página incompleta para encontrar novas mensagens.
   async function readHistory(full: boolean) {
     if (!online()) return;
@@ -106,6 +134,7 @@ export function createConversation(
       });
     }
     const conversationId = id;
+    if (full) void loadProposals();
     if (full) {
       try {
         const cards = await api.suggestions(conversationId);
@@ -236,6 +265,8 @@ export function createConversation(
           status !== "failed"
         )
           return;
+        // routine.propose não emite evento próprio: a proposta nasce dentro do turno.
+        if (status === "completed") void loadProposals();
         runs.set(data.runId, {
           id: data.runId,
           sessionId: data.sessionId,

@@ -18,6 +18,7 @@ import { QueueList } from "../thread/QueueList.tsx";
 import { type TimelineControls, TimelineFrame } from "../thread/Timeline.tsx";
 import { AdeSuggestionCard } from "./AdeSuggestionCard.tsx";
 import { BotApprovalCardView } from "./BotApprovalCard.tsx";
+import { RoutineProposalCard } from "./RoutineProposalCard.tsx";
 import { KeyCard } from "./Vault.tsx";
 
 export function DmPage(props: { bot: Bot; pwa?: boolean; projectId?: string | undefined }): JSX.Element {
@@ -200,7 +201,11 @@ export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Convers
     ),
   );
   const count = () =>
-    rows().length + state().suggestions.length + standaloneCards().length + standaloneApprovals().length;
+    rows().length +
+    state().proposals.length +
+    state().suggestions.length +
+    standaloneCards().length +
+    standaloneApprovals().length;
   let input: HTMLTextAreaElement | undefined;
   let controls: TimelineControls | undefined;
   const direct = (target?: Target) => {
@@ -402,6 +407,17 @@ export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Convers
                   </li>
                 )}
               </For>
+              <Show when={inbox?.api.routines}>
+                {(api) => (
+                  <For each={state().proposals} keyed={(p) => p.id}>
+                    {(p) => (
+                      <li class="tl-row">
+                        <RoutineProposalCard proposal={p()} api={api()} offline={offline()} />
+                      </li>
+                    )}
+                  </For>
+                )}
+              </Show>
               <For each={standaloneCards()}>
                 {(card) => (
                   <li class="tl-row">

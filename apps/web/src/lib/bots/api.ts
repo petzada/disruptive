@@ -56,6 +56,7 @@ import type {
 import type { Presence } from "@disruptive/ui";
 
 import { toBotsError } from "./errors.ts";
+import { routineApi } from "./routines.ts";
 
 export type {
   Bot,
@@ -86,6 +87,7 @@ export interface ListBotApprovalsOptions {
 }
 
 export interface BotsApi {
+  readonly routines?: ReturnType<typeof routineApi>;
   readonly projects: () => Promise<BotProject[]>;
   readonly suggestions: (id: string) => Promise<AdeSuggestion[]>;
   readonly markOpened: (id: string) => Promise<void>;
@@ -208,6 +210,7 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
   };
 
   return {
+    routines: routineApi(call, generateIdempotencyKey),
     projects: async () => {
       const projects: BotProject[] = [];
       let after: string | null = null;
@@ -357,6 +360,7 @@ export function httpBotsApi(options: HttpBotsApiOptions): BotsApi {
 
     if (!response.ok) throw await parseErrorResponse(response);
 
+    if (response.status === 204) return { status: 204, body: null };
     let json: unknown;
     try {
       json = await response.json();

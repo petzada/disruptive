@@ -221,6 +221,21 @@ pub fn validate_api_request(
         (ApiMethod::Get, ["usage"]) => ("/usage".to_string(), QueryKind::Usage),
         (ApiMethod::Get, ["audit"]) => ("/audit".to_string(), QueryKind::Audit),
         (ApiMethod::Get, ["audit", "integrity"]) => ("/audit/integrity".to_string(), QueryKind::None),
+        (ApiMethod::Get, ["routines"]) => ("/routines".into(), QueryKind::BotsList),
+        (ApiMethod::Get, ["routine-proposals"]) => ("/routine-proposals".into(), QueryKind::Proposals),
+        (ApiMethod::Get, ["routines", id, "runs"]) if valid_uuid(id) =>
+            (format!("/routines/{}/runs", id.to_ascii_lowercase()), QueryKind::BotsList),
+        (ApiMethod::Post, ["routines"]) if idempotency_key.is_some() =>
+            ("/routines".into(), QueryKind::None),
+        (ApiMethod::Patch | ApiMethod::Delete, ["routines", id])
+            if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/routines/{}", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Post, ["routines", id, op @ ("run" | "rotate-webhook-secret")])
+            if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/routines/{}/{op}", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Post, ["routine-proposals", id, "decision"])
+            if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/routine-proposals/{}/decision", id.to_ascii_lowercase()), QueryKind::None),
         (ApiMethod::Get, ["projects"]) => ("/projects".to_string(), QueryKind::BotsList),
         (ApiMethod::Get, ["conversations", id, "suggestions"]) if valid_uuid(id) => (
             format!("/conversations/{}/suggestions", id.to_ascii_lowercase()),
@@ -328,6 +343,7 @@ enum QueryKind {
     Usage,
     Audit,
     BotsList,
+    Proposals,
     MessagesList,
     ApprovalsList,
 }
@@ -429,7 +445,11 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
     for part in raw.split('&') {
         let (key, value) = part.split_once('=')?;
         match (kind, key) {
-            (QueryKind::BotsList, "after") if !seen_after && valid_opaque(value, 1, 128) => {
+            (QueryKind::Proposals, "state") if !seen_state && value == "pending" => {
+                seen_state = true;
+                pairs.push(("state".into(), value.into()));
+            }
+            (QueryKind::BotsList | QueryKind::Proposals, "after") if !seen_after && valid_opaque(value, 1, 128) => {
                 seen_after = true;
                 pairs.push(("after".to_string(), value.to_string()));
             }
@@ -455,7 +475,7 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
                 seen_state = true;
                 pairs.push(("state".to_string(), value.to_string()));
             }
-            (QueryKind::ApprovalsList, "botId") if !seen_bot_id && valid_uuid(value) => {
+            (QueryKind::ApprovalsList | QueryKind::Proposals, "botId") if !seen_bot_id && valid_uuid(value) => {
                 seen_bot_id = true;
                 pairs.push(("botId".to_string(), value.to_ascii_lowercase()));
             }
@@ -724,6 +744,29 @@ mod tests {
         ] {
             assert!(get(path).is_none());
         }
+    }
+
+    #[test]
+    fn routine_routes_are_scoped() {
+        let id = "22222222-2222-4222-8222-222222222222";
+        for (method,path) in [
+            ("POST", "/routines".to_string()),
+            ("PATCH",format!("/routines/{id}")),
+            ("DELETE",format!("/routines/{id}")),
+            ("POST",format!("/routines/{id}/run")),
+            ("POST",format!("/routines/{id}/rotate-webhook-secret")),
+            ("POST",format!("/routine-proposals/{id}/decision")),
+        ] {
+            assert!(validate_api_request(method,&path,Some(id)).is_some());
+            assert!(validate_api_request(method,&path,None).is_none());
+            assert!(validate_api_request(method,&path,Some("bad")).is_none());
+            assert!(validate_api_request(method,&format!("{path}?limit=2"),Some(id)).is_none());
+        }
+        assert!(validate_api_request("GET",&format!("/routine-proposals?state=pending&botId={id}&after=abc"),None).is_some());
+        assert!(validate_api_request("GET",&format!("/routines/{id}/runs"),None).is_some());
+        assert!(validate_api_request("GET","/routines/bad/runs",None).is_none());
+        assert!(validate_api_request("POST",&format!("/routines/{id}/decision"),Some(id)).is_none());
+        assert!(validate_api_request("POST","/routine-proposals/bad/decision",Some(id)).is_none());
     }
 
     #[test]

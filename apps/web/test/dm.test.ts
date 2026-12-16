@@ -29,6 +29,7 @@ function setup() {
     const path = request.path;
     if (path.endsWith("/dm")) return { status: 200, body: { conversationId: "dm", projectId: "personal" } };
     if (path.endsWith("/suggestions")) return { status: 200, body: { items: [], nextCursor: null } };
+    if (path.startsWith("/routine-proposals")) return { status: 200, body: { items: [], nextCursor: null } };
     if (path.includes("/messages?")) {
       const next = path.includes("after=next");
       return {
