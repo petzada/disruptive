@@ -27,44 +27,6 @@
   width: var(--control-h-sm);
 }
 
-/* Busca (Ctrl+K): ocupa o lugar do item "Buscar". */
-.sb-search {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: var(--control-h-md);
-  padding: 0 0 0 var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--color-fill-1);
-  color: var(--color-text-muted);
-}
-
-.sb-search:focus-within {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -2px;
-}
-
-.sb-search-input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--color-text);
-  font: inherit;
-  font-size: var(--text-small);
-  outline: none;
-}
-
-.sb-search-input::placeholder {
-  color: var(--color-text-placeholder);
-}
-
-.sb-search-input::-webkit-search-cancel-button {
-  display: none;
-}
-
 /* Estado da thread: rodando (anil), esperando você (âmbar), erro (vermelho). */
 .pip {
   width: var(--space-2);

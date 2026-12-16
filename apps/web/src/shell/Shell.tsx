@@ -18,6 +18,7 @@ import { UpdateNotice } from "../settings/about/UpdateNotice.tsx";
 import { TerminalPanel } from "../terminal/TerminalPanel.tsx";
 import { BotsBanner } from "./BotsBanner.tsx";
 import { ConnectionBanner } from "./ConnectionStatus.tsx";
+import { PaletteProvider } from "./palette/CommandPalette.tsx";
 import { Sidebar, threadIdFromPath } from "./sidebar/Sidebar.tsx";
 import { PANEL_IDS, TitleBar } from "./TitleBar.tsx";
 
@@ -114,50 +115,52 @@ export function Shell(props: { readonly children?: JSX.Element }): JSX.Element {
   return (
     <FilesHubProvider hub={filesHub}>
       <TerminalsProvider>
-        <div class="shell">
-          <TitleBar />
-          <ConnectionBanner />
-          <BotsBanner />
-          <UpdateNotice />
-          <div class="shell-body">
-            <SplitPane
-              class={["shell-split", { "is-collapsed": !prefs.panels.sidebar }]}
-              sized="start"
-              storageKey={PANEL_SIZE_KEYS.sidebar}
-              defaultSize={PANEL_SIZES.sidebar.size}
-              min={PANEL_SIZES.sidebar.min}
-              max={PANEL_SIZES.sidebar.max}
-              label={resizeLabel()}
-              start={<Sidebar />}
-              end={
-                <SplitPane
-                  class={["shell-split", { "is-collapsed": !prefs.panels.right }]}
-                  sized="end"
-                  storageKey={PANEL_SIZE_KEYS.right}
-                  defaultSize={PANEL_SIZES.right.size}
-                  min={PANEL_SIZES.right.min}
-                  max={PANEL_SIZES.right.max}
-                  label={resizeLabel()}
-                  start={
-                    <SplitPane
-                      orientation="vertical"
-                      class={["shell-split", { "is-collapsed": !prefs.panels.bottom }]}
-                      sized="end"
-                      storageKey={PANEL_SIZE_KEYS.bottom}
-                      defaultSize={PANEL_SIZES.bottom.size}
-                      min={PANEL_SIZES.bottom.min}
-                      max={PANEL_SIZES.bottom.max}
-                      label={resizeLabel()}
-                      start={<main class="main">{props.children}</main>}
-                      end={<BottomPanel />}
-                    />
-                  }
-                  end={<RightPanel />}
-                />
-              }
-            />
+        <PaletteProvider>
+          <div class="shell">
+            <TitleBar />
+            <ConnectionBanner />
+            <BotsBanner />
+            <UpdateNotice />
+            <div class="shell-body">
+              <SplitPane
+                class={["shell-split", { "is-collapsed": !prefs.panels.sidebar }]}
+                sized="start"
+                storageKey={PANEL_SIZE_KEYS.sidebar}
+                defaultSize={PANEL_SIZES.sidebar.size}
+                min={PANEL_SIZES.sidebar.min}
+                max={PANEL_SIZES.sidebar.max}
+                label={resizeLabel()}
+                start={<Sidebar />}
+                end={
+                  <SplitPane
+                    class={["shell-split", { "is-collapsed": !prefs.panels.right }]}
+                    sized="end"
+                    storageKey={PANEL_SIZE_KEYS.right}
+                    defaultSize={PANEL_SIZES.right.size}
+                    min={PANEL_SIZES.right.min}
+                    max={PANEL_SIZES.right.max}
+                    label={resizeLabel()}
+                    start={
+                      <SplitPane
+                        orientation="vertical"
+                        class={["shell-split", { "is-collapsed": !prefs.panels.bottom }]}
+                        sized="end"
+                        storageKey={PANEL_SIZE_KEYS.bottom}
+                        defaultSize={PANEL_SIZES.bottom.size}
+                        min={PANEL_SIZES.bottom.min}
+                        max={PANEL_SIZES.bottom.max}
+                        label={resizeLabel()}
+                        start={<main class="main">{props.children}</main>}
+                        end={<BottomPanel />}
+                      />
+                    }
+                    end={<RightPanel />}
+                  />
+                }
+              />
+            </div>
           </div>
-        </div>
+        </PaletteProvider>
       </TerminalsProvider>
     </FilesHubProvider>
   );

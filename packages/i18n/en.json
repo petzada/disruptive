@@ -573,9 +573,6 @@
   "sidebar": {
     "newThread": "New thread",
     "search": "Search",
-    "searchLabel": "Search threads and projects",
-    "clearSearch": "Clear search",
-    "noResults": "Nothing found for “{query}”.",
     "projects": "Projects",
     "addProject": "Add project",
     "add": {
@@ -2705,6 +2702,82 @@
     "dm": {
       "open": "Open in Decisions",
       "waiting": "Waiting for your decision in Decisions"
+    }
+  },
+  "palette": {
+    "title": "Search or ask",
+    "placeholder": "Search sessions, bots, projects, routines, tasks, messages and actions",
+    "filtersLabel": "Filter results",
+    "results": "Results and actions",
+    "filter": {
+      "all": "All",
+      "sessions": "Sessions",
+      "bots": "Bots",
+      "projects": "Projects",
+      "routines": "Routines",
+      "tasks": "Tasks",
+      "messages": "Messages",
+      "files": "Files"
+    },
+    "group": {
+      "recent": "Recent",
+      "sessions": "Sessions",
+      "projects": "Projects",
+      "bots": "Bots",
+      "routines": "Routines",
+      "tasks": "Tasks",
+      "messages": "Messages",
+      "files": "Files",
+      "actions": "Actions"
+    },
+    "searching": "Searching…",
+    "empty": {
+      "title": "Nothing for “{query}”",
+      "text": "I looked in sessions, projects, bots, routines, tasks, messages and files.",
+      "actions": "No action matches “{query}”."
+    },
+    "status": {
+      "one": "{count} result",
+      "other": "{count} results"
+    },
+    "foot": {
+      "move": "move",
+      "open": "open",
+      "filter": "filter",
+      "actionsOnly": "actions only",
+      "do": "run",
+      "actionsMode": "actions only, because the search starts with",
+      "scope": "in all projects"
+    },
+    "vpsOffline": "VPS offline · showing local results",
+    "vpsUnpaired": "No VPS paired · showing local results",
+    "adeFailed": "Local search did not answer",
+    "action": {
+      "newSession": "New session",
+      "newBot": "Create bot",
+      "newBotProject": "New bot project",
+      "decisions": "Open Decisions",
+      "routines": "Open Routines",
+      "board": "Open Tasks",
+      "vault": "Open Key vault",
+      "usage": "Open Usage and cost",
+      "audit": "Open Audit",
+      "settings": "Settings",
+      "themeDark": "Use dark theme",
+      "themeLight": "Use light theme"
+    },
+    "free": {
+      "newSession": "New session about “{text}”",
+      "inProject": "in {project}",
+      "askBot": "Ask {bot} about “{text}”",
+      "askBotHint": "opens the conversation with the text, without sending"
+    },
+    "end": {
+      "adeProject": "project",
+      "bot": "bot",
+      "botProject": "bot project",
+      "routine": "routine",
+      "task": "task"
     }
   }
 }

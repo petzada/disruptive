@@ -10,6 +10,7 @@ import { createDecisionsController, type DecisionsController, DecisionsProvider 
 import { type BotsNative, desktopBots } from "./native.ts";
 import { type BotProjectsController, BotProjectsProvider, createBotProjectsController } from "./projects.ts";
 import { type BotRosterController, BotRosterProvider, createBotRosterController } from "./roster.ts";
+import { BotSearchContext } from "./search.ts";
 import { BotsContext, type BotsController, createBotsController } from "./store.ts";
 import { createVault } from "./vault.ts";
 
@@ -85,6 +86,14 @@ export {
   createBotRosterController,
   useBotRoster,
 } from "./roster.ts";
+export {
+  type BotSearch,
+  BotSearchContext,
+  type BotSearchInput,
+  searchPath,
+  useBotSearch,
+  vpsSearchTerm,
+} from "./search.ts";
 export { BotsContext, type BotsController, createBotsController, useBots } from "./store.ts";
 
 export interface BotsProviderProps {
@@ -216,14 +225,19 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
                       return createComponent(BoardProvider, {
                         controller: board,
                         get children() {
-                          return inbox === undefined
-                            ? props.children
-                            : createComponent(InboxContext, {
-                                value: inbox,
-                                get children() {
-                                  return props.children;
-                                },
-                              });
+                          return createComponent(BotSearchContext, {
+                            value: api?.search,
+                            get children() {
+                              return inbox === undefined
+                                ? props.children
+                                : createComponent(InboxContext, {
+                                    value: inbox,
+                                    get children() {
+                                      return props.children;
+                                    },
+                                  });
+                            },
+                          });
                         },
                       });
                     },

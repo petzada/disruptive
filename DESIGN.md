@@ -151,6 +151,12 @@ Fonte dos valores: `design/tokens.css`. Guia: `design/guide-foundations.html`. A
   - Teclado: com o foco no cartão, Alt+←/→ troca de coluna (vai para o fim) e Alt+↑/↓ troca a ordem; o foco segue o cartão e uma região viva anuncia "foi para X, posição N". Arrastar um cartão para outra coluna também funciona, mas é opcional.
   - Criar e editar num diálogo largo (640px, como o seletor de issues): título, descrição, coluna e bot lado a lado, "Iniciar com o bot" e "Ligar issue do GitHub" num grupo com repositório, busca e lista no padrão do seletor de issues da ADE. Na edição, a issue e a PR aparecem só como links.
   - Um 409 recarrega o quadro e mostra um aviso neutro. Na edição, o diálogo fica aberto com o texto digitado e um aviso; salvar de novo manda só os campos mudados, com a versão nova.
+- 2026-12-16: **Palette ⌘K implementada** (#254, spec M3-08 §3.8.2) a partir da tela 10. Ajustes ao M3:
+  - Chips só das categorias que existem no M3: Tudo, Sessões, Bots, Projetos, Rotinas, Tarefas, Mensagens e Arquivos (Canais e e-mail ficam para o M4). O chip ativo usa o tom selecionado e `aria-pressed`; `Tab`/`Shift+Tab` trocam o filtro sem tirar o foco da caixa.
+  - O item ativo leva o tom selecionado e o contorno de foco, porque o foco real fica sempre na caixa (`aria-activedescendant`).
+  - Com texto livre, a última seção Ações oferece "Nova sessão sobre…" (no projeto ativo, com o texto no compositor) e "Pedir a <bot> sobre…" para até 3 bots (abre a DM com o texto no compositor, sem enviar).
+  - Rodapé: com a VPS fora ou sem pareamento, o lado direito troca "em todos os projetos" por um aviso discreto com ícone de tomada; a ADE continua respondendo.
+  - Ícones do conjunto atual do `packages/ui`: sessões e mensagens com `message`, bots com `robot`, rotinas com `clock-hour-4`, tarefas com `list-check`, arquivos com `file-code`.
 
 ## Questões em aberto
 - **Marca:** antes da nuvem paga, um advogado de marcas faz a busca formal de "Disruptive" (risco conhecido: pedido 99569806 da Disruptive Technologies Research AS nas classes 9 e 42).

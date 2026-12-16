@@ -349,6 +349,8 @@ pub fn validate_api_request(
         // Decisões (#252): feed unificado e as rotas de decisão que a tela usa. Toda decisão leva
         // Idempotency-Key; os ids vão normalizados em minúsculas.
         (ApiMethod::Get, ["decisions"]) => ("/decisions".to_string(), QueryKind::Decisions),
+        // Busca global da palette ⌘K (#254): só leitura, com `q`, `kinds` e `limit` validados.
+        (ApiMethod::Get, ["search"]) => ("/search".to_string(), QueryKind::Search),
         (ApiMethod::Post, [kind @ ("proposals" | "memory-proposals" | "drafts"), id, "decision"])
             if valid_uuid(id) && idempotency_key.is_some() =>
             (format!("/{kind}/{}/decision", id.to_ascii_lowercase()), QueryKind::None),
@@ -364,7 +366,9 @@ pub fn validate_api_request(
         _ => return None,
     };
 
-    if raw_path.len() > 512 && !matches!(allowed_query, QueryKind::Usage | QueryKind::Audit) {
+    if raw_path.len() > 512
+        && !matches!(allowed_query, QueryKind::Usage | QueryKind::Audit | QueryKind::Search)
+    {
         return None;
     }
     let query = parse_allowed_query(query_part, allowed_query)?;
@@ -404,6 +408,8 @@ enum QueryKind {
     Board,
     /// `GET /projects/:id/github-issues`: `repo` obrigatório, `query` e `page` opcionais.
     GithubIssues,
+    /// `GET /search`: `q` obrigatório, `kinds` e `limit` opcionais.
+    Search,
 }
 
 /// `owner/name` como o servidor aceita em `project_repo`, devolvido em minúsculas.
@@ -468,6 +474,66 @@ fn issues_query(raw: &str) -> Option<Vec<(String, String)>> {
         pairs.push((key.to_string(), value));
     }
     pairs.iter().any(|(k, _)| k == "repo").then_some(pairs)
+}
+
+/// Categorias de `GET /search` (`botSearchKinds` em `packages/contracts`).
+const SEARCH_KINDS: [&str; 5] = ["bots", "projects", "routines", "tasks", "messages"];
+/// `q` de `GET /search`: até 120 caracteres (`BOT_SEARCH_QUERY_MAX_LENGTH`).
+const SEARCH_QUERY_MAX: usize = 120;
+
+/// Texto da busca global (#254). O proxy recusa `%` e espaços no caminho, então a web manda um alfabeto
+/// seguro: letras e dígitos de qualquer idioma, `_`, `.`, `-`, `@`, `:`, `,` e `+` (espaço). O `+` volta a ser
+/// espaço aqui; a URL final codifica de novo (o servidor lê `+` e `%XX`). `..` já é recusado no caminho.
+fn search_text(value: &str) -> Option<String> {
+    let size = value.chars().count();
+    if size == 0
+        || size > SEARCH_QUERY_MAX
+        || !value
+            .chars()
+            .all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '.' | '-' | '@' | ':' | ',' | '+'))
+        || value.trim_matches('+').is_empty()
+    {
+        return None;
+    }
+    Some(value.replace('+', " "))
+}
+
+/// `kinds` de `GET /search`: lista separada por vírgula, só da lista fechada, sem repetição nem item vazio.
+fn search_kinds(value: &str) -> Option<String> {
+    let mut seen: Vec<&str> = Vec::new();
+    for kind in value.split(',') {
+        if !SEARCH_KINDS.contains(&kind) || seen.contains(&kind) {
+            return None;
+        }
+        seen.push(kind);
+    }
+    Some(value.to_string())
+}
+
+/// Query de `GET /search`: `q` obrigatório; `kinds` e `limit` (1 a 50) opcionais; nada repetido.
+fn search_query(raw: &str) -> Option<Vec<(String, String)>> {
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    for part in raw.split('&') {
+        let (key, value) = part.split_once('=')?;
+        if pairs.iter().any(|(k, _)| k == key) {
+            return None;
+        }
+        let value = match key {
+            "q" => search_text(value)?,
+            "kinds" => search_kinds(value)?,
+            "limit"
+                if (1..=2).contains(&value.len())
+                    && value.bytes().all(|b| b.is_ascii_digit())
+                    && !value.starts_with('0')
+                    && matches!(value.parse::<u8>(), Ok(1..=50)) =>
+            {
+                value.to_string()
+            }
+            _ => return None,
+        };
+        pairs.push((key.to_string(), value));
+    }
+    pairs.iter().any(|(k, _)| k == "q").then_some(pairs)
 }
 
 fn valid_decision_kind(value: &str) -> bool {
@@ -556,6 +622,9 @@ fn history_query(raw: &str, audit: bool) -> Option<Vec<(String, String)>> {
 fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String, String)>> {
     if matches!(kind, QueryKind::GithubIssues) {
         return issues_query(raw?);
+    }
+    if matches!(kind, QueryKind::Search) {
+        return search_query(raw?);
     }
     let Some(raw) = raw else {
         return Some(Vec::new());
@@ -1173,6 +1242,89 @@ mod tests {
         ] {
             assert!(validate_api_request(method, &path, key).is_none(), "should reject {method} {path}");
         }
+    }
+
+    #[test]
+    fn search_route_validates_query() {
+        let get = |path: &str| validate_api_request("GET", path, None);
+
+        // Aceita o alfabeto seguro, com `+` como espaço, letras acentuadas, `kinds` e `limit`.
+        for path in [
+            "/search?q=imposto",
+            "/search?q=login+bug&kinds=bots,messages&limit=20",
+            "/search?limit=50&q=nota",
+            "/search?q=a.b-c_d@e:f,g",
+            "/search?kinds=tasks&q=a\u{e7}\u{e3}o",
+        ] {
+            assert!(get(path).is_some(), "{path}");
+        }
+
+        let req = get("/search?q=login+bug&kinds=bots,messages&limit=20").unwrap();
+        assert_eq!(req.method, ApiMethod::Get);
+        assert_eq!(req.path, "/search");
+        assert_eq!(req.idempotency_key, None);
+        assert_eq!(
+            req.query,
+            vec![
+                ("q".to_string(), "login bug".to_string()),
+                ("kinds".to_string(), "bots,messages".to_string()),
+                ("limit".to_string(), "20".to_string()),
+            ]
+        );
+        let origin = parse_origin("https://bots.example", Policy::default()).unwrap();
+        assert_eq!(
+            build_api_url(&origin, &req).as_str(),
+            "https://bots.example/api/v1/search?q=login+bug&kinds=bots%2Cmessages&limit=20"
+        );
+        let accented = get("/search?q=a\u{e7}\u{e3}o+fiscal").unwrap();
+        assert_eq!(
+            build_api_url(&origin, &accented).as_str(),
+            "https://bots.example/api/v1/search?q=a%C3%A7%C3%A3o+fiscal"
+        );
+
+        // 120 caracteres passam (mesmo com mais de 512 bytes no caminho); 121 não.
+        let long = "\u{e7}".repeat(120);
+        assert!(get(&format!("/search?q={long}&kinds=bots,projects,routines,tasks,messages&limit=50")).is_some());
+        let wide = "\u{20000}".repeat(120);
+        assert!(get(&format!("/search?q={wide}&kinds=bots,projects,routines,tasks,messages&limit=50")).is_some());
+        assert!(get(&format!("/search?q={}", "x".repeat(121))).is_none());
+
+        // Recusa: sem q, q vazio ou só espaços, caracteres fora do alfabeto, encoding, kinds fora da lista,
+        // repetidos ou vazios, limit fora de 1..50, parâmetros desconhecidos ou repetidos.
+        for path in [
+            "/search",
+            "/search?kinds=bots",
+            "/search?q=",
+            "/search?q=+++",
+            "/search?q=a%20b",
+            "/search?q=a b",
+            "/search?q=<script>",
+            "/search?q=a\"b",
+            "/search?q=a#b",
+            "/search?q=a/b",
+            "/search?q=a..b",
+            "/search?q=a&q=b",
+            "/search?q=a&kinds=",
+            "/search?q=a&kinds=vault",
+            "/search?q=a&kinds=bots,bots",
+            "/search?q=a&kinds=bots,",
+            "/search?q=a&kinds=Bots",
+            "/search?q=a&limit=0",
+            "/search?q=a&limit=51",
+            "/search?q=a&limit=05",
+            "/search?q=a&limit=x",
+            "/search?q=a&limit=10&limit=20",
+            "/search?q=a&after=abc",
+            "/search?q=a&workspaceId=x",
+            "/search?q=a?b",
+            "/search/x?q=a",
+        ] {
+            assert!(get(path).is_none(), "{path}");
+        }
+        // Só leitura: sem POST e sem Idempotency-Key.
+        assert!(validate_api_request("POST", "/search?q=a", None).is_none());
+        let key = "1c7a2d2f-7d3c-4e2b-8b8f-000000000001";
+        assert!(validate_api_request("GET", "/search?q=a", Some(key)).is_none());
     }
 
     #[test]
