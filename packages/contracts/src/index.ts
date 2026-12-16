@@ -127,6 +127,7 @@ export {
   ProviderNotLoggedIn,
   PushNonFastForward,
   PushRejected,
+  RepoNotCloned,
   WorktreeDirty,
 } from "./errors.ts";
 export { ApprovalDecideRpc, ApprovalRpcs } from "./groups/approval.ts";
@@ -224,15 +225,21 @@ export { MessageDelivery, MessageRpcs, MessageSendRpc, TurnInterruptRpc } from "
 export {
   PrCheck,
   PrChecksState,
+  PrDetail,
   PrFixFailuresRpc,
+  PrGetReviewRpc,
+  PrMergeRpc,
   PrNotify,
+  PrOpenForReviewRpc,
   PrReview,
   PrReviewComment,
+  PrReviewCommentThread,
   PrReviewState,
   PrRpcs,
   PrState,
   PrStatus,
   PrStatusRpc,
+  PrSubmitReviewRpc,
   PrUpdated,
 } from "./groups/pr.ts";
 export {

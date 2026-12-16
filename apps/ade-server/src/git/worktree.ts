@@ -130,9 +130,16 @@ export async function listBranches(ctx: GitContext, root: string, prefix: string
  */
 export async function addWorktree(
   ctx: GitContext,
-  input: { readonly root: string; readonly branch: string; readonly path: string; readonly startRef: string },
+  input: {
+    readonly disableHooks?: boolean;
+    readonly root: string;
+    readonly branch: string;
+    readonly path: string;
+    readonly startRef: string;
+  },
 ): Promise<void> {
   const result = await git(ctx, input.root, [
+    ...(input.disableHooks ? ["-c", "core.hooksPath=/dev/null"] : []),
     "worktree",
     "add",
     "--no-track",

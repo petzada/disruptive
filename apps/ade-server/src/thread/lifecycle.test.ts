@@ -592,6 +592,35 @@ describe("onPrMerged", () => {
     expect(hasBranch(project, workspace.branch)).toBe(false);
   });
 
+  test("an explicit merge archives a clean worktree and keeps its local branch", async () => {
+    const { project } = makeRemoteSetup();
+    const api = "https://api.github.com/repos/acme/app";
+    const github: Routes = {};
+    const app = await boot({}, github);
+    const thread = await createThread(app, project);
+    const workspace = worktreeOf(thread);
+    const sha = git(workspace.path, "rev-parse", "HEAD");
+    const url = "https://github.com/acme/app/pull/7";
+    github[`${api}/pulls/7`] = {
+      status: 200,
+      body: { number: 7, html_url: url, state: "open", head: { ref: workspace.branch, sha }, base: { ref: "main" } },
+    };
+    github[`${api}/commits/${sha}/check-runs?per_page=100`] = { status: 200, body: { check_runs: [] } };
+    github[`${api}/commits/${sha}/status?per_page=100`] = { status: 200, body: { statuses: [] } };
+    github[`${api}/pulls/7/merge`] = { status: 200, body: { merged: true, sha } };
+    await app.run(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`UPDATE projects SET remote_url = 'https://github.com/acme/app.git' WHERE id = ${thread.projectId}`;
+        yield* (yield* ThreadService).setPr({ id: thread.id, pr: { number: 7, url, state: "open", checks: "none" } });
+        yield* (yield* PrWatcher).review.merge({ threadId: thread.id, method: "rebase", expectedHeadSha: sha });
+      }),
+    );
+    expect((await find(app, thread.id)).status).toBe("archived");
+    expect(existsSync(workspace.path)).toBe(false);
+    expect(hasBranch(project, workspace.branch)).toBe(true);
+  });
+
   test("wired to the PR watch: a PR merged on GitHub archives the thread", async () => {
     const { project } = makeRemoteSetup();
     const api = "https://api.github.com/repos/acme/app";

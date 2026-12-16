@@ -103,6 +103,8 @@ export interface ThreadCreateInput {
   readonly mode?: "worktree" | "folder";
   readonly issueNumber?: number;
   readonly issueTitle?: string;
+  /** Internal only. The PR ref has already been fetched and verified. */
+  readonly review?: { repo: string; pr: ThreadPr; botId?: string; headSha: string; baseBranch: string };
 }
 
 export interface ThreadServiceShape {
@@ -419,14 +421,18 @@ export const make = (options: ThreadServiceOptions = {}) =>
 
         const text = messageText(input);
         const issueTitle = input.issueTitle?.trim() ?? "";
-        const provisional =
-          provisionalTitle(text) ||
-          provisionalTitle(issueTitle) ||
-          (input.issueNumber === undefined ? UNTITLED : `#${input.issueNumber}`);
+        const provisional = input.review
+          ? `PR #${input.review.pr.number}`
+          : provisionalTitle(text) ||
+            provisionalTitle(issueTitle) ||
+            (input.issueNumber === undefined ? UNTITLED : `#${input.issueNumber}`);
 
         // 1. Title generation, in parallel with the git work.
         const titleFiber = text.trim() === "" ? null : yield* Effect.forkDetach(generateTitle(text));
-        const plan = yield* planWorkspace(project, input.mode ?? "worktree");
+        const review = input.review;
+        const plan = review
+          ? { root: project.path, base: { startRef: review.headSha, baseRef: `origin/${review.baseBranch}` } }
+          : yield* planWorkspace(project, input.mode ?? "worktree");
 
         // 2. Wait for the title only what is left of `titleTimeoutMs`.
         let generated: string | null = null;
@@ -436,10 +442,12 @@ export const make = (options: ThreadServiceOptions = {}) =>
           generated = Option.getOrNull(early);
         }
         const title = generated ?? provisional;
-        const slugBase = threadSlugBase(
-          input.issueNumber !== undefined && issueTitle !== "" ? issueTitle : title,
-          input.issueNumber,
-        );
+        const slugBase = review
+          ? `pr-${review.pr.number}`
+          : threadSlugBase(
+              input.issueNumber !== undefined && issueTitle !== "" ? issueTitle : title,
+              input.issueNumber,
+            );
 
         // 3. Slug, worktree and row, one creation at a time.
         const current = settings?.current();
@@ -465,7 +473,15 @@ export const make = (options: ThreadServiceOptions = {}) =>
               const path = join(repoDir, slug);
               const branch = `${BRANCH_PREFIX}${slug}`;
               yield* git(() => mkdir(dirname(path), { recursive: true }));
-              yield* git(() => addWorktree(gitCtx, { root: plan.root, branch, path, startRef: plan.base.startRef }));
+              yield* git(() =>
+                addWorktree(gitCtx, {
+                  disableHooks: !!review,
+                  root: plan.root,
+                  branch,
+                  path,
+                  startRef: plan.base.startRef,
+                }),
+              );
               workspace = { kind: "worktree", path, branch, baseRef: plan.base.baseRef };
             }
 
@@ -488,7 +504,7 @@ export const make = (options: ThreadServiceOptions = {}) =>
               permission_mode: project.permission_mode_default,
               provider_session_id: null,
               context_usage: null,
-              pr: null,
+              pr: review ? JSON.stringify(review.pr) : null,
               issue: issue === null ? null : JSON.stringify(issue),
               setup: null,
               setup_output: null,
@@ -500,11 +516,12 @@ export const make = (options: ThreadServiceOptions = {}) =>
             yield* commit(
               sql`
                 INSERT INTO threads (id, project_id, title, slug, status, workspace, provider, model, effort,
-                  permission_mode, provider_session_id, context_usage, pr, issue, created_at, updated_at, archived_at)
+                  permission_mode, provider_session_id, context_usage, pr, issue, created_at, updated_at, archived_at,
+                  review_pr_repo, review_pr_number, review_bot_id)
                 VALUES (${row.id}, ${row.project_id}, ${row.title}, ${row.slug}, ${row.status}, ${row.workspace},
                   ${row.provider}, ${row.model}, ${row.effort}, ${row.permission_mode}, ${row.provider_session_id},
                   ${row.context_usage}, ${row.pr}, ${row.issue}, ${row.created_at}, ${row.updated_at},
-                  ${row.archived_at})
+                  ${row.archived_at}, ${review?.repo ?? null}, ${review?.pr.number ?? null}, ${review?.botId ?? null})
               `.pipe(Effect.orDie),
               () => ({ type: "thread.created", payload: { thread: toThread(row) } }),
               row.id,

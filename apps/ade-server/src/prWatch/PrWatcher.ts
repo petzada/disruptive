@@ -52,6 +52,7 @@ import { ProjectEvents } from "../project/ProjectEvents.ts";
 import { ThreadService } from "../thread/ThreadService.ts";
 import { buildFixMessage, redactSecrets } from "./fixMessage.ts";
 import { type CheckDetail, makePrReader, type PullReading, rollUpChecks } from "./prGitHub.ts";
+import { makeReview, type ReviewGit, type ReviewService } from "./review.ts";
 
 export const DEFAULT_INTERVAL_MS = 60_000;
 /** How often the loop looks for due threads. */
@@ -60,6 +61,7 @@ export const DEFAULT_TICK_MS = 10_000;
 export const MAX_BACKOFF_MS = 15 * 60_000;
 
 export interface PrWatchOptions {
+  readonly reviewGit?: ReviewGit;
   /** GitHub token sources (env > gh > keyring). */
   readonly token?: GitHubTokenSource;
   /** The shared GitHub client; otherwise a new one. */
@@ -84,6 +86,7 @@ export interface PrWatchOptions {
 type ReadError = NotFound | NoRemote | GitHubAuthMissing | GitHubError | GitHubRateLimited;
 
 export interface PrWatcherShape {
+  readonly review: ReviewService;
   /** The last state; reads GitHub first when it is older than the interval (open PRs only). */
   readonly status: (threadId: string) => Effect.Effect<PrStatus, ReadError>;
   /** "Corrigir": the failures and pending reviews go to the thread queue. */
@@ -293,6 +296,29 @@ export const make = (options: PrWatchOptions = {}) =>
       return { reasons, failedChecks: reasons.includes("ciFailed") ? failed : [], reviewers: [...reviewers] };
     };
 
+    const notifyMerged = (threadId: string) =>
+      Effect.gen(function* () {
+        const hook = options.onPrMerged;
+        if (hook !== undefined) {
+          yield* Effect.tryPromise(() => hook(threadId)).pipe(
+            Effect.catch(() => Effect.logWarning("prWatch.onPrMergedFailed").pipe(Effect.annotateLogs({ threadId }))),
+          );
+        }
+      });
+    const review = yield* makeReview(client, options, locked, (threadId, status) =>
+      Effect.gen(function* () {
+        const saved = savedOf(yield* selectWatch(threadId), status.number);
+        const merged = { ...status, reviews: saved?.status.reviews ?? [] };
+        yield* sql`INSERT INTO pr_watch (thread_id,pr_number,status,next_at,updated_at)
+        VALUES (${threadId},${status.number},${JSON.stringify(merged)},${status.checkedAt},${status.checkedAt})
+        ON CONFLICT(thread_id) DO UPDATE SET pr_number=excluded.pr_number,status=excluded.status,updated_at=excluded.updated_at,failures=0,last_error=NULL`.pipe(
+          Effect.orDie,
+        );
+        yield* events.publishEphemeral("pr.updated", { threadId, pr: merged });
+        yield* notifyMerged(threadId);
+      }),
+    );
+
     /** Reads the PR now, saves it, updates the thread and broadcasts the change. */
     const poll = (threadId: string, ref: GitHubRepoRef, threadPr: ThreadPr) =>
       Effect.gen(function* () {
@@ -373,12 +399,7 @@ export const make = (options: PrWatchOptions = {}) =>
         }
         if (pull.state === "merged" && previous?.state !== "merged") {
           yield* Effect.logInfo("prWatch.merged").pipe(Effect.annotateLogs({ threadId, number: pull.number }));
-          const hook = options.onPrMerged;
-          if (hook !== undefined) {
-            yield* Effect.tryPromise(() => hook(threadId)).pipe(
-              Effect.catch(() => Effect.logWarning("prWatch.onPrMergedFailed").pipe(Effect.annotateLogs({ threadId }))),
-            );
-          }
+          yield* notifyMerged(threadId);
         }
         return status;
       }).pipe(Effect.withSpan("PrWatcher.poll"));
@@ -505,7 +526,7 @@ export const make = (options: PrWatchOptions = {}) =>
       yield* Effect.forkScoped(Effect.forever(Effect.andThen(sweep, Effect.sleep(tickMs))));
     }
 
-    return PrWatcher.of({ status, fixFailures, sweep });
+    return PrWatcher.of({ status, fixFailures, sweep, review });
   });
 
 /** `PrWatcher` over the database, the threads, the orchestrator (queue) and the live events. */

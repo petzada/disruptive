@@ -12,9 +12,9 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
-
 import {
   Busy,
+  GitError,
   GitHubAuthMissing,
   GitHubError,
   GitHubRateLimited,
@@ -22,7 +22,10 @@ import {
   NotFound,
   ProviderNotInstalled,
   ProviderNotLoggedIn,
+  RepoNotCloned,
 } from "../errors.ts";
+import { DiffFile } from "./diff.ts";
+import { Thread } from "./thread.ts";
 
 /** `merged` is a closed PR that was merged: the thread shows "Mergeada". */
 export const PrState = Schema.Literals(["open", "closed", "merged"]);
@@ -149,4 +152,86 @@ export const PrFixFailuresRpc = Rpc.make("pr.fixFailures", {
   error: Schema.Union([...PrErrors, ProviderNotInstalled, ProviderNotLoggedIn, Busy]),
 });
 
-export const PrRpcs = RpcGroup.make(PrStatusRpc, PrFixFailuresRpc);
+const positive = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }));
+const sha = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/));
+const side = Schema.Literals(["LEFT", "RIGHT"]);
+export const PrDetail = Schema.Struct({
+  number: positive,
+  url: Schema.String,
+  state: PrState,
+  title: Schema.String,
+  body: Schema.String,
+  author: Schema.String,
+  headSha: sha,
+  branch: Schema.String,
+  baseBranch: Schema.String,
+  draft: Schema.Boolean,
+  mergeable: Schema.NullOr(Schema.Boolean),
+  mergeableState: Schema.optionalKey(Schema.String),
+  mergedAt: Schema.optionalKey(Schema.String),
+});
+export type PrDetail = typeof PrDetail.Type;
+
+export const PrReviewCommentThread = Schema.Struct({
+  id: positive,
+  path: Schema.String,
+  line: Schema.optionalKey(positive),
+  side,
+  comments: Schema.Array(PrReviewComment),
+});
+export type PrReviewCommentThread = typeof PrReviewCommentThread.Type;
+
+export const PrOpenForReviewRpc = Rpc.make("pr.openForReview", {
+  payload: Schema.Struct({
+    repo: Schema.String,
+    prNumber: positive,
+    branch: Schema.optionalKey(Schema.String),
+    botId: Schema.optionalKey(Schema.String),
+    suggestionId: Schema.optionalKey(Schema.String),
+  }),
+  success: Schema.Struct({ thread: Thread, projectId: Schema.String, pr: PrDetail }),
+  error: Schema.Union([...PrErrors, RepoNotCloned, GitError]),
+});
+export const PrGetReviewRpc = Rpc.make("pr.getReview", {
+  payload: Schema.Struct({ threadId: Schema.String }),
+  success: Schema.Struct({
+    pr: PrDetail,
+    files: Schema.Array(DiffFile),
+    reviews: Schema.Array(PrReview),
+    threads: Schema.Array(PrReviewCommentThread),
+    checks: Schema.Array(PrCheck),
+  }),
+  error: Schema.Union(PrErrors),
+});
+export const PrSubmitReviewRpc = Rpc.make("pr.submitReview", {
+  payload: Schema.Struct({
+    threadId: Schema.String,
+    event: Schema.Literals(["APPROVE", "REQUEST_CHANGES", "COMMENT"]),
+    body: Schema.optionalKey(Schema.String),
+    comments: Schema.optionalKey(
+      Schema.Array(Schema.Struct({ path: Schema.String, line: positive, side, body: Schema.String })),
+    ),
+  }),
+  success: Schema.Struct({ reviewId: positive, state: PrReviewState }),
+  error: Schema.Union(PrErrors),
+});
+export const PrMergeRpc = Rpc.make("pr.merge", {
+  payload: Schema.Struct({
+    threadId: Schema.String,
+    expectedHeadSha: sha,
+    method: Schema.Literals(["squash", "merge", "rebase"]),
+    commitTitle: Schema.optionalKey(Schema.String),
+    commitMessage: Schema.optionalKey(Schema.String),
+  }),
+  success: Schema.Struct({ merged: Schema.Literal(true), sha }),
+  error: Schema.Union(PrErrors),
+});
+
+export const PrRpcs = RpcGroup.make(
+  PrStatusRpc,
+  PrFixFailuresRpc,
+  PrOpenForReviewRpc,
+  PrGetReviewRpc,
+  PrSubmitReviewRpc,
+  PrMergeRpc,
+);

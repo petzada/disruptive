@@ -343,7 +343,12 @@ export const make = (options: ThreadLifecycleOptions = {}) =>
           const removed = yield* Effect.result(removeThreadWorktree(thread, root, false));
           // Something changed meanwhile: it becomes the card below.
           if (removed._tag === "Success") {
-            if (hasBranch) yield* git(() => deleteBranch(gitCtx, root, workspace.branch));
+            // An explicit PR merge authorizes worktree cleanup only.
+            const [policy] = yield* sql<{ keep_local_branch: number; review_pr_number: number | null }>`
+              SELECT keep_local_branch,review_pr_number FROM threads WHERE id = ${threadId}
+            `.pipe(Effect.orDie);
+            if (hasBranch && policy?.keep_local_branch === 0 && policy.review_pr_number === null)
+              yield* git(() => deleteBranch(gitCtx, root, workspace.branch));
             yield* marker(thread.id, "worktree-removed");
             yield* threads.markArchived(thread.id, { reason: "merged", worktreeRemoved: true, keep: false });
             yield* Effect.logInfo("thread.cleanup.archived").pipe(Effect.annotateLogs({ threadId }));
