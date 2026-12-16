@@ -78,6 +78,14 @@ CREATE TABLE webhook_endpoint (
   routine_id uuid NOT NULL,
   secret_id uuid NOT NULL,
   UNIQUE (workspace_id,routine_id),
-  FOREIGN KEY (workspace_id,routine_id) REFERENCES routine(workspace_id,id) ON DELETE CASCADE,
-  FOREIGN KEY (workspace_id,secret_id) REFERENCES vault_secret(workspace_id,id)
+  FOREIGN KEY (workspace_id,routine_id) REFERENCES routine(workspace_id,id) ON DELETE CASCADE
 );
+
+-- O Vault pode estar ausente durante o rollback isolado da 0008.
+DO $$
+BEGIN
+  IF to_regclass('vault_secret') IS NOT NULL THEN
+    ALTER TABLE webhook_endpoint ADD CONSTRAINT webhook_endpoint_secret_fkey
+      FOREIGN KEY (workspace_id,secret_id) REFERENCES vault_secret(workspace_id,id);
+  END IF;
+END $$;
