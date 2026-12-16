@@ -153,6 +153,19 @@ function push(ref = "refs/heads/bot/work", parent = old, previous = old, remove 
 }
 const read = `Org/Repo.git/${refs}`,
   write = "org/repo/git-receive-pack";
+test("desvínculo lógico revoga a credencial mesmo com turno em execução", async () => {
+  const token = await issue();
+  const link = [workspaceId, botId, projectId];
+  const update = "UPDATE bot_project SET removed_at = $4 WHERE workspace_id=$1 AND bot_id=$2 AND project_id=$3";
+  await sql.query(update, [...link, new Date().toISOString()]);
+  try {
+    expect((await request(token, read)).status).toBe(403);
+    expect(calls).toHaveLength(0);
+  } finally {
+    await sql.query(update, [...link, null]);
+  }
+});
+
 test("matriz do projeto, comandos, fast-forward e recusa auditada", async () => {
   await sql.exec("DELETE FROM bot_git_permission");
   const none = await issue();

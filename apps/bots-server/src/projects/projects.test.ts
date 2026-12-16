@@ -14,7 +14,9 @@ import type { SqlClient } from "../db/client.ts";
 import { loadMigrations, migrate } from "../db/migrate.ts";
 import { PairingCodeHasher } from "../devices/pairing.ts";
 import { RealtimeHub } from "../events/hub.ts";
+import { activeScope } from "../git/access.ts";
 import { authorizedProjectRepo } from "../git/repos-store.ts";
+import { persistCaseHandoff } from "../handoffs/store.ts";
 import { CredentialStore } from "../machine/credentials.ts";
 import { MemoryStore } from "../memory/store.ts";
 import { enqueue } from "../sessions/queue.ts";
@@ -67,6 +69,8 @@ beforeAll(async () => {
   personalId = personal.id;
   workspaceId = personal.workspace_id;
 
+  // Com horários iguais, a consulta desempata pelo UUID do bot.
+  const linkedAt = new Date().toISOString();
   for (const [id, name] of [
     [botA, "Bot Alpha"],
     [botB, "Bot Beta"],
@@ -76,11 +80,10 @@ beforeAll(async () => {
        VALUES ($1, $2, $3, '{"color":"blue","accessory":"none"}', '{"kind":"claude","model":"test"}')`,
       [workspaceId, id, name],
     );
-    await client.query("INSERT INTO bot_project (workspace_id, bot_id, project_id) VALUES ($1, $2, $3)", [
-      workspaceId,
-      id,
-      personalId,
-    ]);
+    await client.query(
+      "INSERT INTO bot_project (workspace_id, bot_id, project_id, created_at) VALUES ($1, $2, $3, $4)",
+      [workspaceId, id, personalId, linkedAt],
+    );
   }
 
   await client.query("INSERT INTO workspace (id, name) VALUES ($1, 'Outro Workspace')", [otherWorkspace]);
@@ -131,7 +134,7 @@ test("migração 0014 é compatível com imagem anterior e aplica defaults no Pe
     repos: [],
   });
   expect(personal.archivedAt).toBeUndefined();
-  expect(personal.botIds).toEqual([botA, botB]);
+  expect(personal.botIds).toEqual([botA, botB].sort());
 
   // Constraint no banco também impede arquivar o projeto Pessoal diretamente.
   let failed = false;
@@ -406,7 +409,7 @@ test("desvínculo lógico preserva histórico, bloqueia todos os acessos e revin
   expect(projAfterUnlink.botIds).not.toContain(botB);
 
   // Todos os caminhos de acesso recusam após desvínculo:
-  // 1) Git
+  // 1) Git (repositório e escopo ativo do proxy)
   expect(
     await authorizedProjectRepo(client, {
       workspaceId,
@@ -416,6 +419,23 @@ test("desvínculo lógico preserva histórico, bloqueia todos os acessos e revin
       access: "read",
     }),
   ).toBeUndefined();
+  expect(await activeScope(client, { botId: botB, runId: runRunning, sessionId: session.sessionId })).toBeUndefined();
+  // Handoff para bot desvinculado do projeto é recusado
+  const handoffDenied = await client.transaction((tx) =>
+    persistCaseHandoff(tx, {
+      workspaceId,
+      deviceId: crypto.randomUUID(),
+      request: {
+        botId: botB,
+        projectId: proj.id,
+        sourceThreadId: "thread-teste",
+        clientMessageId: crypto.randomUUID(),
+        summary: { objective: "Investigar", done: "", remaining: "" },
+        files: [],
+      },
+    }),
+  );
+  expect(handoffDenied).toEqual({ ok: false, reason: "bot_not_in_project" });
   // 2) Nova sessão
   await expect(
     resolveSession(client, { workspaceId, botId: botB, projectId: proj.id, conversationId: convId }, "claude"),
