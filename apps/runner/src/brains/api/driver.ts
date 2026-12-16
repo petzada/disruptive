@@ -11,8 +11,13 @@
  *   `BrainStore`. Another project's session or another session's resume id is refused, as in Claude's journal.
  * - Stable prefix: the bot's instructions are the system prompt, byte for byte the same, marked for the provider's
  *   cache. Incremental history: only whole successful turns are kept and sent back.
- * - No tools until M2-07: no tool is offered, and a tool request from the model cuts the call and fails the run with
- *   `tool_blocked`. Nothing runs.
+ * - Tools (M4-01): without `run.tools` no tool is offered, and a tool request from the model cuts the call and fails
+ *   the run with `tool_blocked`. With them, their definitions go native (exposed names, `bridge.ts`); each call the
+ *   model makes goes to the server as `requestTool` (its real name), one after the other, its result comes back to
+ *   the model (external content delimited as data), and the model is called again, at most `MAX_TOOL_ROUNDS` times
+ *   per message (past it, `tool_loop`). Arguments that are not a JSON object never become a call: the model gets an
+ *   error result. While a call waits for the server the silence timer is paused. The history keeps only the turn's
+ *   text (every round's text, joined), never the tool calls or their results: the next turn starts from the words.
  * - Interrupt aborts the request. A model unavailable, a refused key, a quota or a provider down end the run with a
  *   short code; the history is untouched, so the conversation goes on with the next turn. Nothing is retried here.
  * - Usage: every call that reports tokens sends `usage`, even when the turn then fails.
@@ -21,6 +26,7 @@ import { canonicalUuid } from "../../claude/journal.ts";
 import { type Logger, silentLogger } from "../../log.ts";
 import { realScheduler, type Scheduler } from "../../scheduler.ts";
 import type { BrainDriver, RunInfo, RunIO } from "../../sessions.ts";
+import { type ExposedTool, exposeTools, formatSettlement, hasTools, reverseMap } from "../../tools/bridge.ts";
 import { type Credential, type CredentialProvider, fetchCredential } from "../credentials.ts";
 import { splitRoute } from "../failures.ts";
 import type { BrainStore } from "../store.ts";
@@ -32,11 +38,14 @@ import {
   DEFAULT_MAX_OUTPUT_TOKENS,
   type Fetch,
   streamCall,
+  type ToolCallResult,
 } from "./providers.ts";
 
 export const DEFAULT_API_SILENCE_MS = 5 * 60_000;
 /** Most characters of history sent with a call; the oldest turns go first. */
 export const DEFAULT_MAX_HISTORY_CHARS = 400_000;
+/** Most model calls with tool results for one message. */
+export const MAX_TOOL_ROUNDS = 16;
 
 export interface ApiDriverOptions {
   readonly credentials: CredentialProvider;
@@ -58,12 +67,17 @@ interface Turn {
   readonly model: string;
   readonly queue: { messageId: string; text: string }[];
   readonly controller: AbortController;
+  /** The run's tools under their exposed names (empty: none offered). */
+  readonly tools: readonly ExposedTool[];
+  readonly reverse: ReadonlyMap<string, string>;
   credential: Credential | undefined;
   /** Messages handed to this run so far. */
   received: number;
   busy: boolean;
   ended: boolean;
   silence: unknown;
+  /** A tool call is waiting for the server: no silence timer meanwhile. */
+  waitingTool: boolean;
 }
 
 const isProvider = (p: string): p is ApiProvider => (API_PROVIDERS as readonly string[]).includes(p);
@@ -102,6 +116,7 @@ export class ApiBrainDriver implements BrainDriver {
       io.failed(plan.code);
       return;
     }
+    const tools = hasTools(run.tools) ? exposeTools(run.tools) : [];
     const turn: Turn = {
       run,
       io,
@@ -110,11 +125,14 @@ export class ApiBrainDriver implements BrainDriver {
       model: route.model,
       queue: [],
       controller: new AbortController(),
+      tools,
+      reverse: reverseMap(tools),
       credential: undefined,
       received: 0,
       busy: false,
       ended: false,
       silence: undefined,
+      waitingTool: false,
     };
     this.bySession.set(plan.sessionId, turn);
     this.byRun.set(run.runId, turn);
@@ -178,53 +196,104 @@ export class ApiBrainDriver implements BrainDriver {
   }
 
   private async call(turn: Turn, credential: Credential, next: { messageId: string; text: string }): Promise<void> {
-    const controller = new AbortController();
-    const stop = () => controller.abort();
-    turn.controller.signal.addEventListener("abort", stop, { once: true });
-    this.armSilence(turn);
-    const outcome = await streamCall(this.fetch, {
-      provider: turn.provider,
-      baseUrl: credential.baseUrl ?? DEFAULT_BASE_URL[turn.provider],
-      secret: credential.secret,
-      model: turn.model,
-      system: turn.run.instructions,
-      messages: [...this.history(turn.sessionId), { role: "user", content: next.text }],
-      maxOutputTokens: this.opts.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
-      signal: controller.signal,
-      onDelta: (text) => {
-        if (!turn.ended) turn.io.delta(text);
-      },
-      onActivity: () => {
-        if (!turn.ended) this.armSilence(turn);
-      },
-    });
-    // Whatever ended the call, nothing of it stays open.
-    controller.abort();
-    turn.controller.signal.removeEventListener("abort", stop);
-    if (outcome.usage && !turn.ended)
-      turn.io.usage(outcome.usage.model, outcome.usage.inputTokens, outcome.usage.outputTokens);
-    if (turn.ended) return;
-    switch (outcome.kind) {
-      case "ok":
-        try {
-          this.opts.store.complete(turn.sessionId, next.messageId, { user: next.text, assistant: outcome.text });
-        } catch {
-          this.fail(turn, "runner_error");
+    const messages: ChatMessage[] = [...this.history(turn.sessionId), { role: "user", content: next.text }];
+    let said = "";
+    for (let round = 0; ; round++) {
+      const controller = new AbortController();
+      const stop = () => controller.abort();
+      turn.controller.signal.addEventListener("abort", stop, { once: true });
+      this.armSilence(turn);
+      const outcome = await streamCall(this.fetch, {
+        provider: turn.provider,
+        baseUrl: credential.baseUrl ?? DEFAULT_BASE_URL[turn.provider],
+        secret: credential.secret,
+        model: turn.model,
+        system: turn.run.instructions,
+        messages,
+        maxOutputTokens: this.opts.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+        ...(turn.tools.length > 0 ? { tools: turn.tools } : {}),
+        signal: controller.signal,
+        onDelta: (text) => {
+          if (!turn.ended) turn.io.delta(text);
+        },
+        onActivity: () => {
+          if (!turn.ended) this.armSilence(turn);
+        },
+      });
+      // Whatever ended the call, nothing of it stays open.
+      controller.abort();
+      turn.controller.signal.removeEventListener("abort", stop);
+      if (outcome.usage && !turn.ended)
+        turn.io.usage(outcome.usage.model, outcome.usage.inputTokens, outcome.usage.outputTokens);
+      if (turn.ended) return;
+      switch (outcome.kind) {
+        case "ok":
+          try {
+            this.opts.store.complete(turn.sessionId, next.messageId, {
+              user: next.text,
+              assistant: said + outcome.text,
+            });
+          } catch {
+            this.fail(turn, "runner_error");
+            return;
+          }
+          turn.busy = false;
+          this.pump(turn);
           return;
+        case "tool_calls": {
+          if (turn.tools.length === 0) {
+            this.fail(turn, "tool_blocked");
+            return;
+          }
+          if (round + 1 >= MAX_TOOL_ROUNDS) {
+            this.log("warn", "too many tool rounds; stopping", { runId: turn.run.runId });
+            this.fail(turn, "tool_loop");
+            return;
+          }
+          said += outcome.text;
+          const results: ToolCallResult[] = [];
+          for (const c of outcome.calls) {
+            const result = await this.runTool(turn, c.name, c.input);
+            if (turn.ended) return;
+            results.push({ id: c.id, ...result });
+          }
+          messages.push({ role: "assistant", content: outcome.text, toolCalls: outcome.calls });
+          messages.push({ role: "tool", results });
+          continue;
         }
-        turn.busy = false;
-        this.pump(turn);
-        return;
-      case "tool":
-        this.log("warn", "model asked for a tool while tools are off; stopping", { runId: turn.run.runId });
-        this.fail(turn, "tool_blocked");
-        return;
-      case "error":
-        this.log("warn", "api call failed", { runId: turn.run.runId, code: outcome.code });
-        this.fail(turn, outcome.code);
-        return;
-      case "aborted":
-        return;
+        case "tool":
+          this.log("warn", "model asked for a tool it was not given; stopping", { runId: turn.run.runId });
+          this.fail(turn, "tool_blocked");
+          return;
+        case "error":
+          this.log("warn", "api call failed", { runId: turn.run.runId, code: outcome.code });
+          this.fail(turn, outcome.code);
+          return;
+        case "aborted":
+          return;
+      }
+    }
+  }
+
+  /** One call of the model, to the server by its real name. Never logs the arguments or the result. */
+  private async runTool(
+    turn: Turn,
+    exposed: string,
+    input: Record<string, unknown> | undefined,
+  ): Promise<{ text: string; isError: boolean }> {
+    const real = turn.reverse.get(exposed);
+    if (real === undefined) return { text: "Ferramenta não oferecida nesta sessão (unknown_tool).", isError: true };
+    if (input === undefined) return { text: "Argumentos inválidos (invalid_args).", isError: true };
+    turn.waitingTool = true;
+    if (turn.silence !== undefined) this.scheduler.clear(turn.silence);
+    turn.silence = undefined;
+    try {
+      return formatSettlement(await turn.io.requestTool(real, input));
+    } catch {
+      return formatSettlement({ outcome: "failed" });
+    } finally {
+      turn.waitingTool = false;
+      if (!turn.ended) this.armSilence(turn);
     }
   }
 
@@ -268,6 +337,8 @@ export class ApiBrainDriver implements BrainDriver {
 
   private armSilence(turn: Turn): void {
     if (turn.silence !== undefined) this.scheduler.clear(turn.silence);
+    turn.silence = undefined;
+    if (turn.waitingTool) return;
     turn.silence = this.scheduler.set(() => {
       if (turn.ended) return;
       this.log("warn", "api brain silent too long; stopping", { runId: turn.run.runId });

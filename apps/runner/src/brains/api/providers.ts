@@ -1,7 +1,10 @@
 /**
  * One streamed model call on a provider's HTTP API: Anthropic's Messages API or an OpenAI-compatible Chat Completions
- * endpoint. Built here (docs/08: "API direta" has no source to port). The call sends no tool definition at all (tools
- * stay off until M2-07): a tool request from the model anyway ends the call as `tool`, and nothing runs.
+ * endpoint. Built here (docs/08: "API direta" has no source to port). Without `tools` the call sends no tool
+ * definition at all, and a tool request from the model anyway ends the call as `tool` (nothing runs). With `tools`
+ * (M4-01, the run's `session.start.tools` under their exposed names) the definitions go native, and the model's calls
+ * come back whole as `tool_calls` for the driver to send to the server; a provider-run tool (Anthropic's server tools)
+ * still ends the call as `tool`.
  *
  * The provider's text never leaves this file except as the answer's deltas: an error becomes one short code, decided
  * from the HTTP status and at most the first bytes of the body, which are then dropped. The key goes into one header
@@ -24,9 +27,30 @@ export const DEFAULT_MAX_OUTPUT_TOKENS = 8_192;
 /** Bytes of an error body read to tell a missing model or a quota apart. */
 const ERROR_BODY_BYTES = 4_096;
 
-export interface ChatMessage {
-  readonly role: "user" | "assistant";
-  readonly content: string;
+/** A tool call the model made, with its exposed name. `input` is undefined when the arguments were not a JSON object. */
+export interface ToolCallRequest {
+  readonly id: string;
+  readonly name: string;
+  readonly rawInput: string;
+  readonly input: Record<string, unknown> | undefined;
+}
+
+export interface ToolCallResult {
+  readonly id: string;
+  readonly text: string;
+  readonly isError: boolean;
+}
+
+export type ChatMessage =
+  | { readonly role: "user"; readonly content: string }
+  | { readonly role: "assistant"; readonly content: string; readonly toolCalls?: readonly ToolCallRequest[] }
+  | { readonly role: "tool"; readonly results: readonly ToolCallResult[] };
+
+/** A tool definition as the provider gets it (exposed name). */
+export interface ApiToolDef {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: Readonly<Record<string, unknown>>;
 }
 
 export interface ApiCall {
@@ -37,6 +61,8 @@ export interface ApiCall {
   readonly system: string;
   readonly messages: readonly ChatMessage[];
   readonly maxOutputTokens: number;
+  /** The run's tools. Absent or empty: no definition is sent and any tool request cuts the call. */
+  readonly tools?: readonly ApiToolDef[];
   readonly signal: AbortSignal;
   readonly onDelta: (text: string) => void;
   /** Any sign of life from the provider (resets the silence timer). */
@@ -59,8 +85,15 @@ export type ApiFailure =
 
 export type ApiOutcome =
   | { readonly kind: "ok"; readonly text: string; readonly usage?: Usage }
-  /** The model asked for a tool: the call was cut, nothing ran. */
+  /** The model asked for a tool it was not given: the call was cut, nothing ran. */
   | { readonly kind: "tool"; readonly usage?: Usage }
+  /** The model asked for offered tools; `text` is what it said before. */
+  | {
+      readonly kind: "tool_calls";
+      readonly text: string;
+      readonly calls: readonly ToolCallRequest[];
+      readonly usage?: Usage;
+    }
   | { readonly kind: "error"; readonly code: ApiFailure; readonly usage?: Usage }
   /** The run's signal fired. */
   | { readonly kind: "aborted"; readonly usage?: Usage };
@@ -127,6 +160,52 @@ async function readStart(res: Response): Promise<string> {
   return text.slice(0, ERROR_BODY_BYTES);
 }
 
+const offered = (call: ApiCall) => (call.tools?.length ?? 0) > 0;
+
+/** Providers want an object schema at the top. */
+function objectSchema(schema: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return { ...schema, type: "object" };
+}
+
+function anthropicMessage(m: ChatMessage): Record<string, unknown> {
+  if (m.role === "user") return { role: "user", content: m.content };
+  if (m.role === "tool")
+    return {
+      role: "user",
+      content: m.results.map((r) => ({
+        type: "tool_result",
+        tool_use_id: r.id,
+        content: r.text,
+        ...(r.isError ? { is_error: true } : {}),
+      })),
+    };
+  if (!m.toolCalls?.length) return { role: "assistant", content: m.content };
+  return {
+    role: "assistant",
+    content: [
+      ...(m.content ? [{ type: "text", text: m.content }] : []),
+      ...m.toolCalls.map((c) => ({ type: "tool_use", id: c.id, name: c.name, input: c.input ?? {} })),
+    ],
+  };
+}
+
+function openaiMessages(m: ChatMessage): Record<string, unknown>[] {
+  if (m.role === "user") return [{ role: "user", content: m.content }];
+  if (m.role === "tool") return m.results.map((r) => ({ role: "tool", tool_call_id: r.id, content: r.text }));
+  if (!m.toolCalls?.length) return [{ role: "assistant", content: m.content }];
+  return [
+    {
+      role: "assistant",
+      content: m.content || null,
+      tool_calls: m.toolCalls.map((c) => ({
+        id: c.id,
+        type: "function",
+        function: { name: c.name, arguments: c.rawInput || "{}" },
+      })),
+    },
+  ];
+}
+
 function request(call: ApiCall): { url: string; init: RequestInit } | undefined {
   if (call.provider === "anthropic") {
     const url = endpointUrl(call.baseUrl, "/messages");
@@ -146,7 +225,16 @@ function request(call: ApiCall): { url: string; init: RequestInit } | undefined 
           max_tokens: call.maxOutputTokens,
           // The bot's fixed prefix, marked for the provider's cache: the same bytes every turn.
           system: [{ type: "text", text: call.system, cache_control: { type: "ephemeral" } }],
-          messages: call.messages.map((m) => ({ role: m.role, content: m.content })),
+          messages: call.messages.map(anthropicMessage),
+          ...(offered(call)
+            ? {
+                tools: (call.tools ?? []).map((t) => ({
+                  name: t.name,
+                  description: t.description,
+                  input_schema: objectSchema(t.inputSchema),
+                })),
+              }
+            : {}),
           stream: true,
         }),
         signal: call.signal,
@@ -168,10 +256,15 @@ function request(call: ApiCall): { url: string; init: RequestInit } | undefined 
       body: JSON.stringify({
         model: call.model,
         max_completion_tokens: call.maxOutputTokens,
-        messages: [
-          { role: "system", content: call.system },
-          ...call.messages.map((m) => ({ role: m.role, content: m.content })),
-        ],
+        messages: [{ role: "system", content: call.system }, ...call.messages.flatMap(openaiMessages)],
+        ...(offered(call)
+          ? {
+              tools: (call.tools ?? []).map((t) => ({
+                type: "function",
+                function: { name: t.name, description: t.description, parameters: objectSchema(t.inputSchema) },
+              })),
+            }
+          : {}),
         stream: true,
         stream_options: { include_usage: true },
       }),
@@ -185,7 +278,15 @@ function request(call: ApiCall): { url: string; init: RequestInit } | undefined 
 export async function streamCall(fetchImpl: Fetch, call: ApiCall): Promise<ApiOutcome> {
   const req = request(call);
   if (!req) return { kind: "error", code: "endpoint_invalid" };
-  const state: StreamState = { text: "", model: "", inputTokens: 0, outputTokens: 0, finished: false };
+  const state: StreamState = {
+    text: "",
+    model: "",
+    inputTokens: 0,
+    outputTokens: 0,
+    finished: false,
+    toolsOffered: offered(call),
+    calls: new Map(),
+  };
   const usage = (): Usage | undefined =>
     state.inputTokens > 0 || state.outputTokens > 0
       ? { model: state.model || call.model, inputTokens: state.inputTokens, outputTokens: state.outputTokens }
@@ -209,6 +310,13 @@ export async function streamCall(fetchImpl: Fetch, call: ApiCall): Promise<ApiOu
     if (call.signal.aborted) return withUsage({ kind: "aborted" as const });
     // A stream cut before its end is not an answer.
     if (!state.finished) return withUsage({ kind: "error" as const, code: "provider_unavailable" as const });
+    if (state.calls.size > 0) {
+      const calls = [...state.calls.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, c]) => ({ id: c.id, name: c.name, rawInput: c.json, input: parseInput(c.json) }));
+      if (calls.some((c) => !c.id || !c.name)) return withUsage({ kind: "tool" as const });
+      return withUsage({ kind: "tool_calls" as const, text: state.text, calls });
+    }
     return withUsage({ kind: "ok" as const, text: state.text });
   } catch {
     if (call.signal.aborted) return withUsage({ kind: "aborted" as const });
@@ -222,6 +330,30 @@ interface StreamState {
   inputTokens: number;
   outputTokens: number;
   finished: boolean;
+  /** Tools were offered: the model's calls are collected instead of cutting the call. */
+  readonly toolsOffered: boolean;
+  /** The model's calls by block or choice index. */
+  readonly calls: Map<number, { id: string; name: string; json: string }>;
+}
+
+/** Largest arguments text collected for one call. */
+const MAX_CALL_JSON_CHARS = 256 * 1024;
+
+function parseInput(json: string): Record<string, unknown> | undefined {
+  if (json.trim() === "") return {};
+  try {
+    const v: unknown = JSON.parse(json);
+    return isObj(v) ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function appendJson(state: StreamState, index: number, part: string): boolean {
+  const call = state.calls.get(index);
+  if (!call) return false;
+  call.json += part;
+  return call.json.length <= MAX_CALL_JSON_CHARS;
 }
 
 type Step = (
@@ -256,6 +388,11 @@ const anthropicEvent: Step = (event, data, state, onDelta) => {
     case "content_block_start": {
       const block = isObj(ev.content_block) ? ev.content_block : {};
       const kind = str(block.type);
+      if (kind === "tool_use" && state.toolsOffered) {
+        const index = typeof ev.index === "number" ? ev.index : state.calls.size;
+        state.calls.set(index, { id: str(block.id), name: str(block.name), json: "" });
+        return undefined;
+      }
       if (kind === "tool_use" || kind === "server_tool_use" || kind.endsWith("_tool_use")) return { kind: "tool" };
       return undefined;
     }
@@ -265,14 +402,17 @@ const anthropicEvent: Step = (event, data, state, onDelta) => {
         state.text += str(delta.text);
         onDelta(str(delta.text));
       }
-      if (delta.type === "input_json_delta") return { kind: "tool" };
+      if (delta.type === "input_json_delta") {
+        const index = typeof ev.index === "number" ? ev.index : -1;
+        if (!state.toolsOffered || !appendJson(state, index, str(delta.partial_json))) return { kind: "tool" };
+      }
       return undefined;
     }
     case "message_delta": {
       const u = isObj(ev.usage) ? ev.usage : {};
       if (num(u.output_tokens)) state.outputTokens = num(u.output_tokens);
       const delta = isObj(ev.delta) ? ev.delta : {};
-      if (delta.stop_reason === "tool_use") return { kind: "tool" };
+      if (delta.stop_reason === "tool_use" && !state.toolsOffered) return { kind: "tool" };
       return undefined;
     }
     case "message_stop":
@@ -307,13 +447,27 @@ const openaiEvent: Step = (_event, data, state, onDelta) => {
   for (const choice of choices) {
     if (!isObj(choice)) continue;
     const delta = isObj(choice.delta) ? choice.delta : {};
-    if (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) return { kind: "tool" };
+    if (Array.isArray(delta.tool_calls) && delta.tool_calls.length > 0) {
+      if (!state.toolsOffered) return { kind: "tool" };
+      for (const part of delta.tool_calls) {
+        if (!isObj(part)) return { kind: "tool" };
+        const index = typeof part.index === "number" ? part.index : 0;
+        const fn = isObj(part.function) ? part.function : {};
+        if (!state.calls.has(index)) state.calls.set(index, { id: "", name: "", json: "" });
+        const call = state.calls.get(index);
+        if (!call) return { kind: "tool" };
+        if (str(part.id)) call.id = str(part.id);
+        if (str(fn.name)) call.name += str(fn.name);
+        if (!appendJson(state, index, str(fn.arguments))) return { kind: "tool" };
+      }
+    }
     if (isObj(delta.function_call)) return { kind: "tool" };
     if (str(delta.content)) {
       state.text += str(delta.content);
       onDelta(str(delta.content));
     }
-    if (choice.finish_reason === "tool_calls" || choice.finish_reason === "function_call") return { kind: "tool" };
+    if (choice.finish_reason === "function_call") return { kind: "tool" };
+    if (choice.finish_reason === "tool_calls" && !state.toolsOffered) return { kind: "tool" };
   }
   return undefined;
 };

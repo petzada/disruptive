@@ -9,9 +9,18 @@
  *   the run with `resume_unavailable` (the next turn starts a new one in the same project).
  * - The key comes only from the `CredentialProvider` (the Vault, M2-08), into the agent's own environment, built from
  *   an allowlist. None: `credential_missing`, and no process starts.
- * - No tools until M2-07: the client offers no file system and no terminal; every permission the agent asks is
- *   refused; a tool call it reports, a permission request or a file or terminal request stops the process and fails the
- *   run with `tool_blocked`.
+ * - The client offers no file system and no terminal, ever: a file or terminal request stops the process and fails
+ *   the run with `tool_blocked`. Without `run.tools` the agent gets no MCP server (`mcpServers: []`), every permission
+ *   it asks is refused, and a tool call it reports stops it with `tool_blocked`. With them (M4-01) the agent gets the
+ *   runner's `disruptive-tools` server in `mcpServers` (registered on the bridge for this process; its calls reach the
+ *   process's current run as `tool.request`), and a tool call or permission request of one of those tools is let
+ *   through (the permission answer is the agent's `allow_once` option). Anything else still stops it.
+ *   How "one of those tools" is told (`isOurToolCall`): ACP names a call only by `toolCallId`, `title` and `kind`, and
+ *   agents differ. A call is ours when its `kind` is not one of the agent's own effects (`execute`, `edit`, `delete`,
+ *   `move`, `fetch`) and its `toolCallId` or `title` starts with an offered tool's exposed or real name, bare or behind
+ *   the server's name (`disruptive-tools__x`, `mcp__disruptive-tools__x`, `mcp_disruptive-tools_x`), followed by
+ *   nothing, `-`, a space or `(` (Gemini CLI ids are `<name>-<time>`). Updates of an id let through are let through.
+ *   Letting a call through runs nothing by itself: our tools only run through the bridge, and the server decides.
  * - Stable prefix: ACP has no system prompt, so the bot's instructions go once, ahead of the first message of a new
  *   session, and stay in the agent's history.
  * - Interrupt sends `session/cancel` and stops the process. A process that dies mid-turn gives `brain_exited`, one
@@ -28,7 +37,8 @@ import type { CliProcess, SpawnCli } from "../../claude/process.ts";
 import { classify } from "../../claude/stream.ts";
 import { type Logger, silentLogger } from "../../log.ts";
 import { realScheduler, type Scheduler } from "../../scheduler.ts";
-import type { BrainDriver, RunInfo, RunIO } from "../../sessions.ts";
+import type { BrainDriver, RunInfo, RunIO, ToolSettlement } from "../../sessions.ts";
+import { type BridgeHandle, hasTools, MCP_SERVER_NAME, type ToolBridge, toolsKey } from "../../tools/bridge.ts";
 import { type CredentialProvider, fetchCredential } from "../credentials.ts";
 import { splitRoute } from "../failures.ts";
 import type { BrainStore } from "../store.ts";
@@ -55,6 +65,28 @@ export interface AcpDriverOptions {
   readonly idleMs?: number;
   readonly silenceMs?: number;
   readonly maxProcesses?: number;
+  /** The tool bridge and the command that starts `mcp-server.ts`. Absent: runs never get tools. */
+  readonly tools?: { readonly bridge: ToolBridge; readonly command: string; readonly args: readonly string[] };
+}
+
+/** ACP tool kinds that are the agent's own effects, never one of ours. */
+const AGENT_EFFECT_KINDS: ReadonlySet<string> = new Set(["execute", "edit", "delete", "move", "fetch"]);
+const NAME_PREFIXES = ["", `${MCP_SERVER_NAME}__`, `mcp__${MCP_SERVER_NAME}__`, `mcp_${MCP_SERVER_NAME}_`];
+
+/** See the header: whether a call the agent reports is one of the offered tools. */
+export function isOurToolCall(names: ReadonlySet<string>, call: Record<string, unknown>): boolean {
+  if (names.size === 0) return false;
+  if (typeof call.kind === "string" && AGENT_EFFECT_KINDS.has(call.kind)) return false;
+  for (const field of [call.toolCallId, call.title]) {
+    if (typeof field !== "string") continue;
+    for (const name of names)
+      for (const prefix of NAME_PREFIXES) {
+        const full = `${prefix}${name}`;
+        if (field === full) return true;
+        if (field.startsWith(full) && ["-", " ", "("].includes(field.charAt(full.length))) return true;
+      }
+  }
+  return false;
 }
 
 interface Turn {
@@ -69,6 +101,8 @@ interface Turn {
   proc: Proc | undefined;
   ended: boolean;
   silence: unknown;
+  /** Tool calls waiting for the server: no silence timer meanwhile. */
+  pendingTools: number;
 }
 
 interface Proc {
@@ -79,6 +113,12 @@ interface Proc {
   readonly agentId: string;
   readonly model: string;
   readonly prefix: string;
+  readonly toolsKey: string;
+  readonly bridge: BridgeHandle | undefined;
+  /** Exposed and real names of the process's tools (`isOurToolCall`). */
+  readonly toolNames: ReadonlySet<string>;
+  /** Tool call ids let through. */
+  readonly allowedCalls: Set<string>;
   acpSession: string | undefined;
   /** The instructions still have to go ahead of the next message (a new ACP session). */
   needsPrefix: boolean;
@@ -143,6 +183,7 @@ export class AcpBrainDriver implements BrainDriver {
       proc: undefined,
       ended: false,
       silence: undefined,
+      pendingTools: 0,
     };
     this.bySession.set(plan.sessionId, turn);
     this.byRun.set(run.runId, turn);
@@ -180,6 +221,7 @@ export class AcpBrainDriver implements BrainDriver {
       return;
     }
     const prefix = createHash("sha256").update(turn.run.instructions).digest("hex");
+    const key = toolsKey(this.opts.tools && hasTools(turn.run.tools) ? turn.run.tools : undefined);
     let proc = this.procs.get(turn.sessionId);
     if (
       proc &&
@@ -188,6 +230,7 @@ export class AcpBrainDriver implements BrainDriver {
         proc.agentId !== turn.agent.id ||
         proc.model !== turn.model ||
         proc.prefix !== prefix ||
+        proc.toolsKey !== key ||
         proc.acpSession !== resumeId)
     ) {
       this.stop(proc, "replaced");
@@ -211,7 +254,7 @@ export class AcpBrainDriver implements BrainDriver {
       return;
     }
     try {
-      proc = this.spawn(turn, projectId, prefix, cwd, cred.credential.secret.reveal());
+      proc = this.spawn(turn, projectId, prefix, key, cwd, cred.credential.secret.reveal());
     } catch {
       this.fail(turn, "brain_unavailable");
       return;
@@ -234,7 +277,7 @@ export class AcpBrainDriver implements BrainDriver {
         proc.loading = true;
         let loaded = true;
         try {
-          await proc.rpc.request("session/load", { sessionId: resumeId, cwd, mcpServers: [] });
+          await proc.rpc.request("session/load", { sessionId: resumeId, cwd, mcpServers: this.mcpServers(proc) });
         } catch (error) {
           // The agent no longer has the session: start a new one next time. A dead agent or a refused key is not that.
           const code = this.failureOf(error);
@@ -251,7 +294,7 @@ export class AcpBrainDriver implements BrainDriver {
         }
         proc.acpSession = resumeId;
       } else {
-        const created = await proc.rpc.request("session/new", { cwd, mcpServers: [] });
+        const created = await proc.rpc.request("session/new", { cwd, mcpServers: this.mcpServers(proc) });
         if (turn.ended) return;
         const id = isObj(created) && typeof created.sessionId === "string" ? created.sessionId : "";
         if (!SESSION.test(id)) {
@@ -272,20 +315,61 @@ export class AcpBrainDriver implements BrainDriver {
     this.pump(turn);
   }
 
-  private spawn(turn: Turn, projectId: string, prefix: string, cwd: string, key: string): Proc {
+  /** `disruptive-tools` when the process has tools, nothing otherwise. */
+  private mcpServers(proc: Proc): unknown[] {
+    const tools = this.opts.tools;
+    if (!proc.bridge || !tools) return [];
+    const server = proc.bridge.mcpServer(tools.command, tools.args);
+    return [
+      {
+        name: MCP_SERVER_NAME,
+        command: server.command,
+        args: [...server.args],
+        env: Object.entries(server.env).map(([name, value]) => ({ name, value })),
+      },
+    ];
+  }
+
+  /** A call from the process's MCP server: it goes to the process's current run, never to another. */
+  private async toolCall(proc: Proc | undefined, name: string, args: Record<string, unknown>): Promise<ToolSettlement> {
+    const turn = proc?.turn;
+    if (!proc || proc.dead || !turn || turn.ended) return { outcome: "expired" };
+    turn.pendingTools++;
+    if (turn.silence !== undefined) this.scheduler.clear(turn.silence);
+    turn.silence = undefined;
+    try {
+      return await turn.io.requestTool(name, args);
+    } finally {
+      turn.pendingTools--;
+      if (!turn.ended && turn.pendingTools === 0) this.armSilence(turn);
+    }
+  }
+
+  private spawn(turn: Turn, projectId: string, prefix: string, key: string, cwd: string, secret: string): Proc {
     let self: Proc | undefined;
-    const cli = this.opts.spawn({
-      command: turn.agent.command,
-      args: turn.agent.args(turn.model),
-      cwd,
-      env: acpEnv(turn.agent, this.opts.paths.home, key, this.opts.env ?? {}),
-      onLine: (line) => {
-        if (self && !self.dead) self.rpc.receive(line);
-      },
-      onExit: (code) => {
-        if (self) this.onExit(self, code);
-      },
-    });
+    const toolsOpt = this.opts.tools;
+    const handle =
+      toolsOpt && hasTools(turn.run.tools)
+        ? toolsOpt.bridge.register(turn.run.tools, (name, args) => this.toolCall(self, name, args), "acp")
+        : undefined;
+    let cli: CliProcess;
+    try {
+      cli = this.opts.spawn({
+        command: turn.agent.command,
+        args: turn.agent.args(turn.model),
+        cwd,
+        env: acpEnv(turn.agent, this.opts.paths.home, secret, this.opts.env ?? {}),
+        onLine: (line) => {
+          if (self && !self.dead) self.rpc.receive(line);
+        },
+        onExit: (code) => {
+          if (self) this.onExit(self, code);
+        },
+      });
+    } catch (error) {
+      handle?.close();
+      throw error;
+    }
     const rpc = new JsonRpcPeer((line) => cli.write(line), {
       onRequest: (method, params) => (self ? this.onRequest(self, method, params) : undefined),
       onNotification: (method, params) => {
@@ -300,6 +384,10 @@ export class AcpBrainDriver implements BrainDriver {
       agentId: turn.agent.id,
       model: turn.model,
       prefix,
+      toolsKey: key,
+      bridge: handle,
+      toolNames: new Set(handle?.tools.flatMap((t) => [t.name, t.realName]) ?? []),
+      allowedCalls: new Set(),
       acpSession: undefined,
       needsPrefix: false,
       loading: false,
@@ -393,9 +481,16 @@ export class AcpBrainDriver implements BrainDriver {
         return;
       }
       case "tool_call":
-      case "tool_call_update":
+      case "tool_call_update": {
+        const id = typeof update.toolCallId === "string" ? update.toolCallId : "";
+        if (id && proc.allowedCalls.has(id)) return;
+        if (update.sessionUpdate === "tool_call" && isOurToolCall(proc.toolNames, update)) {
+          if (id) proc.allowedCalls.add(id);
+          return;
+        }
         this.blocked(proc, "tool call");
         return;
+      }
       default:
         return;
     }
@@ -405,6 +500,17 @@ export class AcpBrainDriver implements BrainDriver {
   private onRequest(proc: Proc, method: string, params: unknown): unknown {
     if (method === "session/request_permission") {
       const options = isObj(params) && Array.isArray(params.options) ? params.options : [];
+      const toolCall = isObj(params) && isObj(params.toolCall) ? params.toolCall : {};
+      const id = typeof toolCall.toolCallId === "string" ? toolCall.toolCallId : "";
+      if ((id && proc.allowedCalls.has(id)) || isOurToolCall(proc.toolNames, toolCall)) {
+        const allow = options.find(
+          (o): o is Record<string, unknown> => isObj(o) && typeof o.optionId === "string" && o.kind === "allow_once",
+        );
+        if (allow) {
+          if (id) proc.allowedCalls.add(id);
+          return { outcome: { outcome: "selected", optionId: allow.optionId } };
+        }
+      }
       const reject = options.find(
         (o): o is Record<string, unknown> =>
           isObj(o) && typeof o.optionId === "string" && (o.kind === "reject_once" || o.kind === "reject_always"),
@@ -416,11 +522,11 @@ export class AcpBrainDriver implements BrainDriver {
     throw new RpcError(JSONRPC_METHOD_NOT_FOUND, "method not found");
   }
 
-  /** The agent wants a tool while tools are off: stop it, fail the turn. */
+  /** The agent wants a tool it was not given: stop it, fail the turn. */
   private blocked(proc: Proc, what: string): void {
     const turn = proc.turn;
     if (!turn || turn.ended) return;
-    this.log("warn", "acp agent asked for a tool while tools are off; stopping", {
+    this.log("warn", "acp agent asked for a tool it was not given; stopping", {
       runId: turn.run.runId,
       what: what.slice(0, 32),
     });
@@ -441,6 +547,7 @@ export class AcpBrainDriver implements BrainDriver {
   private onExit(proc: Proc, code: number | null): void {
     if (proc.dead) return;
     proc.dead = true;
+    proc.bridge?.close();
     proc.rpc.close();
     if (this.procs.get(proc.sessionId) === proc) this.procs.delete(proc.sessionId);
     if (proc.idle !== undefined) this.scheduler.clear(proc.idle);
@@ -498,6 +605,7 @@ export class AcpBrainDriver implements BrainDriver {
     if (this.procs.get(proc.sessionId) === proc) this.procs.delete(proc.sessionId);
     if (proc.dead) return;
     proc.dead = true;
+    proc.bridge?.close();
     proc.rpc.close();
     this.log("info", "acp agent stopped", { why });
     proc.cli.kill();
@@ -505,6 +613,8 @@ export class AcpBrainDriver implements BrainDriver {
 
   private armSilence(turn: Turn): void {
     if (turn.silence !== undefined) this.scheduler.clear(turn.silence);
+    turn.silence = undefined;
+    if (turn.pendingTools > 0) return;
     turn.silence = this.scheduler.set(() => {
       if (turn.ended) return;
       this.log("warn", "acp agent silent too long; stopping", { runId: turn.run.runId });
