@@ -26,6 +26,7 @@ import {
   lockAuditChain,
 } from "../audit/chain.ts";
 import type { SqlClient, SqlExecutor } from "../db/client.ts";
+import { createPending, DecisionError } from "../decisions/store.ts";
 import type { RealtimeHub } from "../events/hub.ts";
 import { getGitPermissions } from "../git/permissions-store.ts";
 import type { ToolDecider, ToolDeciderResult } from "../machine/channel.ts";
@@ -615,15 +616,19 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
       return deny(request, scope.workspaceId, verdict.reason, verdict.toolClass);
     }
 
-    if (entry.name === "routine.propose") {
+    const name = entry.name;
+    if (name === "routine.propose" || name === "memory.propose" || name === "draft.create") {
       try {
         const created = await opts.sql.transaction((tx) =>
-          propose(tx, scope, request.callId, checkedArgs.args, recordAudit),
+          name === "routine.propose"
+            ? propose(tx, scope, request.callId, checkedArgs.args, recordAudit)
+            : createPending(tx, scope, request.callId, name, checkedArgs.args, recordAudit),
         );
         opts.hub?.notify(scope.workspaceId);
         return { status: "allowed", outcome: "allowed", toolClass, result: { id: created.id }, audit: created.audit };
       } catch (error) {
-        if (error instanceof RoutineError) return deny(request, scope.workspaceId, "invalid_args", toolClass);
+        if (error instanceof RoutineError || error instanceof DecisionError)
+          return deny(request, scope.workspaceId, "invalid_args", toolClass);
         return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass };
       }
     }

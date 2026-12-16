@@ -136,6 +136,13 @@ export function evaluateToolPolicy(input: {
     return { action: "deny", toolClass, reason: "explicit_deny" };
   }
 
+  if (input.tool.name === "memory.propose" || input.tool.name === "draft.create") {
+    if (toolClass !== "sensitive" || input.tool.needs) return { action: "deny", toolClass, reason: "missing_scope" };
+    if (input.tool.name === "memory.propose" && input.args.scope === "global" && isExternalOrigin(input.origin))
+      return { action: "deny", toolClass, reason: "external_untrusted" };
+    // Mesmo com origem externa, só se permite criar um cartão pendente para o dono.
+    return { action: "allow", toolClass };
+  }
   const covered =
     input.origin.kind === "routine" &&
     !input.origin.untrusted &&

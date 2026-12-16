@@ -56,6 +56,7 @@ export {
   SecretAccess,
   SecretPurpose,
 } from "./bots/bots.ts";
+export * from "./bots/decisions.ts";
 export {
   BotGitPermissions,
   BotGitPermissionsPatch,
