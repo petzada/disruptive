@@ -378,3 +378,23 @@ Spec M1-08 §Ajustes. Código: `apps/ade-server/src/settings/Settings.ts` (servi
 - **Clonar do GitHub:** lista `github.listRepos` (os donos padrão, ou o dono digitado como `dono/`), filtra pelo texto e aceita colar `owner/name` ou uma URL. O destino começa em `project.defaults().cloneDir` e pode ser trocado no diálogo. O progresso vem de `clone.progress` (pelo `repo` enviado); "Cancelar" chama `project.cancelClone`. `GitHubAuthMissing` mostra o aviso com o link para Ajustes › GitHub.
 - **Detectar:** `project.detect` sem `roots`, a lista vem toda marcada, e "Adicionar" chama `project.addFolder` para cada marcada.
 - **Token:** só no env do processo git (`GIT_CONFIG_KEY_0=http.https://github.com/.extraHeader`), nunca na URL, nos argumentos, no `.git/config` nem nos logs; a saída do git é limpa do token (e da forma Basic) antes de virar `GitError`.
+
+## Adições do M3 (aditivas)
+
+Extensões aditivas sobre o contrato M1, compatíveis com clientes anteriores.
+
+| Grupo | RPC | Entrada → Saída |
+|---|---|---|
+| handoff (M3-02) | `handoff.prepare` | `{threadId}` → `{threadId, repo?, branch?, dirty, unpushedCommits, summary:{objective, done, remaining}, suggestedFiles:{path, selected, sizeBytes}[], generatedBy}` (resumo editável via Haiku 5.5 ou fallback, sem efeito colateral) |
+| | `handoff.pushBranch` | `{threadId, commitMessage?}` → `{branch, commitSha, pushed:true}` (commit só quando `commitMessage` é confirmado explicitamente; erros: `NotFound`, `NoRemote`, `GitError`, `PushNonFastForward`, `PushRejected`) |
+| | `handoff.readExcerpts` | `{threadId, paths:string[]}` → `{files:{path, excerpt, sha256}[]}` (máx. 10 arquivos, 32 KB cada, 128 KB total; recusa `.env*`, `*.key`, `*.pem`, `id_ed25519*` e caminhos fora da worktree com `InvalidPath`) |
+| | `handoff.recordSent` | `{threadId, handoffId, botName, projectName}` → `{messageId}` (grava marcador `Marker {kind: "handed-off", botName, projectName, handoffId}` na timeline local) |
+| pr (M3-03) | `pr.openForReview` | `{repo, prNumber, branch?, botId?, suggestionId?}` → `{thread, projectId, pr}` (localiza projeto por remoto normalizado; erro `RepoNotCloned {repo}` se ausente; faz fetch da PR e abre/reutiliza thread de revisão) |
+| | `pr.getReview` | `{threadId}` → `{pr, files, reviews, threads, checks}` (estado completo da PR para a tela `11-revisar-pr`) |
+| | `pr.submitReview` | `{threadId, event:"APPROVE"|"REQUEST_CHANGES"|"COMMENT", body?, comments?:{path, line, side:"LEFT"|"RIGHT", body}[]}` → `{reviewId, state}` |
+| | `pr.merge` | `{threadId, method:"squash"|"merge"|"rebase", commitTitle?, commitMessage?}` → `{merged:true, sha}` (atualiza `Thread.pr.state = "merged"` e aciona limpeza pós-merge) |
+| search (M3-08) | `search.query` | `{query, kinds?:("projects"|"threads"|"messages"|"files")[], activeProjectId?, limit?}` → `{items:{kind, id, title, subtitle?, snippet?, projectId?, threadId?, path?, updatedAt?}[]}` |
+| settings (M3-08) | `settings.get` / `settings.update` | Adiciona chave opcional `uiMode?: "simple" | "advanced"` (padrão `"simple"`). |
+
+- **Extensão de `Part.Marker` (M3-02):** acrescenta `kind: "handed-off"` com `{botName, projectName, handoffId}`.
+- **Erro novo (M3-03):** `RepoNotCloned {repo}` (disparado por `pr.openForReview` quando o repositório não está adicionado/clonado na ADE).
