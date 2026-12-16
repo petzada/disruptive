@@ -144,6 +144,13 @@ Fonte dos valores: `design/tokens.css`. Guia: `design/guide-foundations.html`. A
   - Conteúdo de origem externa ganha um aviso amarelo no topo do cartão. Um 409 recarrega o item e mostra um aviso neutro dentro do cartão.
   - Com a VPS offline no desktop, uma linha discreta (texto secundário, ícone de tomada) avisa que só aparecem as decisões da ADE. No PWA fica o banner de offline da tela 04.
   - Na DM, propostas de instrução e de memória viram um cartão compacto com o estado e "Abrir em Decisões", sem botões de decidir.
+- 2026-12-16: **Quadro de tarefas (spec M3-06 [3.6.2])**, sem tela própria no design; montado com peças existentes (decisões tomadas sem perguntar):
+  - Rotas `/bot-projects/:id/board` (atalho "Quadro" na página do projeto) e `/board`, que abre o primeiro projeto ativo (Pessoal por último) e tem o seletor de projeto no cabeçalho. Na sidebar, "Quadro" entra logo abaixo de Rotinas, enquanto os tiles de Ferramentas não existem.
+  - Mesmo cabeçalho das telas de bots; abaixo, uma faixa com a dica de teclado, Atualizar, Nova coluna e Nova tarefa (principal). Colunas lado a lado com rolagem horizontal, fundo `--color-fill-1`, nome em peso médio e contagem; a coluna de conclusão ganha a etiqueta "Conclusão". Os nomes padrão (A fazer, Em andamento, Em revisão, Feito) saem traduzidos; um nome dado pelo dono aparece como está.
+  - Cartão: título como botão (abre a edição), menu ⋯ com "Mover para…" (todas as colunas), Subir, Descer, Editar e Excluir. Embaixo, o rosto pequeno e o nome do bot atribuído, a issue e a PR como links que abrem no navegador (com o ícone de link externo) e a etiqueta amarela "Origem externa" quando o título veio do GitHub.
+  - Teclado: com o foco no cartão, Alt+←/→ troca de coluna (vai para o fim) e Alt+↑/↓ troca a ordem; o foco segue o cartão e uma região viva anuncia "foi para X, posição N". Arrastar um cartão para outra coluna também funciona, mas é opcional.
+  - Criar e editar num diálogo largo (640px, como o seletor de issues): título, descrição, coluna e bot lado a lado, "Iniciar com o bot" e "Ligar issue do GitHub" num grupo com repositório, busca e lista no padrão do seletor de issues da ADE. Na edição, a issue e a PR aparecem só como links.
+  - Um 409 recarrega o quadro e mostra um aviso neutro. Na edição, o diálogo fica aberto com o texto digitado e um aviso; salvar de novo manda só os campos mudados, com a versão nova.
 
 ## Questões em aberto
 - **Marca:** antes da nuvem paga, um advogado de marcas faz a busca formal de "Disruptive" (risco conhecido: pedido 99569806 da Disruptive Technologies Research AS nas classes 9 e 42).

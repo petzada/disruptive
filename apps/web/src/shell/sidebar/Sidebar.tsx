@@ -55,6 +55,7 @@ export function Sidebar(): JSX.Element {
   // Decisões: VPS items plus the local ADE requests (spec M3-07).
   const pendingDecisions = () => (decisions?.pendingCount() ?? 0) + (adePending?.pendingCount() ?? 0);
   const onDecisions = () => location.pathname === "/decisions" || location.pathname === "/approvals";
+  const onBoard = () => location.pathname === "/board" || /^\/bot-projects\/[^/]+\/board$/.test(location.pathname);
   const dmProjectId = () => {
     const value = new URLSearchParams(location.search).get("project");
     return value === null || value === "" ? undefined : value;
@@ -265,6 +266,15 @@ export function Sidebar(): JSX.Element {
           >
             <Icon name="clock-hour-4" />
             {i18n.t("routines.title")}
+          </button>
+          <button
+            type="button"
+            class={["nav-item", { selected: onBoard() }]}
+            aria-current={onBoard() ? "page" : undefined}
+            onClick={() => navigate("/board")}
+          >
+            <Icon name="list-check" />
+            {i18n.t("board.nav")}
           </button>
           <Show
             when={query() !== undefined}

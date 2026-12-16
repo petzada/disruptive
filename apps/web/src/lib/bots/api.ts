@@ -55,6 +55,7 @@ import type {
 } from "@disruptive/desktop";
 import type { Presence } from "@disruptive/ui";
 
+import { type BoardApi, boardApi } from "./board.ts";
 import { type DecisionApi, decisionApi } from "./decisions.ts";
 import { toBotsError } from "./errors.ts";
 import { type ProjectApi, projectApi } from "./projects.ts";
@@ -94,6 +95,8 @@ export interface BotsApi {
   readonly decisions?: DecisionApi;
   /** Bot projects CRUD, links, repositories and shared memory (spec M3-04). */
   readonly botProjects?: ProjectApi;
+  /** Task board of a bot project and the GitHub issue picker (spec M3-06). */
+  readonly board?: BoardApi;
   readonly projects: () => Promise<BotProject[]>;
   readonly suggestions: (id: string) => Promise<AdeSuggestion[]>;
   readonly markOpened: (id: string) => Promise<void>;
@@ -219,6 +222,7 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
     routines: routineApi(call, generateIdempotencyKey),
     decisions: decisionApi(call),
     botProjects: projectApi(call, generateIdempotencyKey),
+    board: boardApi(call, generateIdempotencyKey),
     projects: async () => {
       const projects: BotProject[] = [];
       let after: string | null = null;
