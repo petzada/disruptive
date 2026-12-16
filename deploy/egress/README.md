@@ -29,6 +29,10 @@ O isolamento vem de duas camadas: a rede de cada bot não tem rota para fora, e 
 
 O proxy não autentica clientes: quem chega nele já é um bot na sua própria rede. Ele também não registra para onde cada bot foi.
 
+## Saída do Firecrawl
+
+[Spec M4-04](../../docs/specs/m4/04-firecrawl.md), issue #293. O Firecrawl e o Playwright do `deploy/compose.yaml` saem pelo mesmo proxy, na rede interna `crawl-proxy` (alias `egress`), declarada nos dois arquivos com o nome fixo `${DISRUPTIVE_SCOPE:-disruptive}-crawl-proxy` para os dois projetos acharem a mesma rede. Eles não têm outra rede com saída: sem o proxy, ficam sem internet. As mesmas regras valem para eles: portas 80 e 443, nada de privado, tailnet, link-local ou metadata, e cada redirecionamento volta ao Firecrawl e passa de novo pela checagem. O proxy não roteia pacotes entre `crawl-proxy` e as redes dos bots (`ip_forward` desligado) e recusa os endereços privados de ambas.
+
 ## Configuração
 
 | Variável | Padrão | O que é |

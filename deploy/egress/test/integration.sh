@@ -58,6 +58,8 @@ export EGRESS_PROXY_IMAGE="$proxy_image"
 export EGRESS_ALLOWED_PORTS=8080
 export EGRESS_IT_OUT_NET="$out_net"
 export DISRUPTIVE_VERSION=it
+# A rede crawl-proxy (Firecrawl, spec M4-04) tem nome fixo por escopo: um escopo próprio para não tocar a de produção.
+export DISRUPTIVE_SCOPE="$project"
 
 compose() {
   docker compose -p "$project" -f "$repo/deploy/egress/compose.egress.yaml" -f "$here/compose.test.yaml" "$@"

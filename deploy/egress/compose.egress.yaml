@@ -7,6 +7,8 @@
 #   - nenhuma porta publicada no host: os bots chegam ao proxy pela rede interna de cada um (o launcher conecta o
 #     proxy em cada rede com o alias "egress");
 #   - uma única rede própria com saída (egress-out), que nenhum bot recebe;
+#   - a rede interna crawl-proxy (alias "egress"), por onde o Firecrawl e o Playwright do deploy/compose.yaml saem
+#     (spec M4-04, issue #293). Nome fixo, o mesmo do compose principal, para os dois projetos acharem a mesma rede;
 #   - sem root, raiz somente leitura, sem capacidades, sem novos privilégios e sem encaminhamento de pacotes.
 
 services:
@@ -28,7 +30,10 @@ services:
       EGRESS_MAX_CONNECTIONS: "${EGRESS_MAX_CONNECTIONS:-512}"
     labels:
       disruptive.role: egress-proxy
-    networks: [egress-out]
+    networks:
+      egress-out: {}
+      crawl-proxy:
+        aliases: [egress]
     mem_limit: 256m
     pids_limit: 256
     restart: unless-stopped
@@ -41,3 +46,7 @@ services:
 networks:
   # A única rede com saída para a internet. Só o proxy entra nela.
   egress-out: {}
+  # Firecrawl ↔ proxy (spec M4-04). Interna: o Firecrawl só sai pelo proxy, que recusa privado, tailnet e metadata.
+  crawl-proxy:
+    name: "${DISRUPTIVE_SCOPE:-disruptive}-crawl-proxy"
+    internal: true

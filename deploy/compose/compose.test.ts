@@ -31,7 +31,7 @@ type Service = {
 };
 type Compose = {
   services: Record<string, Service>;
-  networks: Record<string, { internal?: boolean } | null>;
+  networks: Record<string, { internal?: boolean; name?: string } | null>;
   volumes: Record<string, unknown>;
   secrets: Record<string, { file?: string; environment?: string }>;
   configs?: Record<string, { content?: string; file?: string }>;
@@ -109,11 +109,64 @@ describe("deploy/compose.yaml", () => {
       expect(nets.length, name).toBeGreaterThan(0);
       for (const net of nets) expect(isInternal(net), `${name} em ${net}`).toBe(true);
     }
-    // O Firecrawl e o Playwright precisam da internet para ler páginas, mas o banco não fica na rede de saída.
+    // O Firecrawl e o Playwright leem páginas só pelo proxy de saída; o banco nunca fica nas redes deles.
     const pgNets = new Set(networksOf(services.postgres ?? {}));
     for (const name of ["firecrawl-api", "firecrawl-playwright", "firecrawl-redis", "firecrawl-rabbitmq"]) {
       for (const net of networksOf(services[name] ?? {})) expect(pgNets.has(net), `${name} vê o Postgres`).toBe(false);
     }
+  });
+
+  test("Firecrawl e Playwright sem rota direta para fora: só redes internas, saída pelo proxy (spec M4-04)", () => {
+    expect(compose.networks["crawl-egress"]).toBeUndefined();
+    expect(raw).not.toContain("crawl-egress");
+    for (const name of ["firecrawl-api", "firecrawl-playwright"]) {
+      const nets = networksOf(services[name] ?? {});
+      expect(nets, name).toContain("crawl-proxy");
+      for (const net of nets) expect(isInternal(net), `${name} em ${net}`).toBe(true);
+      expect(services[name]?.ports, name).toBeUndefined();
+      expect(services[name]?.expose, name).toBeUndefined();
+      expect(services[name]?.network_mode, name).toBeUndefined();
+    }
+    // Só o edge (porta em loopback do bots-server) e a saída do egress-server não são internas.
+    const external = Object.keys(compose.networks).filter((net) => !isInternal(net));
+    expect(external.sort()).toEqual(["edge", "server-egress-out"]);
+    // A rede do proxy do Firecrawl tem nome fixo: o mesmo do deploy/egress/compose.egress.yaml (outro projeto).
+    expect(compose.networks["crawl-proxy"]?.name).toBe("${DISRUPTIVE_SCOPE:-disruptive}-crawl-proxy");
+    // Ninguém além do Firecrawl e do Playwright entra nela (o proxy vem do compose dele).
+    for (const [name, service] of Object.entries(services)) {
+      if (name === "firecrawl-api" || name === "firecrawl-playwright") continue;
+      expect(networksOf(service), name).not.toContain("crawl-proxy");
+    }
+  });
+
+  test("Firecrawl e Playwright usam o proxy (alias egress) e NO_PROXY só tem serviços do Firecrawl", () => {
+    const internal = new Set([
+      "firecrawl-api",
+      "firecrawl-playwright",
+      "firecrawl-redis",
+      "firecrawl-rabbitmq",
+      "firecrawl-nuq",
+      "localhost",
+      "127.0.0.1",
+    ]);
+    for (const name of ["firecrawl-api", "firecrawl-playwright"]) {
+      const env = services[name]?.environment ?? {};
+      for (const key of ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "PROXY_SERVER"])
+        expect(env[key], `${name} ${key}`).toBe("http://egress:3128");
+      expect(env.ALL_PROXY, name).toBeUndefined();
+      for (const key of ["NO_PROXY", "no_proxy"]) {
+        const entries = (env[key] ?? "").split(",").map((entry) => entry.trim());
+        expect(entries.length, `${name} ${key}`).toBeGreaterThan(0);
+        for (const entry of entries) expect(internal.has(entry), `${name} ${key}: ${entry}`).toBe(true);
+      }
+    }
+    // O Firecrawl chega ao Playwright pela rede interna, fora do proxy.
+    expect(services["firecrawl-api"]?.environment?.PLAYWRIGHT_MICROSERVICE_URL).toMatch(
+      /^http:\/\/firecrawl-playwright:/,
+    );
+    // O bots-server fala com o Firecrawl pela rede crawl, nunca pela saída.
+    expect(services["bots-server"]?.environment?.FIRECRAWL_URL).toBe("http://firecrawl-api:3002");
+    expect(networksOf(services["bots-server"] ?? {})).toContain("crawl");
   });
 
   test("a rede de máquina é interna e não tem Postgres nem Firecrawl", () => {
