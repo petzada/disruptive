@@ -51,8 +51,9 @@ CREATE INDEX decision_draft_pending_idx ON decision_draft(workspace_id, created_
   WHERE state = 'pending';
 
 -- O contador independe dos filtros e do cursor. A mesma consulta serve ao feed e aos eventos.
-CREATE FUNCTION decision_counts(ws uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
-  SELECT jsonb_build_object('pending', count(*), 'byKind', jsonb_build_object(
+CREATE FUNCTION decision_counts(ws uuid) RETURNS jsonb LANGUAGE plpgsql STABLE AS $$
+BEGIN
+  RETURN (SELECT jsonb_build_object('pending', count(*), 'byKind', jsonb_build_object(
     'approval', count(*) FILTER (WHERE kind = 'approval'),
     'key_request', count(*) FILTER (WHERE kind = 'key_request'),
     'instruction_proposal', count(*) FILTER (WHERE kind = 'instruction_proposal'),
@@ -68,7 +69,8 @@ CREATE FUNCTION decision_counts(ws uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
     UNION ALL SELECT 'memory_proposal', bot_id, project_id FROM memory_proposal WHERE workspace_id=ws AND state='pending'
     UNION ALL SELECT 'draft', bot_id, project_id FROM decision_draft WHERE workspace_id=ws AND state='pending'
   ) pending JOIN bot_project bp USING (bot_id, project_id)
-  WHERE bp.workspace_id=ws AND bp.removed_at IS NULL
+  WHERE bp.workspace_id=ws AND bp.removed_at IS NULL);
+END
 $$;
 
 -- Todos os produtores, inclusive expiração e cancelamento, usam a sequência durável de events/log.ts.
