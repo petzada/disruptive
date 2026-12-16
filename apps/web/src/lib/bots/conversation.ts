@@ -1,4 +1,4 @@
-import type { ConversationMessage, MessageCreateRequest, RunView } from "@disruptive/contracts";
+import type { AdeSuggestion, ConversationMessage, MessageCreateRequest, RunView } from "@disruptive/contracts";
 import { createContext, createStore } from "solid-js";
 import {
   decodeEventServerFrame,
@@ -20,6 +20,7 @@ export type Card = {
 };
 export interface ConversationState {
   status: "loading" | "ready" | "error";
+  suggestions: AdeSuggestion[];
   messages: ConversationMessage[];
   runs: RunView[];
   cards: Card[];
@@ -39,6 +40,7 @@ export function createConversation(
 ) {
   const [state, set] = createStore<ConversationState>({
     status: "loading",
+    suggestions: [],
     messages: [],
     runs: [],
     cards: [],
@@ -104,6 +106,16 @@ export function createConversation(
       });
     }
     const conversationId = id;
+    if (full) {
+      try {
+        const cards = await api.suggestions(conversationId);
+        set((d) => {
+          d.suggestions = cards.filter((card) => card.conversationId === conversationId && card.botId === botId);
+        });
+      } catch {
+        // A indisponibilidade dos cartões não deve impedir a leitura da DM.
+      }
+    }
     for (const frame of opening.splice(0)) apply(frame);
     let cursor = full ? undefined : after;
     const visited = new Set<string>();
@@ -201,6 +213,10 @@ export function createConversation(
       return;
     }
     if (!id || !("conversationId" in event.data) || event.data.conversationId !== id) return;
+    if (event.type === "ade-suggestion.created") {
+      void reload();
+      return;
+    }
     if (event.type === "message.created") {
       void reload(false);
       return;

@@ -222,6 +222,15 @@ pub fn validate_api_request(
         (ApiMethod::Get, ["audit"]) => ("/audit".to_string(), QueryKind::Audit),
         (ApiMethod::Get, ["audit", "integrity"]) => ("/audit/integrity".to_string(), QueryKind::None),
         (ApiMethod::Get, ["projects"]) => ("/projects".to_string(), QueryKind::BotsList),
+        (ApiMethod::Get, ["conversations", id, "suggestions"]) if valid_uuid(id) => (
+            format!("/conversations/{}/suggestions", id.to_ascii_lowercase()),
+            QueryKind::BotsList,
+        ),
+        (ApiMethod::Post, ["ade-suggestions", id, "opened"])
+            if valid_uuid(id) && idempotency_key.is_some() => (
+            format!("/ade-suggestions/{}/opened", id.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
         (ApiMethod::Post, ["handoffs"]) if idempotency_key.is_some() =>
             ("/handoffs".to_string(), QueryKind::None),
         (ApiMethod::Get, ["handoffs", id]) if valid_uuid(id) => (
@@ -727,6 +736,14 @@ mod tests {
         assert!(validate_api_request("POST", "/handoffs", Some(idem)).is_some());
         assert!(validate_api_request("POST", "/handoffs", None).is_none());
         assert!(validate_api_request("GET", &format!("/handoffs/{id}"), None).is_some());
+        let list = format!("/conversations/{id}/suggestions");
+        let opened = format!("/ade-suggestions/{id}/opened");
+        assert!(validate_api_request("GET", &format!("{list}?after=abc"), None).is_some());
+        assert!(validate_api_request("POST", &list, Some(idem)).is_none());
+        assert!(validate_api_request("POST", &opened, Some(idem)).is_some());
+        assert!(validate_api_request("POST", &opened, None).is_none());
+        assert!(validate_api_request("GET", &opened, None).is_none());
+        assert!(validate_api_request("POST", "/ade-suggestions/bad/opened", Some(idem)).is_none());
         assert!(validate_api_request("GET", "/handoffs/bad", None).is_none());
         let permissions = format!("/bots/{id}/permissions");
         assert!(validate_api_request("GET", &permissions, None).is_some());

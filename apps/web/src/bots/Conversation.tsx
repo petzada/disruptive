@@ -1,4 +1,5 @@
 import {
+  type AdeSuggestion,
   type Bot,
   type ConversationMessage,
   MESSAGE_TEXT_MAX_LENGTH,
@@ -15,10 +16,11 @@ import { buildTimeline, type TimelineItem } from "../lib/thread/timeline.ts";
 import { AgentMessage, MarkerLine, UserMessage } from "../thread/Messages.tsx";
 import { QueueList } from "../thread/QueueList.tsx";
 import { type TimelineControls, TimelineFrame } from "../thread/Timeline.tsx";
+import { AdeSuggestionCard } from "./AdeSuggestionCard.tsx";
 import { BotApprovalCardView } from "./BotApprovalCard.tsx";
 import { KeyCard } from "./Vault.tsx";
 
-export function DmPage(props: { bot: Bot; projectId?: string | undefined }): JSX.Element {
+export function DmPage(props: { bot: Bot; pwa?: boolean; projectId?: string | undefined }): JSX.Element {
   const inbox = useContext(InboxContext);
   const [chat, setChat] = createSignal<Conversation>();
   createEffect(
@@ -28,7 +30,11 @@ export function DmPage(props: { bot: Bot; projectId?: string | undefined }): JSX
       return () => inbox?.close();
     },
   );
-  return <Show when={chat()}>{(current) => <ConversationView bot={props.bot} chat={current()} />}</Show>;
+  return (
+    <Show when={chat()}>
+      {(current) => <ConversationView pwa={props.pwa === true} bot={props.bot} chat={current()} />}
+    </Show>
+  );
 }
 
 // O histórico de mensagens traz apenas o texto de formatHandoffMessageText, sem handoffId.
@@ -136,7 +142,7 @@ function ConversationCard(props: { card: Card }): JSX.Element {
   );
 }
 
-export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.Element {
+export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Conversation }): JSX.Element {
   const i18n = useI18n();
   const approvals = useBotApprovals();
   const inbox = useContext(InboxContext);
@@ -176,13 +182,25 @@ export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.E
       return buildTimeline([asMessage(m, i18n.t("bots.dm.tool"))], live ? run.id : undefined);
     }),
   );
+  const suggestions = createMemo(() => {
+    const grouped = new Map<string, AdeSuggestion[]>();
+    const keys = new Set(rows().map((row) => row.key));
+    for (const card of state().suggestions) {
+      const key = card.messageId && keys.has(card.messageId) ? card.messageId : "";
+      const group = grouped.get(key) ?? [];
+      group.push(card);
+      grouped.set(key, group);
+    }
+    return grouped;
+  });
   const standaloneCards = createMemo(() =>
     state().cards.filter(
       (card) =>
         card.runId === undefined && (card.type !== "approval.changed" || approvals?.byId(card.id) === undefined),
     ),
   );
-  const count = () => rows().length + standaloneCards().length + standaloneApprovals().length;
+  const count = () =>
+    rows().length + state().suggestions.length + standaloneCards().length + standaloneApprovals().length;
   let input: HTMLTextAreaElement | undefined;
   let controls: TimelineControls | undefined;
   const direct = (target?: Target) => {
@@ -350,9 +368,19 @@ export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.E
                           )}
                         </For>
                       </Show>
+                      <For each={suggestions().get(item().key)} keyed={(card) => card.id}>
+                        {(card) => <AdeSuggestionCard card={card()} pwa={props.pwa === true} />}
+                      </For>
                     </li>
                   );
                 }}
+              </For>
+              <For each={suggestions().get("")} keyed={(card) => card.id}>
+                {(card) => (
+                  <li class="tl-row">
+                    <AdeSuggestionCard card={card()} pwa={props.pwa === true} />
+                  </li>
+                )}
               </For>
               <For each={standaloneApprovals()} keyed={(card) => card.id}>
                 {(card) => (

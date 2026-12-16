@@ -14,7 +14,7 @@
  * opens the comment box, Esc clears the selection. With the mouse: click a line number, Shift+click or
  * drag to extend, then "Comentar".
  */
-import type { DiffFile } from "@disruptive/contracts";
+import type { DiffFile, PrReviewCommentThread } from "@disruptive/contracts";
 import { useI18n } from "@disruptive/i18n";
 import { Button, IconButton, Textarea } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
@@ -98,9 +98,11 @@ function LazyChunk(props: {
   );
 }
 
-function CommentCard(props: { readonly comment: DiffComment; readonly outdated?: boolean }): JSX.Element {
+type DisplayComment = DiffComment & { readonly author?: string };
+function CommentCard(props: { readonly comment: DisplayComment; readonly outdated?: boolean }): JSX.Element {
   const i18n = useI18n();
   const screen = useDiffScreen();
+  const author = () => props.comment.author ?? i18n.t("diff.comment.you");
   const where = () =>
     i18n.t("diff.message.lines", {
       count: props.comment.end - props.comment.start + 1,
@@ -111,19 +113,23 @@ function CommentCard(props: { readonly comment: DiffComment; readonly outdated?:
     <div class="dcomment">
       <div class="who">
         <span class="avatar sm" aria-hidden="true">
-          {i18n.t("diff.comment.you").charAt(0)}
+          {author().charAt(0)}
         </span>
-        <b>{i18n.t("diff.comment.you")}</b>
-        <span class="cap">
-          {props.comment.side === "old" ? `${where()} ${i18n.t("diff.message.oldSide")}` : where()}
-        </span>
+        <b>{author()}</b>
+        <Show when={props.comment.end > 0}>
+          <span class="cap">
+            {props.comment.side === "old" ? `${where()} ${i18n.t("diff.message.oldSide")}` : where()}
+          </span>
+        </Show>
         <span class="who-spacer" />
-        <IconButton
-          size="sm"
-          icon="trash"
-          label={i18n.t("diff.comment.remove")}
-          onClick={() => screen.controller.removeComment(props.comment.id)}
-        />
+        <Show when={props.comment.author === undefined}>
+          <IconButton
+            size="sm"
+            icon="trash"
+            label={i18n.t("diff.comment.remove")}
+            onClick={() => screen.controller.removeComment(props.comment.id)}
+          />
+        </Show>
       </div>
       <Show when={props.outdated === true}>
         <p class="cap">{i18n.t("diff.comment.outdated")}</p>
@@ -220,6 +226,7 @@ function SelectionBar(): JSX.Element {
 }
 
 export interface FileBodyProps {
+  readonly threads?: readonly PrReviewCommentThread[] | undefined;
   readonly file: DiffFile;
   readonly patch: string;
 }
@@ -248,10 +255,27 @@ export function FileBody(props: FileBodyProps): JSX.Element {
     return out;
   });
 
-  const comments = createMemo(() => screen.controller.state.comments.filter((item) => item.path === props.file.path));
+  const comments = createMemo<DisplayComment[]>(() => {
+    const drafts = screen.controller.state.comments.filter((item) => item.path === props.file.path);
+    const published =
+      props.threads?.flatMap((thread) =>
+        thread.comments.map((c) => ({
+          id: `github:${c.id}`,
+          path: thread.path,
+          side: thread.side === "LEFT" ? ("old" as const) : ("new" as const),
+          start: thread.line ?? 0,
+          end: thread.line ?? 0,
+          excerpt: "",
+          text: c.body,
+          createdAt: c.createdAt,
+          author: c.author,
+        })),
+      ) ?? [];
+    return [...published, ...drafts];
+  });
   const anchors = createMemo(() => new Set(parsed().lines.map(lineAnchor)));
   const commentsAt = createMemo(() => {
-    const map = new Map<string, DiffComment[]>();
+    const map = new Map<string, DisplayComment[]>();
     for (const comment of comments()) {
       const key = anchorOf(comment);
       map.set(key, [...(map.get(key) ?? []), comment]);
@@ -285,7 +309,7 @@ export function FileBody(props: FileBodyProps): JSX.Element {
     }
     return false;
   };
-  const rowComments = (row: Row): DiffComment[] => {
+  const rowComments = (row: Row): DisplayComment[] => {
     if (row.kind === "line") return commentsAt().get(lineAnchor(row.line)) ?? [];
     if (row.kind === "pair") {
       const left = row.left === undefined ? [] : (commentsAt().get(lineAnchor(row.left)) ?? []);

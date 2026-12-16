@@ -4,6 +4,7 @@
  * `BotsCommandError`.
  */
 import {
+  type AdeSuggestion,
   type Bot,
   type BotApprovalCard,
   type BotApprovalDecisionKind,
@@ -24,6 +25,7 @@ import {
   type CaseHandoffCreateRequest,
   type ConversationMessageList,
   type DmOpened,
+  decodeAdeSuggestionList,
   decodeBot,
   decodeBotApprovalCard,
   decodeBotApprovalList,
@@ -85,6 +87,8 @@ export interface ListBotApprovalsOptions {
 
 export interface BotsApi {
   readonly projects: () => Promise<BotProject[]>;
+  readonly suggestions: (id: string) => Promise<AdeSuggestion[]>;
+  readonly markOpened: (id: string) => Promise<void>;
   readonly handoff: (id: string) => Promise<CaseHandoff>;
   readonly passCase: (body: CaseHandoffCreateRequest) => Promise<CaseHandoffAccepted>;
   readonly messages: (id: string, after?: string) => Promise<ConversationMessageList>;
@@ -215,6 +219,34 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
       } while (after);
       return projects;
     },
+    suggestions: async (id) => {
+      const items: AdeSuggestion[] = [];
+      const cursors = new Set<string>();
+      let after: string | null = null;
+      do {
+        const path: string =
+          "/conversations/" +
+          encodeURIComponent(id) +
+          "/suggestions" +
+          (after ? `?after=${encodeURIComponent(after)}` : "");
+        const page = await call({ method: "GET", path }, decodeAdeSuggestionList);
+        items.push(...page.items);
+        after = page.nextCursor;
+        if (after && cursors.has(after)) throw new Error("cursor");
+        if (after) cursors.add(after);
+      } while (after);
+      return items;
+    },
+    markOpened: (id) =>
+      call(
+        {
+          method: "POST",
+          path: `/ade-suggestions/${encodeURIComponent(id)}/opened`,
+          body: {},
+          idempotencyKey: generateIdempotencyKey(),
+        },
+        () => undefined,
+      ),
     handoff: (id) => call({ method: "GET", path: `/handoffs/${encodeURIComponent(id)}` }, decodeCaseHandoff),
     passCase: (body) =>
       call(

@@ -21,6 +21,7 @@ import { useAde } from "../lib/ade/context.ts";
 import { followEvents } from "../lib/ade/events.ts";
 import { commentLabels } from "../lib/diff/comments.ts";
 import { readDiffPrefs, writeDiffPrefs } from "../lib/diff/prefs.ts";
+import { type Review, readOrigin } from "../lib/diff/prReview.ts";
 import { adeDiffApi, createDiffController } from "../lib/diff/store.ts";
 import { stepFile, treeOrder } from "../lib/diff/tree.ts";
 import { browserStore } from "../lib/prefs/storage.ts";
@@ -28,6 +29,7 @@ import { useProjects } from "../lib/projects/store.ts";
 import { type DiffScreen, DiffScreenContext, type DiffUiState } from "./context.ts";
 import { FileSection } from "./FileSection.tsx";
 import { FileTree } from "./FileTree.tsx";
+import { PrReviewBar } from "./PrReviewBar.tsx";
 import "./diff.css";
 
 export interface DiffViewProps {
@@ -48,21 +50,61 @@ const isTyping = (target: EventTarget | null): boolean =>
     target.tagName === "SELECT");
 
 export function DiffView(props: DiffViewProps): JSX.Element {
+  const origin = readOrigin(props.threadId);
+  const [github, setGithub] = createSignal(
+    origin !== undefined || new URLSearchParams(window.location.hash.split("?")[1]).get("pr") === "1",
+  );
+  return (
+    <Show when={github()} fallback={<DiffScreenView {...props} github={false} switchMode={() => setGithub(true)} />}>
+      <DiffScreenView {...props} github switchMode={() => setGithub(false)} />
+    </Show>
+  );
+}
+function DiffScreenView(props: DiffViewProps & { github: boolean; switchMode: () => void }): JSX.Element {
   const i18n = useI18n();
   const ade = useAde();
   const projects = useProjects();
   const storage = browserStore();
   const client = ade.client;
-  const controller = createDiffController(client === undefined ? undefined : adeDiffApi(client), props.threadId, {
-    storage,
-  });
+  const [review, setReview] = createSignal<Review>();
+  const api = client && adeDiffApi(client);
+  let latestRequest = 0;
+  const controller = createDiffController(
+    client && api && props.github
+      ? {
+          ...api,
+          get: async ({ path }) => {
+            let data = review();
+            if (!path || !data) {
+              const request = ++latestRequest;
+              data = await client.run((rpc) => rpc["pr.getReview"]({ threadId: props.threadId }));
+              if (request === latestRequest) setReview(data);
+            }
+            return { base: "merge-base", baseSha: data.pr.headSha, baseRef: data.pr.baseBranch, files: data.files };
+          },
+        }
+      : api,
+    props.github ? `github:${props.threadId}` : props.threadId,
+    { storage },
+  );
   const state = controller.state;
 
   if (client !== undefined) {
     const follower = followEvents(client, {
       resyncOnReconnect: true,
       resync: controller.load,
-      onEvent: (event) => controller.handleEvent(event),
+      onEvent: (event) => {
+        if (!props.github) return controller.handleEvent(event);
+        const payload = event.payload;
+        if (
+          event.type === "pr.updated" &&
+          typeof payload === "object" &&
+          payload &&
+          "threadId" in payload &&
+          payload.threadId === props.threadId
+        )
+          void controller.load();
+      },
     });
     onCleanup(() => follower.stop());
   } else {
@@ -142,12 +184,14 @@ export function DiffView(props: DiffViewProps): JSX.Element {
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     if (isTyping(event.target) || ui.discarding !== undefined) return;
-    if (document.querySelector("[role='menu']") !== null) return;
+    if (document.querySelector("[role='menu'],[role='dialog'],[role='alertdialog'],dialog[open]") !== null) return;
     const selected = ui.selected ?? order()[0];
     switch (event.key) {
+      case "J":
+      case "K":
       case "j":
       case "k": {
-        const next = stepFile(order(), ui.selected, event.key === "j" ? 1 : -1);
+        const next = stepFile(order(), ui.selected, event.key.toLowerCase() === "j" ? 1 : -1);
         if (next !== undefined) screen.revealFile(next);
         break;
       }
@@ -214,6 +258,8 @@ export function DiffView(props: DiffViewProps): JSX.Element {
     return parts.join(" · ");
   };
   const branch = createMemo(() => {
+    const pr = review()?.pr;
+    if (pr) return { branch: pr.branch, base: pr.baseBranch };
     const workspace = thread()?.workspace;
     if (workspace?.kind !== "worktree" || !("branch" in workspace)) return undefined;
     return { branch: workspace.branch, base: state.baseRef ?? workspace.baseRef ?? "" };
@@ -225,7 +271,7 @@ export function DiffView(props: DiffViewProps): JSX.Element {
         <header class="thread-head">
           <IconButton size="sm" icon="arrow-left" label={i18n.t("diff.back")} onClick={() => props.onBack()} />
           <div class="diff-titles">
-            <h1 class="diff-title">{i18n.t("diff.title")}</h1>
+            <h1 class="diff-title">{props.github ? i18n.t("prReview.title") : i18n.t("diff.title")}</h1>
             <span class="cap ellipsis">
               {subtitle()}
               <Show when={state.files.length > 0}>
@@ -246,20 +292,27 @@ export function DiffView(props: DiffViewProps): JSX.Element {
           <Show when={state.refreshing}>
             <Spinner label={i18n.t("diff.refreshing")} />
           </Show>
-          <Button
-            variant="secondary"
-            size="sm"
-            icon="message"
-            disabled={state.comments.length === 0}
-            loading={sending()}
-            onClick={() => void sendComments()}
-          >
-            {i18n.t("diff.draft.send")}
-            <Show when={state.comments.length > 0}>
-              <span class="badge">{state.comments.length}</span>
-            </Show>
-          </Button>
-          {props.shipAction}
+          <Show when={props.github || thread()?.pr}>
+            <Button size="sm" variant="ghost" onClick={props.switchMode}>
+              {i18n.t(props.github ? "diff.title" : "prReview.title")}
+            </Button>
+          </Show>
+          <Show when={!props.github}>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="message"
+              disabled={state.comments.length === 0}
+              loading={sending()}
+              onClick={() => void sendComments()}
+            >
+              {i18n.t("diff.draft.send")}
+              <Show when={state.comments.length > 0}>
+                <span class="badge">{state.comments.length}</span>
+              </Show>
+            </Button>
+            {props.shipAction}
+          </Show>
         </header>
         <div class="visually-hidden" role="status" aria-live="polite">
           {ui.announcement}
@@ -303,26 +356,31 @@ export function DiffView(props: DiffViewProps): JSX.Element {
             <div class="review">
               <FileTree />
               <section class="rv-main" aria-label={i18n.t("diff.diffLabel")}>
+                <Show when={review()}>
+                  {(data) => <PrReviewBar review={data()} threadId={props.threadId} controller={controller} />}
+                </Show>
                 <div class="rv-bar" role="toolbar" aria-label={i18n.t("diff.title")}>
-                  <fieldset class="seg">
-                    <legend class="visually-hidden">{i18n.t("diff.base.label")}</legend>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      pressed={state.base === "merge-base"}
-                      onClick={() => void controller.setBase("merge-base")}
-                    >
-                      {i18n.t("diff.base.mergeBase")}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      pressed={state.base === "head"}
-                      onClick={() => void controller.setBase("head")}
-                    >
-                      {i18n.t("diff.base.head")}
-                    </Button>
-                  </fieldset>
+                  <Show when={!props.github}>
+                    <fieldset class="seg">
+                      <legend class="visually-hidden">{i18n.t("diff.base.label")}</legend>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        pressed={state.base === "merge-base"}
+                        onClick={() => void controller.setBase("merge-base")}
+                      >
+                        {i18n.t("diff.base.mergeBase")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        pressed={state.base === "head"}
+                        onClick={() => void controller.setBase("head")}
+                      >
+                        {i18n.t("diff.base.head")}
+                      </Button>
+                    </fieldset>
+                  </Show>
                   <span class="rv-bar-spacer" />
                   <fieldset class="seg">
                     <legend class="visually-hidden">{i18n.t("diff.layout.label")}</legend>
@@ -391,7 +449,9 @@ export function DiffView(props: DiffViewProps): JSX.Element {
                   }
                 >
                   <For each={ordered()} keyed={(file) => file.path}>
-                    {(file) => <FileSection file={file()} />}
+                    {(file) => (
+                      <FileSection file={file()} threads={review()?.threads.filter((t) => t.path === file().path)} />
+                    )}
                   </For>
                 </Show>
               </section>
