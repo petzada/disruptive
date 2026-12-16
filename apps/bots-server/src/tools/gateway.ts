@@ -862,8 +862,9 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
       const input = parseSuggestion(checkedArgs.args);
       if (!input) return { ok: false, reason: "invalid_args", toolClass };
       const [repo] = await executor.query(
-        "SELECT id FROM project_repo WHERE workspace_id=$1 AND project_id=$2 AND repo=$3",
-        [scope.workspaceId, scope.projectId, input.repo],
+        `SELECT id FROM project_repo JOIN bot_project USING (workspace_id, project_id)
+         WHERE workspace_id=$1 AND project_id=$2 AND repo=$3 AND bot_id=$4 AND removed_at IS NULL`,
+        [scope.workspaceId, scope.projectId, input.repo, scope.botId],
       );
       if (!repo) return { ok: false, reason: "repo_not_in_project", toolClass };
     }

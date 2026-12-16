@@ -11,6 +11,9 @@ import { fail } from "../http.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const activeCards = `FROM ade_suggestion s JOIN bot_project bp USING (workspace_id, bot_id, project_id)
+ WHERE bp.removed_at IS NULL AND workspace_id=$1`;
+
 export function createSuggestionRoutes(deps: { client: SqlClient; webOrigin: string | undefined }) {
   const routes = new Hono<AuthEnv>();
   async function deviceFor(c: Context) {
@@ -36,7 +39,8 @@ export function createSuggestionRoutes(deps: { client: SqlClient; webOrigin: str
       return fail(c, "invalid_input");
     const scope = [device.workspaceId, id];
     const [conversation] = await deps.client.query(
-      "SELECT id FROM conversation WHERE workspace_id=$1 AND id=$2",
+      `SELECT id FROM conversation JOIN bot_project USING (workspace_id, bot_id, project_id)
+       WHERE workspace_id=$1 AND id=$2 AND removed_at IS NULL`,
       scope,
     );
     if (!conversation) return fail(c, "not_found");
@@ -46,10 +50,10 @@ export function createSuggestionRoutes(deps: { client: SqlClient; webOrigin: str
       const [tag, conversationId, cursor, ...rest] = Buffer.from(query.after, "base64url").toString().split(":");
       if (tag !== "s1" || conversationId !== id || !cursor || !UUID.test(cursor) || rest.length)
         return fail(c, "invalid_input");
-      const [found] = await deps.client.query(
-        "SELECT id FROM ade_suggestion WHERE workspace_id=$1 AND conversation_id=$2 AND id=$3",
-        [...scope, cursor],
-      );
+      const [found] = await deps.client.query(`SELECT id ${activeCards} AND conversation_id=$2 AND id=$3`, [
+        ...scope,
+        cursor,
+      ]);
       if (!found) return fail(c, "invalid_input");
       after = cursor;
     }
@@ -57,10 +61,10 @@ export function createSuggestionRoutes(deps: { client: SqlClient; webOrigin: str
       `SELECT jsonb_strip_nulls(jsonb_build_object(
  'id',id,'botId',bot_id,'projectId',project_id,'conversationId',conversation_id,'messageId',message_id,
  'kind',kind,'repo',repo,'prNumber',pr_number,'branch',branch,'baseBranch',base_branch,
- 'title',title,'summary',summary,'url',url,'openedAt',opened_at,'createdAt',created_at)) AS card
- FROM ade_suggestion WHERE workspace_id=$1 AND conversation_id=$2 AND ($3::uuid IS NULL OR (created_at,id)>
- (SELECT created_at,id FROM ade_suggestion WHERE workspace_id=$1 AND conversation_id=$2 AND id=$3))
- ORDER BY created_at,id LIMIT $4`,
+ 'title',title,'summary',summary,'url',url,'openedAt',opened_at,'createdAt',s.created_at)) AS card
+ ${activeCards} AND conversation_id=$2 AND ($3::uuid IS NULL OR (s.created_at,id)>
+ (SELECT s.created_at,id ${activeCards} AND conversation_id=$2 AND id=$3))
+ ORDER BY s.created_at,id LIMIT $4`,
       [...scope, after, Number(limit) + 1],
     );
     const items = rows.slice(0, Number(limit)).map((r) => r.card);
@@ -89,15 +93,15 @@ export function createSuggestionRoutes(deps: { client: SqlClient; webOrigin: str
     };
     return deps.client.transaction(async (tx) => {
       await lockAuditChain(tx, workspaceId);
+      const [row] = await tx.query<{ bot_id: string; opened_at: Date | null }>(
+        `SELECT bot_id,opened_at ${activeCards} AND id=$2 FOR UPDATE OF s FOR SHARE OF bp`,
+        [workspaceId, id],
+      );
+      if (!row) return fail(c, "not_found");
       const prior = await lookupIdempotency(tx, idem);
       if (prior.kind === "conflict") return fail(c, "conflict");
       if (prior.kind === "hit") return c.json(prior.response);
       if (raw !== "" && !/^\s*\{\s*\}\s*$/.test(raw)) return fail(c, "invalid_input");
-      const [row] = await tx.query<{ bot_id: string; opened_at: Date | null }>(
-        "SELECT bot_id,opened_at FROM ade_suggestion WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
-        [workspaceId, id],
-      );
-      if (!row) return fail(c, "not_found");
       const openedAt = row.opened_at ?? new Date();
       if (!row.opened_at) {
         await tx.query("UPDATE ade_suggestion SET opened_at=$3 WHERE workspace_id=$1 AND id=$2", [

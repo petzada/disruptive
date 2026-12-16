@@ -42,8 +42,10 @@ export async function createSuggestion(
   const [row] = await tx.query<{ id: string }>(
     `INSERT INTO ade_suggestion
  (workspace_id, bot_id, project_id, conversation_id, run_id, kind, repo, pr_number, branch, base_branch, title, summary, url)
- SELECT workspace_id, $2, project_id, $4, $5, $6, repo, $8, $9, $10, $11, $12, $13 FROM project_repo
- WHERE workspace_id=$1 AND project_id=$3 AND repo=$7 FOR SHARE RETURNING id`,
+ SELECT workspace_id, bot_id, project_id, $4, $5, $6, repo, $8, $9, $10, $11, $12, $13
+ FROM project_repo JOIN bot_project USING (workspace_id, project_id)
+ WHERE workspace_id=$1 AND bot_id=$2 AND project_id=$3 AND repo=$7 AND removed_at IS NULL
+ FOR SHARE RETURNING id`,
     [
       workspaceId,
       botId,

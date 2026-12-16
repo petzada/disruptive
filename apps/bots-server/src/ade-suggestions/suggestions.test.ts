@@ -17,7 +17,7 @@ async function seed(ws: string, project: string) {
     msg = crypto.randomUUID(),
     run = crypto.randomUUID();
   await sql.exec(`
- INSERT INTO bot(id,workspace_id,name,face,brain) VALUES ('${bot}','${ws}','Bot','{"color":"blue","accessory":"none"}','{"kind":"claude","model":"test"}');
+ INSERT INTO bot(id,workspace_id,name,face,brain) VALUES ('${bot}','${ws}','Bot-${bot.slice(0, 8)}','{"color":"blue","accessory":"none"}','{"kind":"claude","model":"test"}');
  INSERT INTO bot_project(workspace_id,bot_id,project_id) VALUES ('${ws}','${bot}','${project}');
  INSERT INTO conversation(id,workspace_id,bot_id,project_id) VALUES ('${conv}','${ws}','${bot}','${project}');
  INSERT INTO bot_session(id,workspace_id,bot_id,project_id,conversation_id,slot,brain_kind) VALUES ('${session}','${ws}','${bot}','${project}','${conv}',0,'claude');
@@ -162,4 +162,37 @@ test("falha de auditoria reverte cartão e evento", async () => {
   ).toMatchObject({ status: "denied", reason: "audit_failed" });
   expect(await sql.query("SELECT id FROM ade_suggestion WHERE branch='rollback'")).toHaveLength(0);
   expect(await readEventsAfter(sql, workspaceId, 0)).toEqual(before);
+});
+
+test("desvínculo impede criar, listar e abrir cartões, inclusive durante a autorização", async () => {
+  const project = crypto.randomUUID();
+  await sql.query("INSERT INTO project(id,workspace_id,name) VALUES ($1,$2,'Temporário')", [project, workspaceId]);
+  const { request, conversationId } = await seed(workspaceId, project);
+  const gateway = createToolGateway({ sql, resolvePolicy: policy });
+  expect(await gateway.evaluate(request)).toMatchObject({ status: "allowed" });
+  const [card] = decodeAdeSuggestionList(await (await list(conversationId)).json()).items;
+  if (!card) throw new Error();
+  const key = crypto.randomUUID();
+  expect((await opened(card.id, key)).status).toBe(200);
+
+  const concurrent = createToolGateway({
+    sql,
+    resolvePolicy: async () => {
+      await sql.query("UPDATE bot_project SET removed_at=now() WHERE workspace_id=$1 AND bot_id=$2 AND project_id=$3", [
+        workspaceId,
+        request.botId,
+        project,
+      ]);
+      return policy();
+    },
+  });
+  expect(await concurrent.evaluate({ ...request, callId: crypto.randomUUID() })).toMatchObject({ status: "denied" });
+  expect(await gateway.evaluate({ ...request, callId: crypto.randomUUID() })).toMatchObject({
+    status: "denied",
+    reason: "bot_not_in_project",
+  });
+  expect(await sql.query("SELECT id FROM ade_suggestion WHERE run_id=$1", [request.runId])).toEqual([{ id: card.id }]);
+  expect((await list(conversationId)).status).toBe(404);
+  expect((await opened(card.id, key)).status).toBe(404);
+  expect((await opened(card.id)).status).toBe(404);
 });
