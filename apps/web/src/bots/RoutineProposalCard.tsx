@@ -9,6 +9,8 @@ export function RoutineProposalCard(props: {
   proposal: RoutineProposal;
   offline: boolean;
   api: NonNullable<BotsApi["routines"]>;
+  /** Called with the new state once the server took the decision (Decisões keeps its list in sync). */
+  onDecided?: (state: "accepted" | "rejected") => void;
 }) {
   const t = useLabels();
   const [editing, edit] = createSignal(false),
@@ -25,6 +27,7 @@ export function RoutineProposalCard(props: {
     try {
       const { routine, copy } = await props.api.decide(props.proposal, decision, attempt.key, draft);
       setResult({ routine, copy });
+      props.onDecided?.(decision === "accept" ? "accepted" : "rejected");
     } catch {
       setError(true);
     } finally {

@@ -21,7 +21,7 @@ beforeAll(async () => {
 }, 60000);
 
 test("servidor entrega o build privado na lista, nas aprovações e na recarga de DM", async () => {
-  for (const path of ["/bots/", "/bots/approvals", "/bots/dm/abc"]) {
+  for (const path of ["/bots/", "/bots/decisions", "/bots/approvals", "/bots/dm/abc"]) {
     const page = await app.request(path);
     expect(page.status).toBe(200);
     expect(page.headers.get("cache-control")).toBe("no-store");

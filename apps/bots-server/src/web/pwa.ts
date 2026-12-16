@@ -32,7 +32,7 @@ export function createPwaRoutes(origin: string) {
   routes.get("/bots", (c) => c.redirect("/bots/"));
   routes.get("/bots/*", async (c, next) => {
     const path = c.req.path.slice("/bots/".length);
-    const page = /^(?:approvals|dm\/[\w-]+)?$/.test(path);
+    const page = /^(?:approvals|decisions|dm\/[\w-]+)?$/.test(path);
     const immutable = /^assets\/[\w.-]+-[\w-]{8}\.(?:js|css|woff2)$/.test(path);
     if (!page && !immutable && !["manifest.webmanifest", "icon-192.png", "icon-512.png", "sw.js"].includes(path))
       return next();

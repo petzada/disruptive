@@ -11,7 +11,7 @@ import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "s
 import { IssuePicker } from "../../issues/IssuePicker.tsx";
 import { newThreadPath } from "../../issues/route.ts";
 import { useAde } from "../../lib/ade/context.ts";
-import { useBotApprovals } from "../../lib/bots/approvals.ts";
+import { useDecisions } from "../../lib/bots/decisions.ts";
 import { usePrefs } from "../../lib/prefs/context.ts";
 import { useProjectActions } from "../../lib/projects/actions.ts";
 import { addProjectApi } from "../../lib/projects/add.ts";
@@ -24,6 +24,7 @@ import {
   VISIBLE_THREADS,
 } from "../../lib/projects/state.ts";
 import { useProjects } from "../../lib/projects/store.ts";
+import { useAdePending } from "../../lib/thread/pending.ts";
 import { SetupStrip } from "../../onboarding/SetupStrip.tsx";
 import { settingsPath } from "../../settings/sections.ts";
 import { PANEL_IDS } from "../TitleBar.tsx";
@@ -49,8 +50,11 @@ export function Sidebar(): JSX.Element {
   const prefs = usePrefs();
   const projects = useProjects();
   const actions = useProjectActions();
-  const approvals = useBotApprovals();
-  const pendingApprovals = () => approvals?.pendingCount() ?? 0;
+  const decisions = useDecisions();
+  const adePending = useAdePending();
+  // Decisões: VPS items plus the local ADE requests (spec M3-07).
+  const pendingDecisions = () => (decisions?.pendingCount() ?? 0) + (adePending?.pendingCount() ?? 0);
+  const onDecisions = () => location.pathname === "/decisions" || location.pathname === "/approvals";
   const dmProjectId = () => {
     const value = new URLSearchParams(location.search).get("project");
     return value === null || value === "" ? undefined : value;
@@ -243,14 +247,14 @@ export function Sidebar(): JSX.Element {
           </div>
           <button
             type="button"
-            class={["nav-item", { selected: location.pathname === "/approvals" }]}
-            aria-current={location.pathname === "/approvals" ? "page" : undefined}
-            onClick={() => navigate("/approvals")}
+            class={["nav-item", { selected: onDecisions() }]}
+            aria-current={onDecisions() ? "page" : undefined}
+            onClick={() => navigate("/decisions")}
           >
             <Icon name="hand-stop" />
-            {i18n.t("bots.approvals.nav")}
-            <Show when={pendingApprovals() > 0}>
-              <span class="count ap-count-warn">{pendingApprovals()}</span>
+            {i18n.t("decisions.nav")}
+            <Show when={pendingDecisions() > 0}>
+              <span class="count ap-count-warn">{pendingDecisions()}</span>
             </Show>
           </button>
           <button
