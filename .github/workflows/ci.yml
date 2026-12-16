@@ -46,3 +46,20 @@ jobs:
 
       - name: Build (web e ade-server)
         run: bun run build
+
+      # Testes do shell Tauri (bots_api, cache do Vault, sidecar). Só no Windows, a plataforma do desktop.
+      # O build acima gera os recursos que o build.rs do Tauri exige (sidecar, node_modules e web/dist).
+      - name: Cache do Cargo
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/desktop/src-tauri/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+
+      - name: Testes Rust do desktop
+        if: runner.os == 'Windows'
+        run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
