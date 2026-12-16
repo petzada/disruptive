@@ -105,6 +105,10 @@ export interface PendingToolCall {
   readonly toolClass: ToolClass;
   /** SHA-256 (hex minúsculo) da serialização canônica dos parâmetros. */
   readonly argsHash: string;
+  /** Destino seguro para o cartão de aprovação (quando extraível sem expor segredos). */
+  readonly target?: string;
+  /** Custo conhecido para o cartão de aprovação (quando aplicável, sem valores secretos). */
+  readonly cost?: string;
   readonly reason: ApprovalRequiredReason;
   readonly origin: CallOrigin;
   readonly createdAt: string;
@@ -173,9 +177,29 @@ export interface ToolGatewayOptions {
   readonly newId?: () => string;
 }
 
+export type GatewayRevalidationResult =
+  | {
+      readonly ok: true;
+      readonly scope: VerifiedRunScope;
+      readonly tool: ToolCatalogEntry;
+      readonly toolClass: ToolClass;
+      readonly args: Readonly<Record<string, unknown>>;
+      readonly argsHash: string;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: GatewayDenyReason;
+      readonly toolClass?: ToolClass;
+    };
+
 export interface ToolGateway {
   /** Avalia uma chamada de ferramenta ponta a ponta (catálogo, escopo, política, auditoria e retenção). */
   evaluate(request: ToolGatewayRequest): Promise<GatewayDecision>;
+  /**
+   * Revalida escopo, catálogo, argumentos e política para uma chamada previamente aprovada (#175),
+   * sem executar efeitos nem gravar auditoria (a auditoria do desfecho é feita pelo serviço de aprovações).
+   */
+  revalidate(request: ToolGatewayRequest, executor?: SqlExecutor): Promise<GatewayRevalidationResult>;
   /**
    * Adapta o gateway para `ToolDecider` do `MachineChannel`:
    * - `allowed` / `denied` / `failed` -> retorna `{ outcome, result? }` (o canal envia `tool.result`);
@@ -184,6 +208,8 @@ export interface ToolGateway {
   asToolDecider(): ToolDecider;
   /** Consulta uma chamada retida aguardando decisão pelo par `(runId, callId)`. */
   getPending(runId: string, callId: string): PendingToolCall | undefined;
+  /** Consulta os argumentos efêmeros em memória de uma chamada retida (nunca persistidos). */
+  getPendingArgs(runId: string, callId: string): Readonly<Record<string, unknown>> | undefined;
   /** Lista as chamadas atualmente retidas em memória aguardando decisão. */
   listPending(): readonly PendingToolCall[];
   /** Remove uma chamada retida (usado quando a decisão for resolvida ou o turno encerrado). */
@@ -352,6 +378,7 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
   const now = opts.now ?? (() => new Date());
   const newId = opts.newId ?? (() => crypto.randomUUID());
   const pendingCalls = new Map<string, PendingToolCall>();
+  const pendingArgs = new Map<string, Readonly<Record<string, unknown>>>();
 
   async function writeAudit(input: {
     readonly workspaceId: string | undefined;
@@ -481,6 +508,7 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
 
     // 6. Gastos, envios fora do escopo permitido e ações sensíveis ficam retidos sem executar.
     if (verdict.action === "require_decision") {
+      const extractedTarget = entry.extractTarget?.(checkedArgs.args) ?? undefined;
       const pending: PendingToolCall = {
         id: newId(),
         workspaceId: scope.workspaceId,
@@ -493,6 +521,7 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
         tool: entry.name,
         toolClass: verdict.toolClass,
         argsHash: hashToolArgs(checkedArgs.args),
+        ...(extractedTarget !== undefined ? { target: extractedTarget } : {}),
         reason: verdict.reason,
         origin: scope.origin,
         createdAt: now().toISOString(),
@@ -512,7 +541,9 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
         return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass: verdict.toolClass };
       }
 
-      pendingCalls.set(pendingKey(scope.runId, request.callId), pending);
+      const key = pendingKey(scope.runId, request.callId);
+      pendingCalls.set(key, pending);
+      pendingArgs.set(key, checkedArgs.args);
       return { status: "pending", toolClass: verdict.toolClass, pending, audit: written.record };
     }
 
@@ -552,6 +583,63 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
     }
   }
 
+  async function revalidate(
+    request: ToolGatewayRequest,
+    executor: SqlExecutor = opts.sql,
+  ): Promise<GatewayRevalidationResult> {
+    let scopeCheck: ScopeCheckResult;
+    try {
+      scopeCheck = await verifyRunScope(executor, request);
+    } catch {
+      return { ok: false, reason: "audit_failed" };
+    }
+
+    if (!isValidToolName(request.name)) return { ok: false, reason: "invalid_name" };
+    if (isHostCommand(request.name)) return { ok: false, reason: "host_command" };
+    const entry = catalog.tools.get(request.name);
+    if (!entry) return { ok: false, reason: "unknown_tool" };
+    const toolClass = effectiveToolClass(entry);
+
+    const checkedArgs = validateArgs(entry, request.args);
+    if (!checkedArgs.ok) return { ok: false, reason: checkedArgs.reason, toolClass };
+
+    if (!scopeCheck.ok) return { ok: false, reason: scopeCheck.reason, toolClass };
+    const { scope } = scopeCheck;
+
+    if (
+      typeof checkedArgs.args.projectId === "string" &&
+      checkedArgs.args.projectId.trim().toLowerCase() !== scope.projectId
+    ) {
+      return { ok: false, reason: "bot_not_in_project", toolClass };
+    }
+
+    let policy: BotToolPolicy;
+    try {
+      policy = await resolvePolicy(scope);
+    } catch {
+      return { ok: false, reason: "missing_scope", toolClass };
+    }
+
+    const verdict = evaluateToolPolicy({
+      tool: entry,
+      args: checkedArgs.args,
+      policy,
+      origin: scope.origin,
+    });
+    if (verdict.action === "deny") {
+      return { ok: false, reason: verdict.reason, toolClass: verdict.toolClass };
+    }
+
+    return {
+      ok: true,
+      scope,
+      tool: entry,
+      toolClass: verdict.toolClass,
+      args: checkedArgs.args,
+      argsHash: hashToolArgs(checkedArgs.args),
+    };
+  }
+
   function asToolDecider(): ToolDecider {
     return async (call): Promise<ToolDeciderResult | undefined> => {
       const decision = await evaluate({
@@ -573,9 +661,15 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
 
   return {
     evaluate,
+    revalidate,
     asToolDecider,
     getPending: (runId, callId) => pendingCalls.get(pendingKey(runId, callId)),
+    getPendingArgs: (runId, callId) => pendingArgs.get(pendingKey(runId, callId)),
     listPending: () => [...pendingCalls.values()],
-    clearPending: (runId, callId) => pendingCalls.delete(pendingKey(runId, callId)),
+    clearPending: (runId, callId) => {
+      const key = pendingKey(runId, callId);
+      pendingArgs.delete(key);
+      return pendingCalls.delete(key);
+    },
   };
 }

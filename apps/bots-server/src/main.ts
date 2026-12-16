@@ -1,4 +1,5 @@
 import { createApp } from "./app.ts";
+import { createApprovalService } from "./approvals/service.ts";
 import { createPasswordHasher } from "./auth/password.ts";
 import { passiveJudgeEvaluator, TurnBridge } from "./bots/bridge.ts";
 import { unavailableProvisioner, unixControlProvisioner } from "./bots/provisioner.ts";
@@ -59,8 +60,14 @@ const machineLog: MachineLogger = (level, msg, fields) => {
 };
 
 const hub = new RealtimeHub();
-const toolGateway = createToolGateway({ sql: client, log: machineLog });
-const channel = new MachineChannel({ log: machineLog, decideTool: toolGateway.asToolDecider() });
+let approvals: ReturnType<typeof createApprovalService>;
+const channel = new MachineChannel({
+  log: machineLog,
+  decideTool: (call) => approvals.asToolDecider()(call),
+});
+approvals = createApprovalService({ sql: client, hub, channel, log: machineLog });
+const toolGateway = createToolGateway({ sql: client, log: machineLog, approvalHook: approvals.approvalHook });
+approvals.attachGateway(toolGateway);
 const bridge = new TurnBridge(client, hub);
 const coordinator = new SessionCoordinator(client, channel, {
   log: machineLog,
@@ -83,6 +90,7 @@ const app = createApp({
   auth: { client, hasher: createPasswordHasher(), webOrigin: config.webOrigin },
   devices: { client, hub, webOrigin: config.webOrigin },
   bots: { client, hub, webOrigin: config.webOrigin, coordinator, judges, bridge, provisioner },
+  approvals: { client, approvals, webOrigin: config.webOrigin },
   ...(web === undefined ? {} : { web }),
 });
 const events = createEventSocket({ client, hub, webOrigin: config.webOrigin });
@@ -91,8 +99,11 @@ const server = startServer({ app, events, port: config.port, hostname: config.ho
 log("info", "bots-server ouvindo", { port: config.port });
 if (config.webOrigin === undefined) log("warn", "BOTS_WEB_ORIGIN ausente: login web desativado");
 
+let stopApprovalSweep: (() => void) | undefined;
+
 async function shutdown(signal: string): Promise<never> {
   log("info", "encerrando", { signal });
+  stopApprovalSweep?.();
   judges.dispose();
   bridge.dispose();
   await server.stop();
@@ -108,6 +119,8 @@ for (let attempt = 1; ; attempt++) {
     const applied = await migrate(client, migrations);
     log("info", "migrações em dia", { applied: applied.length, latest });
     await coordinator.recover();
+    await approvals.recover();
+    stopApprovalSweep = approvals.startExpirySweep();
     migrated = true;
     break;
   } catch (err) {

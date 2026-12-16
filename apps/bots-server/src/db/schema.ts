@@ -572,6 +572,98 @@ export const auditLog = pgTable(
   ],
 );
 
+// 0007 (#175): aprovações persistidas com decisão única, consumo único e reconciliação.
+export const toolApproval = pgTable(
+  "tool_approval",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "restrict" }),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    runId: uuid("run_id").notNull(),
+    sessionId: uuid("session_id").notNull(),
+    callId: text("call_id").notNull(),
+    tool: text("tool").notNull(),
+    toolClass: text("tool_class", {
+      enum: ["read", "scoped_write", "spend", "external_send", "sensitive", "merge", "deploy", "internet"],
+    }).notNull(),
+    action: text("action").notNull(),
+    target: text("target").notNull(),
+    risk: text("risk", { enum: ["low", "medium", "high"] }).notNull(),
+    cost: text("cost"),
+    approvalReason: text("approval_reason", {
+      enum: ["spend_requires_decision", "external_send_outside_scope", "sensitive_action"],
+    }).notNull(),
+    originKind: text("origin_kind", { enum: ["owner", "routine", "web", "email", "whatsapp"] }).notNull(),
+    originUntrusted: boolean("origin_untrusted").notNull().default(false),
+    argsHash: text("args_hash").notNull(),
+    state: text("state", { enum: ["pending", "approved", "denied", "expired", "cancelled"] })
+      .notNull()
+      .default("pending"),
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedByMemberId: uuid("decided_by_member_id"),
+    decidedByDeviceId: uuid("decided_by_device_id"),
+    decisionReason: text("decision_reason"),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    executionState: text("execution_state", {
+      enum: ["none", "running", "succeeded", "failed", "uncertain", "reconciled"],
+    })
+      .notNull()
+      .default("none"),
+    reconciledAt: timestamp("reconciled_at", { withTimezone: true }),
+    reconciledByMemberId: uuid("reconciled_by_member_id"),
+    reconciledByDeviceId: uuid("reconciled_by_device_id"),
+    reconciledOutcome: text("reconciled_outcome", { enum: ["succeeded", "failed", "cancelled"] }),
+  },
+  (t) => [
+    unique("tool_approval_workspace_id_id_key").on(t.workspaceId, t.id),
+    unique("tool_approval_run_call_key").on(t.workspaceId, t.runId, t.callId),
+    foreignKey({
+      name: "tool_approval_bot_fkey",
+      columns: [t.workspaceId, t.botId],
+      foreignColumns: [bot.workspaceId, bot.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "tool_approval_project_fkey",
+      columns: [t.workspaceId, t.projectId],
+      foreignColumns: [project.workspaceId, project.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "tool_approval_decided_member_fkey",
+      columns: [t.workspaceId, t.decidedByMemberId],
+      foreignColumns: [member.workspaceId, member.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "tool_approval_decided_device_fkey",
+      columns: [t.workspaceId, t.decidedByDeviceId],
+      foreignColumns: [device.workspaceId, device.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "tool_approval_reconciled_member_fkey",
+      columns: [t.workspaceId, t.reconciledByMemberId],
+      foreignColumns: [member.workspaceId, member.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "tool_approval_reconciled_device_fkey",
+      columns: [t.workspaceId, t.reconciledByDeviceId],
+      foreignColumns: [device.workspaceId, device.id],
+    }).onDelete("restrict"),
+    index("tool_approval_workspace_list_idx").on(t.workspaceId, t.createdAt, t.id),
+    index("tool_approval_workspace_state_idx").on(t.workspaceId, t.state, t.createdAt, t.id),
+    index("tool_approval_pending_expires_idx").on(t.workspaceId, t.expiresAt).where(sql`state = 'pending'`),
+    index("tool_approval_run_idx").on(t.workspaceId, t.runId, t.createdAt),
+    index("tool_approval_uncertain_scope_idx")
+      .on(t.workspaceId, t.botId, t.projectId, t.tool, t.argsHash)
+      .where(sql`execution_state = 'uncertain'`),
+  ],
+);
+
 export const vaultSecret = pgTable(
   "vault_secret",
   {
@@ -592,6 +684,7 @@ export const vaultSecret = pgTable(
 export const tables = {
   vaultSecret,
   auditLog,
+  toolApproval,
   botFeedback,
   botMemory,
   botTurn,
