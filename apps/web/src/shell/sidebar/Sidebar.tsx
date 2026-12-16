@@ -249,6 +249,15 @@ export function Sidebar(): JSX.Element {
               <span class="count ap-count-warn">{pendingApprovals()}</span>
             </Show>
           </button>
+          <button
+            type="button"
+            class={["nav-item", { selected: location.pathname === "/routines" }]}
+            aria-current={location.pathname === "/routines" ? "page" : undefined}
+            onClick={() => navigate("/routines")}
+          >
+            <Icon name="clock-hour-4" />
+            {i18n.t("routines.title")}
+          </button>
           <Show
             when={query() !== undefined}
             fallback={
