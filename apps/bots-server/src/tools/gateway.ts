@@ -43,6 +43,9 @@ import {
 } from "./policy.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SECRET_PURPOSES = new Set(["github_master", "cloudflare_master", "environment", "oauth"] as const);
+
+export type SecretUsePurpose = "github_master" | "cloudflare_master" | "environment" | "oauth";
 
 export type ScopeDenyReason =
   | "invalid_scope"
@@ -124,6 +127,42 @@ export interface ApprovalDecisionHook {
   onPending(tx: SqlExecutor, pending: PendingToolCall): Promise<void>;
 }
 
+/** Pedido de chave retido pelo gateway para `secret.use` (spec M2-08, issue #224). Nunca guarda valores. */
+export interface PendingKeyRequest {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly botId: string;
+  readonly projectId: string;
+  readonly conversationId: string;
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly callId: string;
+  readonly purpose: SecretUsePurpose;
+  readonly secretName?: string;
+  readonly requestedSecretId?: string;
+  readonly createdAt: string;
+  readonly state: "pending";
+}
+
+/**
+ * Gancho para pedidos de chave (`secret.use`, issue #224).
+ * Quando presente, `secret.use` sem concessão cria um pedido de chave em vez de uma aprovação genérica.
+ */
+export interface KeyRequestHook {
+  /** Confere se o bot já tem concessão ativa; se tiver, devolve metadados seguros (sem valor em claro). */
+  checkGrant?(
+    tx: SqlExecutor,
+    input: {
+      readonly scope: VerifiedRunScope;
+      readonly purpose: SecretUsePurpose;
+      readonly secretId?: string;
+      readonly secretName?: string;
+    },
+  ): Promise<Record<string, unknown> | null>;
+  /** Persiste o pedido de chave e emite `key-request.changed` na mesma transação da auditoria. */
+  onPending(tx: SqlExecutor, pending: PendingKeyRequest): Promise<void>;
+}
+
 export type ToolPolicyResolver = (scope: VerifiedRunScope) => Promise<BotToolPolicy> | BotToolPolicy;
 
 export type ToolExecutor = (call: {
@@ -168,6 +207,8 @@ export interface ToolGatewayOptions {
   readonly resolvePolicy?: ToolPolicyResolver;
   /** Gancho de persistência de aprovações (#175). */
   readonly approvalHook?: ApprovalDecisionHook;
+  /** Gancho de pedidos de chave para `secret.use` (#224). */
+  readonly keyRequestHook?: KeyRequestHook;
   /** Executor opcional chamado apenas depois que política, escopo e auditoria foram aprovados. */
   readonly executeTool?: ToolExecutor;
   /** Substituição da gravação de auditoria (para testes de falha de auditoria). */
@@ -369,6 +410,44 @@ function isHardBlockReason(reason: GatewayDenyReason): boolean {
   );
 }
 
+function parseSecretUseArgs(
+  args: Readonly<Record<string, unknown>>,
+):
+  | { readonly ok: true; readonly purpose: SecretUsePurpose; readonly secretId?: string; readonly secretName?: string }
+  | { readonly ok: false } {
+  // Nunca aceitar valores secretos nos argumentos de `secret.use`.
+  if (args.value !== undefined) return { ok: false };
+
+  let purpose: SecretUsePurpose = "environment";
+  if (args.purpose !== undefined) {
+    if (typeof args.purpose !== "string" || !SECRET_PURPOSES.has(args.purpose as SecretUsePurpose)) {
+      return { ok: false };
+    }
+    purpose = args.purpose as SecretUsePurpose;
+  }
+
+  let secretId: string | undefined;
+  if (args.secretId !== undefined) {
+    if (typeof args.secretId !== "string" || !UUID_RE.test(args.secretId)) return { ok: false };
+    secretId = args.secretId.toLowerCase();
+  }
+
+  let secretName: string | undefined;
+  if (args.secretName !== undefined) {
+    if (typeof args.secretName !== "string" || args.secretName.includes("\0")) return { ok: false };
+    const trimmed = args.secretName.trim();
+    if (trimmed.length === 0 || trimmed.length > 128) return { ok: false };
+    secretName = trimmed;
+  }
+
+  return {
+    ok: true,
+    purpose,
+    ...(secretId !== undefined ? { secretId } : {}),
+    ...(secretName !== undefined ? { secretName } : {}),
+  };
+}
+
 /** Cria o gateway central de autorização de ferramentas do servidor. */
 export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
   const catalog = opts.catalog ?? DEFAULT_TOOL_CATALOG;
@@ -384,7 +463,12 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
     readonly workspaceId: string | undefined;
     readonly botId: string;
     readonly name: string;
-    readonly action: "tool.denied" | "tool.blocked" | "tool.approval_required" | "tool.allowed";
+    readonly action:
+      | "tool.denied"
+      | "tool.blocked"
+      | "tool.approval_required"
+      | "tool.key_request_required"
+      | "tool.allowed";
     readonly purpose: string;
     readonly result: "denied" | "blocked" | "allowed";
     readonly onTx?: (tx: SqlExecutor) => Promise<void>;
@@ -508,6 +592,102 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
 
     // 6. Gastos, envios fora do escopo permitido e ações sensíveis ficam retidos sem executar.
     if (verdict.action === "require_decision") {
+      // Pedidos de chave (`secret.use`, #224): verificam concessão ativa e, se ausente, abrem pedido de chave
+      // dedicado em vez de aprovação genérica.
+      if (entry.name === "secret.use" && opts.keyRequestHook) {
+        const parsed = parseSecretUseArgs(checkedArgs.args);
+        if (!parsed.ok) {
+          return deny(request, scope.workspaceId, "invalid_args", verdict.toolClass);
+        }
+
+        if (opts.keyRequestHook.checkGrant) {
+          let existingGrant: Record<string, unknown> | null = null;
+          try {
+            existingGrant = await opts.keyRequestHook.checkGrant(opts.sql, {
+              scope,
+              purpose: parsed.purpose,
+              ...(parsed.secretId !== undefined ? { secretId: parsed.secretId } : {}),
+              ...(parsed.secretName !== undefined ? { secretName: parsed.secretName } : {}),
+            });
+          } catch {
+            return deny(request, scope.workspaceId, "audit_failed", verdict.toolClass);
+          }
+          if (existingGrant !== null) {
+            const allowedAudit = await writeAudit({
+              workspaceId: scope.workspaceId,
+              botId: scope.botId,
+              name: entry.name,
+              action: "tool.allowed",
+              purpose: parsed.purpose,
+              result: "allowed",
+            });
+            if (!allowedAudit.ok || !allowedAudit.record) {
+              return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass: verdict.toolClass };
+            }
+            return {
+              status: "allowed",
+              outcome: "allowed",
+              toolClass: verdict.toolClass,
+              result: existingGrant,
+              audit: allowedAudit.record,
+            };
+          }
+        }
+
+        const createdAt = now().toISOString();
+        const requestId = newId();
+        const pendingKeyRequest: PendingKeyRequest = {
+          id: requestId,
+          workspaceId: scope.workspaceId,
+          botId: scope.botId,
+          projectId: scope.projectId,
+          conversationId: scope.conversationId,
+          runId: scope.runId,
+          sessionId: scope.sessionId,
+          callId: request.callId,
+          purpose: parsed.purpose,
+          ...(parsed.secretName !== undefined ? { secretName: parsed.secretName } : {}),
+          ...(parsed.secretId !== undefined ? { requestedSecretId: parsed.secretId } : {}),
+          createdAt,
+          state: "pending",
+        };
+        const pending: PendingToolCall = {
+          id: requestId,
+          workspaceId: scope.workspaceId,
+          botId: scope.botId,
+          projectId: scope.projectId,
+          conversationId: scope.conversationId,
+          runId: scope.runId,
+          sessionId: scope.sessionId,
+          callId: request.callId,
+          tool: entry.name,
+          toolClass: verdict.toolClass,
+          argsHash: hashToolArgs(checkedArgs.args),
+          reason: verdict.reason,
+          origin: scope.origin,
+          createdAt,
+          state: "pending",
+        };
+
+        const hook = opts.keyRequestHook;
+        const written = await writeAudit({
+          workspaceId: scope.workspaceId,
+          botId: scope.botId,
+          name: entry.name,
+          action: "tool.key_request_required",
+          purpose: parsed.purpose,
+          result: "blocked",
+          onTx: (tx) => hook.onPending(tx, pendingKeyRequest),
+        });
+        if (!written.ok || !written.record) {
+          return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass: verdict.toolClass };
+        }
+
+        const key = pendingKey(scope.runId, request.callId);
+        pendingCalls.set(key, pending);
+        return { status: "pending", toolClass: verdict.toolClass, pending, audit: written.record };
+      }
+
       const extractedTarget = entry.extractTarget?.(checkedArgs.args) ?? undefined;
       const pending: PendingToolCall = {
         id: newId(),

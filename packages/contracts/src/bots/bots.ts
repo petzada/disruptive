@@ -252,6 +252,48 @@ export const BotApprovalDecisionRequest = Schema.Struct({
 });
 export type BotApprovalDecisionRequest = typeof BotApprovalDecisionRequest.Type;
 
+export const KeyRequestState = Schema.Literals(["pending", "resolved", "denied", "expired", "cancelled"]);
+export type KeyRequestState = typeof KeyRequestState.Type;
+
+export const SecretPurpose = Schema.Literals(["github_master", "cloudflare_master", "environment", "oauth"]);
+export type SecretPurpose = typeof SecretPurpose.Type;
+
+export const SecretAccess = Schema.Struct({
+  botIds: Schema.Array(Schema.String),
+  projectIds: Schema.Array(Schema.String),
+  allBots: Schema.Boolean,
+  ade: Schema.Boolean,
+});
+export type SecretAccess = typeof SecretAccess.Type;
+
+export const KeyRequestCard = Schema.Struct({
+  id: Schema.String,
+  botId: Schema.String,
+  projectId: Schema.String,
+  runId: Schema.String,
+  purpose: SecretPurpose,
+  state: KeyRequestState,
+  version: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+  expiresAt: Schema.String,
+  secretName: Schema.optionalKey(Schema.String),
+  secretId: Schema.optionalKey(Schema.String),
+  access: Schema.optionalKey(SecretAccess),
+});
+export type KeyRequestCard = typeof KeyRequestCard.Type;
+
+export const KeyRequestList = Schema.Struct({
+  items: Schema.Array(KeyRequestCard),
+  nextCursor: Schema.NullOr(Schema.String),
+});
+export type KeyRequestList = typeof KeyRequestList.Type;
+
+export const KeyRequestResolveRequest = Schema.Struct({
+  secretId: Schema.String,
+  access: SecretAccess,
+  version: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+});
+export type KeyRequestResolveRequest = typeof KeyRequestResolveRequest.Type;
+
 export const decodeBot = Schema.decodeUnknownSync(Bot);
 export const decodeBotCreated = Schema.decodeUnknownSync(BotCreated);
 export const decodeBotList = Schema.decodeUnknownSync(BotList);
@@ -265,3 +307,5 @@ export const decodeInstructionProposal = Schema.decodeUnknownSync(InstructionPro
 export const decodeInstructionProposalList = Schema.decodeUnknownSync(InstructionProposalList);
 export const decodeBotApprovalCard = Schema.decodeUnknownSync(BotApprovalCard);
 export const decodeBotApprovalList = Schema.decodeUnknownSync(BotApprovalList);
+export const decodeKeyRequestCard = Schema.decodeUnknownSync(KeyRequestCard);
+export const decodeKeyRequestList = Schema.decodeUnknownSync(KeyRequestList);

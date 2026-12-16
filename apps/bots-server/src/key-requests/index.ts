@@ -1,0 +1,31 @@
+export { createKeyRequestRoutes, type KeyRequestRoutesDeps } from "./routes.ts";
+export {
+  createKeyRequestService,
+  DEFAULT_KEY_REQUEST_EXPIRY_SWEEP_MS,
+  type DenyResult,
+  type KeyRequestService,
+  type KeyRequestServiceOptions,
+  type MachineCallerResolver,
+  type ResolveResult,
+  type ResumeResult,
+} from "./service.ts";
+export {
+  accessEquals,
+  buildSecretUseToolResult,
+  checkExistingSecretGrant,
+  denyKeyRequestTx,
+  expireOverdueKeyRequests,
+  getKeyRequestCard,
+  getKeyRequestRecord,
+  insertPendingKeyRequest,
+  isProxyOnlyPurpose,
+  KEY_REQUEST_TTL_MS,
+  type KeyRequestCard,
+  type KeyRequestRecord,
+  type KeyRequestState,
+  type ListKeyRequestsOptions,
+  listKeyRequests,
+  normalizeAccess,
+  resolveKeyRequestTx,
+  type SecretUseToolResult,
+} from "./store.ts";

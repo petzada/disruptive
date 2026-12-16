@@ -10,9 +10,11 @@ export const ADE_LEASE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 type Denial = "unauthenticated" | "forbidden" | "not_found" | "unavailable";
 type Resolved = { value: string; version: number };
 
-type Caller =
+export type VaultCaller =
   | { kind: "machine"; instanceId: string; credential: string; runId: string; sessionId: string }
+  | { kind: "bot_run"; botId: string; runId: string; sessionId: string }
   | { kind: "ade"; token: string };
+type Caller = VaultCaller;
 type Identity = { workspaceId: string; actor: AuditActor; projectId: string | null };
 
 async function identify(tx: SqlExecutor, credentials: CredentialStore, caller: Caller): Promise<Identity | Denial> {
@@ -27,18 +29,24 @@ async function identify(tx: SqlExecutor, credentials: CredentialStore, caller: C
       ? { workspaceId: device.workspaceId, actor: { type: "device", id: device.deviceId }, projectId: null }
       : "forbidden";
   }
-  const auth = credentials.verify(caller.instanceId, caller.credential);
-  if (!auth.ok) return "forbidden";
+  let botId: string;
+  if (caller.kind === "machine") {
+    const auth = credentials.verify(caller.instanceId, caller.credential);
+    if (!auth.ok) return "forbidden";
+    botId = auth.record.botId;
+  } else {
+    botId = caller.botId;
+  }
   const [scope] = await tx.query<{ workspace_id: string; project_id: string }>(
     `SELECT t.workspace_id,t.project_id FROM bot_turn t
    JOIN bot_project bp USING (workspace_id,bot_id,project_id)
    JOIN bot_session s ON s.workspace_id=t.workspace_id AND s.id=t.session_id
      AND s.bot_id=t.bot_id AND s.project_id=t.project_id AND s.conversation_id=t.conversation_id
    WHERE t.bot_id=$1 AND t.run_id=$2 AND t.session_id=$3 AND t.state='running' FOR SHARE`,
-    [auth.record.botId, caller.runId, caller.sessionId],
+    [botId, caller.runId, caller.sessionId],
   );
   return scope
-    ? { workspaceId: scope.workspace_id, actor: { type: "bot", id: auth.record.botId }, projectId: scope.project_id }
+    ? { workspaceId: scope.workspace_id, actor: { type: "bot", id: botId }, projectId: scope.project_id }
     : "forbidden";
 }
 
@@ -113,3 +121,5 @@ export function vaultResolver(client: SqlClient, socket: VaultSocket, credential
     resolveForProxy,
   };
 }
+
+export type VaultResolver = ReturnType<typeof vaultResolver>;

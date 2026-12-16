@@ -9,8 +9,10 @@ import { latestMigrationId, loadMigrations, MigrationError, migrate } from "./db
 import { RealtimeHub } from "./events/hub.ts";
 import { createEventSocket } from "./events/socket.ts";
 import { isDatabaseReady } from "./health.ts";
+import { createKeyRequestService } from "./key-requests/service.ts";
 import { errorCode, isTransient, log } from "./log.ts";
 import { MachineChannel } from "./machine/channel.ts";
+import { CredentialStore } from "./machine/credentials.ts";
 import type { MachineLogger } from "./machine/supervisor.ts";
 import { startMaintenance } from "./maintenance.ts";
 import { startServer } from "./server.ts";
@@ -18,6 +20,7 @@ import { SessionCoordinator } from "./sessions/coordinator.ts";
 import { TurnJudges } from "./sessions/judges/supervisor.ts";
 import { createToolGateway } from "./tools/gateway.ts";
 import { vaultClient } from "./vault/client.ts";
+import { vaultResolver } from "./vault/resolve.ts";
 import { loadWebAssets } from "./web/assets.ts";
 
 const MIGRATE_ATTEMPTS = 30;
@@ -61,14 +64,29 @@ const machineLog: MachineLogger = (level, msg, fields) => {
 };
 
 const hub = new RealtimeHub();
+const vaultSocket = vaultClient();
+const resolver = vaultResolver(client, vaultSocket, new CredentialStore());
 let approvals: ReturnType<typeof createApprovalService>;
 const channel = new MachineChannel({
   log: machineLog,
   decideTool: (call) => approvals.asToolDecider()(call),
 });
 approvals = createApprovalService({ sql: client, hub, channel, log: machineLog });
-const toolGateway = createToolGateway({ sql: client, log: machineLog, approvalHook: approvals.approvalHook });
+const keyRequests = createKeyRequestService({
+  sql: client,
+  hub,
+  vaultResolver: resolver,
+  channel,
+  log: machineLog,
+});
+const toolGateway = createToolGateway({
+  sql: client,
+  log: machineLog,
+  approvalHook: approvals.approvalHook,
+  keyRequestHook: keyRequests.keyRequestHook,
+});
 approvals.attachGateway(toolGateway);
+keyRequests.attachGateway(toolGateway);
 const bridge = new TurnBridge(client, hub);
 const coordinator = new SessionCoordinator(client, channel, {
   log: machineLog,
@@ -90,9 +108,10 @@ const app = createApp({
   isReady,
   auth: { client, hasher: createPasswordHasher(), webOrigin: config.webOrigin },
   devices: { client, hub, webOrigin: config.webOrigin },
-  vault: { client, webOrigin: config.webOrigin, socket: vaultClient() },
+  vault: { client, webOrigin: config.webOrigin, socket: vaultSocket },
   bots: { client, hub, webOrigin: config.webOrigin, coordinator, judges, bridge, provisioner },
   approvals: { client, approvals, webOrigin: config.webOrigin },
+  keyRequests: { client, keyRequests, webOrigin: config.webOrigin },
   ...(web === undefined ? {} : { web }),
 });
 const events = createEventSocket({ client, hub, webOrigin: config.webOrigin });
@@ -102,10 +121,12 @@ log("info", "bots-server ouvindo", { port: config.port });
 if (config.webOrigin === undefined) log("warn", "BOTS_WEB_ORIGIN ausente: login web desativado");
 
 let stopApprovalSweep: (() => void) | undefined;
+let stopKeyRequestSweep: (() => void) | undefined;
 
 async function shutdown(signal: string): Promise<never> {
   log("info", "encerrando", { signal });
   stopApprovalSweep?.();
+  stopKeyRequestSweep?.();
   judges.dispose();
   bridge.dispose();
   await server.stop();
@@ -122,7 +143,9 @@ for (let attempt = 1; ; attempt++) {
     log("info", "migrações em dia", { applied: applied.length, latest });
     await coordinator.recover();
     await approvals.recover();
+    await keyRequests.recover();
     stopApprovalSweep = approvals.startExpirySweep();
+    stopKeyRequestSweep = keyRequests.startExpirySweep();
     migrated = true;
     break;
   } catch (err) {
