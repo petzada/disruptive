@@ -21,6 +21,7 @@ import { gitClient } from "./git/client.ts";
 import { jsonLogger } from "./log.ts";
 import { EMPTY_POLICY } from "./policy.ts";
 import { SessionHost } from "./sessions.ts";
+import { ToolBridge } from "./tools/bridge.ts";
 
 const EXIT_CONFIG = 78;
 
@@ -39,14 +40,22 @@ export async function main(): Promise<number> {
 
   // Claude Code on the bot's own subscription (M2-04), API and ACP brains (#165) whose keys come only from the Vault
   // (M2-08; until then every key is missing and those runs fail closed), and a reserve only when the owner authorized
-  // it (`BrainRouter`). No tool until the gateway (M2-07): every brain starts with tools off and the policy is empty.
+  // it (`BrainRouter`). Tools (M4-01): a run gets only the tools of its `session.start`, through the bridge and the
+  // local `disruptive-tools` MCP server; without them, tools stay off and the host's policy is empty.
   const paths = claudePaths(process.env.HOME?.trim() || "/home/bot");
+  const bridge = new ToolBridge({ log: jsonLogger });
+  // Packaged: `dist/mcp-server.js` next to `dist/main.js`. In development: the source file.
+  const mcpEntry = import.meta.path.endsWith(".ts")
+    ? join(import.meta.dir, "tools", "mcp-server.ts")
+    : join(import.meta.dir, "mcp-server.js");
+  const tools = { bridge, command: process.execPath, args: [mcpEntry] };
   const claude = new ClaudeCodeDriver({
     paths,
     journal: new SessionJournal(join(paths.stateDir, "sessions.json")),
     spawn: bunSpawnCli,
     env: process.env,
     log: jsonLogger,
+    tools,
   });
   const api = new ApiBrainDriver({
     credentials: vaultPendingCredentials,
@@ -60,6 +69,7 @@ export async function main(): Promise<number> {
     spawn: bunSpawnCli,
     env: process.env,
     log: jsonLogger,
+    tools,
   });
   const router = new BrainRouter({ claude, api, acp }, { log: jsonLogger });
   const host = new SessionHost({
@@ -79,6 +89,7 @@ export async function main(): Promise<number> {
   const stop = () => {
     host.abortAll();
     router.close();
+    bridge.close();
     connection.stop();
   };
   process.on("SIGTERM", stop);
@@ -87,6 +98,7 @@ export async function main(): Promise<number> {
   const outcome = await connection.run();
   host.abortAll();
   router.close();
+  bridge.close();
   jsonLogger("info", "runner stopped", { reason: outcome.reason });
   return outcome.exitCode;
 }

@@ -6,7 +6,8 @@
 
 | Serviço | Imagem padrão (trocável por variável) | Redes | Porta no host |
 |---|---|---|---|
-| `bots-server` | `ghcr.io/petzada/disruptive-bots-server:${DISRUPTIVE_VERSION}` (`BOTS_SERVER_IMAGE`) | edge, data, crawl, machines | `127.0.0.1:3000` → 3000 |
+| `bots-server` | `ghcr.io/petzada/disruptive-bots-server:${DISRUPTIVE_VERSION}` (`BOTS_SERVER_IMAGE`) | edge, data, crawl, machines, server-egress | `127.0.0.1:3000` → 3000 |
+| `egress-server` | `ghcr.io/petzada/disruptive-egress-proxy:${DISRUPTIVE_VERSION}` (`EGRESS_PROXY_IMAGE`) | server-egress, server-egress-out | nenhuma |
 | `postgres` | `pgvector/pgvector:0.8.1-pg17` (`POSTGRES_IMAGE`) | data | nenhuma |
 | `firecrawl-api` | `ghcr.io/firecrawl/firecrawl:2.11.504` (`FIRECRAWL_IMAGE`) | crawl, crawl-deps, crawl-egress | nenhuma |
 | `firecrawl-playwright` | `ghcr.io/firecrawl/playwright-service` fixada por digest (`FIRECRAWL_PLAYWRIGHT_IMAGE`) | crawl-deps, crawl-egress | nenhuma |
@@ -15,7 +16,8 @@
 | `firecrawl-nuq` | `ghcr.io/firecrawl/nuq-postgres` fixada por digest (`FIRECRAWL_NUQ_IMAGE`) | crawl-deps | nenhuma |
 | `runner` | `ghcr.io/petzada/disruptive-runner:${DISRUPTIVE_VERSION}` (`RUNNER_IMAGE`) | nenhuma | nenhuma |
 
-- `data`, `crawl`, `crawl-deps` e `machines` são internas: sem saída e sem porta. Só `edge` e `crawl-egress` saem para a internet.
+- `data`, `crawl`, `crawl-deps`, `machines` e `server-egress` são internas: sem saída e sem porta. Só `edge`, `crawl-egress` e `server-egress-out` saem para a internet.
+- O `egress-server` (spec M4-01, #282) é o proxy de saída do próprio `bots-server`: mesma imagem do proxy dos bots, portas de destino 443, 993, 465 e 587. O `bots-server` o usa por `EGRESS_SERVER_PROXY` (padrão `http://egress-server:3128`; vazia, a saída é direta, ainda checada por `net/guarded-fetch.ts`).
 - O Firecrawl só publica `playwright-service` e `nuq-postgres` como `latest`. Por isso o compose fixa as duas por digest, com o valor completo no `compose.yaml`.
 - O `firecrawl-nuq` usa usuário e banco `postgres`, porque o init da imagem cria a extensão `pg_cron`, que só existe nesse banco. Ele continua separado do banco da aplicação: outro container, outro volume e outra rede.
 - Todos os serviços de pé têm healthcheck. O do Playwright usa o `node` da própria imagem em `GET /health`.

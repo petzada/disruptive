@@ -127,7 +127,10 @@ describe("migrações", () => {
     "0008_vault mantém apenas metadados na listagem e tolera rollback",
     async () => {
       await withClient(undefined, async (client) => {
-        const migrations = loadMigrations();
+        const all = loadMigrations();
+        // A partir da 0018 (finalidade `connector`), as migrações alteram as tabelas do Vault: ficam para o fim.
+        const later = all.filter((m) => m.id >= "0018");
+        const migrations = all.filter((m) => m.id < "0018");
         const previous = migrations.filter((m) => !m.id.startsWith("0008_vault"));
         await migrate(client, previous);
         const grants = migrations.filter((m) => m.id !== "0008_vault_usos_ade");
@@ -143,6 +146,7 @@ describe("migrações", () => {
         }
         expect(await migrate(client, grants)).toEqual(["0008_vault_concessoes"]);
         expect(await migrate(client, migrations)).toEqual(["0008_vault_usos_ade"]);
+        expect(await migrate(client, all)).toEqual(later.map((m) => m.id));
         expect(await migrate(client, grants)).toEqual([]);
         expect(await migrate(client, base)).toEqual([]);
         expect(await migrate(client, previous)).toEqual([]);

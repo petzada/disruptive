@@ -85,3 +85,16 @@ export function decideTool(policy: ToolPolicy, name: string, args: unknown): Too
   }
   return { allowed: true };
 }
+
+/**
+ * The policy of one run whose `session.start` carried `tools` (M4-01 §Runner): only those names, nothing else. A host
+ * command name is skipped rather than allowed (the server never offers one; this side does not trust that).
+ */
+export function policyFromTools(tools: readonly { readonly name: string }[]): ToolPolicy {
+  const rules: Record<string, ToolRule> = {};
+  for (const tool of tools) {
+    if (!TOOL_NAME.test(tool.name) || isHostCommand(tool.name)) continue;
+    rules[tool.name] = {};
+  }
+  return createToolPolicy(rules);
+}

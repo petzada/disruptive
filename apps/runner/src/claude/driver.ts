@@ -18,8 +18,12 @@
  * - Interrupt (the run's signal) stops the process; the next turn resumes the session. A process that dies mid-turn
  *   fails the run with `brain_exited`; one silent for `silenceMs` is stopped and fails it with `brain_stalled`. Nothing
  *   is retried by itself: the server decides, so no effect happens twice.
- * - A `tool_use` from the model is a breach (tools are off until the M2-07 policy): the process is stopped and the run
- *   fails with `tool_blocked`.
+ * - Tools (M4-01): without `run.tools` a `tool_use` from the model is a breach: the process is stopped and the run
+ *   fails with `tool_blocked`. With them, the process gets the runner's `disruptive-tools` MCP server, registered on
+ *   the bridge for this process; a call reaches the process's current run as `requestTool` (a `tool.request` to the
+ *   server), and a `tool_use` of one of those tools is proof of work, any other still `tool_blocked`. While a call
+ *   waits for the server (an approval may take long) the silence timer is paused. The tool list is part of what a
+ *   process must match to be reused.
  * - Each message's fate is in the journal, so a message the server sends again (the runner restarted, the socket
  *   fell) has no effect twice:
  *   - accepted only on proof the model is working on it (a delta, its reply or a tool request); never on `init`, and
@@ -32,20 +36,23 @@
  *   starts (`session_busy`, a full runner or a failed spawn leave the journal as it was).
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { type Logger, silentLogger } from "../log.ts";
 import { realScheduler, type Scheduler } from "../scheduler.ts";
-import type { BrainDriver, RunInfo, RunIO } from "../sessions.ts";
+import type { BrainDriver, RunInfo, RunIO, ToolSettlement } from "../sessions.ts";
+import { type BridgeHandle, CLAUDE_TOOL_PREFIX, hasTools, type ToolBridge, toolsKey } from "../tools/bridge.ts";
 import { type Binding, canonicalUuid, type SessionJournal } from "./journal.ts";
 import {
   type ClaudePaths,
   claudeArgs,
   claudeEnv,
+  claudeMcpConfig,
   credentialsFile,
   instructionsFile,
   LaunchError,
+  mcpConfigFile,
   projectDir,
 } from "./launch.ts";
 import type { CliProcess, SpawnCli } from "./process.ts";
@@ -74,6 +81,8 @@ export interface ClaudeDriverOptions {
   readonly silenceMs?: number;
   /** Most CLI processes alive at once (2.5 GB per container). */
   readonly maxProcesses?: number;
+  /** The tool bridge and the command that starts `mcp-server.ts`. Absent: runs never get tools. */
+  readonly tools?: { readonly bridge: ToolBridge; readonly command: string; readonly args: readonly string[] };
 }
 
 interface Turn {
@@ -83,6 +92,8 @@ interface Turn {
   /** The message written and not answered yet; `accepted` once the model is provably working on it. */
   current: { messageId: string; accepted: boolean } | undefined;
   silence: unknown;
+  /** Tool calls waiting for the server: the silence timer stays off meanwhile. */
+  pendingTools: number;
 }
 
 interface Proc {
@@ -94,6 +105,12 @@ interface Proc {
   readonly cliSession: string;
   readonly model: string;
   readonly prefix: string;
+  /** `toolsKey` of the tools the process was started with ("" for none). */
+  readonly toolsKey: string;
+  /** The process's registration on the bridge, and its tools' exposed names. */
+  readonly bridge: BridgeHandle | undefined;
+  readonly exposed: ReadonlySet<string>;
+  readonly mcpFile: string | undefined;
   turn: Turn | undefined;
   idle: unknown;
   usedAt: number;
@@ -151,12 +168,15 @@ export class ClaudeCodeDriver implements BrainDriver {
       return;
     }
     const prefix = createHash("sha256").update(run.instructions).digest("hex");
+    const tools = this.opts.tools && hasTools(run.tools) ? run.tools : undefined;
+    const key = toolsKey(tools);
     if (
       proc &&
       (proc.cliSession !== bound.cliSession ||
         proc.model !== run.brain.model ||
         proc.prefix !== prefix ||
-        proc.projectId !== bound.projectId)
+        proc.projectId !== bound.projectId ||
+        proc.toolsKey !== key)
     ) {
       this.stop(proc, "replaced");
       proc = undefined;
@@ -167,7 +187,7 @@ export class ClaudeCodeDriver implements BrainDriver {
         return;
       }
       try {
-        proc = this.spawn(run, bound, promptFile, cwd, prefix);
+        proc = this.spawn(run, bound, promptFile, cwd, prefix, key);
       } catch (error) {
         io.failed(error instanceof LaunchError ? "invalid_brain" : "brain_unavailable");
         return;
@@ -177,7 +197,7 @@ export class ClaudeCodeDriver implements BrainDriver {
     this.opts.journal.commit(bound);
     if (proc.idle !== undefined) this.scheduler.clear(proc.idle);
     proc.idle = undefined;
-    const turn: Turn = { run, io, queue: [], current: undefined, silence: undefined };
+    const turn: Turn = { run, io, queue: [], current: undefined, silence: undefined, pendingTools: 0 };
     proc.turn = turn;
     proc.usedAt = this.scheduler.now();
     this.turns.set(run.runId, proc);
@@ -205,27 +225,56 @@ export class ClaudeCodeDriver implements BrainDriver {
     promptFile: string,
     cwd: string,
     prefix: string,
+    key: string,
   ): Proc {
-    const args = claudeArgs({
-      model: run.brain.model,
-      instructionsFile: promptFile,
-      cliSession: bound.cliSession,
-      resume: bound.resume,
-    });
-    const parser = new ClaudeStreamParser();
     let self: Proc | undefined;
-    const cli = this.opts.spawn({
-      command: this.opts.command ?? "claude",
-      args,
-      cwd,
-      env: claudeEnv(this.opts.paths, this.opts.env ?? {}),
-      onLine: (line) => {
-        if (self && !self.dead) this.onLine(self, line);
-      },
-      onExit: (code) => {
-        if (self) this.onExit(self, code);
-      },
-    });
+    const toolsOpt = this.opts.tools;
+    const tools = toolsOpt && hasTools(run.tools) ? run.tools : undefined;
+    let handle: BridgeHandle | undefined;
+    let mcpFile: string | undefined;
+    let args: string[];
+    try {
+      if (tools && toolsOpt) {
+        handle = toolsOpt.bridge.register(tools, (name, toolArgs) => this.toolCall(self, name, toolArgs), "claude");
+        mcpFile = this.writeMcpConfig(
+          bound.sessionId,
+          claudeMcpConfig(handle.mcpServer(toolsOpt.command, toolsOpt.args)),
+        );
+      }
+      args = claudeArgs({
+        model: run.brain.model,
+        instructionsFile: promptFile,
+        cliSession: bound.cliSession,
+        resume: bound.resume,
+        ...(handle && mcpFile
+          ? { tools: { mcpConfigFile: mcpFile, allowed: handle.tools.map((t) => `${CLAUDE_TOOL_PREFIX}${t.name}`) } }
+          : {}),
+      });
+    } catch (error) {
+      handle?.close();
+      if (mcpFile) rmSync(mcpFile, { force: true });
+      throw error;
+    }
+    const parser = new ClaudeStreamParser();
+    let cli: CliProcess;
+    try {
+      cli = this.opts.spawn({
+        command: this.opts.command ?? "claude",
+        args,
+        cwd,
+        env: claudeEnv(this.opts.paths, this.opts.env ?? {}),
+        onLine: (line) => {
+          if (self && !self.dead) this.onLine(self, line);
+        },
+        onExit: (code) => {
+          if (self) this.onExit(self, code);
+        },
+      });
+    } catch (error) {
+      handle?.close();
+      if (mcpFile) rmSync(mcpFile, { force: true });
+      throw error;
+    }
     self = {
       cli,
       parser,
@@ -234,14 +283,58 @@ export class ClaudeCodeDriver implements BrainDriver {
       cliSession: bound.cliSession,
       model: run.brain.model,
       prefix,
+      toolsKey: key,
+      bridge: handle,
+      exposed: new Set(handle?.tools.map((t) => t.name) ?? []),
+      mcpFile,
       turn: undefined,
       idle: undefined,
       usedAt: this.scheduler.now(),
       dead: false,
     };
     this.procs.set(self.sessionId, self);
-    this.log("info", "claude session started", { runId: run.runId, resume: bound.resume });
+    this.log("info", "claude session started", {
+      runId: run.runId,
+      resume: bound.resume,
+      tools: handle?.tools.length ?? 0,
+    });
     return self;
+  }
+
+  /** A call from the process's MCP server: it goes to the process's current run, never to another. */
+  private async toolCall(proc: Proc | undefined, name: string, args: Record<string, unknown>): Promise<ToolSettlement> {
+    const turn = proc?.turn;
+    if (!proc || proc.dead || !turn) return { outcome: "expired" };
+    turn.pendingTools++;
+    if (turn.silence !== undefined) this.scheduler.clear(turn.silence);
+    turn.silence = undefined;
+    try {
+      return await turn.io.requestTool(name, args);
+    } finally {
+      turn.pendingTools--;
+      if (proc.turn === turn && turn.pendingTools === 0) this.armSilence(proc, turn);
+    }
+  }
+
+  private writeMcpConfig(sessionId: string, content: string): string {
+    const file = mcpConfigFile(this.opts.paths, sessionId);
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    const tmp = join(dirname(file), `.${crypto.randomUUID()}.tmp`);
+    writeFileSync(tmp, content, { mode: 0o600 });
+    renameSync(tmp, file);
+    return file;
+  }
+
+  /** Forgets the process's bridge registration and its MCP config (it holds the token). */
+  private releaseTools(proc: Proc): void {
+    proc.bridge?.close();
+    if (proc.mcpFile) {
+      try {
+        rmSync(proc.mcpFile, { force: true });
+      } catch {
+        // best effort: the next process of the session overwrites it
+      }
+    }
   }
 
   private writeNext(proc: Proc, turn: Turn): void {
@@ -309,7 +402,9 @@ export class ClaudeCodeDriver implements BrainDriver {
         turn.io.delta(event.text);
         return;
       case "tool_use":
-        this.log("warn", "model asked for a tool while tools are off; stopping", { runId: turn.run.runId });
+        if (event.name.startsWith(CLAUDE_TOOL_PREFIX) && proc.exposed.has(event.name.slice(CLAUDE_TOOL_PREFIX.length)))
+          return;
+        this.log("warn", "model asked for a tool it was not given; stopping", { runId: turn.run.runId });
         this.fail(proc, turn, "tool_blocked");
         return;
       case "result": {
@@ -331,6 +426,7 @@ export class ClaudeCodeDriver implements BrainDriver {
   private onExit(proc: Proc, code: number | null): void {
     if (proc.dead) return;
     proc.dead = true;
+    this.releaseTools(proc);
     if (this.procs.get(proc.sessionId) === proc) this.procs.delete(proc.sessionId);
     if (proc.idle !== undefined) this.scheduler.clear(proc.idle);
     const turn = proc.turn;
@@ -385,12 +481,15 @@ export class ClaudeCodeDriver implements BrainDriver {
     if (this.procs.get(proc.sessionId) === proc) this.procs.delete(proc.sessionId);
     if (proc.dead) return;
     proc.dead = true;
+    this.releaseTools(proc);
     this.log("info", "claude session stopped", { why });
     proc.cli.kill();
   }
 
   private armSilence(proc: Proc, turn: Turn): void {
     if (turn.silence !== undefined) this.scheduler.clear(turn.silence);
+    turn.silence = undefined;
+    if (turn.pendingTools > 0) return;
     turn.silence = this.scheduler.set(() => {
       if (proc.turn !== turn) return;
       this.log("warn", "claude silent too long; stopping", { runId: turn.run.runId });

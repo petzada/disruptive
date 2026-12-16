@@ -215,6 +215,36 @@ describe("deploy/compose.yaml", () => {
     expect(server.cap_drop).toEqual(["ALL"]);
   });
 
+  test("egress-server: proxy de saída só do bots-server, sem porta e com as portas da spec M4-01", () => {
+    const egress = services["egress-server"] as Service & {
+      read_only?: boolean;
+      user?: string;
+      sysctls?: Record<string, string>;
+      labels?: Record<string, string>;
+    };
+    expect(egress.image).toMatch(/^\$\{EGRESS_PROXY_IMAGE:-.+disruptive-egress-proxy:\$\{DISRUPTIVE_VERSION:\?.+\}\}$/);
+    expect(egress.ports).toBeUndefined();
+    expect(egress.environment?.EGRESS_ALLOWED_PORTS).toBe("443,993,465,587");
+    expect(egress.user).toBe("bun");
+    expect(egress.read_only).toBe(true);
+    expect(egress.cap_drop).toEqual(["ALL"]);
+    expect(egress.sysctls?.["net.ipv4.ip_forward"]).toBe("0");
+    expect(egress.labels?.["disruptive.role"]).toBe("egress-server");
+    expect(networksOf(egress)).toEqual(["server-egress", "server-egress-out"]);
+    expect(isInternal("server-egress")).toBe(true);
+    expect(isInternal("server-egress-out")).toBe(false);
+    // Só o bots-server alcança o proxy; ninguém mais entra na rede de saída dele.
+    for (const [name, service] of Object.entries(services)) {
+      if (name !== "bots-server" && name !== "egress-server")
+        expect(networksOf(service), name).not.toContain("server-egress");
+      if (name !== "egress-server") expect(networksOf(service), name).not.toContain("server-egress-out");
+    }
+    const server = services["bots-server"];
+    expect(networksOf(server ?? {})).toContain("server-egress");
+    expect(server?.environment?.EGRESS_SERVER_PROXY).toMatch(/^\$\{EGRESS_SERVER_PROXY-http:\/\/egress-server:3128\}$/);
+    expect(server?.depends_on?.["egress-server"]?.condition).toBe("service_healthy");
+  });
+
   test("o teste de integração só mira alvos próprios e não imprime endereços", async () => {
     const script = await Bun.file(join(import.meta.dir, "test", "integration.sh")).text();
     // Nenhum IP literal além do loopback (sem endereços de terceiros).

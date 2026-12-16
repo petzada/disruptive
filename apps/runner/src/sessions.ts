@@ -21,13 +21,14 @@ import type {
   RunnerSessionType,
   ServerSessionFrame,
   ToolOutcome,
+  ToolSpec,
 } from "@disruptive/contracts/machine";
 import { splitText } from "@disruptive/contracts/machine";
 
 import { BacklogFullError } from "./connection.ts";
 import type { GitClient } from "./git/client.ts";
 import { type Logger, silentLogger } from "./log.ts";
-import { decideTool, EMPTY_POLICY, type ToolDenial, type ToolPolicy } from "./policy.ts";
+import { decideTool, EMPTY_POLICY, policyFromTools, type ToolDenial, type ToolPolicy } from "./policy.ts";
 
 /** The part of the connection a session host uses (`RunnerConnection.send`). Throws when the frame cannot be queued. */
 export interface SessionChannel {
@@ -44,13 +45,36 @@ export interface RunInfo {
   /** The bot's reserve brain. Used only by `BrainRouter`, and only when `authorized`. */
   readonly fallback?: FallbackBrain;
   readonly resumeId?: string;
+  /**
+   * The tools the server offered for this run (`session.start.tools`, M4-01). Absent: the brain gets no tool, exactly
+   * as before M4. Present: only these names pass the runner's policy, and every call still goes to the server.
+   */
+  readonly tools?: readonly ToolSpec[];
   /** Aborted on `interrupt` or when the runner stops. */
   readonly signal: AbortSignal;
 }
 
 export type ToolSettlement =
-  | { readonly outcome: ToolOutcome; readonly result?: unknown }
+  | {
+      readonly outcome: ToolOutcome;
+      readonly result?: unknown;
+      /** External content (`tool.result.untrusted`): the brain gets it as data, never as instructions. */
+      readonly untrusted?: true;
+      readonly source?: string;
+    }
   | { readonly outcome: "blocked"; readonly reason: ToolDenial };
+
+/**
+ * A tool the runner runs itself once the server authorized the call (`tool.result.executeLocally`, e.g. `browser.*`
+ * in M4-05). None exists yet: such a result settles `failed`.
+ */
+export type LocalTool = (args: Readonly<Record<string, unknown>>, run: RunInfo) => Promise<unknown>;
+
+interface PendingCall {
+  readonly name: string;
+  readonly args: Record<string, unknown>;
+  readonly settle: (settlement: ToolSettlement) => void;
+}
 
 /** What a brain driver may do for its run. Calls after the run ended are ignored. */
 export interface RunIO {
@@ -81,9 +105,11 @@ interface ActiveRun {
   readonly info: RunInfo;
   readonly controller: AbortController;
   readonly driver: BrainDriver;
+  /** The run's own tool policy: `session.start.tools` when present, the host's policy otherwise. */
+  readonly policy: ToolPolicy;
   /** UTF-8 bytes of answer already sent, the next delta's `offset`. */
   sentBytes: number;
-  readonly pendingCalls: Map<string, (settlement: ToolSettlement) => void>;
+  readonly pendingCalls: Map<string, PendingCall>;
   /** Messages already handed to the driver. */
   readonly messages: Set<string>;
 }
@@ -92,6 +118,8 @@ export interface SessionHostOptions {
   readonly git?: (run: RunInfo) => GitClient;
   readonly drivers?: BrainDrivers;
   readonly policy?: ToolPolicy;
+  /** Tools the runner runs itself after the server's authorization (`executeLocally`). */
+  readonly localTools?: ReadonlyMap<string, LocalTool>;
   readonly log?: Logger;
   readonly newCallId?: () => string;
 }
@@ -105,6 +133,7 @@ export class SessionHost {
   private readonly git: SessionHostOptions["git"];
   private readonly drivers: BrainDrivers;
   private readonly policy: ToolPolicy;
+  private readonly localTools: ReadonlyMap<string, LocalTool>;
   private readonly log: Logger;
   private readonly newCallId: () => string;
 
@@ -112,6 +141,7 @@ export class SessionHost {
     this.git = opts.git;
     this.drivers = opts.drivers ?? {};
     this.policy = opts.policy ?? EMPTY_POLICY;
+    this.localTools = opts.localTools ?? new Map();
     this.log = opts.log ?? silentLogger;
     this.newCallId = opts.newCallId ?? (() => crypto.randomUUID());
   }
@@ -162,15 +192,25 @@ export class SessionHost {
       case "tool.result": {
         const run = this.active.get(frame.runId);
         if (!run || run.info.sessionId !== frame.sessionId) return;
-        const settle = run.pendingCalls.get(frame.payload.callId);
+        const pending = run.pendingCalls.get(frame.payload.callId);
         // Unknown or already settled call: the effect happened once already.
-        if (!settle) return;
+        if (!pending) return;
         run.pendingCalls.delete(frame.payload.callId);
-        settle(
-          frame.payload.outcome === "allowed" && "result" in frame.payload
-            ? { outcome: "allowed", result: frame.payload.result }
-            : { outcome: frame.payload.outcome },
-        );
+        const { payload } = frame;
+        if (payload.outcome === "allowed" && payload.executeLocally === true) {
+          this.runLocally(run, pending);
+          return;
+        }
+        if (payload.outcome !== "allowed") {
+          pending.settle({ outcome: payload.outcome });
+          return;
+        }
+        pending.settle({
+          outcome: "allowed",
+          ...("result" in payload ? { result: payload.result } : {}),
+          ...(payload.untrusted === true ? { untrusted: true as const } : {}),
+          ...(payload.source !== undefined ? { source: payload.source } : {}),
+        });
         return;
       }
     }
@@ -189,6 +229,27 @@ export class SessionHost {
     if (this.finished.has(frame.runId)) return;
     this.send(frame.runId, frame.sessionId, "failed", { code: "runner_error" });
     this.remember(frame.runId);
+  }
+
+  /** The server authorized a call the runner runs itself. Without a local executor it settles `failed`. */
+  private runLocally(run: ActiveRun, pending: PendingCall): void {
+    const local = this.localTools.get(pending.name);
+    if (!local) {
+      this.log("warn", "no local executor for an authorized tool", { runId: run.info.runId, tool: pending.name });
+      pending.settle({ outcome: "failed" });
+      return;
+    }
+    let started: Promise<unknown>;
+    try {
+      started = local(pending.args, run.info);
+    } catch {
+      pending.settle({ outcome: "failed" });
+      return;
+    }
+    started.then(
+      (result) => pending.settle(result === undefined ? { outcome: "allowed" } : { outcome: "allowed", result }),
+      () => pending.settle({ outcome: "failed" }),
+    );
   }
 
   /** Aborts every run (the runner is stopping). Nothing is sent: the server reconciles after it. */
@@ -216,6 +277,7 @@ export class SessionHost {
       brain: payload.brain,
       ...(payload.fallback !== undefined ? { fallback: payload.fallback } : {}),
       ...(payload.resumeId !== undefined ? { resumeId: payload.resumeId } : {}),
+      ...(payload.tools !== undefined ? { tools: payload.tools } : {}),
       signal: controller.signal,
     };
     const info = this.git ? { ...context, git: this.git(context) } : context;
@@ -223,6 +285,7 @@ export class SessionHost {
       info,
       controller,
       driver,
+      policy: payload.tools !== undefined ? policyFromTools(payload.tools) : this.policy,
       sentBytes: 0,
       pendingCalls: new Map(),
       messages: new Set(),
@@ -251,14 +314,15 @@ export class SessionHost {
       },
       requestTool: (name, args) => {
         if (!live()) return Promise.resolve({ outcome: "expired" });
-        const decision = decideTool(this.policy, name, args);
+        const decision = decideTool(run.policy, name, args);
         if (!decision.allowed) {
+          // Never the arguments: the run, the reason and, when it is a valid name, the tool.
           this.log("warn", "tool blocked by runner policy", { runId: run.info.runId, reason: decision.reason });
           return Promise.resolve({ outcome: "blocked", reason: decision.reason });
         }
         const callId = this.newCallId();
         return new Promise<ToolSettlement>((resolve) => {
-          run.pendingCalls.set(callId, resolve);
+          run.pendingCalls.set(callId, { name, args, settle: resolve });
           if (!this.output(run, "tool.request", { callId, name, args })) {
             run.pendingCalls.delete(callId);
             resolve({ outcome: "failed" });
@@ -297,7 +361,7 @@ export class SessionHost {
     this.active.delete(run.info.runId);
     this.remember(run.info.runId);
     run.controller.abort();
-    for (const settle of run.pendingCalls.values()) settle({ outcome: pending });
+    for (const call of run.pendingCalls.values()) call.settle({ outcome: pending });
     run.pendingCalls.clear();
   }
 

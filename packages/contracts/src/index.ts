@@ -71,6 +71,15 @@ export {
   ProjectRepoList,
 } from "./bots/git.ts";
 export {
+  BotToolGrants,
+  BotToolGrantsPut,
+  decodeBotToolGrants,
+  decodeBotToolGrantsPut,
+  GRANT_RULE_PATTERN,
+  GrantRule,
+  MAX_GRANT_RULES,
+} from "./bots/grants.ts";
+export {
   CaseHandoff,
   CaseHandoffAccepted,
   CaseHandoffCreateRequest,
