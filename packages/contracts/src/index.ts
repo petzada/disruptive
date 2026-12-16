@@ -69,6 +69,24 @@ export {
   PushSubscriptionCreateRequest,
   PushSubscriptionKeys,
 } from "./bots/push.ts";
+export {
+  AuditActorType,
+  AuditChainBreakReason,
+  AuditIntegrity,
+  AuditItem,
+  AuditList,
+  AuditResult,
+  decodeAuditIntegrity,
+  decodeAuditList,
+  decodeUsageList,
+  UsageAmount,
+  UsageBotTotal,
+  UsageCurrency,
+  UsageCurrencyTotal,
+  UsageItem,
+  UsageList,
+  UsageTotals,
+} from "./bots/usage-audit.ts";
 export * from "./connections.ts";
 export {
   AdeError,

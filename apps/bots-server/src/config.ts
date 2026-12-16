@@ -16,6 +16,8 @@ export interface Config {
   vapidPrivateKey?: string;
   /** Assunto VAPID (`https://...` ou `mailto:...`). */
   vapidSubject?: string;
+  /** Diretório de logs JSON rotacionados no volume (`LOG_DIR`). */
+  logDir?: string;
 }
 
 export class ConfigError extends Error {
@@ -52,7 +54,6 @@ export function loadConfig(env: Env, readFile: (path: string) => string = (p) =>
   const hostname = env.HOST?.trim() || "0.0.0.0";
   const rawControlSocket = env.MACHINE_CONTROL_SOCKET?.trim();
   const machineControlSocket = rawControlSocket && rawControlSocket.length > 0 ? rawControlSocket : undefined;
-
   const directVapid = env.VAPID_PRIVATE_KEY?.trim();
   const fileVapid = env.VAPID_PRIVATE_KEY_FILE?.trim();
   if (directVapid && fileVapid) throw new ConfigError("use VAPID_PRIVATE_KEY ou VAPID_PRIVATE_KEY_FILE, não os dois");
@@ -79,11 +80,15 @@ export function loadConfig(env: Env, readFile: (path: string) => string = (p) =>
     vapidSubject = rawVapidSubject;
   }
 
+  const rawLogDir = env.LOG_DIR?.trim();
+  const logDir = rawLogDir && rawLogDir.length > 0 ? rawLogDir : undefined;
+
   const rawOrigin = env.BOTS_WEB_ORIGIN?.trim();
   const extras = {
     ...(machineControlSocket ? { machineControlSocket } : {}),
     ...(vapidPrivateKey ? { vapidPrivateKey } : {}),
     ...(vapidSubject ? { vapidSubject } : {}),
+    ...(logDir ? { logDir } : {}),
   };
   if (!rawOrigin) {
     return { databaseUrl, port, hostname, ...extras };

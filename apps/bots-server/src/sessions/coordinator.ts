@@ -43,9 +43,10 @@ export type TurnStart =
       readonly sessionId?: string;
     };
 
-/** A channel event with the workspace and conversation of its run. */
+/** A channel event with the workspace, project and conversation of its run. */
 export type TurnEvent = ChannelEvent & {
   readonly workspaceId: string;
+  readonly projectId?: string;
   readonly conversationId?: string;
   readonly messageId?: string;
 };
@@ -311,6 +312,7 @@ export class SessionCoordinator {
     this.publish({
       ...event,
       workspaceId: run.workspaceId,
+      projectId: run.projectId,
       conversationId: run.conversationId,
       messageId: run.messageId,
     });

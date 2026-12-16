@@ -7,6 +7,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   smallint,
@@ -828,9 +829,47 @@ export const pushDelivery = pgTable(
   ],
 );
 
+// 0010 (#188): uso de modelos por execução, deduplicado por run e quadro, com custo opcional por moeda.
+export const usageEvent = pgTable(
+  "usage_event",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "restrict" }),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    runId: uuid("run_id").notNull(),
+    frameId: uuid("frame_id").notNull(),
+    model: text("model").notNull(),
+    inputTokens: bigint("input_tokens", { mode: "number" }).notNull(),
+    outputTokens: bigint("output_tokens", { mode: "number" }).notNull(),
+    costAmount: numeric("cost_amount", { precision: 18, scale: 6 }),
+    costCurrency: text("cost_currency"),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("usage_event_run_frame_key").on(t.workspaceId, t.runId, t.frameId),
+    foreignKey({
+      name: "usage_event_bot_fkey",
+      columns: [t.workspaceId, t.botId],
+      foreignColumns: [bot.workspaceId, bot.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "usage_event_project_fkey",
+      columns: [t.workspaceId, t.projectId],
+      foreignColumns: [project.workspaceId, project.id],
+    }).onDelete("cascade"),
+    index("usage_event_workspace_recorded_idx").on(t.workspaceId, t.recordedAt, t.id),
+    index("usage_event_workspace_bot_recorded_idx").on(t.workspaceId, t.botId, t.recordedAt, t.id),
+    index("usage_event_workspace_run_idx").on(t.workspaceId, t.runId),
+  ],
+);
+
 export const tables = {
   pushSubscription,
   pushDelivery,
+  usageEvent,
   keyRequest,
   vaultAdeUse,
   vaultGrant,
