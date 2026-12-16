@@ -718,7 +718,73 @@ export const vaultAdeUse = pgTable(
   ],
 );
 
+// 0008 (#224): pedidos de chave criados pelo gateway para `secret.use` (sem guardar valores).
+export const keyRequest = pgTable(
+  "key_request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "restrict" }),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    runId: uuid("run_id").notNull(),
+    sessionId: uuid("session_id").notNull(),
+    callId: text("call_id").notNull(),
+    purpose: text("purpose", { enum: ["github_master", "cloudflare_master", "environment", "oauth"] }).notNull(),
+    secretName: text("secret_name"),
+    requestedSecretId: uuid("requested_secret_id"),
+    state: text("state", { enum: ["pending", "resolved", "denied", "expired", "cancelled"] })
+      .notNull()
+      .default("pending"),
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedByMemberId: uuid("resolved_by_member_id"),
+    resolvedByDeviceId: uuid("resolved_by_device_id"),
+    resolvedSecretId: uuid("resolved_secret_id"),
+    resolvedAccess: jsonb("resolved_access").$type<{
+      botIds: string[];
+      projectIds: string[];
+      allBots: boolean;
+      ade: boolean;
+    }>(),
+    resumedAt: timestamp("resumed_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("key_request_workspace_id_id_key").on(t.workspaceId, t.id),
+    unique("key_request_run_call_key").on(t.workspaceId, t.runId, t.callId),
+    foreignKey({
+      name: "key_request_bot_fkey",
+      columns: [t.workspaceId, t.botId],
+      foreignColumns: [bot.workspaceId, bot.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "key_request_project_fkey",
+      columns: [t.workspaceId, t.projectId],
+      foreignColumns: [project.workspaceId, project.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "key_request_resolved_member_fkey",
+      columns: [t.workspaceId, t.resolvedByMemberId],
+      foreignColumns: [member.workspaceId, member.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "key_request_resolved_device_fkey",
+      columns: [t.workspaceId, t.resolvedByDeviceId],
+      foreignColumns: [device.workspaceId, device.id],
+    }).onDelete("restrict"),
+    index("key_request_workspace_list_idx").on(t.workspaceId, t.createdAt, t.id),
+    index("key_request_workspace_state_idx").on(t.workspaceId, t.state, t.createdAt, t.id),
+    index("key_request_pending_expires_idx").on(t.workspaceId, t.expiresAt).where(sql`state = 'pending'`),
+    index("key_request_run_idx").on(t.workspaceId, t.runId, t.createdAt),
+  ],
+);
+
 export const tables = {
+  keyRequest,
   vaultAdeUse,
   vaultGrant,
   vaultSecret,
