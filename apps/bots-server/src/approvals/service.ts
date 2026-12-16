@@ -12,7 +12,7 @@ import { appendAudit } from "../audit/chain.ts";
 import type { SqlClient } from "../db/client.ts";
 import type { RealtimeHub } from "../events/hub.ts";
 import { appendEvent } from "../events/log.ts";
-import type { MachineChannel, ToolDecider, ToolDeciderResult } from "../machine/channel.ts";
+import type { MachineChannel, ToolDecider, ToolDeciderResult, ToolResultFlags } from "../machine/channel.ts";
 import type { ToolOutcome } from "../machine/contracts.ts";
 import type { MachineLogger } from "../machine/supervisor.ts";
 import { recordMessageFeedback } from "../memory/learning.ts";
@@ -222,10 +222,19 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
     approval: Pick<ApprovalRecord, "botId" | "runId" | "sessionId" | "callId">,
     outcome: ToolOutcome,
     result?: unknown,
+    flags: ToolResultFlags = {},
   ): void {
     gateway?.clearPending(approval.runId, approval.callId);
     if (opts.channel) {
-      opts.channel.toolResult(approval.botId, approval.runId, approval.sessionId, approval.callId, outcome, result);
+      opts.channel.toolResult(
+        approval.botId,
+        approval.runId,
+        approval.sessionId,
+        approval.callId,
+        outcome,
+        result,
+        flags,
+      );
     }
   }
 
@@ -576,14 +585,26 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
 
     // 6. Executar o efeito externo fora da transação do banco.
     try {
-      const result = opts.executeTool
-        ? await opts.executeTool({
-            scope: claim.scope,
-            tool: claim.tool,
-            callId: claim.approval.callId,
-            args: claim.args,
-          })
-        : undefined;
+      // Sem executor injetado, o do registro do gateway (`mcp.*`, com resultado não confiável; #284).
+      let flags: ToolResultFlags = {};
+      let result: unknown;
+      if (opts.executeTool) {
+        result = await opts.executeTool({
+          scope: claim.scope,
+          tool: claim.tool,
+          callId: claim.approval.callId,
+          args: claim.args,
+        });
+      } else {
+        const out = await gateway?.runApproved?.({
+          scope: claim.scope,
+          tool: claim.tool,
+          callId: claim.approval.callId,
+          args: claim.args,
+        });
+        result = out?.result;
+        if (out?.untrusted) flags = { untrusted: true, ...(out.source !== undefined ? { source: out.source } : {}) };
+      }
 
       const settled = await opts.sql.transaction(async (tx) => {
         const [done] = await tx.query<RawApprovalRow>(
@@ -607,7 +628,7 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
         return toApprovalRecord(done as never);
       });
 
-      settleChannel(settled, "allowed", result);
+      settleChannel(settled, "allowed", result, flags);
       return {
         ok: true,
         outcome: "allowed",

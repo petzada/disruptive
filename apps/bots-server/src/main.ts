@@ -6,6 +6,8 @@ import { passiveJudgeEvaluator, TurnBridge } from "./bots/bridge.ts";
 import { unavailableProvisioner, unixControlProvisioner } from "./bots/provisioner.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { cimdDocument, connectorOAuthUrls } from "./connectors/cimd.ts";
+import { mcpExecutor, mcpToolSource } from "./connectors/executor.ts";
+import { createToolSync } from "./connectors/sync.ts";
 import { connectPostgres, createPostgresClient } from "./db/client.ts";
 import { latestMigrationId, loadMigrations, MigrationError, migrate } from "./db/migrate.ts";
 import { RealtimeHub } from "./events/hub.ts";
@@ -107,10 +109,20 @@ const keyRequests = createKeyRequestService({
   channel,
   log: machineLog,
 });
+// Conectores MCP (#283, #284): formulários com código, refresh token ou segredo de cliente e pedidos com token nunca
+// seguem um redirecionamento.
+const connectorFetch = createGuardedFetch({
+  maxRedirects: 0,
+  ...(config.egressServerProxy !== undefined ? { proxy: config.egressServerProxy } : {}),
+});
+const connectorTokens = { client, socket: vaultSocket, fetch: connectorFetch, hub };
+const toolSync = createToolSync(connectorTokens);
 const git = { sql: client, vault: resolver, github: fetch, maxPushBytes: pushLimit(process.env.GIT_MAX_PUSH_BYTES) };
 const toolGateway = createToolGateway({
   hub,
-  executors: createExecutorRegistry([...builtinExecutors(), gitOpenPrExecutor(git)]),
+  executors: createExecutorRegistry([...builtinExecutors(), gitOpenPrExecutor(git), mcpExecutor(connectorTokens)]),
+  // Ferramentas `mcp.<slug>.*` dos conectores do projeto do turno (#284).
+  dynamicTools: [mcpToolSource],
   // Permissões de git do bot mais as regras de `bot_tool_grant` do projeto do turno (vínculo ativo).
   resolvePolicy: async (scope) => ({ grants: await resolveGrantRules(client, scope) }),
   sql: client,
@@ -166,11 +178,8 @@ const app = createApp({
     webOrigin: config.webOrigin,
     publicOrigin: config.publicOrigin,
     socket: vaultSocket,
-    // Formulários com código, refresh token ou segredo de cliente nunca seguem um redirecionamento.
-    fetch: createGuardedFetch({
-      maxRedirects: 0,
-      ...(config.egressServerProxy !== undefined ? { proxy: config.egressServerProxy } : {}),
-    }),
+    fetch: connectorFetch,
+    toolSync,
   },
 });
 // O diretório de controle é privado aos dois processos. Nunca montar essas rotas no app HTTP.

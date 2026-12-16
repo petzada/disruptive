@@ -11,6 +11,9 @@
  *   curta sem dados.
  * - `POST /connectors/:id/authorize` emite credencial de uso único (o `state` na URL): não guarda resposta
  *   reproduzível. Repetir a mesma chave dá 409; para recomeçar, nova chave.
+ * - Ferramentas ([4.1.3], #284): `POST /connectors/:id/sync` (202; a sincronização roda em segundo plano e avisa por
+ *   `connector-tools.changed`), `GET /connectors/:id/tools` e `PATCH /connectors/:id/tools/:toolId` (`{version,
+ *   decision}`, 409 em versão divergente). `GET /connector-presets` devolve as URLs sugeridas da folha "Adicionar".
  */
 import { type Context, Hono } from "hono";
 import {
@@ -20,9 +23,11 @@ import {
   type ConnectorCreateRequest,
   type ConnectorPatchRequest,
   type ConnectorState,
+  type ConnectorToolPatchRequest,
   decodeConnectorApiKeyRequest,
   decodeConnectorCreateRequest,
   decodeConnectorPatchRequest,
+  decodeConnectorToolPatchRequest,
 } from "../../../../packages/contracts/src/bots/connectors.ts";
 import { appendAudit, lockAuditChain } from "../audit/chain.ts";
 import { originAcceptable } from "../auth/origin.ts";
@@ -56,6 +61,7 @@ import {
   stateHash,
   tokenRequest,
 } from "./oauth.ts";
+import { CONNECTOR_PRESETS } from "./presets.ts";
 import {
   CONNECTORS_ACTOR,
   type ConnectorRow,
@@ -80,6 +86,15 @@ import {
   updateConnector,
   upsertOAuthClient,
 } from "./store.ts";
+import {
+  connectorToolsChanged,
+  createToolSync,
+  getToolRow,
+  listToolRows,
+  setToolDecision,
+  type ToolSync,
+  toConnectorTool,
+} from "./sync.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_BODY_CHARS = 8 * 1024;
@@ -97,6 +112,11 @@ export interface ConnectorDeps {
   hub?: RealtimeHub;
   now?: () => number;
   timeoutMs?: number;
+  /**
+   * Sincronização de ferramentas ([4.1.3]). Com ela, criar um conector aberto, concluir o OAuth ou ligar a chave de
+   * API já dispara a primeira sincronização. Sem ela, só `POST /connectors/:id/sync` sincroniza.
+   */
+  toolSync?: ToolSync;
 }
 
 type Idem = { workspaceId: string; actorKey: string; operation: string; key: string; bodyHash: Uint8Array };
@@ -104,12 +124,14 @@ type Idem = { workspaceId: string; actorKey: string; operation: string; key: str
 type Outcome =
   | ErrorCode
   | {
-      status: 200 | 201 | 204;
+      status: 200 | 201 | 202 | 204;
       response: Record<string, unknown>;
       action: string;
       target: string;
       purpose: string;
       connector?: ConnectorRow;
+      /** A lista de ferramentas deste conector mudou (`connector-tools.changed`). */
+      tools?: ConnectorRow;
       /** Credencial emitida: a chave é gravada, a resposta não. */
       replayable?: false;
     };
@@ -197,6 +219,19 @@ export function createConnectorRoutes(deps: ConnectorDeps) {
     ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}),
   };
   const urls = () => connectorOAuthUrls(deps.webOrigin, deps.publicOrigin);
+  const tokenDeps = {
+    client: deps.client,
+    socket: deps.socket,
+    fetch: deps.fetch,
+    ...(deps.hub ? { hub: deps.hub } : {}),
+    ...(deps.now ? { now: deps.now } : {}),
+    ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}),
+  };
+  const toolSync = deps.toolSync ?? createToolSync(tokenDeps);
+  /** Primeira sincronização depois de o conector ficar pronto (só com `deps.toolSync`). Nunca lança. */
+  const autoSync = (workspaceId: string, connectorId: string) => {
+    if (deps.toolSync) void deps.toolSync.request(workspaceId, connectorId).catch(() => {});
+  };
 
   async function deviceFor(c: Context): Promise<DeviceAuth | Response> {
     if (!originAcceptable(c.req.raw.headers, deps.webOrigin)) return fail(c, "forbidden");
@@ -238,7 +273,7 @@ export function createConnectorRoutes(deps: ConnectorDeps) {
     if (prior.kind !== "hit") return null;
     // Credencial de uso único: a repetição não devolve a mesma URL.
     if (prior.response.replayable === false) return fail(c, "conflict");
-    return prior.status === 204 ? c.body(null, 204) : c.json(prior.response, prior.status as 200 | 201);
+    return prior.status === 204 ? c.body(null, 204) : c.json(prior.response, prior.status as 200 | 201 | 202);
   }
 
   /** Repetição já conhecida, checada antes de qualquer chamada a terceiros. */
@@ -279,12 +314,16 @@ export function createConnectorRoutes(deps: ConnectorDeps) {
           await connectorChanged(tx, result.connector);
           notify = true;
         }
+        if (result.tools) {
+          await connectorToolsChanged(tx, result.tools);
+          notify = true;
+        }
         await saveIdempotency(tx, {
           ...idem,
           status: result.status,
           response: result.replayable === false ? { replayable: false } : result.response,
         });
-        return result.status === 204 ? c.body(null, 204) : c.json(result.response, result.status);
+        return result.status === 204 ? c.body(null, 204) : c.json(result.response, result.status as 200 | 201 | 202);
       })
       .catch((error: unknown) => {
         if (refused !== undefined) return fail(c, refused);
@@ -510,7 +549,15 @@ export function createConnectorRoutes(deps: ConnectorDeps) {
       return true;
     });
     deps.hub?.notify(workspaceId);
+    if (stored) autoSync(workspaceId, row.id);
     return stored ? callbackPage(c, 200, "done") : callbackPage(c, 400, "failed");
+  });
+
+  routes.get("/connector-presets", async (c) => {
+    const device = await deviceFor(c);
+    if (device instanceof Response) return device;
+    if (Object.keys(c.req.query()).length) return fail(c, "invalid_input");
+    return c.json({ items: CONNECTOR_PRESETS });
   });
 
   routes.get("/connectors/:id", async (c) => {
@@ -549,7 +596,8 @@ export function createConnectorRoutes(deps: ConnectorDeps) {
       probe.kind === "open" ? "none" : probe.kind === "oauth" ? "oauth" : "api_key";
     const next = probe.kind === "open" ? "ready" : probe.kind === "oauth" ? "authorize" : "api_key";
 
-    return commit(c, device, idem, async (tx) => {
+    let created: string | undefined;
+    const response = await commit(c, device, idem, async (tx) => {
       if (!(await projectExists(tx, workspaceId, projectId, true))) return "not_found";
       if (await slugTaken(tx, workspaceId, projectId, slug)) return "conflict";
       const row = await insertConnector(tx, {
@@ -563,6 +611,7 @@ export function createConnectorRoutes(deps: ConnectorDeps) {
         oauthIssuer: probe.kind === "oauth" ? probe.issuer : null,
         oauthScope: probe.kind === "oauth" && probe.scopes.length > 0 ? probe.scopes.join(" ").slice(0, 2048) : null,
       });
+      if (row.state === "ok") created = row.id;
       return {
         status: 201,
         response: { connector: toConnector(row), next },
@@ -572,6 +621,8 @@ export function createConnectorRoutes(deps: ConnectorDeps) {
         connector: row,
       };
     });
+    if (created && response.status === 201) autoSync(workspaceId, created);
+    return response;
   });
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -783,7 +834,8 @@ export function createConnectorRoutes(deps: ConnectorDeps) {
     const id = (c.req.param("id") ?? "").toLowerCase();
     const secretId = body.secretId.toLowerCase();
     const endpoints = urls();
-    return commit(c, device, idem, async (tx) => {
+    let ready = false;
+    const response = await commit(c, device, idem, async (tx) => {
       const row = await getConnectorRow(tx, workspaceId, id, true);
       if (!row) return "not_found";
       if (row.version !== body.version) return "conflict";
@@ -805,6 +857,7 @@ export function createConnectorRoutes(deps: ConnectorDeps) {
           errorCode: null,
           checked: true,
         });
+        ready = updated.state === "ok";
         return {
           status: 200,
           response: toConnector(updated),
@@ -837,6 +890,92 @@ export function createConnectorRoutes(deps: ConnectorDeps) {
         target: `connector:${id}`,
         purpose: "client.manual",
         connector: updated,
+      };
+    });
+    if (ready && response.status === 200) autoSync(workspaceId, id);
+    return response;
+  });
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Ferramentas ([4.1.3]): sincronização, lista e decisão do dono por ferramenta.
+
+  routes.post("/connectors/:id/sync", async (c) => {
+    const started = await begin<null>(c, (raw) => {
+      if (raw !== null && !(typeof raw === "object" && !Array.isArray(raw) && Object.keys(raw).length === 0))
+        throw new Error("invalid_input");
+      return null;
+    });
+    if (started instanceof Response) return started;
+    const { device, idem } = started;
+    const id = (c.req.param("id") ?? "").toLowerCase();
+    let accepted = false;
+    const response = await commit(c, device, idem, async (tx) => {
+      const row = await getConnectorRow(tx, device.workspaceId, id, true);
+      if (!row) return "not_found";
+      // Só conector pronto: sem autorização, expirado ou desligado não fala com o servidor.
+      if (row.state !== "ok" && row.state !== "error") return "conflict";
+      accepted = true;
+      return {
+        status: 202,
+        response: toConnector(row),
+        action: "connector.tools.sync_requested",
+        target: `connector:${id}`,
+        purpose: "connector",
+      };
+    });
+    if (accepted && response.status === 202)
+      void toolSync.request(device.workspaceId, id, { type: "device", id: device.deviceId }).catch(() => {});
+    return response;
+  });
+
+  routes.get("/connectors/:id/tools", async (c) => {
+    const device = await deviceFor(c);
+    if (device instanceof Response) return device;
+    const connectorId = (c.req.param("id") ?? "").toLowerCase();
+    const queries = c.req.queries();
+    if (Object.entries(queries).some(([k, v]) => (k !== "limit" && k !== "after") || v?.length !== 1))
+      return fail(c, "invalid_input");
+    const limit = parseLimit(c.req.query("limit"));
+    if (limit === null) return fail(c, "invalid_input");
+    let after: string | undefined;
+    const rawAfter = c.req.query("after");
+    if (rawAfter !== undefined) {
+      if (!/^[A-Za-z0-9_-]{1,160}$/.test(rawAfter)) return fail(c, "invalid_input");
+      const [prefix, owner, toolId, ...rest] = Buffer.from(rawAfter, "base64url").toString().split(":");
+      if (prefix !== "t1" || owner !== connectorId || !toolId || !UUID.test(toolId) || rest.length)
+        return fail(c, "invalid_input");
+      after = toolId.toLowerCase();
+    }
+    if (!(await getConnectorRow(deps.client, device.workspaceId, connectorId))) return fail(c, "not_found");
+    const page = await listToolRows(deps.client, device.workspaceId, connectorId, limit, after);
+    const last = page.items.at(-1);
+    return c.json({
+      items: page.items.map(toConnectorTool),
+      nextCursor:
+        page.hasMore && last ? Buffer.from(["t1", connectorId, last.id].join(":")).toString("base64url") : null,
+    });
+  });
+
+  routes.patch("/connectors/:id/tools/:toolId", async (c) => {
+    const started = await begin<ConnectorToolPatchRequest>(c, decodeConnectorToolPatchRequest);
+    if (started instanceof Response) return started;
+    const { device, idem, body } = started;
+    const connectorId = (c.req.param("id") ?? "").toLowerCase();
+    const toolId = (c.req.param("toolId") ?? "").toLowerCase();
+    return commit(c, device, idem, async (tx) => {
+      const connector = await getConnectorRow(tx, device.workspaceId, connectorId, true);
+      if (!connector) return "not_found";
+      const row = await getToolRow(tx, device.workspaceId, connectorId, toolId, true);
+      if (!row) return "not_found";
+      if (row.version !== body.version) return "conflict";
+      const updated = await setToolDecision(tx, row, device.workspaceId, body.decision);
+      return {
+        status: 200,
+        response: toConnectorTool(updated),
+        action: "mcp.tool.decision",
+        target: `mcp_tool:${toolId}`,
+        purpose: `decision.${body.decision}`,
+        tools: connector,
       };
     });
   });

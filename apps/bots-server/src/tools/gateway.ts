@@ -185,6 +185,24 @@ export interface KeyRequestHook {
   onPending(tx: SqlExecutor, pending: PendingKeyRequest): Promise<void>;
 }
 
+/**
+ * Ferramenta de um catálogo dinâmico por projeto (conectores MCP, [4.1.3]): a entrada do catálogo e o que o modelo
+ * vê (descrição e esquema vindos de fora, já delimitados como dado).
+ */
+export interface DynamicTool {
+  readonly entry: ToolCatalogEntry;
+  readonly description: string;
+  readonly inputSchema: Readonly<Record<string, unknown>>;
+}
+
+/** Catálogo dinâmico consultado pelo projeto do turno verificado, nunca pelos argumentos. */
+export interface DynamicToolSource {
+  /** Prefixo dos nomes (`mcp.`); nomes fora dele nunca são procurados aqui. */
+  readonly prefix: string;
+  find(sql: SqlExecutor, scope: VerifiedRunScope, name: string): Promise<DynamicTool | undefined>;
+  list(sql: SqlExecutor, scope: VerifiedRunScope): Promise<readonly DynamicTool[]>;
+}
+
 export type ToolPolicyResolver = (scope: VerifiedRunScope) => Promise<BotToolPolicy> | BotToolPolicy;
 
 export type ToolExecutor = (call: {
@@ -242,6 +260,8 @@ export interface ToolGatewayOptions {
    * credencial (propostas, quadro e sugestões). Só ferramentas com executor entram em `session.start.tools`.
    */
   readonly executors?: ExecutorRegistry;
+  /** Catálogos dinâmicos por projeto (`mcp.*`), depois do catálogo fixo. */
+  readonly dynamicTools?: readonly DynamicToolSource[];
   /**
    * Executor genérico de reserva, chamado apenas depois que política, escopo e auditoria foram aprovados, para
    * ferramentas sem executor no registro (compatibilidade com os testes do M2/M3).
@@ -292,6 +312,16 @@ export interface ToolGateway {
     readonly runId: string;
     readonly sessionId: string;
   }): Promise<ToolSpec[]>;
+  /**
+   * Executa uma chamada já aprovada pelo dono e revalidada (#175), pelo executor do registro com auditoria do gateway
+   * (`mcp.*`, `git.open_pr`). Sem executor desse tipo, devolve `undefined` (nada executa).
+   */
+  runApproved?(call: {
+    readonly scope: VerifiedRunScope;
+    readonly tool: ToolCatalogEntry;
+    readonly callId: string;
+    readonly args: Readonly<Record<string, unknown>>;
+  }): Promise<ExecutorOutput | undefined>;
   /** Consulta uma chamada retida aguardando decisão pelo par `(runId, callId)`. */
   getPending(runId: string, callId: string): PendingToolCall | undefined;
   /** Consulta os argumentos efêmeros em memória de uma chamada retida (nunca persistidos). */
@@ -519,6 +549,25 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
   const newId = opts.newId ?? (() => crypto.randomUUID());
   const pendingCalls = new Map<string, PendingToolCall>();
   const pendingArgs = new Map<string, Readonly<Record<string, unknown>>>();
+  const dynamicSources = opts.dynamicTools ?? [];
+
+  /** Entrada do catálogo fixo ou, para nomes de um prefixo dinâmico, do catálogo do projeto do turno. */
+  async function lookupEntry(
+    name: string,
+    scopeCheck: ScopeCheckResult,
+    sql: SqlExecutor,
+  ): Promise<ToolCatalogEntry | ScopeDenyReason | "audit_failed" | undefined> {
+    const fixed = catalog.tools.get(name);
+    if (fixed) return fixed;
+    const source = dynamicSources.find((d) => name.startsWith(d.prefix));
+    if (!source) return undefined;
+    if (!scopeCheck.ok) return scopeCheck.reason;
+    try {
+      return (await source.find(sql, scopeCheck.scope, name))?.entry;
+    } catch {
+      return "audit_failed";
+    }
+  }
 
   async function writeAudit(input: {
     readonly workspaceId: string | undefined;
@@ -606,7 +655,12 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
     if (isHostCommand(request.name)) {
       return deny(request, workspaceId, "host_command");
     }
-    const entry = catalog.tools.get(request.name);
+    const found = await lookupEntry(request.name, scopeCheck, opts.sql);
+    if (typeof found === "string") {
+      if (found === "audit_failed") return { status: "denied", outcome: "denied", reason: "audit_failed" };
+      return deny(request, workspaceId, found);
+    }
+    const entry = found;
     if (!entry) {
       return deny(request, workspaceId, "unknown_tool");
     }
@@ -918,7 +972,9 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
 
     if (!isValidToolName(request.name)) return { ok: false, reason: "invalid_name" };
     if (isHostCommand(request.name)) return { ok: false, reason: "host_command" };
-    const entry = catalog.tools.get(request.name);
+    const found = await lookupEntry(request.name, scopeCheck, executor);
+    if (typeof found === "string") return { ok: false, reason: found };
+    const entry = found;
     if (!entry) return { ok: false, reason: "unknown_tool" };
     const toolClass = effectiveToolClass(entry);
 
@@ -1032,6 +1088,27 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
         size += cost;
         offered.push(spec);
       }
+      // Catálogos dinâmicos do projeto do turno: a descrição e o esquema são os da própria ferramenta.
+      for (const source of dynamicSources) {
+        for (const tool of await source.list(opts.sql, scope)) {
+          if (offered.length >= MAX_SESSION_TOOLS) break;
+          const { entry } = tool;
+          if (!entry.name.startsWith(source.prefix) || catalog.tools.has(entry.name)) continue;
+          if (!isValidToolName(entry.name) || isHostCommand(entry.name)) continue;
+          if (offered.some((o) => o.name === entry.name) || !executors.find(entry.name)) continue;
+          const verdict = evaluateToolPolicy({ tool: entry, args: {}, policy, origin: scope.origin });
+          if (verdict.action === "deny") continue;
+          const spec: ToolSpec = {
+            name: entry.name,
+            description: tool.description,
+            inputSchema: { ...tool.inputSchema },
+          };
+          const cost = JSON.stringify(spec).length + 1;
+          if (size + cost > MAX_SESSION_TOOLS_JSON_CHARS) continue;
+          size += cost;
+          offered.push(spec);
+        }
+      }
       return offered;
     } catch {
       log("warn", "falha ao calcular as ferramentas do turno; nenhuma oferecida");
@@ -1039,11 +1116,40 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
     }
   }
 
+  async function runApproved(call: {
+    readonly scope: VerifiedRunScope;
+    readonly tool: ToolCatalogEntry;
+    readonly callId: string;
+    readonly args: Readonly<Record<string, unknown>>;
+  }): Promise<ExecutorOutput | undefined> {
+    const executor = executors.find(call.tool.name);
+    if (!executor?.run || executor.audit !== "gateway" || executor.executeLocally) return undefined;
+    return executor.run({
+      scope: call.scope,
+      tool: call.tool,
+      callId: call.callId,
+      args: call.args,
+      sql: opts.sql,
+      recordAudit,
+      notify: () => opts.hub?.notify(call.scope.workspaceId),
+      followUp: (name, args) =>
+        evaluate({
+          botId: call.scope.botId,
+          runId: call.scope.runId,
+          sessionId: call.scope.sessionId,
+          callId: call.callId,
+          name,
+          args,
+        }),
+    });
+  }
+
   return {
     evaluate,
     revalidate,
     asToolDecider,
     offeredTools,
+    runApproved,
     getPending: (runId, callId) => pendingCalls.get(pendingKey(runId, callId)),
     getPendingArgs: (runId, callId) => pendingArgs.get(pendingKey(runId, callId)),
     listPending: () => [...pendingCalls.values()],

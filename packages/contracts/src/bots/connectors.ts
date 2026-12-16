@@ -104,6 +104,51 @@ export type ConnectorChanged = typeof ConnectorChanged.Type;
 export const ConnectorToolsChanged = Schema.Struct({ connectorId: Schema.String, projectId: Schema.String });
 export type ConnectorToolsChanged = typeof ConnectorToolsChanged.Type;
 
+/** Decisão do dono sobre uma ferramenta MCP ([4.1.3]): `ask` pede decisão a cada chamada, `deny` some da lista. */
+export const ConnectorToolDecision = Schema.Literals(["ask", "allow", "deny"]);
+export type ConnectorToolDecision = typeof ConnectorToolDecision.Type;
+
+/**
+ * Ferramenta descoberta num conector (`GET /connectors/:id/tools`). `description`, `inputSchema` e `hints` vêm do
+ * servidor MCP: conteúdo externo, só exibido. `changedSinceApproval` diz que a ferramenta mudou depois do último
+ * `allow` e voltou a `ask`.
+ */
+export const ConnectorTool = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  remoteName: Schema.String,
+  description: Schema.String,
+  inputSchema: Schema.Record(Schema.String, Schema.Unknown),
+  hints: Schema.Record(Schema.String, Schema.Unknown),
+  decision: ConnectorToolDecision,
+  changedSinceApproval: Schema.Boolean,
+  version: Schema.Int,
+  updatedAt: Schema.String,
+});
+export type ConnectorTool = typeof ConnectorTool.Type;
+
+export const ConnectorToolList = Schema.Struct({
+  items: Schema.Array(ConnectorTool),
+  nextCursor: Schema.NullOr(Schema.String),
+});
+export type ConnectorToolList = typeof ConnectorToolList.Type;
+
+/** `PATCH /connectors/:id/tools/:toolId`. `version` é a da ferramenta. */
+export const ConnectorToolPatchRequest = Schema.Struct({ version: Version, decision: ConnectorToolDecision });
+export type ConnectorToolPatchRequest = typeof ConnectorToolPatchRequest.Type;
+
+/** Predefinição do catálogo da folha "Adicionar" (`GET /connector-presets`): só uma URL sugerida. */
+export const ConnectorPreset = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  url: Schema.String,
+  description: Schema.String,
+  homepage: Schema.String,
+});
+export type ConnectorPreset = typeof ConnectorPreset.Type;
+export const ConnectorPresetList = Schema.Struct({ items: Schema.Array(ConnectorPreset) });
+export type ConnectorPresetList = typeof ConnectorPresetList.Type;
+
 const strict = { onExcessProperty: "error" } as const;
 export const decodeConnector = Schema.decodeUnknownSync(Connector);
 export const decodeConnectorList = Schema.decodeUnknownSync(ConnectorList);
@@ -112,3 +157,7 @@ export const decodeConnectorAuthorizeResponse = Schema.decodeUnknownSync(Connect
 export const decodeConnectorCreateRequest = Schema.decodeUnknownSync(ConnectorCreateRequest, strict);
 export const decodeConnectorPatchRequest = Schema.decodeUnknownSync(ConnectorPatchRequest, strict);
 export const decodeConnectorApiKeyRequest = Schema.decodeUnknownSync(ConnectorApiKeyRequest, strict);
+export const decodeConnectorTool = Schema.decodeUnknownSync(ConnectorTool);
+export const decodeConnectorToolList = Schema.decodeUnknownSync(ConnectorToolList);
+export const decodeConnectorToolPatchRequest = Schema.decodeUnknownSync(ConnectorToolPatchRequest, strict);
+export const decodeConnectorPresetList = Schema.decodeUnknownSync(ConnectorPresetList);

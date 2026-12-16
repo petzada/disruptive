@@ -169,6 +169,11 @@ export function evaluateToolPolicy(input: {
   if (access.state === "denied") {
     return { action: "deny", toolClass, reason: "explicit_deny" };
   }
+  // Conectores MCP (spec M4-01 §Regras de segurança 4): só com a regra `mcp:<slug>` do bot no projeto do turno. Nem
+  // `*` nem `tool:` bastam.
+  if (input.tool.scope.startsWith("mcp:") && !input.policy.grants.has(input.tool.scope)) {
+    return { action: "deny", toolClass, reason: "missing_scope" };
+  }
 
   if (input.tool.name === "memory.propose" || input.tool.name === "draft.create") {
     if (toolClass !== "sensitive" || input.tool.needs) return { action: "deny", toolClass, reason: "missing_scope" };

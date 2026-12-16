@@ -198,6 +198,9 @@ export async function updateConnector(
     tokenExpiresAt: Date | null;
     checked: boolean;
     removed: boolean;
+    /** Sincronização de ferramentas concluída agora ([4.1.3]). */
+    toolsSynced: boolean;
+    transport: Connector["transport"];
   }>,
 ): Promise<ConnectorRow> {
   const sets: string[] = ["version = version + 1", "updated_at = now()"];
@@ -212,7 +215,9 @@ export async function updateConnector(
   if (changes.errorCode !== undefined) set("error_code", changes.errorCode);
   if (changes.oauthClientId !== undefined) set("oauth_client_id", changes.oauthClientId);
   if (changes.tokenExpiresAt !== undefined) set("token_expires_at", changes.tokenExpiresAt);
+  if (changes.transport !== undefined) set("transport", changes.transport);
   if (changes.checked) sets.push("last_checked_at = now()");
+  if (changes.toolsSynced) sets.push("tools_synced_at = now()");
   if (changes.removed) sets.push("removed_at = now()");
   await tx.query(`UPDATE mcp_connector SET ${sets.join(", ")} WHERE workspace_id = $1 AND id = $2`, params);
   const [updated] = await tx.query<ConnectorRow>(
