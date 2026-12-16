@@ -1,0 +1,176 @@
+import {
+  type DraftDecisionRequest,
+  decodeDraftInput,
+  decodeMemoryProposalInput,
+  type MemoryDecisionRequest,
+} from "../../../../packages/contracts/src/bots/decisions.ts";
+import { appendAudit, lockAuditChain } from "../audit/chain.ts";
+import { hashBody } from "../bots/store.ts";
+import type { SqlExecutor } from "../db/client.ts";
+import type { DeviceAuth } from "../devices/store.ts";
+import { appendEvent } from "../events/log.ts";
+import { type Embeddings, redact, vectorFor } from "../memory/embeddings.ts";
+import { MemoryStore } from "../memory/store.ts";
+import { createProjectMemory } from "../projects/store.ts";
+import type { VerifiedRunScope } from "../tools/gateway.ts";
+import { isExternalOrigin, originFromMessage } from "../tools/policy.ts";
+
+export class DecisionError extends Error {
+  constructor(readonly code: "invalid_input" | "conflict" | "not_found" = "invalid_input") {
+    super(code);
+  }
+}
+export const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+export function parseInput<T>(decode: (value: unknown) => T, value: unknown) {
+  try {
+    return decode(value);
+  } catch {
+    throw new DecisionError();
+  }
+}
+
+export async function createPending(
+  tx: SqlExecutor,
+  scope: VerifiedRunScope,
+  callId: string,
+  name: "memory.propose" | "draft.create",
+  args: unknown,
+  audit: typeof appendAudit,
+) {
+  const { workspaceId, botId, projectId, conversationId, runId, sessionId } = scope;
+  await lockAuditChain(tx, workspaceId);
+  const [turn] = await tx.query<{ source: string | null; untrusted: boolean }>(
+    `
+ SELECT m.source,m.untrusted FROM bot_turn t JOIN bot_project bp USING(workspace_id,bot_id,project_id)
+ JOIN conversation c ON c.workspace_id=t.workspace_id AND c.bot_id=t.bot_id AND c.project_id=t.project_id AND c.id=t.conversation_id
+ JOIN message m ON m.workspace_id=t.workspace_id AND m.id=t.message_id AND m.conversation_id=c.id
+ WHERE t.workspace_id=$1 AND t.bot_id=$2 AND t.project_id=$3 AND t.conversation_id=$4 AND t.run_id=$5
+ AND t.session_id=$6 AND t.state='running' AND bp.removed_at IS NULL FOR SHARE`,
+    [workspaceId, botId, projectId, conversationId, runId, sessionId],
+  );
+  if (!turn) throw new DecisionError("not_found");
+  const external = isExternalOrigin(scope.origin) || isExternalOrigin(originFromMessage(turn.source, turn.untrusted));
+  const table = name === "memory.propose" ? "memory_proposal" : "decision_draft";
+  const input =
+    name === "memory.propose" ? parseInput(decodeMemoryProposalInput, args) : parseInput(decodeDraftInput, args);
+  if ("scope" in input && external && input.scope === "global") throw new DecisionError();
+  const fields =
+    "scope" in input
+      ? { scope: input.scope, proposed_content: redact(input.proposedContent), reason: redact(input.reason ?? "") }
+      : {
+          channel_kind: input.channelKind,
+          target: redact(input.target),
+          subject: input.subject === undefined ? null : redact(input.subject),
+          body: redact(input.body),
+        };
+  const params = [
+    workspaceId,
+    botId,
+    projectId,
+    conversationId,
+    runId,
+    callId,
+    external,
+    hashBody(JSON.stringify(input)),
+  ];
+  const columns = Object.keys(fields);
+  const [row] = await tx.query<{ id: string }>(
+    `INSERT INTO ${table}
+ (workspace_id,bot_id,project_id,conversation_id,run_id,call_id,external,call_hash,${columns.join(",")})
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,${columns.map((_, i) => `$${i + 9}`).join(",")})
+ ON CONFLICT (workspace_id,run_id,call_id) DO NOTHING RETURNING id`,
+    [...params, ...Object.values(fields)],
+  );
+  const [existing] = row
+    ? [row]
+    : await tx.query<{ id: string }>(
+        `SELECT id FROM ${table} WHERE workspace_id=$1 AND bot_id=$2 AND project_id=$3 AND conversation_id=$4 AND run_id=$5 AND call_id=$6 AND external=$7 AND call_hash=$8`,
+        params,
+      );
+  if (!existing) throw new DecisionError("conflict");
+  const record = await audit(tx, {
+    workspaceId,
+    botId,
+    actor: { type: "bot", id: botId },
+    action: row ? name : "decision.replayed",
+    target: `${table}:${existing.id}`,
+    purpose: "decision",
+    result: "succeeded",
+  });
+  return { id: existing.id, audit: record };
+}
+
+type Item = {
+  bot_id: string;
+  project_id: string;
+  external: boolean;
+  scope: "global" | "project" | null;
+  content: string;
+  version: number;
+  state: string;
+};
+async function saveMemory(
+  tx: SqlExecutor,
+  workspaceId: string,
+  item: Item,
+  content: string,
+  provider: Embeddings | undefined,
+) {
+  const scope = { workspaceId, botId: item.bot_id, projectId: item.project_id };
+  if (item.scope === "global") {
+    if (item.external) throw new DecisionError("conflict");
+    await new MemoryStore(tx, provider).index(scope, { kind: "technique", content, external: false });
+    return;
+  }
+  const memory = await createProjectMemory(tx, workspaceId, item.project_id, content);
+  if (memory === "not_found") throw new DecisionError("not_found");
+  const embedding = await vectorFor(provider, scope, content);
+  await tx.query(
+    "UPDATE project_memory SET author_bot_id=$3,external=$4,embedding=$5::vector WHERE workspace_id=$1 AND id=$2",
+    [workspaceId, memory.id, item.bot_id, item.external, embedding],
+  );
+  await appendEvent(tx, workspaceId, "project.changed", { projectId: item.project_id });
+}
+
+const states = { accept: "accepted", reject: "rejected", approve: "approved", discard: "discarded" } as const;
+export async function decide(
+  tx: SqlExecutor,
+  device: DeviceAuth,
+  id: string,
+  input: MemoryDecisionRequest | DraftDecisionRequest,
+  provider: Embeddings | undefined,
+) {
+  const { workspaceId, deviceId } = device;
+  const memory = input.decision === "accept" || input.decision === "reject";
+  const table = memory ? "memory_proposal" : "decision_draft";
+  const column = memory ? "proposed_content" : "body";
+  const state = states[input.decision];
+  const [item] = await tx.query<Item>(
+    `SELECT bot_id,project_id,external,${memory ? "scope" : "NULL AS scope"},${column} AS content,state,version
+ FROM ${table} d JOIN bot_project bp USING(workspace_id,bot_id,project_id)
+ WHERE workspace_id=$1 AND d.id=$2 AND bp.removed_at IS NULL FOR UPDATE OF d FOR SHARE OF bp`,
+    [workspaceId, id],
+  );
+  if (!item) throw new DecisionError("not_found");
+  const edit =
+    input.decision === "accept" ? input.editedContent : input.decision === "approve" ? input.editedBody : undefined;
+  const content = redact(edit ?? item.content);
+  const result = { id, state, version: input.version + 1 };
+  if (item.state === state && item.version === result.version && item.content === content) return result;
+  if (item.state !== "pending" || item.version !== input.version) throw new DecisionError("conflict");
+  if (input.decision === "accept") await saveMemory(tx, workspaceId, item, content, provider);
+  await tx.query(
+    `UPDATE ${table} SET state=$3,${column}=$4,version=version+1,decided_at=now() WHERE workspace_id=$1 AND id=$2`,
+    [workspaceId, id, state, content],
+  );
+  await appendAudit(tx, {
+    workspaceId,
+    botId: item.bot_id,
+    actor: { type: "device", id: deviceId },
+    action: `${table}.${state}`,
+    target: `${table}:${id}`,
+    purpose: "decision",
+    result: "succeeded",
+  });
+  return result;
+}

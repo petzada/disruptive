@@ -162,6 +162,8 @@ export const DEFAULT_TOOL_CATALOG: ToolCatalog = createToolCatalog([
   },
 
   // Ações sensíveis (sempre exigem decisão)
+  { name: "memory.propose", toolClass: "sensitive", scope: "memory:propose" },
+  { name: "draft.create", toolClass: "sensitive", scope: "drafts:create" },
   { name: "routine.propose", toolClass: "sensitive", scope: "routines:propose" },
   { name: "secret.use", toolClass: "sensitive", scope: "vault:use" },
   { name: "git.delete_branch", toolClass: "sensitive", scope: "git:write" },

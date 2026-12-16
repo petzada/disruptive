@@ -14,6 +14,7 @@
 
 import * as Schema from "effect/Schema";
 import { AdeSuggestionCreated } from "./ade-suggestions.ts";
+import { DecisionChanged } from "./decisions.ts";
 
 export const EVENTS_PATH = "/api/v1/events";
 export const EVENT_TICKETS_PATH = "/api/v1/events/tickets";
@@ -43,6 +44,7 @@ const RunState = Schema.String;
 
 /** `data` de cada tipo de evento da versão 1. */
 export const EventData = {
+  "decision.changed": DecisionChanged,
   "ade-suggestion.created": AdeSuggestionCreated,
   "bot.changed": Schema.Struct({ botId: Id, status: Schema.String }),
   "message.created": Schema.Struct({
@@ -100,6 +102,7 @@ export const EventEnvelope = Schema.Union([
   envelope("message.created"),
   envelope("run.changed"),
   envelope("run.delta"),
+  envelope("decision.changed"),
   envelope("approval.changed"),
   envelope("proposal.changed"),
   envelope("key-request.changed"),
