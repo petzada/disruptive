@@ -56,6 +56,7 @@ export function renderPage(locale: WebLocale): string {
 <main class="vw">
   <header class="vw-head">
     <h1 class="vw-title">${t("title")}</h1>
+    <a href="/bots/">${t("openBots")}</a>
     <button type="button" class="btn btn-ghost btn-sm" id="logout" hidden>${t("logout")}</button>
   </header>
   <noscript><p class="notice warn">${t("noscript")}</p></noscript>

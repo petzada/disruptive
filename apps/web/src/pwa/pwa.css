@@ -1,0 +1,127 @@
+.pairing {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: var(--space-4);
+}
+.pairing form {
+  display: grid;
+  width: min(100%, 26rem);
+  min-width: 0;
+  gap: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-6);
+  overflow-wrap: anywhere;
+}
+.pairing h1,
+.pairing p,
+.pwa h1,
+.pwa h2 {
+  margin: 0;
+}
+.pairing h1 {
+  font-size: var(--text-title);
+}
+.pairing a {
+  color: var(--color-accent-text);
+  text-align: center;
+}
+.pairing input {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-1);
+}
+.pwa {
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: var(--layout-sidebar) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.pwa nav {
+  overflow: auto;
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border-inline-end: 1px solid var(--color-divider);
+}
+.pwa nav h1,
+.pwa nav h2 {
+  padding: var(--space-3);
+  font-size: var(--text-body);
+}
+.pwa nav h2 {
+  margin-top: var(--space-3);
+  color: var(--color-text-muted);
+}
+.pwa nav button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: start;
+  width: 100%;
+  background: none;
+  border: none;
+  cursor: pointer;
+  border-radius: var(--radius-lg);
+  padding: var(--space-3);
+}
+.pwa nav button:hover {
+  background: var(--color-fill-1);
+}
+.pwa nav button[aria-current] {
+  background: var(--color-fill-2);
+  color: var(--color-accent-text);
+}
+.pwa nav small {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.pwa :focus-visible,
+.pairing :focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: var(--space-1);
+}
+.pwa .bot-empty-page {
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.pwa-feedback {
+  grid-column: 1 / -1;
+  padding: var(--space-3);
+  text-align: center;
+  background: var(--color-surface);
+}
+.pwa .thread-head {
+  height: auto;
+  min-height: var(--space-12);
+}
+.pwa .composer-wrap {
+  max-height: 55dvh;
+  overflow: auto;
+  padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
+}
+@media (max-width: 44rem) {
+  .pwa {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pwa[data-list="yes"] main,
+  .pwa[data-list="no"] nav {
+    display: none;
+  }
+  .pwa .col,
+  .pwa .composer-wrap {
+    padding-inline: var(--space-3);
+  }
+  .pwa .btn,
+  .pairing .btn,
+  .pairing input {
+    min-height: var(--space-12);
+  }
+  .pwa .composer-input,
+  .pairing input {
+    font-size: var(--space-4);
+  }
+}

@@ -17,7 +17,9 @@ import {
 
 import { type DeviceList, decodeDeviceList } from "../../../../../packages/contracts/src/bots/devices.ts";
 import { isTauri, loadTauriBridge, type TauriBridge } from "../ade/source.ts";
+import { toBotsError } from "./errors.ts";
 
+export { toBotsError } from "./errors.ts";
 export type { BotsApiRequest, BotsApiResponse, BotsErrorCode, BotsLinkSnapshot, BotsStatus };
 
 export interface PairInput {
@@ -39,40 +41,6 @@ export interface BotsNative {
   readonly onLink: (listener: (link: BotsLinkSnapshot) => void) => () => void;
   /** Each server frame (v1 envelope or `resync.required`). Returns the unsubscribe. */
   readonly onEvent: (listener: (frame: unknown) => void) => () => void;
-}
-
-const CODES: ReadonlySet<string> = new Set<BotsErrorCode>([
-  "invalid_input",
-  "unauthenticated",
-  "forbidden",
-  "not_found",
-  "conflict",
-  "expired",
-  "rate_limited",
-  "unavailable",
-  "invalid_origin",
-  "invalid_code",
-  "invalid_label",
-  "already_paired",
-  "not_paired",
-  "network",
-  "protocol",
-  "vault",
-]);
-
-/** Reads a rejection of a `bots_*` command. Anything outside the contract becomes `protocol`. */
-export function toBotsError(cause: unknown): BotsCommandError {
-  if (typeof cause === "object" && cause !== null && "code" in cause) {
-    const { code, retryAfterMs } = cause as { code: unknown; retryAfterMs?: unknown };
-    if (typeof code === "string" && CODES.has(code)) {
-      const error: BotsCommandError = { code: code as BotsErrorCode };
-      if (typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs) && retryAfterMs >= 0) {
-        error.retryAfterMs = retryAfterMs;
-      }
-      return error;
-    }
-  }
-  return { code: "protocol" };
 }
 
 function subscribe<T>(bridge: () => Promise<TauriBridge>, event: string, handler: (payload: T) => void): () => void {

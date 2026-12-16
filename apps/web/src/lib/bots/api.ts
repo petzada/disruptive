@@ -34,7 +34,7 @@ import type {
 } from "@disruptive/desktop";
 import type { Presence } from "@disruptive/ui";
 
-import { toBotsError } from "./native.ts";
+import { toBotsError } from "./errors.ts";
 
 export type { Bot, BotCreated, BotCreateRequest, BotList, BotPatchRequest, BotStatus, DmOpened };
 
@@ -108,7 +108,7 @@ export function generateIdempotencyKey(): string {
 export interface HttpBotsApiOptions {
   readonly origin: string;
   readonly token?: string | undefined;
-  readonly fetch?: typeof globalThis.fetch | undefined;
+  readonly fetch?: ((url: string, init: RequestInit) => Promise<Response>) | undefined;
 }
 
 const HTTP_STATUS_FALLBACK: Readonly<Record<number, BotsErrorCode>> = {

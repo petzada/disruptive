@@ -18,7 +18,7 @@ import {
   type DmOpened,
   generateIdempotencyKey,
 } from "./api.ts";
-import { toBotsError } from "./native.ts";
+import { toBotsError } from "./errors.ts";
 
 export type BotRosterStatus = "idle" | "loading" | "ready" | "error";
 

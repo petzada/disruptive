@@ -1888,7 +1888,23 @@
       "newBot": "Novo bot"
     }
   },
+  "pwa": {
+    "pair": "Parear este dispositivo",
+    "code": "Código de oito dígitos ou conteúdo do QR",
+    "label": "Nome do dispositivo",
+    "owner": "Gerar código ou copiar QR",
+    "confirm": "Confirme a conexão com {origin}",
+    "invalid": "Confira o nome, o código e a origem do QR ou gere um novo código.",
+    "storage": "Não foi possível acessar o pareamento local. Confira o armazenamento e a conexão.",
+    "revoked": "Acesso revogado. Pareie de novo para continuar.",
+    "approvals": "Aprovações",
+    "pending": "As aprovações ainda não estão disponíveis neste dispositivo.",
+    "choose": "Escolha um bot para conversar.",
+    "back": "Voltar aos bots",
+    "connecting": "Conectando à VPS…"
+  },
   "vpsWeb": {
+    "openBots": "Abrir bots",
     "title": "disruptive · Bots",
     "lead": "Entre para parear um aparelho com seus bots ou tirar o acesso de um aparelho.",
     "noscript": "Esta página precisa de JavaScript.",

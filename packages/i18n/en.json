@@ -1888,7 +1888,23 @@
       "newBot": "New bot"
     }
   },
+  "pwa": {
+    "pair": "Pair this device",
+    "code": "Eight-digit code or QR contents",
+    "label": "Device name",
+    "owner": "Generate code or copy QR",
+    "confirm": "Confirm connection to {origin}",
+    "invalid": "Check the name, code and QR origin or generate a new code.",
+    "storage": "Could not access local pairing. Check storage and connectivity.",
+    "revoked": "Access revoked. Pair again to continue.",
+    "approvals": "Approvals",
+    "pending": "Approvals are not yet available on this device.",
+    "choose": "Choose a bot to start chatting.",
+    "back": "Back to bots",
+    "connecting": "Connecting to the VPS…"
+  },
   "vpsWeb": {
+    "openBots": "Open bots",
     "title": "disruptive · Bots",
     "lead": "Sign in to pair a device with your bots or remove a device's access.",
     "noscript": "This page needs JavaScript.",
