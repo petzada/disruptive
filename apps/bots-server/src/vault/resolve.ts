@@ -4,25 +4,31 @@ import { authenticateDevice } from "../devices/store.ts";
 import type { CredentialStore } from "../machine/credentials.ts";
 import type { Purpose, Secret, VaultSocket } from "./client.ts";
 
+/** Validade offline máxima de um lease da ADE: 7 dias a partir da renovação online. */
+export const ADE_LEASE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+type Denial = "unauthenticated" | "forbidden" | "not_found" | "unavailable";
+type Resolved = { value: string; version: number };
+
 type Caller =
   | { kind: "machine"; instanceId: string; credential: string; runId: string; sessionId: string }
   | { kind: "ade"; token: string };
 type Identity = { workspaceId: string; actor: AuditActor; projectId: string | null };
 
-async function identify(tx: SqlExecutor, credentials: CredentialStore, caller: Caller): Promise<Identity | null> {
+async function identify(tx: SqlExecutor, credentials: CredentialStore, caller: Caller): Promise<Identity | Denial> {
   if (caller.kind === "ade") {
     const device = await authenticateDevice(tx, caller.token);
-    if (!device) return null;
+    if (!device) return "unauthenticated";
     const [desktop] = await tx.query(
       "SELECT id FROM device WHERE id=$1 AND kind='desktop' AND revoked_at IS NULL FOR SHARE",
       [device.deviceId],
     );
     return desktop
       ? { workspaceId: device.workspaceId, actor: { type: "device", id: device.deviceId }, projectId: null }
-      : null;
+      : "forbidden";
   }
   const auth = credentials.verify(caller.instanceId, caller.credential);
-  if (!auth.ok) return null;
+  if (!auth.ok) return "forbidden";
   const [scope] = await tx.query<{ workspace_id: string; project_id: string }>(
     `SELECT t.workspace_id,t.project_id FROM bot_turn t
    JOIN bot_project bp USING (workspace_id,bot_id,project_id)
@@ -33,27 +39,36 @@ async function identify(tx: SqlExecutor, credentials: CredentialStore, caller: C
   );
   return scope
     ? { workspaceId: scope.workspace_id, actor: { type: "bot", id: auth.record.botId }, projectId: scope.project_id }
-    : null;
+    : "forbidden";
 }
 
 // Somente o servidor escolhe a finalidade. A credencial e a execução determinam bot e projeto.
 export function vaultResolver(client: SqlClient, socket: VaultSocket, credentials: CredentialStore) {
-  async function resolve(caller: Caller, id: string, purpose: Purpose, injection: boolean) {
+  async function resolve(
+    caller: Caller,
+    id: string,
+    requested: Purpose | undefined,
+    injection: boolean,
+  ): Promise<Resolved | Denial> {
     try {
       return await client.transaction(async (tx) => {
         const identity = await identify(tx, credentials, caller);
-        if (!identity) return null;
+        if (typeof identity === "string") return identity;
         const { workspaceId, actor, projectId } = identity;
         const botId = actor.type === "bot" ? actor.id : null;
-        if (!["github_master", "cloudflare_master", "oauth", "environment"].includes(purpose)) return null;
-        const audit = { workspaceId, actor, botId, target: `secret:${id}`, purpose };
         // A mesma linha serializa a leitura com a substituição das concessões, rotação e revogação.
-        const [secret] = await tx.query<Pick<Secret, "type" | "ciphertext" | "version" | "id">>(
-          `SELECT id,type,ciphertext,version FROM vault_secret
-      WHERE id=$1 AND workspace_id=$2 AND revoked_at IS NULL AND purpose=$3
+        const [secret] = await tx.query<Pick<Secret, "type" | "ciphertext" | "version" | "id" | "purpose">>(
+          `SELECT id,type,ciphertext,version,purpose FROM vault_secret
+      WHERE id=$1 AND workspace_id=$2 AND revoked_at IS NULL
        AND (type <> 'github_token' OR purpose='github_master') FOR SHARE`,
-          [id, workspaceId, purpose],
+          [id, workspaceId],
         );
+        const purpose = requested ?? secret?.purpose;
+        const audit = { workspaceId, actor, botId, target: `secret:${id}`, purpose: purpose ?? "ade_lease" };
+        if (!secret || !purpose || secret.purpose !== purpose) {
+          await appendAudit(tx, { ...audit, action: injection ? "vault.inject" : "vault.read", result: "denied" });
+          return "not_found";
+        }
         const proxyOnly = purpose === "github_master" || purpose === "cloudflare_master";
         const [grant] = await tx.query(
           `SELECT id FROM vault_grant WHERE secret_id=$1 AND workspace_id=$2 AND purpose=$3
@@ -61,19 +76,20 @@ export function vaultResolver(client: SqlClient, socket: VaultSocket, credential
       LIMIT 1 FOR SHARE`,
           [id, workspaceId, purpose, botId, projectId],
         );
-        if (!secret || !grant || (injection && proxyOnly)) {
+        if (!grant || (injection && proxyOnly)) {
           await appendAudit(tx, { ...audit, action: injection ? "vault.inject" : "vault.read", result: "denied" });
-          return null;
+          return "forbidden";
         }
         let value: string;
         try {
           value = await socket("open", secret.id, secret.type, secret.ciphertext);
         } catch {
           await appendAudit(tx, { ...audit, action: "vault.read", result: "failed" });
-          return null;
+          return "unavailable";
         }
         await appendAudit(tx, { ...audit, action: "vault.read", result: "succeeded" });
-        if (caller.kind === "machine" && !credentials.verify(caller.instanceId, caller.credential).ok) return null;
+        if (caller.kind === "machine" && !credentials.verify(caller.instanceId, caller.credential).ok)
+          return "forbidden";
         if (injection) await appendAudit(tx, { ...audit, action: "vault.inject", result: "allowed" });
         return { value, version: secret.version };
       });
@@ -82,8 +98,18 @@ export function vaultResolver(client: SqlClient, socket: VaultSocket, credential
       throw new Error("vault_unavailable");
     }
   }
+  const nullable = (result: Resolved | Denial) => (typeof result === "string" ? null : result);
+  // Only the native ADE lease may infer purpose from the locked secret row.
+  function resolveForProxy(caller: Extract<Caller, { kind: "ade" }>, id: string): Promise<Resolved | Denial>;
+  function resolveForProxy(caller: Caller, id: string, purpose: Purpose): Promise<Resolved | null>;
+  async function resolveForProxy(caller: Caller, id: string, purpose?: Purpose) {
+    if (purpose === undefined && caller.kind !== "ade") return null;
+    const result = await resolve(caller, id, purpose, false);
+    return purpose === undefined ? result : nullable(result);
+  }
   return {
-    resolveForInjection: (caller: Caller, id: string, purpose: Purpose) => resolve(caller, id, purpose, true),
-    resolveForProxy: (caller: Caller, id: string, purpose: Purpose) => resolve(caller, id, purpose, false),
+    resolveForInjection: (caller: Caller, id: string, purpose: Purpose) =>
+      resolve(caller, id, purpose, true).then(nullable),
+    resolveForProxy,
   };
 }

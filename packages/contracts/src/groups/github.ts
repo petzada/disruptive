@@ -26,10 +26,11 @@ export const GitHubListReposRpc = Rpc.make("github.listRepos", {
 });
 
 /**
- * Where the token in use comes from, in this order: `env` (`GH_TOKEN`/`GITHUB_TOKEN`), `gh`
- * (`gh auth token`), `keyring` (token pasted by the user, in the OS keyring).
+ * Where the token in use comes from, in this order: `vault` (Vault master token via desktop native
+ * cache, ADR 0005), `env` (`GH_TOKEN`/`GITHUB_TOKEN`), `gh` (`gh auth token`), `keyring` (token
+ * pasted by the user, in the OS keyring).
  */
-export const GitHubAuthSource = Schema.Literals(["env", "gh", "keyring"]);
+export const GitHubAuthSource = Schema.Literals(["vault", "env", "gh", "keyring"]);
 export type GitHubAuthSource = typeof GitHubAuthSource.Type;
 
 export const GitHubAuthStatus = Schema.Struct({

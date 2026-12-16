@@ -73,6 +73,8 @@ pub struct Options {
     pub data_dir: Option<PathBuf>,
     /// Encurta o tempo de "estável" nos testes.
     pub stable_after: Duration,
+    /// Canal local do cache do Vault (#180), passado só pelo ambiente do sidecar.
+    pub vault_bridge: Option<crate::vault_cache::bridge::VaultBridgeInfo>,
 }
 
 impl Options {
@@ -86,6 +88,7 @@ impl Options {
             binary: dir.join(format!("{BINARY_NAME}{}", std::env::consts::EXE_SUFFIX)),
             data_dir: None,
             stable_after: STABLE_AFTER,
+            vault_bridge: None,
         }
     }
 }
@@ -290,7 +293,8 @@ fn run_once(inner: &Inner, options: &Options, notify: &Notify) -> Ended {
     };
 
     if let Some(stderr) = child.stderr.take() {
-        forward_stderr(stderr, token.clone());
+        let bridge_token = options.vault_bridge.as_ref().map(|b| b.token.clone());
+        forward_stderr(stderr, token.clone(), bridge_token);
     }
 
     {
@@ -372,6 +376,11 @@ fn sidecar_command(options: &Options, port: u16, token: &str) -> Command {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
+    if let Some(bridge) = &options.vault_bridge {
+        command
+            .env(crate::vault_cache::bridge::BRIDGE_URL_ENV, &bridge.url)
+            .env(crate::vault_cache::bridge::BRIDGE_TOKEN_ENV, &bridge.token);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -404,13 +413,17 @@ fn take_if_exited(inner: &Inner) -> Option<String> {
     }
 }
 
-/// Repassa o stderr do sidecar para o stderr do app, sem o token.
-fn forward_stderr(stderr: impl Read + Send + 'static, token: String) {
+/// Repassa o stderr do sidecar para o stderr do app, sem os tokens.
+fn forward_stderr(stderr: impl Read + Send + 'static, token: String, bridge_token: Option<String>) {
     let _ = std::thread::Builder::new()
         .name("ade-sidecar-stderr".into())
         .spawn(move || {
             for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                eprintln!("[ade] {}", redact(&line, &token));
+                let mut clean = redact(&line, &token);
+                if let Some(bt) = &bridge_token {
+                    clean = redact(&clean, bt);
+                }
+                eprintln!("[ade] {clean}");
             }
         });
 }
@@ -492,6 +505,7 @@ mod tests {
             binary: PathBuf::from("disruptive-ade"),
             data_dir: Some(PathBuf::from("dados")),
             stable_after: STABLE_AFTER,
+            vault_bridge: None,
         };
         let command = sidecar_command(&options, 4321, &token);
         let args: Vec<String> = command
@@ -567,6 +581,7 @@ mod tests {
                 binary: PathBuf::from("Z:/nao/existe/disruptive-ade.exe"),
                 data_dir: None,
                 stable_after: STABLE_AFTER,
+                vault_bridge: None,
             },
             Arc::new(move |e| {
                 let _ = lock(&tx).send(e);
@@ -602,6 +617,7 @@ mod tests {
                 binary,
                 data_dir: Some(data_dir.clone()),
                 stable_after: STABLE_AFTER,
+                vault_bridge: None,
             },
             Arc::new(move |e| {
                 let _ = lock(&tx).send(e);

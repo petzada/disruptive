@@ -1,14 +1,14 @@
 /**
- * Where the GitHub token comes from, in this order (spec m1/07 §Autenticação, issue 1.7.1):
+ * Where the GitHub token comes from, in this order (spec m2/08, ADR 0003 & ADR 0005):
  *
- * 1. `GH_TOKEN`, then `GITHUB_TOKEN` (environment);
- * 2. `gh auth token` (GitHub CLI);
- * 3. the token pasted by the user, in the OS keyring (`keyring.ts`).
+ * 1. Vault master token, obtained from the desktop native process through a loopback channel that
+ *    never goes through the webview (`vaultBridgeToken`);
+ * 2. `GH_TOKEN`, then `GITHUB_TOKEN` (environment);
+ * 3. `gh auth token` (GitHub CLI);
+ * 4. the token pasted by the user, in the OS keyring (`keyring.ts`).
  *
- * Extension point (M2): the Vault master token (ADR 0005) comes in as one more entry of
- * `GitHubTokenSource` and of the list in `resolveGitHubCredential`.
- *
- * The token is a secret: it never goes into logs, errors, URLs, arguments or files.
+ * The token is a secret: it never goes into logs, errors, URLs, arguments or files. It is passed
+ * only to the git child process or GitHub API requests.
  *
  * `gh` runs with the same precautions as T3 Code (v0.1.15,
  * packages/source-control-github/src/server/GitHubCredentials.ts): no prompt, no debug output and
@@ -69,7 +69,50 @@ export function ghAuthToken(env: Env = process.env): Promise<string | null> {
   });
 }
 
+/** How long the native Vault bridge may take before falling back to local sources. */
+const VAULT_BRIDGE_TIMEOUT_MS = 5000;
+
+export interface VaultBridgeConfig {
+  readonly url: string;
+  readonly token: string;
+}
+
+/**
+ * Queries the desktop native Vault cache over its authenticated loopback bridge (`POST /github-token`).
+ * Returns `null` when unavailable, unconfigured or on any error so callers fall back cleanly.
+ */
+export function vaultBridgeToken(
+  bridge: VaultBridgeConfig,
+  fetchFn: typeof fetch = fetch,
+): () => Promise<string | null> {
+  return async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), VAULT_BRIDGE_TIMEOUT_MS);
+    try {
+      const response = await fetchFn(`${bridge.url}/github-token`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${bridge.token}` },
+        redirect: "error",
+        signal: controller.signal,
+      });
+      if (response.status !== 200) return null;
+      const body = (await response.json()) as unknown;
+      if (!body || typeof body !== "object" || !("token" in body) || typeof body.token !== "string") {
+        return null;
+      }
+      const token = body.token.trim();
+      return token.length > 0 ? token : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
 export interface GitHubTokenSource {
+  /** Vault master token from the desktop native process (highest precedence). */
+  readonly vaultToken?: () => Promise<string | null>;
   readonly env?: Env;
   /** Replaces `gh auth token` (tests). */
   readonly ghToken?: () => Promise<string | null>;
@@ -86,9 +129,13 @@ export interface GitHubCredential {
 const quietly = (read: () => Promise<string | null>) =>
   Effect.promise(() => read().catch(() => null)).pipe(Effect.map((value) => value?.trim() || null));
 
-/** The first source with a token, or `null`. */
+/** The first source with a token, or `null`. Precedence: Vault > GH_TOKEN > gh auth token > keyring. */
 export const findGitHubCredential = (source: GitHubTokenSource = {}): Effect.Effect<GitHubCredential | null> =>
   Effect.gen(function* () {
+    if (source.vaultToken) {
+      const fromVault = yield* quietly(source.vaultToken);
+      if (fromVault) return { token: fromVault, source: "vault" } as const;
+    }
     const env = source.env ?? process.env;
     for (const name of ["GH_TOKEN", "GITHUB_TOKEN"] as const) {
       const value = env[name]?.trim();
@@ -101,7 +148,6 @@ export const findGitHubCredential = (source: GitHubTokenSource = {}): Effect.Eff
       const fromKeyring = yield* quietly(() => keyring.get());
       if (fromKeyring) return { token: fromKeyring, source: "keyring" } as const;
     }
-    // M2: the Vault master token goes here.
     return null;
   });
 

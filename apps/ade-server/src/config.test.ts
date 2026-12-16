@@ -125,7 +125,7 @@ describe("token in the environment", () => {
       const { takeConfig } = await import(${config});
       const { terminalEnv } = await import(${terminal});
       const { spawnSync } = await import("node:child_process");
-      const probe = "process.stdout.write(String(process.env.${TOKEN_ENV}))";
+      const probe = "process.stdout.write(String(process.env.${TOKEN_ENV} ?? process.env.DISRUPTIVE_VAULT_BRIDGE_TOKEN ?? process.env.DISRUPTIVE_VAULT_BRIDGE_URL))";
       const config_ = takeConfig([]);
       const viaNode = spawnSync(process.execPath, ["-e", probe], { encoding: "utf8" }).stdout;
       const viaBun = Bun.spawnSync([process.execPath, "-e", probe], { env: process.env }).stdout.toString();
@@ -134,7 +134,13 @@ describe("token in the environment", () => {
     `;
     const result = spawnSync(process.execPath, ["-e", fixture], {
       encoding: "utf8",
-      env: { ...process.env, [TOKEN_ENV]: TOKEN, NODE_ENV: "production" },
+      env: {
+        ...process.env,
+        [TOKEN_ENV]: TOKEN,
+        DISRUPTIVE_VAULT_BRIDGE_TOKEN: TOKEN,
+        DISRUPTIVE_VAULT_BRIDGE_URL: "http://127.0.0.1:12345",
+        NODE_ENV: "production",
+      },
     });
     expect(JSON.parse(result.stdout)).toEqual({
       read: TOKEN,

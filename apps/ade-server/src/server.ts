@@ -15,6 +15,7 @@ import type { ServerConfig } from "./config.ts";
 import * as DiffService from "./diff/DiffService.ts";
 import * as FilesService from "./files/FilesService.ts";
 import * as GitService from "./git/GitService.ts";
+import { vaultBridgeToken } from "./github/auth.ts";
 import { makeGitHubClient } from "./github/client.ts";
 import * as GitHubAuth from "./github/GitHubAuth.ts";
 import * as GitHubRepos from "./github/GitHubRepos.ts";
@@ -152,7 +153,10 @@ export const layerServices = (options: AppOptions = {}) => {
     ),
     Layer.provideMerge(
       Layer.mergeAll(
-        ProjectService.layer({ ...projects, token: { keyring, ...(projects.token ?? {}) } }),
+        ProjectService.layer({
+          ...projects,
+          token: { keyring, ...(github.token ?? {}), ...(projects.token ?? {}) },
+        }),
         GitHubRepos.layer({ ...github, client, token: { keyring, ...(github.token ?? {}) } }),
         GitHubAuth.layer({ client, keyring, ...(github.token === undefined ? {} : { token: github.token }) }),
         GitHubIssues.layer({ client, token: { keyring, ...(github.token ?? {}) } }),
@@ -211,10 +215,20 @@ const layerLifecycleLog = (config: ServerConfig) =>
 export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
   const logging = layerLogging({
     logDir: config.logDir,
-    secrets: [config.token],
+    secrets: [config.token, ...(config.vaultBridge ? [config.vaultBridge.token] : [])],
     console: !config.production,
     ...(options.now === undefined ? {} : { now: options.now }),
   });
+  const github: GitHubRepos.GitHubReposOptions | undefined =
+    config.vaultBridge === undefined
+      ? options.github
+      : {
+          ...options.github,
+          token: {
+            vaultToken: vaultBridgeToken(config.vaultBridge),
+            ...(options.github?.token ?? {}),
+          },
+        };
   const threads = { worktreesDir: join(config.dataDir, "worktrees"), ...options.threads };
   // A merged PR (PR watch) runs the worktree cleanup of the life cycle, plus any hook of the caller.
   const merged = ThreadLifecycle.onPrMergedHook();
@@ -251,6 +265,7 @@ export const layerApp = (config: ServerConfig, options: AppOptions = {}) => {
     Layer.provideMerge(
       layerServices({
         ...options,
+        ...(github === undefined ? {} : { github }),
         threads,
         prWatch,
         orchestrator: { attachmentsDir: join(config.dataDir, "attachments"), ...options.orchestrator },

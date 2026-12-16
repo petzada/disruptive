@@ -694,7 +694,32 @@ export const vaultGrant = pgTable("vault_grant", {
   ade: boolean("ade").notNull().default(false),
 });
 
+export const vaultAdeUse = pgTable(
+  "vault_ade_use",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    deviceId: uuid("device_id").notNull(),
+    id: uuid("id").notNull(),
+    secretId: uuid("secret_id").notNull(),
+    purpose: text("purpose").notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }).notNull(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "vault_ade_use_pkey", columns: [t.deviceId, t.id] }),
+    foreignKey({
+      name: "vault_ade_use_device_fkey",
+      columns: [t.workspaceId, t.deviceId],
+      foreignColumns: [device.workspaceId, device.id],
+    }).onDelete("cascade"),
+    index("vault_ade_use_workspace_used_idx").on(t.workspaceId, t.usedAt),
+  ],
+);
+
 export const tables = {
+  vaultAdeUse,
   vaultGrant,
   vaultSecret,
   auditLog,
