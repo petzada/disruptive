@@ -4,6 +4,7 @@ import {
   createGate,
   GATE_HEADER,
   GATE_HEADER_VALUE,
+  oauthMetadataReceiver,
   parseTarget,
   rawTargetOf,
   startGate,
@@ -287,6 +288,42 @@ describe("gate: servidor real em 127.0.0.1", () => {
       "Content-Length: 2\r\nConnection: close\r\n\r\n{}";
     expect(statusOf(await rawRequest(withReceiver.port ?? 0, head))).toBe(204);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("gate: documento CIMD dos conectores (#283)", () => {
+  let fetchSpy: ReturnType<typeof spyOn>;
+  const gate = createGate({ receivers: [oauthMetadataReceiver()] });
+  const document = { client_id: `${ORIGIN}/webhooks/oauth/client-metadata.json`, redirect_uris: [] };
+  beforeEach(() => {
+    fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async () =>
+      Response.json(document, { headers: { "set-cookie": "x=1" } })) as unknown as typeof fetch);
+  });
+  afterEach(() => {
+    fetchSpy.mockRestore();
+  });
+
+  test("GET serve o documento do listener, sem repassar cabeçalhos de nenhum dos lados", async () => {
+    const response = await gate(
+      request("/webhooks/oauth/client-metadata.json", { headers: { authorization: "Bearer x", cookie: "y=1" } }),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(document);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(response.headers.get("content-type")).toBe("application/json");
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit & { unix?: string }];
+    expect(url).toBe("http://localhost/webhooks/oauth/client-metadata.json");
+    expect(init.unix).toBe("/run/webhooks/listener.sock");
+    expect(init.headers).toBeUndefined();
+  });
+
+  test("POST, outro arquivo ou corpo não chegam ao listener", async () => {
+    const post = await gate(request("/webhooks/oauth/client-metadata.json", { method: "POST", body: "{}" }));
+    expect(post.status).toBe(405);
+    expect(post.headers.get("allow")).toBe("GET");
+    expect((await gate(request("/webhooks/oauth/outro.json"))).status).toBe(401);
+    expect((await gate(request("/webhooks/oauth"))).status).toBe(404);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 

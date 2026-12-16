@@ -24,6 +24,8 @@ export interface Config {
   egressServerProxy?: string;
   /** Endereço interno do Firecrawl self-host (`FIRECRAWL_URL`). Ausente: Firecrawl indisponível. */
   firecrawlUrl?: string;
+  /** Origem pública (Funnel) do documento CIMD dos conectores (`BOTS_PUBLIC_ORIGIN`). Ausente: porta 8443 do Serve. */
+  publicOrigin?: string;
 }
 
 export class ConfigError extends Error {
@@ -103,9 +105,18 @@ export function loadConfig(env: Env, readFile: (path: string) => string = (p) =>
     throw new ConfigError("FIRECRAWL_URL precisa ser http://host:porta");
   }
 
+  const rawPublic = env.BOTS_PUBLIC_ORIGIN?.trim();
+  let publicOrigin: string | undefined;
+  if (rawPublic) {
+    publicOrigin = parseWebOrigin(rawPublic) ?? undefined;
+    if (publicOrigin === undefined)
+      throw new ConfigError("BOTS_PUBLIC_ORIGIN precisa ser https://host[:porta], sem caminho");
+  }
+
   const rawOrigin = env.BOTS_WEB_ORIGIN?.trim();
   const extras = {
     ...(firecrawlUrl ? { firecrawlUrl } : {}),
+    ...(publicOrigin ? { publicOrigin } : {}),
     ...(egressServerProxy ? { egressServerProxy } : {}),
     ...(machineControlSocket ? { machineControlSocket } : {}),
     ...(vapidPrivateKey ? { vapidPrivateKey } : {}),

@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { CONNECTOR_CIMD_PATH } from "../../../../packages/contracts/src/bots/connectors.ts";
 import { appendAudit, lockAuditChain } from "../audit/chain.ts";
 import type { SqlClient } from "../db/client.ts";
 import { redact } from "../memory/embeddings.ts";
@@ -58,7 +59,16 @@ function limiter() {
   };
 }
 
-export function webhookListener(sql: SqlClient, vault: VaultSocket, clock = () => new Date()) {
+/**
+ * `cimd`: documento CIMD dos conectores MCP (#283), servido em `GET /webhooks/oauth/client-metadata.json`. É público
+ * por definição (o servidor de autorização busca o `client_id`) e não tem dado de workspace nem segredo.
+ */
+export function webhookListener(
+  sql: SqlClient,
+  vault: VaultSocket,
+  clock = () => new Date(),
+  cimd?: Record<string, unknown> | null,
+) {
   const allow = limiter();
   async function receive(request: Request, ip: string) {
     const match = /^\/webhooks\/(github|routines)\/([^/]+)$/.exec(new URL(request.url).pathname);
@@ -147,6 +157,14 @@ export function webhookListener(sql: SqlClient, vault: VaultSocket, clock = () =
     });
   }
   return async (request: Request, ip: string) => {
+    if (new URL(request.url).pathname === CONNECTOR_CIMD_PATH) {
+      if (!cimd || (request.method !== "GET" && request.method !== "HEAD") || request.headers.has("upgrade"))
+        return new Response(null, { status: 404 });
+      if (!allow(`ip:${ip}`, clock())) return new Response(null, { status: 429 });
+      return Response.json(cimd, {
+        headers: { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" },
+      });
+    }
     try {
       return new Response(null, { status: await receive(request, ip) });
     } catch (error) {

@@ -160,6 +160,57 @@ describe("migrações", () => {
     TIMEOUT,
   );
 
+  test(
+    "0019_conectores_mcp é aditiva, guarda só metadados e tolera rollback para a imagem com 0018",
+    async () => {
+      await withClient(undefined, async (client) => {
+        const all = loadMigrations();
+        const previous = all.filter((m) => m.id < "0019");
+        const upTo = all.filter((m) => m.id <= "0019_conectores_mcp");
+        await migrate(client, previous);
+        const [ws] = await client.query<{ id: string }>("INSERT INTO workspace (name) VALUES ('w') RETURNING id");
+        const [project] = await client.query<{ id: string }>(
+          "INSERT INTO project (workspace_id, name) VALUES ($1, 'p') RETURNING id",
+          [ws?.id],
+        );
+        expect(await migrate(client, upTo)).toEqual(["0019_conectores_mcp"]);
+        const insert = (slug: string, url: string, authKind = "none") =>
+          client.query(
+            `INSERT INTO mcp_connector (workspace_id, project_id, name, slug, url, auth_kind)
+             VALUES ($1, $2, 'c', $3, $4, $5) RETURNING id, state, transport, version`,
+            [ws?.id, project?.id, slug, url, authKind],
+          );
+        const [row] = await insert("conector", "https://mcp.exemplo.test/mcp");
+        expect(row).toMatchObject({ state: "pending_auth", transport: "streamable_http", version: 1 });
+        // Slug fora do padrão, URL sem https e slug repetido no projeto são recusados pelo banco.
+        await expect(insert("Conector", "https://mcp.exemplo.test/mcp")).rejects.toThrow();
+        await expect(insert("outro", "http://mcp.exemplo.test/mcp")).rejects.toThrow();
+        await expect(insert("conector", "https://mcp.exemplo.test/mcp")).rejects.toThrow();
+        // Removido libera o slug.
+        await client.query("UPDATE mcp_connector SET removed_at = now() WHERE id = $1", [(row as { id: string }).id]);
+        await insert("conector", "https://mcp.exemplo.test/mcp");
+        // O `state` só como SHA-256 de 32 bytes.
+        await expect(
+          client.query(
+            `INSERT INTO mcp_oauth_flow (workspace_id, connector_id, oauth_client_id, state_hash, verifier_ciphertext,
+               device_id, expires_at) VALUES ($1, $2, $3, '\\x00'::bytea, 'v', $4, now())`,
+            [ws?.id, (row as { id: string }).id, crypto.randomUUID(), crypto.randomUUID()],
+          ),
+        ).rejects.toThrow();
+        // Rollback para a imagem anterior: as tabelas novas são ignoradas.
+        expect(await migrate(client, previous)).toEqual([]);
+        expect(await migrate(client, upTo)).toEqual([]);
+        for (const table of ["mcp_connector", "mcp_oauth_client", "mcp_oauth_flow", "mcp_tool"]) {
+          const [exists] = await client.query<{ exists: boolean }>("SELECT to_regclass($1) IS NOT NULL AS exists", [
+            `public.${table}`,
+          ]);
+          expect(exists?.exists).toBe(true);
+        }
+      });
+    },
+    TIMEOUT,
+  );
+
   test("lista as migrações em ordem, começando pela 0001", () => {
     const migrations = loadMigrations();
     expect(migrations[0]?.id).toBe("0001_schema_inicial");

@@ -14,6 +14,7 @@
 
 import * as Schema from "effect/Schema";
 import { AdeSuggestionCreated } from "./ade-suggestions.ts";
+import { ConnectorChanged, ConnectorToolsChanged } from "./connectors.ts";
 import { DecisionChanged } from "./decisions.ts";
 import { SkillChanged } from "./skills.ts";
 
@@ -84,6 +85,8 @@ export const EventData = {
     messageId: Id,
   }),
   "skill.changed": SkillChanged,
+  "connector.changed": ConnectorChanged,
+  "connector-tools.changed": ConnectorToolsChanged,
 } as const;
 export type EventType = keyof typeof EventData;
 export const EVENT_TYPES = Object.keys(EventData) as EventType[];
@@ -115,6 +118,8 @@ export const EventEnvelope = Schema.Union([
   envelope("project.changed"),
   envelope("handoff.created"),
   envelope("skill.changed"),
+  envelope("connector.changed"),
+  envelope("connector-tools.changed"),
 ]);
 export type EventEnvelope = typeof EventEnvelope.Type;
 
