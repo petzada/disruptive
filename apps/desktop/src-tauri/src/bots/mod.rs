@@ -34,7 +34,10 @@ pub const SERVER_EVENT: &str = "bots-event";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
 const USER_AGENT: &str = "disruptive-desktop";
 /// Resposta maior que isso não é do contrato (listas têm até 100 itens).
-const MAX_RESPONSE_BYTES: usize = 256 * 1024;
+const MAX_RESPONSE_BYTES: usize = rules::MAX_API_RESPONSE_BYTES;
+
+/// Corpo já codificado de um pedido: o tipo e os bytes.
+type Payload = (&'static str, Vec<u8>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -326,27 +329,63 @@ impl BotsLink {
         body: Option<serde_json::Value>,
         idempotency_key: Option<&str>,
     ) -> Result<ApiResponse, BotsError> {
+        self.api_with(method, path, body, None, idempotency_key).await
+    }
+
+    /// Como [`Self::api`], aceitando também o corpo binário (em base64) da única rota que o recebe: a
+    /// importação de skills por zip (#306). Corpo JSON e binário nunca vão juntos, e cada rota tem o seu limite.
+    pub async fn api_with(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<serde_json::Value>,
+        body_base64: Option<&str>,
+        idempotency_key: Option<&str>,
+    ) -> Result<ApiResponse, BotsError> {
         let validated =
             rules::validate_api_request(method, path, idempotency_key).ok_or(ErrorCode::InvalidInput)?;
-        if matches!(validated.method, rules::ApiMethod::Get | rules::ApiMethod::Delete) && body.is_some() {
+        let reads = matches!(validated.method, rules::ApiMethod::Get | rules::ApiMethod::Delete);
+        if reads && (body.is_some() || body_base64.is_some()) {
             return Err(ErrorCode::InvalidInput.into());
         }
+        let payload: Option<Payload> = match (validated.body, body, body_base64) {
+            (rules::BodyKind::Zip, None, Some(encoded)) => {
+                let bytes = rules::decode_base64(encoded, rules::MAX_SKILL_ZIP_BYTES)
+                    .filter(|bytes| !bytes.is_empty())
+                    .ok_or(ErrorCode::InvalidInput)?;
+                Some(("application/zip", bytes))
+            }
+            (rules::BodyKind::Json(limit), body, None) => match body {
+                Some(body) => {
+                    let encoded =
+                        serde_json::to_vec(&body).map_err(|_| BotsError::new(ErrorCode::Protocol))?;
+                    if encoded.len() > limit {
+                        return Err(ErrorCode::InvalidInput.into());
+                    }
+                    Some(("application/json", encoded))
+                }
+                None => None,
+            },
+            _ => return Err(ErrorCode::InvalidInput.into()),
+        };
         let pairing = self.inner.pairing().await?.ok_or(ErrorCode::NotPaired)?;
         let url = rules::build_api_url(&pairing.origin_url()?, &validated);
         let reqwest_method = match validated.method {
             rules::ApiMethod::Get => Method::GET,
             rules::ApiMethod::Post => Method::POST,
+            rules::ApiMethod::Put => Method::PUT,
             rules::ApiMethod::Patch => Method::PATCH,
             rules::ApiMethod::Delete => Method::DELETE,
         };
         let (status, bytes) = self
             .inner
-            .authed_request(
+            .authed_raw(
                 &pairing,
                 reqwest_method,
                 url,
-                body,
+                payload,
                 validated.idempotency_key.as_deref(),
+                validated.max_response_bytes,
             )
             .await?;
         if !status.is_success() {
@@ -501,8 +540,22 @@ impl Inner {
         body: Option<serde_json::Value>,
         idempotency_key: Option<&str>,
     ) -> Result<(StatusCode, Vec<u8>), BotsError> {
+        let payload = json_payload(body)?;
+        self.authed_raw(pairing, method, url, payload, idempotency_key, MAX_RESPONSE_BYTES)
+            .await
+    }
+
+    async fn authed_raw(
+        &self,
+        pairing: &Pairing,
+        method: Method,
+        url: Url,
+        payload: Option<Payload>,
+        idempotency_key: Option<&str>,
+        max_response: usize,
+    ) -> Result<(StatusCode, Vec<u8>), BotsError> {
         let (status, bytes) = self
-            .send(method, url, Some(&pairing.token), body, idempotency_key)
+            .send_raw(method, url, Some(&pairing.token), payload, idempotency_key, max_response)
             .await?;
         if status == StatusCode::UNAUTHORIZED {
             let same =
@@ -522,6 +575,20 @@ impl Inner {
         body: Option<serde_json::Value>,
         idempotency_key: Option<&str>,
     ) -> Result<(StatusCode, Vec<u8>), BotsError> {
+        let payload = json_payload(body)?;
+        self.send_raw(method, url, token, payload, idempotency_key, MAX_RESPONSE_BYTES)
+            .await
+    }
+
+    async fn send_raw(
+        &self,
+        method: Method,
+        url: Url,
+        token: Option<&str>,
+        payload: Option<Payload>,
+        idempotency_key: Option<&str>,
+        max_response: usize,
+    ) -> Result<(StatusCode, Vec<u8>), BotsError> {
         let mut request = self.http.request(method, url);
         if let Some(token) = token {
             let mut value = HeaderValue::from_str(&format!("Bearer {token}"))
@@ -534,34 +601,39 @@ impl Inner {
                 .map_err(|_| BotsError::new(ErrorCode::InvalidInput))?;
             request = request.header("Idempotency-Key", value);
         }
-        if let Some(body) = body {
-            let encoded =
-                serde_json::to_vec(&body).map_err(|_| BotsError::new(ErrorCode::Protocol))?;
-            if encoded.len() > rules::MAX_API_REQUEST_BYTES {
-                return Err(ErrorCode::InvalidInput.into());
-            }
-            request = request
-                .header(CONTENT_TYPE, "application/json")
-                .body(encoded);
+        if let Some((content_type, bytes)) = payload {
+            request = request.header(CONTENT_TYPE, content_type).body(bytes);
         }
         let response = request
             .send()
             .await
             .map_err(|_| BotsError::new(ErrorCode::Network))?;
         let status = response.status();
-        let bytes = read_limited(response).await?;
+        let bytes = read_limited(response, max_response).await?;
         Ok((status, bytes))
     }
 }
 
-async fn read_limited(mut response: reqwest::Response) -> Result<Vec<u8>, BotsError> {
+/// Corpo JSON padrão, até [`rules::MAX_API_REQUEST_BYTES`].
+fn json_payload(body: Option<serde_json::Value>) -> Result<Option<Payload>, BotsError> {
+    let Some(body) = body else {
+        return Ok(None);
+    };
+    let encoded = serde_json::to_vec(&body).map_err(|_| BotsError::new(ErrorCode::Protocol))?;
+    if encoded.len() > rules::MAX_API_REQUEST_BYTES {
+        return Err(ErrorCode::InvalidInput.into());
+    }
+    Ok(Some(("application/json", encoded)))
+}
+
+async fn read_limited(mut response: reqwest::Response, max: usize) -> Result<Vec<u8>, BotsError> {
     let mut bytes = Vec::new();
     while let Some(chunk) = response
         .chunk()
         .await
         .map_err(|_| BotsError::new(ErrorCode::Network))?
     {
-        if bytes.len() + chunk.len() > MAX_RESPONSE_BYTES {
+        if bytes.len() + chunk.len() > max {
             return Err(ErrorCode::Protocol.into());
         }
         bytes.extend_from_slice(&chunk);

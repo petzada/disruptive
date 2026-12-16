@@ -46,17 +46,25 @@ pub async fn bots_connect(link: State<'_, BotsLink>) -> Result<LinkSnapshot, Bot
     link.inner().clone().connect().await
 }
 
-/// Chama uma rota permitida de bots/DMs/execuções sob `/api/v1`, com o token do cofre.
+/// Chama uma rota permitida de bots/DMs/execuções sob `/api/v1`, com o token do cofre. `body_base64`
+/// só vale na importação de skills por zip (#306); as outras rotas recebem JSON em `body`.
 #[tauri::command]
 pub async fn bots_api(
     link: State<'_, BotsLink>,
     method: String,
     path: String,
     body: Option<serde_json::Value>,
+    body_base64: Option<String>,
     idempotency_key: Option<String>,
 ) -> Result<ApiResponse, BotsError> {
     link.inner()
         .clone()
-        .api(&method, &path, body, idempotency_key.as_deref())
+        .api_with(
+            &method,
+            &path,
+            body,
+            body_base64.as_deref(),
+            idempotency_key.as_deref(),
+        )
         .await
 }

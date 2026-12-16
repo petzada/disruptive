@@ -16,14 +16,32 @@ pub const EVENTS_PATH: &str = "/api/v1/events";
 pub const CLOSE_UNAUTHORIZED: u16 = 4401;
 /// Limite de corpo enviado à API de bots (alinha com `MAX_BOT_BODY_BYTES` no servidor).
 pub const MAX_API_REQUEST_BYTES: usize = 256 * 1024;
+/// Resposta maior que isso não é do contrato (listas têm até 100 itens).
+pub const MAX_API_RESPONSE_BYTES: usize = 256 * 1024;
+/// `POST /skills`: um `SKILL.md` de até 1 MB com o escape do JSON (`MAX_CREATE_BODY_BYTES` no servidor).
+pub const MAX_SKILL_CREATE_BYTES: usize = 3 * 1024 * 1024;
+/// `POST /skills/:id/versions`: até 5 MB de arquivos com o escape do JSON (`MAX_VERSION_BODY_BYTES`).
+pub const MAX_SKILL_VERSION_BYTES: usize = 12 * 1024 * 1024;
+/// `POST /skills/import/zip`: o zip, binário, até 10 MB (`SKILL_IMPORT_LIMITS.zipBytes`).
+pub const MAX_SKILL_ZIP_BYTES: usize = 10 * 1024 * 1024;
+/// `GET /skill-versions/:id`: o `SKILL.md` e os arquivos de texto da versão (até 5 MB), com o escape do JSON.
+pub const MAX_SKILL_DETAIL_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
 /// Métodos aceitos pelo transporte estreito `bots_api`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApiMethod {
     Get,
     Post,
+    Put,
     Patch,
     Delete,
+}
+
+/// Corpo que uma rota aceita: JSON até o limite dado ou, só na importação de skills, o zip binário.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BodyKind {
+    Json(usize),
+    Zip,
 }
 
 /// Pedido já validado contra a lista fechada de rotas de bots sob `/api/v1`.
@@ -33,6 +51,10 @@ pub struct ValidatedApiRequest {
     pub path: String,
     pub query: Vec<(String, String)>,
     pub idempotency_key: Option<String>,
+    /// O corpo que a rota aceita (JSON por padrão, até [`MAX_API_REQUEST_BYTES`]).
+    pub body: BodyKind,
+    /// O maior corpo de resposta aceito.
+    pub max_response_bytes: usize,
 }
 
 /// Quem pode ser servidor. Em produção, só HTTPS. Os testes ligam `http://127.0.0.1` para o
@@ -76,6 +98,9 @@ pub struct BotsError {
     pub code: ErrorCode,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retry_after_ms: Option<u64>,
+    /// Motivo de recusa de um pacote de skill (`SkillRejectReason`): só o código, nunca o valor recusado.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 impl BotsError {
@@ -83,8 +108,56 @@ impl BotsError {
         Self {
             code,
             retry_after_ms: None,
+            reason: None,
         }
     }
+}
+
+/// `skill.<motivo>` em minúsculas e `_`, como a lista fechada `SkillRejectReason` do contrato.
+pub fn valid_skill_reason(value: &str) -> bool {
+    value.len() <= 48
+        && value.strip_prefix("skill.").is_some_and(|rest| {
+            !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+        })
+}
+
+/// Base64 padrão (com `=`), estrito: sem espaço, sem alfabeto URL e até `max` bytes decodificados.
+pub fn decode_base64(value: &str, max: usize) -> Option<Vec<u8>> {
+    let bytes = value.as_bytes();
+    if bytes.len() % 4 != 0 || bytes.len() / 4 * 3 > max + 2 {
+        return None;
+    }
+    let sextet = |b: u8| -> Option<u32> {
+        Some(match b {
+            b'A'..=b'Z' => u32::from(b - b'A'),
+            b'a'..=b'z' => u32::from(b - b'a') + 26,
+            b'0'..=b'9' => u32::from(b - b'0') + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        })
+    };
+    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+    let chunks = bytes.len() / 4;
+    for (index, chunk) in bytes.chunks(4).enumerate() {
+        let last = index + 1 == chunks;
+        let pad = chunk.iter().rev().take_while(|b| **b == b'=').count();
+        if pad > 2 || (pad > 0 && !last) {
+            return None;
+        }
+        let mut word = 0u32;
+        for (i, b) in chunk.iter().enumerate() {
+            let value = if i >= 4 - pad { 0 } else { sextet(*b)? };
+            word = (word << 6) | value;
+        }
+        let decoded = [(word >> 16) as u8, (word >> 8) as u8, word as u8];
+        // Bits que sobram antes do `=` precisam ser zero (forma canônica).
+        if (pad == 1 && decoded[2] != 0) || (pad == 2 && decoded[1] != 0) {
+            return None;
+        }
+        out.extend_from_slice(&decoded[..3 - pad]);
+    }
+    (out.len() <= max).then_some(out)
 }
 
 impl From<ErrorCode> for BotsError {
@@ -180,6 +253,7 @@ pub fn validate_api_request(
     let method = match method {
         "GET" => ApiMethod::Get,
         "POST" => ApiMethod::Post,
+        "PUT" => ApiMethod::Put,
         "PATCH" => ApiMethod::Patch,
         "DELETE" => ApiMethod::Delete,
         _ => return None,
@@ -216,6 +290,8 @@ pub fn validate_api_request(
         return None;
     }
 
+    let mut body = BodyKind::Json(MAX_API_REQUEST_BYTES);
+    let mut max_response_bytes = MAX_API_RESPONSE_BYTES;
     let (normalized_path, allowed_query): (String, QueryKind) = match (method, segments.as_slice())
     {
         (ApiMethod::Get, ["usage"]) => ("/usage".to_string(), QueryKind::Usage),
@@ -354,6 +430,45 @@ pub fn validate_api_request(
         (ApiMethod::Post, [kind @ ("proposals" | "memory-proposals" | "drafts"), id, "decision"])
             if valid_uuid(id) && idempotency_key.is_some() =>
             (format!("/{kind}/{}/decision", id.to_ascii_lowercase()), QueryKind::None),
+        // Skills (#306): lista com busca, versões, editor, importação (zip binário ou link do GitHub) e a ligação
+        // aos bots. Toda mutação leva Idempotency-Key; os ids vão normalizados em minúsculas.
+        (ApiMethod::Get, ["skills"]) => ("/skills".to_string(), QueryKind::Skills),
+        (ApiMethod::Post, ["skills"]) if idempotency_key.is_some() => {
+            body = BodyKind::Json(MAX_SKILL_CREATE_BYTES);
+            ("/skills".to_string(), QueryKind::None)
+        }
+        (ApiMethod::Post, ["skills", "import", kind @ ("zip" | "github")]) if idempotency_key.is_some() => {
+            if *kind == "zip" {
+                body = BodyKind::Zip;
+            }
+            (format!("/skills/import/{kind}"), QueryKind::None)
+        }
+        (ApiMethod::Get, ["skills", id]) if valid_uuid(id) =>
+            (format!("/skills/{}", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Patch, ["skills", id]) if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/skills/{}", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Get, ["skills", id, "versions"]) if valid_uuid(id) =>
+            (format!("/skills/{}/versions", id.to_ascii_lowercase()), QueryKind::Pages),
+        (ApiMethod::Post, ["skills", id, "versions"]) if valid_uuid(id) && idempotency_key.is_some() => {
+            body = BodyKind::Json(MAX_SKILL_VERSION_BYTES);
+            (format!("/skills/{}/versions", id.to_ascii_lowercase()), QueryKind::None)
+        }
+        (ApiMethod::Post, ["skills", id, "current"]) if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/skills/{}/current", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Get, ["skill-versions", id]) if valid_uuid(id) => {
+            max_response_bytes = MAX_SKILL_DETAIL_RESPONSE_BYTES;
+            (format!("/skill-versions/{}", id.to_ascii_lowercase()), QueryKind::None)
+        }
+        (ApiMethod::Post, ["skill-versions", id, op @ ("publish" | "discard")])
+            if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/skill-versions/{}/{op}", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Get, ["bots", id, "skills"]) if valid_uuid(id) =>
+            (format!("/bots/{}/skills", id.to_ascii_lowercase()), QueryKind::Pages),
+        (ApiMethod::Put | ApiMethod::Delete, ["bots", id, "skills", skill])
+            if valid_uuid(id) && valid_uuid(skill) && idempotency_key.is_some() => (
+            format!("/bots/{}/skills/{}", id.to_ascii_lowercase(), skill.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
         (ApiMethod::Get, ["approvals"]) => ("/approvals".to_string(), QueryKind::ApprovalsList),
         (ApiMethod::Get, ["approvals", id]) if valid_uuid(id) => (
             format!("/approvals/{}", id.to_ascii_lowercase()),
@@ -367,7 +482,10 @@ pub fn validate_api_request(
     };
 
     if raw_path.len() > 512
-        && !matches!(allowed_query, QueryKind::Usage | QueryKind::Audit | QueryKind::Search)
+        && !matches!(
+            allowed_query,
+            QueryKind::Usage | QueryKind::Audit | QueryKind::Search | QueryKind::Skills
+        )
     {
         return None;
     }
@@ -388,6 +506,8 @@ pub fn validate_api_request(
         path: normalized_path,
         query,
         idempotency_key,
+        body,
+        max_response_bytes,
     })
 }
 
@@ -410,6 +530,10 @@ enum QueryKind {
     GithubIssues,
     /// `GET /search`: `q` obrigatório, `kinds` e `limit` opcionais.
     Search,
+    /// `GET /skills`: `query`, `includeArchived`, `after` e `limit`, todos opcionais.
+    Skills,
+    /// `GET /skills/:id/versions` e `GET /bots/:id/skills`: `after` (cursor opaco) e `limit`.
+    Pages,
 }
 
 /// `owner/name` como o servidor aceita em `project_repo`, devolvido em minúsculas.
@@ -536,6 +660,45 @@ fn search_query(raw: &str) -> Option<Vec<(String, String)>> {
     pairs.iter().any(|(k, _)| k == "q").then_some(pairs)
 }
 
+/// Query de `GET /skills` (#306): `query` no alfabeto seguro da busca (até 120 caracteres, como
+/// `SKILL_LIMITS.queryChars`), `includeArchived`, `after` e `limit`; tudo opcional e nada repetido.
+fn skills_query(raw: &str) -> Option<Vec<(String, String)>> {
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    for part in raw.split('&') {
+        let (key, value) = part.split_once('=')?;
+        if pairs.iter().any(|(k, _)| k == key) {
+            return None;
+        }
+        let value = match key {
+            "query" => search_text(value)?,
+            "includeArchived" if matches!(value, "true" | "false") => value.to_string(),
+            "after" if valid_opaque(value, 1, 256) => value.to_string(),
+            "limit" if valid_limit(value) => value.to_string(),
+            _ => return None,
+        };
+        pairs.push((key.to_string(), value));
+    }
+    Some(pairs)
+}
+
+/// Query das listas paginadas de skills (versões e skills de um bot): `after` e `limit`, sem repetição.
+fn pages_query(raw: &str) -> Option<Vec<(String, String)>> {
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    for part in raw.split('&') {
+        let (key, value) = part.split_once('=')?;
+        let ok = match key {
+            "after" => valid_opaque(value, 1, 256),
+            "limit" => valid_limit(value),
+            _ => false,
+        };
+        if !ok || pairs.iter().any(|(k, _)| k == key) {
+            return None;
+        }
+        pairs.push((key.to_string(), value.to_string()));
+    }
+    Some(pairs)
+}
+
 fn valid_decision_kind(value: &str) -> bool {
     matches!(
         value,
@@ -634,6 +797,12 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
     }
     if matches!(kind, QueryKind::None) {
         return None;
+    }
+    if matches!(kind, QueryKind::Skills) {
+        return skills_query(raw);
+    }
+    if matches!(kind, QueryKind::Pages) {
+        return pages_query(raw);
     }
     let mut pairs = Vec::new();
     let mut seen_after = false;
@@ -783,6 +952,11 @@ pub fn error_from_response(status: u16, body: &[u8]) -> BotsError {
         500..=599 => ErrorCode::Unavailable,
         _ => ErrorCode::Protocol,
     });
+    let reason = error
+        .and_then(|error| error.get("reason"))
+        .and_then(serde_json::Value::as_str)
+        .filter(|reason| valid_skill_reason(reason))
+        .map(str::to_string);
     BotsError {
         code,
         retry_after_ms: if code == ErrorCode::RateLimited {
@@ -790,6 +964,7 @@ pub fn error_from_response(status: u16, body: &[u8]) -> BotsError {
         } else {
             None
         },
+        reason,
     }
 }
 
@@ -918,7 +1093,8 @@ mod tests {
             error_from_response(429, body),
             BotsError {
                 code: ErrorCode::RateLimited,
-                retry_after_ms: Some(3000)
+                retry_after_ms: Some(3000),
+                reason: None,
             }
         );
         let body = br#"{"error":{"code":"unauthenticated","requestId":"r","retryAfterMs":9}}"#;
@@ -1446,5 +1622,160 @@ mod tests {
             build_api_url(&origin, &req).as_str(),
             "https://vps.example.ts.net/api/v1/bots?after=abc&limit=20"
         );
+    }
+
+    #[test]
+    fn skill_routes_are_scoped() {
+        let id = "0B6F1C1E-6C2B-4D1A-9A7E-2F1D3C4B5A69";
+        let lower = id.to_ascii_lowercase();
+        let other = "22222222-2222-4222-8222-222222222222";
+        let idem = "1c7a2d2f-7d3c-4e2b-8b8f-3a2e4d5c6b7a";
+
+        // Leituras: sem Idempotency-Key, ids normalizados e a resposta grande só no detalhe da versão.
+        for (path, normalized) in [
+            ("/skills".to_string(), "/skills".to_string()),
+            (format!("/skills/{id}"), format!("/skills/{lower}")),
+            (format!("/skills/{id}/versions"), format!("/skills/{lower}/versions")),
+            (format!("/skill-versions/{id}"), format!("/skill-versions/{lower}")),
+            (format!("/bots/{id}/skills"), format!("/bots/{lower}/skills")),
+        ] {
+            let req = validate_api_request("GET", &path, None).unwrap_or_else(|| panic!("{path}"));
+            assert_eq!(req.path, normalized);
+            assert_eq!(req.body, BodyKind::Json(MAX_API_REQUEST_BYTES));
+            let big = normalized.starts_with("/skill-versions/");
+            assert_eq!(
+                req.max_response_bytes,
+                if big { MAX_SKILL_DETAIL_RESPONSE_BYTES } else { MAX_API_RESPONSE_BYTES }
+            );
+            assert!(validate_api_request("GET", &path, Some(idem)).is_none());
+        }
+
+        // Mutações: sempre com Idempotency-Key UUID, sem query.
+        for (method, path, body) in [
+            ("POST", "/skills".to_string(), BodyKind::Json(MAX_SKILL_CREATE_BYTES)),
+            ("PATCH", format!("/skills/{id}"), BodyKind::Json(MAX_API_REQUEST_BYTES)),
+            ("POST", format!("/skills/{id}/versions"), BodyKind::Json(MAX_SKILL_VERSION_BYTES)),
+            ("POST", format!("/skills/{id}/current"), BodyKind::Json(MAX_API_REQUEST_BYTES)),
+            ("POST", "/skills/import/zip".to_string(), BodyKind::Zip),
+            ("POST", "/skills/import/github".to_string(), BodyKind::Json(MAX_API_REQUEST_BYTES)),
+            ("POST", format!("/skill-versions/{id}/publish"), BodyKind::Json(MAX_API_REQUEST_BYTES)),
+            ("POST", format!("/skill-versions/{id}/discard"), BodyKind::Json(MAX_API_REQUEST_BYTES)),
+            ("PUT", format!("/bots/{id}/skills/{other}"), BodyKind::Json(MAX_API_REQUEST_BYTES)),
+            ("DELETE", format!("/bots/{id}/skills/{other}"), BodyKind::Json(MAX_API_REQUEST_BYTES)),
+        ] {
+            let req = validate_api_request(method, &path, Some(idem)).unwrap_or_else(|| panic!("{method} {path}"));
+            assert_eq!(req.path, path.replace(id, &lower));
+            assert_eq!(req.body, body, "{method} {path}");
+            assert_eq!(req.idempotency_key.as_deref(), Some(idem));
+            assert!(validate_api_request(method, &path, None).is_none(), "{method} {path}");
+            assert!(validate_api_request(method, &path, Some("bad")).is_none(), "{method} {path}");
+            assert!(validate_api_request(method, &format!("{path}?limit=2"), Some(idem)).is_none());
+        }
+        assert_eq!(
+            validate_api_request("PUT", &format!("/bots/{id}/skills/{other}"), Some(idem))
+                .unwrap()
+                .method,
+            ApiMethod::Put
+        );
+
+        // Busca no alfabeto seguro (o `+` vira espaço), cursores opacos e limites.
+        let list = validate_api_request(
+            "GET",
+            &format!("/skills?query=revis\u{e3}o+de+PR&includeArchived=true&after={}&limit=50", "a".repeat(256)),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            list.query,
+            vec![
+                ("query".to_string(), "revis\u{e3}o de PR".to_string()),
+                ("includeArchived".to_string(), "true".to_string()),
+                ("after".to_string(), "a".repeat(256)),
+                ("limit".to_string(), "50".to_string()),
+            ]
+        );
+        let long = "\u{e7}".repeat(120);
+        assert!(validate_api_request("GET", &format!("/skills?query={long}&limit=50"), None).is_some());
+        assert!(validate_api_request("GET", &format!("/bots/{id}/skills?after=b1_x&limit=100"), None).is_some());
+        assert!(validate_api_request("GET", &format!("/skills/{id}/versions?after=djE6eA"), None).is_some());
+
+        for (method, path, key) in [
+            ("GET", format!("/skills?query={}", "x".repeat(121)), None),
+            ("GET", "/skills?query=".to_string(), None),
+            ("GET", "/skills?query=a%20b".to_string(), None),
+            ("GET", "/skills?query=<script>".to_string(), None),
+            ("GET", "/skills?query=a&query=b".to_string(), None),
+            ("GET", "/skills?includeArchived=yes".to_string(), None),
+            ("GET", format!("/skills?after={}", "a".repeat(257)), None),
+            ("GET", "/skills?after=a!".to_string(), None),
+            ("GET", "/skills?limit=0".to_string(), None),
+            ("GET", "/skills?workspaceId=x".to_string(), None),
+            ("GET", format!("/skills/{id}?x=1"), None),
+            ("GET", format!("/skills/{id}/versions?query=a"), None),
+            ("GET", format!("/skills/{id}/versions?limit=1&limit=2"), None),
+            ("GET", format!("/bots/{id}/skills?includeArchived=true"), None),
+            ("GET", format!("/skill-versions/{id}?x=1"), None),
+            ("GET", "/skills/bad".to_string(), None),
+            ("GET", "/skill-versions/bad".to_string(), None),
+            ("GET", "/bots/bad/skills".to_string(), None),
+            ("GET", "/skills/import/zip".to_string(), None),
+            ("POST", "/skills/import/tar".to_string(), Some(idem)),
+            ("POST", "/skills/import".to_string(), Some(idem)),
+            ("POST", format!("/skills/{id}/archive"), Some(idem)),
+            ("DELETE", format!("/skills/{id}"), Some(idem)),
+            ("PUT", format!("/skills/{id}"), Some(idem)),
+            ("POST", format!("/skill-versions/{id}/delete"), Some(idem)),
+            ("PATCH", format!("/bots/{id}/skills/{other}"), Some(idem)),
+            ("POST", format!("/bots/{id}/skills/{other}"), Some(idem)),
+            ("PUT", format!("/bots/{id}/skills/bad"), Some(idem)),
+            ("PUT", format!("/bots/{id}/skills"), Some(idem)),
+            ("PUT", format!("/bots/{id}"), Some(idem)),
+            ("GET", format!("/bots/{id}/skills/{other}"), None),
+            ("GET", "/skills/../bots".to_string(), None),
+        ] {
+            assert!(validate_api_request(method, &path, key).is_none(), "{method} {path}");
+        }
+    }
+
+    #[test]
+    fn decodes_strict_base64_with_a_limit() {
+        assert_eq!(decode_base64("", 10), Some(Vec::new()));
+        assert_eq!(decode_base64("UEsDBA==", 10), Some(vec![0x50, 0x4b, 0x03, 0x04]));
+        assert_eq!(decode_base64("UEsD", 10), Some(vec![0x50, 0x4b, 0x03]));
+        assert_eq!(decode_base64("UEsDBAU=", 10), Some(vec![0x50, 0x4b, 0x03, 0x04, 0x05]));
+        assert_eq!(decode_base64("+/+/", 10), Some(vec![0xfb, 0xff, 0xbf]));
+        for bad in ["UEsDBA=", "UEsD BA==", "UEsDBA-_", "UE=DBA==", "UEsDBA=a", "UEsDB===", "UEsDBB==", "UEsDBAV="] {
+            assert_eq!(decode_base64(bad, 10), None, "{bad}");
+        }
+        assert_eq!(decode_base64("UEsDBA==", 3), None);
+        assert_eq!(decode_base64("UEsDBA==", 4).map(|v| v.len()), Some(4));
+        assert_eq!(decode_base64(&"A".repeat(4 * 1000), 10), None);
+    }
+
+    #[test]
+    fn keeps_only_the_skill_reject_reason() {
+        let body = br#"{"error":{"code":"invalid_input","requestId":"r","reason":"skill.invalid_name"}}"#;
+        let error = error_from_response(400, body);
+        assert_eq!(error.code, ErrorCode::InvalidInput);
+        assert_eq!(error.reason.as_deref(), Some("skill.invalid_name"));
+        assert_eq!(
+            serde_json::to_string(&error).unwrap(),
+            r#"{"code":"invalid_input","reason":"skill.invalid_name"}"#
+        );
+        let body = br#"{"error":{"code":"unavailable","requestId":"r","reason":"skill.github_unavailable"}}"#;
+        assert_eq!(error_from_response(503, body).reason.as_deref(), Some("skill.github_unavailable"));
+        // Qualquer outra coisa no lugar do motivo (texto, valor recusado, outro prefixo) é descartada.
+        for reason in [
+            r#""Nome inválido: Minha Skill""#,
+            r#""skill.""#,
+            r#""skill.Invalid""#,
+            r#""skill.invalid name""#,
+            r#""bot.invalid_name""#,
+            r#""skill.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa""#,
+            "42",
+        ] {
+            let body = format!(r#"{{"error":{{"code":"invalid_input","reason":{reason}}}}}"#);
+            assert_eq!(error_from_response(400, body.as_bytes()).reason, None, "{reason}");
+        }
     }
 }

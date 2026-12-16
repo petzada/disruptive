@@ -5,6 +5,7 @@ import { BoardPage } from "./bots/BoardPage.tsx";
 import { BotDmPage, DesktopDecisionsPage, EditBotPage, NewBotPage } from "./bots/BotPages.tsx";
 import { ProjectPage } from "./bots/ProjectPage.tsx";
 import { RoutinesPage } from "./bots/RoutinesPage.tsx";
+import { SkillsPage } from "./bots/skills/SkillsPage.tsx";
 import { ToolsHubPage } from "./bots/ToolsHubPage.tsx";
 import { OnboardingRoot } from "./onboarding/OnboardingRoot.tsx";
 import { SettingsPage } from "./settings/SettingsPage.tsx";
@@ -27,6 +28,7 @@ export const Router = createRouter({
     { path: "/thread/:threadId", component: ThreadPage },
     { path: "/tools", component: ToolsHubPage },
     { path: "/routines", component: RoutinesPage },
+    { path: "/skills", component: SkillsPage },
     { path: "/decisions", component: DesktopDecisionsPage },
     // The M2 route of the screen still opens it.
     { path: "/approvals", component: DesktopDecisionsPage },

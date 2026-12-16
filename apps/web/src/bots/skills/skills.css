@@ -1,0 +1,445 @@
+/*
+ * Skills (spec M4-08 [4.8.3]). Sem tela própria no design: linhas de `guide-linhas-bot.html`, vazio de
+ * `guide-vazio.html`, campos de `guide-campo.html`, painel de `guide-painel.html` e o diff de `guide-proposta.html`
+ * (`.dc-diff`). Só tokens. Registro no DESIGN.md.
+ */
+
+.sk-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sk-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.sk-toolbar .sk-search {
+  flex: 1 1 260px;
+}
+
+.sk-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.sk-empty {
+  margin: var(--space-8) auto 0;
+}
+
+.sk-empty .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+/* Lista: uma linha por skill, como as linhas de bot. */
+.sk-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  overflow: hidden;
+}
+
+.sk-list > li + li {
+  border-top: 1px solid var(--color-divider);
+}
+
+.sk-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sk-row:hover {
+  background: var(--color-tint-hover-soft);
+}
+
+.sk-row:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.sk-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h-md);
+  height: var(--control-h-md);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+  color: var(--color-accent-text);
+}
+
+.sk-row-text,
+.sk-bot-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.sk-row-name {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.sk-row-desc {
+  color: var(--color-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.sk-row-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+/* Uma skill */
+.sk-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-4);
+}
+
+.sk-detail > .btn {
+  align-self: flex-start;
+}
+
+.sk-card .card-head {
+  flex-wrap: wrap;
+}
+
+.sk-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.sk-kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-small);
+}
+
+.sk-kv dt {
+  color: var(--color-text-muted);
+}
+
+.sk-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.sk-ref {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+
+.sk-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.sk-pre {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-code-bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  line-height: var(--leading-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: calc(var(--space-12) * 8);
+  overflow: auto;
+}
+
+.sk-pre > pre {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sk-pre:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.sk-files,
+.sk-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-small);
+}
+
+.sk-changes {
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.sk-file {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.sk-file > .ti {
+  color: var(--color-text-muted);
+}
+
+.sk-file-path {
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.sk-file-meta {
+  margin-left: auto;
+  color: var(--color-text-muted);
+}
+
+/* Histórico de versões */
+.sk-versions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sk-version {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+}
+
+.sk-version.is-selected {
+  border-color: var(--color-primary);
+}
+
+.sk-version-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-small);
+}
+
+.sk-version-head .cap {
+  color: var(--color-text-muted);
+}
+
+.sk-version-note {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.sk-compare {
+  margin-top: var(--space-3);
+}
+
+/* Editor */
+.sk-editor-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sk-editor-text textarea {
+  min-height: calc(var(--space-12) * 6);
+}
+
+.sk-checks {
+  font-size: var(--text-small);
+}
+
+.sk-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sk-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.sk-check.is-ok {
+  color: var(--color-success-text);
+}
+
+.sk-check.is-bad {
+  color: var(--color-danger-text);
+}
+
+/* Importar */
+.dialog.sk-import {
+  width: 720px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.sk-import-body,
+.sk-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sk-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-fill-1);
+  text-align: center;
+}
+
+.sk-drop > .ti {
+  font-size: var(--text-title);
+  color: var(--color-text-muted);
+}
+
+.sk-drop.is-over {
+  border-color: var(--color-primary);
+  background: var(--color-tint-hover-soft);
+}
+
+.sk-drop-title {
+  margin: 0;
+  font-weight: var(--weight-medium);
+}
+
+.sk-drop .cap {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.sk-or {
+  margin: 0;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.sk-github {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.sk-github > .field {
+  flex: 1 1 320px;
+}
+
+/* Seção do bot: abaixo do formulário, separada dele (age na hora, sem Salvar). */
+.botform-main > .sk-bot {
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-divider);
+}
+
+.sk-bot > h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sk-bot > .cap {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.sk-bot-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.sk-bot-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.sk-bot-row + .sk-bot-row {
+  border-top: 1px solid var(--color-divider);
+}
+
+.sk-bot-text {
+  flex: 1 1 240px;
+}
+
+.sk-bot-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sk-bot-version select {
+  max-width: 220px;
+}

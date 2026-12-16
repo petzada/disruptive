@@ -2820,6 +2820,10 @@
         "other": "{count} projects"
       }
     },
+    "skills": {
+      "title": "Skills",
+      "description": "What bots know how to do, in versioned SKILL.md files."
+    },
     "usage": {
       "title": "Usage and cost",
       "description": "How much each bot spent, and on which model."
@@ -2831,6 +2835,225 @@
     "audit": {
       "title": "Audit",
       "description": "Everything bots and agents did, with the result."
+    }
+  },
+  "skills": {
+    "title": "Skills",
+    "subtitle": "Working instructions bots read when a task calls for them.",
+    "new": "New skill",
+    "refresh": "Refresh",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "back": "All skills",
+    "edit": "Edit",
+    "archive": "Archive",
+    "unarchive": "Unarchive",
+    "archived": "Archived",
+    "staged": "In preview",
+    "loading": "Loading skills…",
+    "listLabel": "Skills",
+    "keyboardHint": "Arrows, Home and End move between skills; Enter opens.",
+    "simpleHint": "Ids, exact source (repository and SHA) and file types are in Advanced mode.",
+    "versionShort": "v{number}",
+    "versionLong": "Version {number}",
+    "archiveTitle": "Archive the skill {name}?",
+    "archiveBody": "It leaves the list and can't be added to other bots. Bots already using it keep it; versions stay saved.",
+    "unarchiveTitle": "Unarchive the skill {name}?",
+    "unarchiveBody": "It comes back to the list and can be added to bots again.",
+    "archivedDone": "Skill archived.",
+    "unarchivedDone": "Skill unarchived.",
+    "search": {
+      "label": "Search skills",
+      "placeholder": "Name or description",
+      "archived": "Show archived",
+      "clear": "Clear search"
+    },
+    "source": {
+      "editor": "Editor",
+      "zip": "Zip",
+      "github": "GitHub"
+    },
+    "empty": {
+      "title": "No skills yet",
+      "text": "A skill is a SKILL.md with the steps for one kind of task. The bot sees the name and description and reads the rest when it needs it.",
+      "searchTitle": "Nothing found for “{query}”",
+      "searchText": "I searched skill names and descriptions."
+    },
+    "offline": {
+      "title": "Connect the VPS to see skills",
+      "text": "Skills live on the bots VPS. Pair this computer in Settings › Bots and come back here."
+    },
+    "saved": {
+      "created": "Skill created at version 1. Add it to a bot on the bot's screen.",
+      "version": "New version published. Bots that follow the current version already read it.",
+      "imported": "Skill published. Add it to a bot on the bot's screen."
+    },
+    "errors": {
+      "load": "Couldn't load the skills.",
+      "save": "Couldn't save. Try again.",
+      "offline": "The VPS didn't answer. Check the connection and try again.",
+      "changed": "This skill changed elsewhere. I reloaded it; check and try again.",
+      "gone": "This skill no longer exists.",
+      "nameTaken": "There's already an active skill with this name. Change the name or edit the existing skill.",
+      "rejected": "The server refused it: {reason}"
+    },
+    "reason": {
+      "no_frontmatter": "The header between --- lines at the top of the file is missing.",
+      "invalid_frontmatter": "The header between --- needs fields as key: value.",
+      "invalid_name": "The name needs 1 to 64 characters: lowercase letters, digits and hyphens, starting with a letter or digit.",
+      "invalid_description": "The description is required and has up to 1024 characters.",
+      "empty_body": "Write the instructions below the header.",
+      "body_too_long": "The instructions go over 200 thousand characters.",
+      "name_mismatch": "The name can't change in a new version. For another name, create another skill.",
+      "too_many_files": "The package has more than 200 files.",
+      "too_large": "The package goes over 5 MB uncompressed.",
+      "file_too_large": "A file goes over 1 MB.",
+      "invalid_path": "A file path is invalid (absolute, with .. or with characters outside the pattern).",
+      "hidden_path": "The package has a hidden file or folder (like .git or .env).",
+      "duplicate_path": "The package has two files with the same name, differing only by case.",
+      "not_utf8": "A text file isn't UTF-8.",
+      "binary_not_allowed": "The package has a binary that isn't an image or a PDF.",
+      "zip_too_large": "The zip goes over 10 MB.",
+      "invalid_zip": "The file isn't a valid zip.",
+      "symlink": "The zip has a symbolic link.",
+      "compression_ratio": "The zip has an over-compressed file (possible zip bomb).",
+      "no_skill_md": "I couldn't find SKILL.md at the root of the zip or of the linked folder.",
+      "github_invalid_url": "Use a link like https://github.com/owner/repo or …/tree/ref/folder.",
+      "github_not_found": "I couldn't find the repository, ref or folder on GitHub. For a private repository, the GitHub master token must be in the vault.",
+      "github_too_large": "The GitHub folder goes over a skill's limits.",
+      "github_unavailable": "GitHub didn't answer right now. Try again in a few minutes.",
+      "unknown": "The package didn't pass validation."
+    },
+    "detail": {
+      "description": "Description",
+      "source": "Source",
+      "version": "Current version",
+      "noVersion": "None published",
+      "id": "Id",
+      "content": "SKILL.md",
+      "extraFields": "The header has other fields (like allowed-tools). They're kept, but never grant permission: permissions come only from the bot's rules."
+    },
+    "files": {
+      "title": {
+        "one": "{count} file",
+        "other": "{count} files"
+      },
+      "count": {
+        "one": "{count} file",
+        "other": "{count} files"
+      },
+      "script": "Script · never runs",
+      "scriptsNote": "Scripts are kept as text. The bot can read them, but nothing here runs them."
+    },
+    "versions": {
+      "title": "Versions",
+      "current": "Current",
+      "state": {
+        "published": "Published",
+        "staged": "In preview",
+        "discarded": "Discarded"
+      },
+      "showDiff": "Show changes",
+      "hideDiff": "Hide changes",
+      "restore": "Go back to this version",
+      "restoreTitle": "Go back to version {number}?",
+      "restoreBody": "Bots that follow the current version start reading this one. Bots with a pinned version don't change. You can go back again later.",
+      "restoreConfirm": "Go back to this version",
+      "restored": "Done: this is the current version now."
+    },
+    "diff": {
+      "label": "Changes between the current version and version {number}",
+      "legend": "− only in v{from} (current) · + only in v{to}",
+      "added": "Only in the chosen version:",
+      "removed": "Only in the current version:",
+      "unchanged": "Same:",
+      "fileAdded": "New file: {path}",
+      "fileRemoved": "Removed file: {path}",
+      "fileChanged": "Changed file: {path}"
+    },
+    "editor": {
+      "createTitle": "New skill",
+      "editTitle": "New version of {name}",
+      "intro": "Start with the header (name and description between --- lines) and write the instructions in Markdown. The bot only sees the name and description until it needs the rest.",
+      "content": "SKILL.md",
+      "contentHelp": "Plain text. Nothing here runs: it's working instructions, never permission.",
+      "fix": "To save, fix:",
+      "valid": "All good with {name}.",
+      "note": "What changed",
+      "optional": "· optional",
+      "noteHelp": "Shows in the version history. Up to 300 characters.",
+      "carried": {
+        "one": "{count} supporting file goes into the new version.",
+        "other": "{count} supporting files go into the new version."
+      },
+      "dropped": {
+        "one": "{count} binary file (image or PDF) can't go through the editor and stays only in earlier versions.",
+        "other": "{count} binary files (images or PDF) can't go through the editor and stay only in earlier versions."
+      },
+      "conflict": "This skill got another version while you were editing. Your text is still here; saving now creates the next version.",
+      "create": "Create skill",
+      "publish": "Publish version",
+      "cancel": "Cancel",
+      "keys": "Ctrl ↵",
+      "template": "---\nname: my-skill\ndescription: When to use this skill, in one sentence.\n---\n\n# My skill\n\n1. First step.\n2. Second step.\n"
+    },
+    "import": {
+      "open": "Import",
+      "title": "Import skill",
+      "description": "Drop a .zip or paste a GitHub link. Nothing is published until you confirm.",
+      "previewDescription": "Review before publishing. Until then, no bot sees this version.",
+      "dropTitle": "Drop the skill's .zip here",
+      "dropText": "Up to 10 MB, with SKILL.md at the root or in a single folder.",
+      "choose": "Choose .zip file",
+      "or": "or",
+      "githubLabel": "GitHub link",
+      "githubHelp": "Repository or folder: https://github.com/owner/repo/tree/ref/folder. The ref becomes a fixed SHA.",
+      "githubPlaceholder": "https://github.com/owner/repo/tree/main/skills/name",
+      "fetch": "Fetch from GitHub",
+      "reading": "Reading and checking the package…",
+      "rejected": "Package refused: {reason}",
+      "failed": "Couldn't import right now. Try again.",
+      "conflict": "The skill changed since the preview. Discard and import again.",
+      "thirdParty": "Third-party content. Read it before publishing: it becomes the bot's working instructions, but never grants permission.",
+      "name": "Name",
+      "becomes": "Becomes",
+      "newSkill": "A new skill",
+      "newVersion": "Version {number} (current is {from})",
+      "scripts": {
+        "one": "{count} script is kept as text and never runs.",
+        "other": "{count} scripts are kept as text and never run."
+      },
+      "added": "new",
+      "changed": "changed",
+      "unchanged": {
+        "one": "{count} file same as the current version.",
+        "other": "{count} files same as the current version."
+      },
+      "discard": "Discard",
+      "publish": "Publish"
+    },
+    "bot": {
+      "title": "Skills",
+      "globalHelp": "They apply to all of the bot's projects. Turning on or off applies right away, no saving.",
+      "projectsHelp": "They apply to all of the bot's projects ({projects}). Turning on or off applies right away, no saving.",
+      "unlinked": "Add the bot to a project to give it skills.",
+      "offline": "Connect the VPS to see this bot's skills.",
+      "empty": "No skills yet. Create or import them in Tools › Skills.",
+      "listLabel": "This bot's skills",
+      "toggleLabel": "Use the skill {name} in this bot",
+      "versionLabel": "Version of the skill {name}",
+      "removeLabel": "Remove the skill {name} from this bot",
+      "follow": "Follow current",
+      "followNumber": "Follow current (v{number})",
+      "pinTo": "Pin to v{number}",
+      "enabled": "Skill on for this bot.",
+      "disabled": "Skill off for this bot.",
+      "pinned": "Version pinned: the bot stays on it even when another comes out.",
+      "following": "The bot now follows the current version.",
+      "removed": "Skill removed from this bot.",
+      "changed": "This bot's skills changed elsewhere. I reloaded the list.",
+      "archivedConflict": "This skill was archived and can't be turned on.",
+      "gone": "This skill or the bot's project link no longer exists. I reloaded the list."
     }
   }
 }
