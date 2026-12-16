@@ -220,7 +220,7 @@ export function Timeline(props: TimelineProps): JSX.Element {
                   {(marker) => (
                     <Show
                       when={marker().compaction}
-                      fallback={<MarkerLine marker={marker().marker} at={marker().at} />}
+                      fallback={<MarkerLine marker={marker().marker} handoff={marker().handoff} at={marker().at} />}
                     >
                       {(compaction) => <CompactedMarker compaction={compaction()} at={marker().at} />}
                     </Show>

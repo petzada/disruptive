@@ -4,7 +4,7 @@
  */
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { BotFace, Button, Icon, Spinner } from "@disruptive/ui";
-import { useNavigate, useParams } from "@solidjs/router";
+import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import { botPresence, useBotRoster } from "../lib/bots/index.ts";
@@ -105,6 +105,7 @@ export function BotDmPage(): JSX.Element {
   const roster = useBotRoster();
   const botId = createMemo(() => decodeURIComponent(params.botId ?? ""));
   const bot = createMemo(() => roster?.byId(botId()));
+  const [query] = useSearchParams<{ project?: string }>();
   const [retrying, setRetrying] = createSignal(false);
 
   const retry = async () => {
@@ -169,7 +170,7 @@ export function BotDmPage(): JSX.Element {
               </div>
             </Show>
 
-            <DmPage bot={current()} />
+            <DmPage bot={current()} projectId={query.project} />
           </div>
         )}
       </Match>

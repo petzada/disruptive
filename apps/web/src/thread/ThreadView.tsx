@@ -20,10 +20,12 @@ import type { BuiltinCommand, MessageDelivery, Part } from "@disruptive/contract
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Button, Icon, IconButton } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch, useContext } from "solid-js";
 
 import { CiChip } from "../context/CiChip.tsx";
 import { useAde } from "../lib/ade/context.ts";
+import { InboxContext } from "../lib/bots/conversation.ts";
+import { useBotRoster } from "../lib/bots/roster.ts";
 import type { AttachmentApi } from "../lib/composer/attachments.ts";
 import { type Prefs, usePrefs } from "../lib/prefs/context.ts";
 import { type Projects, useProjects } from "../lib/projects/store.ts";
@@ -32,6 +34,7 @@ import { isBusy } from "../lib/thread/state.ts";
 import { createThreadController } from "../lib/thread/store.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { Composer } from "./Composer.tsx";
+import { HandoffDialog, localHandoff } from "./HandoffDialog.tsx";
 import { ModelMenu } from "./ModelMenu.tsx";
 import { PermissionMenu } from "./PermissionMenu.tsx";
 import { QueueList } from "./QueueList.tsx";
@@ -161,6 +164,9 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
   window.addEventListener("keydown", onWindowKeyDown);
   onCleanup(() => window.removeEventListener("keydown", onWindowKeyDown));
 
+  const inbox = useContext(InboxContext);
+  const roster = useBotRoster();
+  const [handoff, setHandoff] = createSignal(false);
   const [modelOpen, setModelOpen] = createSignal(false);
   const [permissionOpen, setPermissionOpen] = createSignal(false);
   const listCommands = () => {
@@ -253,6 +259,14 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
         </Show>
         <CiChip pr={state.thread?.pr} onOpen={() => prefs?.setPanel("right", true)} />
         <span class="head-spacer" />
+        <Button
+          size="sm"
+          icon="robot"
+          disabled={offlineOrNoServer() || state.status !== "ready"}
+          onClick={() => setHandoff(true)}
+        >
+          {i18n.t("thread.handoff.title")}
+        </Button>
         <Show when={waiting().length > 0}>
           <button
             type="button"
@@ -320,7 +334,23 @@ export function ThreadView(props: ThreadViewProps): JSX.Element {
           </TimelineSlotsContext>
         </Match>
       </Switch>
+      <Show when={handoff() && ade.client} keyed>
+        {(client) => (
+          <HandoffDialog
+            local={localHandoff(client, props.threadId)}
+            api={inbox?.api}
+            bots={roster?.state.items ?? []}
+            online={roster?.state.connection === "connected"}
+            onClose={() => setHandoff(false)}
+            onSent={() => {
+              setHandoff(false);
+              void controller.reload().then(() => timeline?.jumpToEnd());
+            }}
+          />
+        )}
+      </Show>
       <Composer
+        onHandoff={() => setHandoff(true)}
         scope={{ threadId: props.threadId }}
         placeholder={placeholder()}
         disabled={ade.client === undefined || offline() || state.status !== "ready"}

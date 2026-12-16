@@ -17,7 +17,11 @@ import {
   type BotGitPermissionsPatch,
   type BotList,
   type BotPatchRequest,
+  type BotProject,
   type BotStatus,
+  type CaseHandoff,
+  type CaseHandoffAccepted,
+  type CaseHandoffCreateRequest,
   type ConversationMessageList,
   type DmOpened,
   decodeBot,
@@ -26,6 +30,10 @@ import {
   decodeBotCreated,
   decodeBotGitPermissions,
   decodeBotList,
+  decodeBotProjectList,
+  decodeCaseHandoff,
+  decodeCaseHandoffAccepted,
+  decodeCaseHandoffCreateRequest,
   decodeConversationMessageList,
   decodeDmOpened,
   decodeMessageAccepted,
@@ -76,6 +84,9 @@ export interface ListBotApprovalsOptions {
 }
 
 export interface BotsApi {
+  readonly projects: () => Promise<BotProject[]>;
+  readonly handoff: (id: string) => Promise<CaseHandoff>;
+  readonly passCase: (body: CaseHandoffCreateRequest) => Promise<CaseHandoffAccepted>;
   readonly messages: (id: string, after?: string) => Promise<ConversationMessageList>;
   readonly send: (id: string, input: MessageCreateRequest) => Promise<MessageAccepted>;
   readonly run: (id: string) => Promise<RunView>;
@@ -193,6 +204,28 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
   };
 
   return {
+    projects: async () => {
+      const projects: BotProject[] = [];
+      let after: string | null = null;
+      do {
+        const path: string = after ? `/projects?after=${encodeURIComponent(after)}` : "/projects";
+        const page = await call({ method: "GET", path }, decodeBotProjectList);
+        projects.push(...page.items);
+        after = page.nextCursor;
+      } while (after);
+      return projects;
+    },
+    handoff: (id) => call({ method: "GET", path: `/handoffs/${encodeURIComponent(id)}` }, decodeCaseHandoff),
+    passCase: (body) =>
+      call(
+        {
+          method: "POST",
+          path: "/handoffs",
+          body: decodeCaseHandoffCreateRequest(body),
+          idempotencyKey: body.clientMessageId,
+        },
+        decodeCaseHandoffAccepted,
+      ),
     messages: (id, after) =>
       call(
         {

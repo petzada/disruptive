@@ -97,7 +97,7 @@ export function createConversation(
       });
     const before = new Map(revisions);
     if (!id) {
-      const dm = await api.openDm(botId);
+      const dm = await api.openDm(botId, initial?.projectId);
       id = dm.conversationId;
       set((d) => {
         d.projectId = dm.projectId;
@@ -373,13 +373,14 @@ export function createInbox(
   const reload = () => {
     if (active) void chats.get(active)?.reload();
   };
-  function open(botId: string) {
-    let chat = chats.get(botId);
+  function open(botId: string, projectId?: string) {
+    const key = projectId ? `${botId}:${projectId}` : botId;
+    let chat = chats.get(key);
     if (!chat) {
-      chat = createConversation(botId, api, online, undefined, keyRequests);
-      chats.set(botId, chat);
+      chat = createConversation(botId, api, online, projectId ? { projectId } : undefined, keyRequests);
+      chats.set(key, chat);
     }
-    active = botId;
+    active = key;
     void chat.reload();
     return chat;
   }
@@ -405,7 +406,7 @@ export function createInbox(
     if (frame.type === "message.created" && frame.data.sessionId) {
       const conversation = frame.data.conversationId;
       const bot = Array.from(chats).find(([, chat]) => chat.conversationId() === conversation)?.[0];
-      if (!bot || bot !== active || !document.hasFocus() || document.hidden) notify(bot);
+      if (!bot || bot !== active || !document.hasFocus() || document.hidden) notify(bot?.split(":")[0]);
     }
     if (frame.type === "key-request.changed") {
       const { id, runId, state } = frame.data;
@@ -417,6 +418,7 @@ export function createInbox(
     for (const chat of chats.values()) chat.apply(frame);
   }
   return {
+    api,
     vault,
     open,
     receive,

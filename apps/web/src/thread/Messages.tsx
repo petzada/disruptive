@@ -8,10 +8,11 @@ import type { Approval } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Avatar, Button, Icon, type IconName, Lightbox, Spinner } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, createUniqueId, For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Match, Show, Switch, useContext } from "solid-js";
 
+import { InboxContext } from "../lib/bots/conversation.ts";
 import { modelLabel, totalTokens } from "../lib/thread/format.ts";
-import type { Block, Compaction, ErrorPart, MarkerKind, TimelineItem } from "../lib/thread/timeline.ts";
+import type { Block, Compaction, ErrorPart, MarkerKind, MarkerPart, TimelineItem } from "../lib/thread/timeline.ts";
 import { AttachmentThumb } from "./AttachmentThumb.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { type ApprovalSlotProps, useTimelineSlots } from "./slots.ts";
@@ -276,13 +277,39 @@ const MARKER_KEY = {
   compacted: "thread.marker.compacted",
   "agent-switched": "thread.marker.agentSwitched",
   "worktree-removed": "thread.marker.worktreeRemoved",
-  "handed-off": "thread.marker.agentSwitched",
+  "handed-off": "thread.marker.handedOff",
 } as const;
 
 /** "Parada por você às 14h21" in gray under the message; the other markers as a gray notice. */
-export function MarkerLine(props: { readonly marker: MarkerKind; readonly at: string }): JSX.Element {
+export function MarkerLine(props: {
+  readonly marker: MarkerKind;
+  readonly at: string;
+  handoff?: MarkerPart | undefined;
+}): JSX.Element {
   const i18n = useI18n();
-  const text = () => i18n.t(MARKER_KEY[props.marker], { time: i18n.format.time(new Date(props.at)) });
+  const inbox = useContext(InboxContext);
+  const [opening, setOpening] = createSignal(false);
+  const [failed, setFailed] = createSignal(false);
+  async function openDm() {
+    const id = props.handoff?.handoffId;
+    if (!id) return;
+    setOpening(true);
+    setFailed(false);
+    try {
+      if (!inbox) throw new Error();
+      const data = await inbox.api.handoff(id);
+      window.location.hash = `/bots/${data.botId}?project=${data.projectId}&dm=${data.conversationId}`;
+    } catch {
+      setFailed(true);
+    } finally {
+      setOpening(false);
+    }
+  }
+  const text = () =>
+    i18n.t(MARKER_KEY[props.marker], {
+      bot: props.handoff?.botName ?? i18n.t("thread.handoff.bot"),
+      time: i18n.format.time(new Date(props.at)),
+    });
   return (
     <Show
       when={props.marker === "interrupted"}
@@ -290,6 +317,14 @@ export function MarkerLine(props: { readonly marker: MarkerKind; readonly at: st
         <div class="notice sys-line">
           <Icon name={MARKER_ICON[props.marker]} />
           <span class="notice-text">{text()}</span>
+          <Show when={props.handoff?.handoffId}>
+            <button type="button" class="marker-link" disabled={opening()} onClick={() => void openDm()}>
+              {i18n.t("thread.handoff.open")}
+            </button>
+            <Show when={failed()}>
+              <span role="alert">{i18n.t("thread.handoff.openError")}</span>
+            </Show>
+          </Show>
         </div>
       }
     >
