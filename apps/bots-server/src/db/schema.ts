@@ -68,7 +68,11 @@ export const project = pgTable(
       .references(() => workspace.id),
     name: text("name").notNull(),
     personal: boolean("personal").notNull().default(false),
+    description: text("description").notNull().default(""),
+    context: text("context").notNull().default(""),
     createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
   },
   (t) => [
     unique("project_workspace_id_id_key").on(t.workspaceId, t.id),
@@ -866,6 +870,37 @@ export const usageEvent = pgTable(
   ],
 );
 
+// 0014 (#243): memória compartilhada de fatos do projeto.
+export const projectMemory = pgTable(
+  "project_memory",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    authorBotId: uuid("author_bot_id"),
+    content: text("content").notNull(),
+    external: boolean("external").notNull().default(false),
+    document: tsvector("document").generatedAlwaysAs(sql`to_tsvector('simple', content)`).notNull(),
+    embedding: vector("embedding", { dimensions: 1024 }),
+    pending: boolean("pending").generatedAlwaysAs(sql`embedding IS NULL`).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "project_memory_project_fkey",
+      columns: [t.workspaceId, t.projectId],
+      foreignColumns: [project.workspaceId, project.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "project_memory_author_bot_fkey",
+      columns: [t.workspaceId, t.authorBotId],
+      foreignColumns: [bot.workspaceId, bot.id],
+    }),
+    index("project_memory_scope_idx").on(t.workspaceId, t.projectId),
+    index("project_memory_document_idx").using("gin", t.document),
+  ],
+);
+
 export const tables = {
   pushSubscription,
   pushDelivery,
@@ -883,6 +918,7 @@ export const tables = {
   workspace,
   member,
   project,
+  projectMemory,
   bot,
   botProject,
   device,
