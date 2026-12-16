@@ -4,7 +4,7 @@
  * Portado e adaptado de `agentes.chat` (`packages/engine/src/tools/run-policy.ts`), aplicando as regras
  * invariantes do disruptive:
  * - Negativa explícita sempre prevalece sobre qualquer regra permissiva.
- * - Merge e deploy ficam sempre desligados.
+ * - Merge e deploy dependem das permissões do bot e de decisão do dono.
  * - Internet fica negada (internet emprestada por tarefa chega apenas no M4).
  * - Conteúdo externo (web, e-mail, WhatsApp) ou marcado como não confiável (`untrusted`) nunca eleva permissão
  *   nem autoriza escritas/envios automáticos.
@@ -63,6 +63,8 @@ export function mergeOrigins(fromDb: CallOrigin, fromContext?: CallOrigin): Call
 export interface BotToolPolicy {
   /** Conjunto de escopos/regras (`memory:read`, `tool:foo`, `deny:bar`, `deny_scope:x`, `deny_class:y`, `*`). */
   readonly grants: ReadonlySet<string>;
+  readonly allowMerge?: boolean;
+  readonly allowDeploy?: boolean;
   /**
    * Destinos já permitidos para envios externos por nome de ferramenta (ex.: `email.send` -> Set(["time@empresa.com"])).
    * Tudo fora deste conjunto exige decisão do dono.
@@ -99,12 +101,18 @@ function isExternalTargetAllowed(
   return allowed.has(target);
 }
 
+// #246 poderá verificar pré-aprovação de rotina por alvo exato após excluir origens externas.
+function gitDecision(toolClass: "merge" | "deploy", origin: CallOrigin): PolicyVerdict {
+  if (isExternalOrigin(origin)) return { action: "deny", toolClass, reason: "external_untrusted" };
+  return { action: "require_decision", toolClass, reason: "sensitive_action" };
+}
+
 /**
  * Avalia a política para uma chamada já validada no catálogo e no escopo de sessão/projeto.
  *
  * Ordem de precedência:
  * 1. Negativa explícita (ferramenta, escopo ou classe) -> `deny` (`explicit_deny`).
- * 2. Classes permanentemente desligadas/negadas (`merge`, `deploy`, `internet`) -> `deny`.
+ * 2. Merge e deploy exigem concessão específica e decisão. Internet continua negada.
  * 3. Conferência de escopo concedido ao bot -> `deny` (`missing_scope`) se não concedido.
  * 4. Conteúdo externo/não confiável (`web`, `email`, `whatsapp` ou `untrusted`) -> nunca eleva permissão:
  *    - bloqueia `scoped_write` e `permission.request` (`external_untrusted`);
@@ -126,9 +134,14 @@ export function evaluateToolPolicy(input: {
     return { action: "deny", toolClass, reason: "explicit_deny" };
   }
 
-  // 2. Merge e deploy desligados; internet negada até o M4.
-  if (toolClass === "merge") return { action: "deny", toolClass, reason: "merge_disabled" };
-  if (toolClass === "deploy") return { action: "deny", toolClass, reason: "deploy_disabled" };
+  // A flag persistida é a concessão específica, mesmo sem escopos genéricos.
+  if (toolClass === "merge" || toolClass === "deploy") {
+    if (toolClass === "merge" && (input.tool.name !== "git.merge_pr" || !input.policy.allowMerge))
+      return { action: "deny", toolClass, reason: "merge_disabled" };
+    if (toolClass === "deploy" && (input.tool.name !== "deploy.trigger" || !input.policy.allowDeploy))
+      return { action: "deny", toolClass, reason: "deploy_disabled" };
+    return gitDecision(toolClass, input.origin);
+  }
   if (toolClass === "internet") return { action: "deny", toolClass, reason: "internet_disabled" };
 
   // 3. Sem concessão de escopo -> negado por padrão (e entrada externa nunca eleva).
