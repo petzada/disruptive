@@ -291,7 +291,7 @@ describe("handoffs ADE -> bot (#238)", () => {
       (await postHandoff(validPayload({ summary: { objective: "ok", done: "a".repeat(8001), remaining: "" } }))).status,
     ).toBe(400);
     // sourceThreadId com caminho de disco
-    expect((await postHandoff(validPayload({ sourceThreadId: "C:\\Users\\Marcio\\repo" }))).status).toBe(400);
+    expect((await postHandoff(validPayload({ sourceThreadId: "C:\\Users\\dev\\repo" }))).status).toBe(400);
     expect((await postHandoff(validPayload({ sourceThreadId: "/home/user/repo" }))).status).toBe(400);
     // repo, branch e commitSha inválidos
     expect((await postHandoff(validPayload({ repo: "https://github.com/a/b" }))).status).toBe(400);
