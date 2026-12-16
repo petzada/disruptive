@@ -15,7 +15,10 @@ export async function activeScope(sql: SqlClient, run: Run) {
   const [row] = await sql.query<GitScope>(
     `SELECT t.workspace_id AS "workspaceId", t.project_id AS "projectId", t.bot_id AS "botId",
       t.run_id AS "runId", t.session_id AS "sessionId", COALESCE(p.updated_at::text,'none') AS revision
-     FROM bot_turn t JOIN bot_session s ON (s.workspace_id,s.id,s.bot_id,s.project_id,s.conversation_id)
+     FROM bot_turn t
+     JOIN bot_project bp ON (bp.workspace_id,bp.bot_id,bp.project_id)=(t.workspace_id,t.bot_id,t.project_id)
+       AND bp.removed_at IS NULL
+     JOIN bot_session s ON (s.workspace_id,s.id,s.bot_id,s.project_id,s.conversation_id)
        = (t.workspace_id,t.session_id,t.bot_id,t.project_id,t.conversation_id)
      LEFT JOIN bot_git_permission p ON (p.workspace_id,p.bot_id)=(t.workspace_id,t.bot_id)
      WHERE t.bot_id=$1 AND t.run_id=$2 AND t.session_id=$3 AND t.state='running'`,

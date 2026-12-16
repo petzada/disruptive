@@ -70,10 +70,10 @@ export async function proxy(deps: GitDeps, req: Request, claims: Claims | null) 
     if (!claims) return await deny(deps, null, 401);
     const reject = (status = 403) => deny(deps, claims, status);
     const scope = await activeScope(deps.sql, claims);
-    // A remoção do vínculo também remove as sessões por cascata.
+    // O desvínculo lógico marca bot_project.removed_at, invalidando activeScope imediatamente.
     if (!scope) {
       const [membership] = await deps.sql.query(
-        "SELECT 1 FROM bot_project WHERE workspace_id=$1 AND project_id=$2 AND bot_id=$3",
+        "SELECT 1 FROM bot_project WHERE workspace_id=$1 AND project_id=$2 AND bot_id=$3 AND removed_at IS NULL",
         [claims.workspaceId, claims.projectId, claims.botId],
       );
       return await reject(membership ? 401 : 403);

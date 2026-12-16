@@ -8,6 +8,7 @@ import { createGitRoutes } from "./git/routes.ts";
 import { createHandoffRoutes } from "./handoffs/routes.ts";
 import { fail } from "./http.ts";
 import { createKeyRequestRoutes, type KeyRequestRoutesDeps } from "./key-requests/routes.ts";
+import { createProjectsRoutes, type ProjectsDeps } from "./projects/routes.ts";
 import { createPushRoutes, type PushRoutesDeps } from "./push/routes.ts";
 import { createUsageRoutes, type UsageRoutesDeps } from "./usage/routes.ts";
 import { createVaultRoutes, type VaultDeps } from "./vault/routes.ts";
@@ -24,6 +25,8 @@ export interface AppDeps {
   devices?: DeviceDeps;
   /** Bots, DMs, mensagens e execuções (#168). */
   bots?: BotsDeps;
+  /** Projetos de bots e memória compartilhada (#243). */
+  projects?: ProjectsDeps;
   /** Aprovações de ferramentas (#175). */
   approvals?: ApprovalRoutesDeps;
   /** Pedidos de chave para `secret.use` (#224). */
@@ -58,6 +61,19 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   if (deps.auth !== undefined) app.route("/api/v1", createAuthRoutes(deps.auth));
   if (deps.devices !== undefined) app.route("/api/v1", createDeviceRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createGitRoutes(deps.devices));
+  if (deps.projects !== undefined) {
+    app.route("/api/v1", createProjectsRoutes(deps.projects));
+  } else if (deps.devices !== undefined) {
+    app.route(
+      "/api/v1",
+      createProjectsRoutes({
+        client: deps.devices.client,
+        webOrigin: deps.devices.webOrigin,
+        hub: deps.devices.hub,
+        ...(deps.bots?.coordinator ? { coordinator: deps.bots.coordinator } : {}),
+      }),
+    );
+  }
   if (deps.bots !== undefined) {
     app.route("/api/v1", createBotsRoutes(deps.bots));
     app.route("/api/v1", createHandoffRoutes(deps.bots));

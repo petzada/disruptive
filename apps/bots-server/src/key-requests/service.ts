@@ -342,6 +342,7 @@ export function createKeyRequestService(opts: KeyRequestServiceOptions): KeyRequ
               AND t.run_id = $4
               AND t.session_id = $5
               AND t.state = 'running'
+              AND bp.removed_at IS NULL
             FOR SHARE`,
           [workspaceId, current.botId, current.projectId, current.runId, current.sessionId],
         );

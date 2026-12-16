@@ -29,6 +29,8 @@ Migração Postgres reservada: **0014** (`0014_projetos_bots.sql`), aditiva e co
   - `context text NOT NULL DEFAULT '' CHECK (char_length(context) <= 32000)` — instruções e contexto compartilhado do projeto, injetados no início da sessão do bot quando executa naquele projeto
   - `updated_at timestamptz NOT NULL DEFAULT now()`
   - `archived_at timestamptz` — arquivamento lógico (o projeto `personal = true` nunca pode ser arquivado: `CHECK (NOT (personal AND archived_at IS NOT NULL))`)
+- **Extensão aditiva em `bot_project`:**
+  - `removed_at timestamptz` — desvínculo lógico que revoga o acesso preservando histórico (conversas, sessões, turnos, feedback e propostas); revincular limpa `removed_at`.
 - **`project_memory`**: memória compartilhada de fatos do projeto (visível a todos os bots vinculados ao projeto, nunca a bots de fora).
   - Nota de compatibilidade com rollback: não alteramos `bot_memory.bot_id NOT NULL` da `0005`; criamos `project_memory` como tabela aditiva própria.
   - `id uuid PRIMARY KEY DEFAULT gen_random_uuid()`
@@ -68,7 +70,7 @@ Resumo das rotas `/api/v1`:
 ## Regras de segurança
 
 1. **Isolamento absoluto entre projetos:** toda consulta de memória, segredos (`vault_grant`), repositórios (`project_repo`), rotinas e tarefas filtra `workspace_id` e `project_id` no servidor a partir do turno verificado (`VerifiedRunScope`), nunca a partir de um `projectId` arbitrário enviado pelo runner.
-2. **Revogação imediata ao remover bot do projeto:** `DELETE /projects/:id/bots/:botId` interrompe turnos ativos daquele bot naquele projeto, invalida credenciais HMAC de git emitidas para `(botId, projectId)` e impede novas leituras do Vault concedidas por `project_id`.
+2. **Revogação imediata ao remover bot do projeto:** `DELETE /projects/:id/bots/:botId` é um desvínculo lógico (`bot_project.removed_at`) que preserva o histórico (DMs, sessões, turnos, feedback e propostas), interrompe turnos ativos daquele bot naquele projeto, invalida credenciais HMAC de git emitidas para `(botId, projectId)` e impede novas leituras do Vault concedidas por `project_id`.
 3. **Proteção do projeto Pessoal:** o servidor recusa arquivar, excluir ou remover o flag `personal` do projeto Pessoal (`403 forbidden`).
 4. **Auditoria:** criação, edição de contexto, arquivamento, entrada/saída de bots e edição de repositórios do projeto são gravados na cadeia de auditoria (`project.*`).
 5. **Segredos no contexto do projeto:** a UI alerta o dono para não colar chaves/senhas em `project.context` e oferece atalho para o Vault (`Ajustes › Chaves`).

@@ -67,8 +67,7 @@ function toSummaryView(summary: CaseHandoffSummary): CaseHandoffSummary {
 }
 
 /**
- * Ponto único de verificação de vínculo ativo em `bot_project`.
- * Quando a PR #260 (projetos) adicionar `bot_project.removed_at`, basta incluir `AND removed_at IS NULL` aqui.
+ * Ponto único de verificação de vínculo ativo em `bot_project` (desvínculo lógico via `removed_at`).
  */
 export async function hasActiveBotProjectLink(
   sql: SqlExecutor,
@@ -77,7 +76,7 @@ export async function hasActiveBotProjectLink(
   projectId: string,
 ): Promise<boolean> {
   const [row] = await sql.query<{ bot_id: string }>(
-    "SELECT bot_id FROM bot_project WHERE workspace_id = $1 AND bot_id = $2 AND project_id = $3",
+    "SELECT bot_id FROM bot_project WHERE workspace_id = $1 AND bot_id = $2 AND project_id = $3 AND removed_at IS NULL",
     [workspaceId, botId, projectId],
   );
   return row !== undefined;

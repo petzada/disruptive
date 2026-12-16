@@ -99,7 +99,7 @@ O cofre fica em Ajustes › Chaves (tela 06). A PWA da M2-10 mostra o aviso do p
 ## Projetos de bots · M3 (M3-04)
 
 - `GET /projects?includeArchived=false` lista `{id, name, description, context, personal, botIds, repos, archivedAt?, updatedAt}` ordenados por nome A→Z com `personal: true` sempre por último. `POST /projects` cria projeto nomeado (201; 409 se nome duplicado). `GET /projects/:id`, `PATCH /projects/:id`, `POST /projects/:id/archive` e `POST /projects/:id/unarchive` (arquivar/renomear Pessoal retorna 403).
-- `POST /projects/:id/bots` (`{botId}`) e `DELETE /projects/:id/bots/:botId` gerenciam vínculo `bot_project`. Remover um bot interrompe turnos ativos no projeto e revoga credenciais de git daquele escopo; um bot sem outro projeto permanece em Pessoal.
+- `POST /projects/:id/bots` (`{botId}`) e `DELETE /projects/:id/bots/:botId` gerenciam vínculo `bot_project`. O `DELETE` faz desvínculo lógico (`removed_at`), preservando o histórico (DMs, sessões, feedback e propostas), interrompe turnos ativos no projeto e revoga acesso (git, Vault, memória e novas sessões); revincular via `POST` limpa `removed_at` e restaura o histórico; um bot sem outro projeto permanece em Pessoal.
 - `GET /projects/:id/memory`, `POST /projects/:id/memory` (`{content}`), `DELETE /projects/:id/memory/:memoryId` gerenciam a memória compartilhada do projeto (`project_memory`), combinada na busca híbrida RRF apenas quando o turno pertence ao mesmo `projectId`.
 
 ## Rotinas e webhooks · M3 (M3-05)
