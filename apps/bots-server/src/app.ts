@@ -3,17 +3,21 @@ import { createSuggestionRoutes } from "./ade-suggestions/routes.ts";
 import { type ApprovalRoutesDeps, createApprovalRoutes } from "./approvals/routes.ts";
 import { type AuditRoutesDeps, createAuditRoutes } from "./audit/routes.ts";
 import { type AuthDeps, type AuthEnv, createAuthRoutes } from "./auth/routes.ts";
+import { createBoardRoutes } from "./board/routes.ts";
 import { type BotsDeps, createBotsRoutes } from "./bots/routes.ts";
 import { createDecisionRoutes } from "./decisions/routes.ts";
 import { createDeviceRoutes, type DeviceDeps } from "./devices/routes.ts";
+import type { GitDeps } from "./git/access.ts";
 import { createGitRoutes } from "./git/routes.ts";
 import { createHandoffRoutes } from "./handoffs/routes.ts";
 import { fail } from "./http.ts";
 import { createKeyRequestRoutes, type KeyRequestRoutesDeps } from "./key-requests/routes.ts";
+import { CredentialStore } from "./machine/credentials.ts";
 import { createProjectsRoutes, type ProjectsDeps } from "./projects/routes.ts";
 import { createPushRoutes, type PushRoutesDeps } from "./push/routes.ts";
 import { createRoutineRoutes } from "./routines/routes.ts";
 import { createUsageRoutes, type UsageRoutesDeps } from "./usage/routes.ts";
+import { vaultResolver } from "./vault/resolve.ts";
 import { createVaultRoutes, type VaultDeps } from "./vault/routes.ts";
 import type { WebAssets } from "./web/assets.ts";
 import { createWebRoutes } from "./web/page.ts";
@@ -30,6 +34,7 @@ export interface AppDeps {
   bots?: BotsDeps;
   /** Projetos de bots e memória compartilhada (#243). */
   projects?: ProjectsDeps;
+  boardGit?: GitDeps;
   /** Aprovações de ferramentas (#175). */
   approvals?: ApprovalRoutesDeps;
   /** Pedidos de chave para `secret.use` (#224). */
@@ -67,6 +72,20 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   if (deps.devices) app.route("/api/v1", createDecisionRoutes(deps.devices, deps.bots?.embeddings));
   if (deps.devices) app.route("/api/v1", createGitRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createSuggestionRoutes(deps.devices));
+  const messages = deps.bots ? createBotsRoutes(deps.bots) : undefined;
+  const projects = deps.projects ?? deps.devices;
+  if (projects) {
+    const git =
+      deps.boardGit ??
+      (deps.vault
+        ? {
+            sql: projects.client,
+            vault: vaultResolver(projects.client, deps.vault.socket, new CredentialStore()),
+            github: fetch,
+          }
+        : undefined);
+    app.route("/api/v1", createBoardRoutes(projects, git, messages));
+  }
   if (deps.projects !== undefined) {
     app.route("/api/v1", createProjectsRoutes(deps.projects));
   } else if (deps.devices !== undefined) {
@@ -81,7 +100,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
     );
   }
   if (deps.bots !== undefined) {
-    app.route("/api/v1", createBotsRoutes(deps.bots));
+    if (messages) app.route("/api/v1", messages);
     app.route("/api/v1", createHandoffRoutes(deps.bots));
   }
   if (deps.approvals !== undefined) app.route("/api/v1", createApprovalRoutes(deps.approvals));
