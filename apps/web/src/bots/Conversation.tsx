@@ -16,6 +16,7 @@ import { AgentMessage, MarkerLine, UserMessage } from "../thread/Messages.tsx";
 import { QueueList } from "../thread/QueueList.tsx";
 import { type TimelineControls, TimelineFrame } from "../thread/Timeline.tsx";
 import { BotApprovalCardView } from "./BotApprovalCard.tsx";
+import { KeyCard } from "./Vault.tsx";
 
 export function DmPage(props: { bot: Bot }): JSX.Element {
   const inbox = useContext(InboxContext);
@@ -75,6 +76,7 @@ function ConversationCard(props: { card: Card }): JSX.Element {
 export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.Element {
   const i18n = useI18n();
   const approvals = useBotApprovals();
+  const inbox = useContext(InboxContext);
   const state = () => props.chat.state;
   const offline = () => !props.chat.online();
   const messages = createMemo(() => new Map(state().messages.map((m) => [m.id, m])));
@@ -266,7 +268,21 @@ export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.E
                               (c.type !== "approval.changed" || approvals?.byId(c.id) === undefined),
                           )}
                         >
-                          {(card) => <ConversationCard card={card} />}
+                          {(card) => (
+                            <Show
+                              when={card.type === "key-request.changed"}
+                              fallback={<ConversationCard card={card} />}
+                            >
+                              <KeyCard
+                                card={card}
+                                vault={inbox?.vault}
+                                bot={props.bot}
+                                projectId={state().projectId}
+                                offline={offline()}
+                                resolved={() => props.chat.resolveKey(card.id)}
+                              />
+                            </Show>
+                          )}
                         </For>
                       </Show>
                     </li>

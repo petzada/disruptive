@@ -8,6 +8,7 @@ import { createInbox, InboxContext } from "./conversation.ts";
 import { type BotsNative, desktopBots } from "./native.ts";
 import { type BotRosterController, BotRosterProvider, createBotRosterController } from "./roster.ts";
 import { BotsContext, type BotsController, createBotsController } from "./store.ts";
+import { createVault } from "./vault.ts";
 
 export {
   type Bot,
@@ -96,12 +97,17 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
   const i18n = useI18n();
   const inbox =
     api &&
-    createInbox(api, online, (botId) => {
-      systemNotify({
-        title: (botId && roster.byId(botId)?.name) || i18n.t("bots.dm.notification"),
-        body: i18n.t("bots.dm.newMessage"),
-      });
-    });
+    createInbox(
+      api,
+      online,
+      (botId) => {
+        systemNotify({
+          title: (botId && roster.byId(botId)?.name) || i18n.t("bots.dm.notification"),
+          body: i18n.t("bots.dm.newMessage"),
+        });
+      },
+      native?.api && createVault(native.api),
+    );
   createEffect(
     () => controller.state.deviceId,
     (device) => {

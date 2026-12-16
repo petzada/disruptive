@@ -6,7 +6,9 @@
 import { useI18n } from "@disruptive/i18n";
 import { Button, Icon, Input } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
-import { createSignal, createUniqueId, Match, onSettled, Show, Switch } from "solid-js";
+import { createSignal, createUniqueId, Match, onSettled, Show, Switch, useContext } from "solid-js";
+import { VaultSection } from "../bots/Vault.tsx";
+import { InboxContext } from "../lib/bots/conversation.ts";
 
 import { clearKeyHint, keyHint, loadKeyHint, saveKeyHint } from "../lib/prefs/keyHints.ts";
 import { browserStore, type KeyValueStore } from "../lib/prefs/storage.ts";
@@ -19,6 +21,7 @@ type KeyState = "checking" | "absent" | "present" | "failed";
 export function KeysSection(props: { readonly storage?: KeyValueStore | undefined }): JSX.Element {
   const i18n = useI18n();
   const settings = useSettings();
+  const inbox = useContext(InboxContext);
   const vault = settings.vault;
   const storage = () => props.storage ?? browserStore();
   const labelId = `set-key-${createUniqueId()}`;
@@ -117,10 +120,7 @@ export function KeysSection(props: { readonly storage?: KeyValueStore | undefine
     <>
       <h1 class="set-title">{i18n.t("settings.keys.title")}</h1>
       <p class="muted set-lead">{i18n.t("settings.keys.intro")}</p>
-      <div class="notice set-notice">
-        <Icon name="info-circle" />
-        <span class="notice-text">{i18n.t("settings.keys.vaultSoon")}</span>
-      </div>
+      <Show when={inbox?.vault}>{(api) => <VaultSection vault={api()} />}</Show>
       <SetSection title={i18n.t("settings.keys.anthropic.section")}>
         <SetRow
           titleId={labelId}
