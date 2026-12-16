@@ -392,7 +392,7 @@ Extensões aditivas sobre o contrato M1, compatíveis com clientes anteriores.
 | pr (M3-03) | `pr.openForReview` | `{repo, prNumber, branch?, botId?, suggestionId?}` → `{thread, projectId, pr}` (localiza projeto por remoto normalizado; erro `RepoNotCloned {repo}` se ausente; faz fetch da PR e abre/reutiliza thread de revisão) |
 | | `pr.getReview` | `{threadId}` → `{pr, files, reviews, threads, checks}` (estado completo da PR para a tela `11-revisar-pr`) |
 | | `pr.submitReview` | `{threadId, event:"APPROVE"|"REQUEST_CHANGES"|"COMMENT", body?, comments?:{path, line, side:"LEFT"|"RIGHT", body}[]}` → `{reviewId, state}` |
-| | `pr.merge` | `{threadId, method:"squash"|"merge"|"rebase", commitTitle?, commitMessage?}` → `{merged:true, sha}` (atualiza `Thread.pr.state = "merged"` e aciona limpeza pós-merge) |
+| | `pr.merge` | `{threadId, expectedHeadSha, method:"squash"|"merge"|"rebase", commitTitle?, commitMessage?}` → `{merged:true, sha}` (exige o SHA exibido na confirmação, recusa divergência e envia o SHA ao GitHub, atualiza `Thread.pr.state = "merged"` e aciona limpeza pós-merge) |
 | search (M3-08) | `search.query` | `{query, kinds?:("projects"|"threads"|"messages"|"files")[], activeProjectId?, limit?}` → `{items:{kind, id, title, subtitle?, snippet?, projectId?, threadId?, path?, updatedAt?}[]}` |
 | settings (M3-08) | `settings.get` / `settings.update` | Adiciona chave opcional `uiMode?: "simple" | "advanced"` (padrão `"simple"`). |
 

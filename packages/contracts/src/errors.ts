@@ -33,6 +33,8 @@ export class NoChanges extends Schema.TaggedError<NoChanges>()("NoChanges", {}) 
 /** The repository has no `origin` remote (nothing to push to, no PR possible). */
 export class NoRemote extends Schema.TaggedError<NoRemote>()("NoRemote", {}) {}
 
+export class RepoNotCloned extends Schema.TaggedError<RepoNotCloned>()("RepoNotCloned", { repo: Schema.String }) {}
+
 /** The remote has commits the branch lacks (non-fast-forward): pull or rebase, then push again. */
 export class PushNonFastForward extends Schema.TaggedError<PushNonFastForward>()("PushNonFastForward", {
   stderr: Schema.String,

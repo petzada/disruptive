@@ -46,6 +46,8 @@ export interface GitHubRequest {
   readonly method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** Path relative to the API root (`/user`) or an absolute URL on the API origin. */
   readonly path: string;
+  /** A write with an uncertain outcome must not be repeated. */
+  readonly retry?: boolean;
   readonly body?: unknown;
   /** Default `application/vnd.github+json`. */
   readonly accept?: string;
@@ -255,7 +257,7 @@ export function makeGitHubClient(options: GitHubClientOptions = {}): GitHubClien
         const result = yield* Effect.promise(() => attempt(url, token, request));
         const retryable =
           result._tag === "NetworkFailure" || (result.response.status >= 500 && result.response.status <= 599);
-        if (retryable && n < retries) {
+        if (request.retry !== false && retryable && n < retries) {
           const delay = backoffMs(n + 1);
           yield* Effect.logWarning("github.request.retry").pipe(
             Effect.annotateLogs({
