@@ -20,6 +20,7 @@ import { makeGitHubClient } from "./github/client.ts";
 import * as GitHubAuth from "./github/GitHubAuth.ts";
 import * as GitHubRepos from "./github/GitHubRepos.ts";
 import { defaultTokenStore, type TokenStore } from "./github/keyring.ts";
+import * as HandoffService from "./handoff/service.ts";
 import { layerRoutes } from "./http.ts";
 import * as GitHubIssues from "./issues/GitHubIssues.ts";
 import { layerLogging } from "./logging.ts";
@@ -82,6 +83,8 @@ export interface AppOptions {
   readonly attachments?: AttachmentStore.AttachmentStoreOptions;
   /** The user's Claude folder of `commands.list`. Defaults in `CommandsService`. */
   readonly commands?: CommandsService.CommandsServiceOptions;
+  /** Git and summary timeout options of `handoff.*`. Defaults in `HandoffService`. */
+  readonly handoff?: HandoffService.HandoffServiceOptions;
 }
 
 /**
@@ -116,18 +119,23 @@ export const layerServices = (options: AppOptions = {}) => {
   });
   // One adapter for the orchestrator (sessions) and `commands.list` (it asks the live sessions).
   const provider = options.provider ?? ClaudeAdapter.layer();
+  const summarizer = options.summarizer ?? ClaudeSummarizer.layer();
   const files = FilesService.layer({
     ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
     ...options.files,
   });
-  return Layer.mergeAll(prWatch, files).pipe(
+  const handoffOptions = options.handoff ?? {};
+  const handoff = HandoffService.layer({
+    ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
+    ...handoffOptions,
+    token: { keyring, ...(github.token ?? {}), ...(handoffOptions.token ?? {}) },
+  }).pipe(Layer.provide(summarizer));
+  return Layer.mergeAll(prWatch, files, handoff).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         WorktreeSetup.layer(options.worktreeSetup).pipe(
           Layer.provideMerge(
-            Orchestrator.layer(options.orchestrator).pipe(
-              Layer.provide(Layer.merge(provider, options.summarizer ?? ClaudeSummarizer.layer())),
-            ),
+            Orchestrator.layer(options.orchestrator).pipe(Layer.provide(Layer.merge(provider, summarizer))),
           ),
         ),
         CommandsService.layer(options.commands).pipe(Layer.provide(provider)),

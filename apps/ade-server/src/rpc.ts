@@ -22,6 +22,7 @@ import { GitService } from "./git/GitService.ts";
 import type { VaultBridgeConfig } from "./github/auth.ts";
 import { GitHubAuth } from "./github/GitHubAuth.ts";
 import { GitHubRepos } from "./github/GitHubRepos.ts";
+import { HandoffService } from "./handoff/service.ts";
 import { GitHubIssues } from "./issues/GitHubIssues.ts";
 import { Orchestrator } from "./orchestration/Orchestrator.ts";
 import { EventStore } from "./persistence/EventStore.ts";
@@ -59,6 +60,7 @@ export const rpcHandlers = (info: ServerInfo, bridge?: VaultBridgeConfig) =>
     const settings = yield* SettingsService;
     const attachments = yield* AttachmentStore;
     const commands = yield* CommandsService;
+    const handoff = yield* HandoffService;
     return yield* AdeRpcGroup.toHandlers({
       "connections.check": ({ provider }) => checkConnection(provider, { bridge }),
       "server.info": () => Effect.succeed(info),
@@ -155,6 +157,10 @@ export const rpcHandlers = (info: ServerInfo, bridge?: VaultBridgeConfig) =>
       "attachment.upload": (input) => attachments.upload(input),
       "attachment.get": (input) => attachments.get(input),
       "commands.list": (input) => commands.list(input),
+      "handoff.prepare": ({ threadId }) => handoff.prepare(threadId),
+      "handoff.pushBranch": (input) => handoff.pushBranch(input),
+      "handoff.readExcerpts": (input) => handoff.readExcerpts(input),
+      "handoff.recordSent": (input) => handoff.recordSent(input),
     });
   });
 
