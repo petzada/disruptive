@@ -2001,7 +2001,18 @@
     "pending": "Approvals are not yet available on this device.",
     "choose": "Choose a bot to start chatting.",
     "back": "Back to bots",
-    "connecting": "Connecting to the VPS…"
+    "connecting": "Connecting to the VPS…",
+    "push": {
+      "enable": "Enable notifications",
+      "disable": "Disable notifications",
+      "active": "Notifications active on this device",
+      "denied": "Notifications are blocked in the browser.",
+      "failed": "Could not update notifications. Try again.",
+      "unavailable": "Notifications are not configured on the server.",
+      "title": "disruptive",
+      "messageBody": "New message from bot.",
+      "approvalBody": "New pending approval."
+    }
   },
   "vpsWeb": {
     "openBots": "Open bots",

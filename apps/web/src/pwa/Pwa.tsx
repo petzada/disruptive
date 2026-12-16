@@ -10,6 +10,7 @@ import { InboxContext } from "../lib/bots/conversation.ts";
 import { DEVICE_LABEL_MAX_LENGTH } from "../lib/bots/input.ts";
 import { BotRosterProvider } from "../lib/bots/roster.ts";
 import { device, forget, pair } from "./device.ts";
+import { createPushController } from "./push.ts";
 import { connect } from "./transport.ts";
 
 export function Pwa() {
@@ -93,6 +94,11 @@ export function Pwa() {
 function Workspace(props: { token: string; revoked: () => void }) {
   const i18n = useI18n();
   const { roster, inbox, approvals: approvalStore, dispose } = connect(props.token, props.revoked);
+  const push = createPushController({
+    token: props.token,
+    online: () => roster.state.connection === "connected",
+    revoked: props.revoked,
+  });
   const [path, setPath] = createSignal(location.pathname);
   const selected = createMemo(() =>
     path().startsWith("/bots/dm/") ? roster.byId(path().slice("/bots/dm/".length)) : undefined,
@@ -132,6 +138,49 @@ function Workspace(props: { token: string; revoked: () => void }) {
                   <span class="count ap-count-warn">{pendingCount()}</span>
                 </Show>
               </button>
+              <Show when={push.state() !== "unsupported"}>
+                <div class="pwa-push">
+                  <Switch>
+                    <Match when={push.state() === "default"}>
+                      <button
+                        type="button"
+                        disabled={push.busy() || state.connection !== "connected"}
+                        onClick={() => void push.enable()}
+                      >
+                        <Icon name="bolt" />
+                        <span>{i18n.t("pwa.push.enable")}</span>
+                      </button>
+                    </Match>
+                    <Match when={push.state() === "enabled"}>
+                      <button
+                        type="button"
+                        disabled={push.busy()}
+                        aria-label={i18n.t("pwa.push.disable")}
+                        onClick={() => void push.disable()}
+                      >
+                        <Icon name="circle-check" />
+                        <span class="ellipsis">
+                          <b>{i18n.t("pwa.push.disable")}</b>
+                          <small>{i18n.t("pwa.push.active")}</small>
+                        </span>
+                      </button>
+                    </Match>
+                    <Match when={push.state() === "denied"}>
+                      <p class="pwa-push-note" role="status">
+                        <Icon name="ban" />
+                        <span>{i18n.t("pwa.push.denied")}</span>
+                      </p>
+                    </Match>
+                  </Switch>
+                  <Show when={push.error()}>
+                    {(key) => (
+                      <p class="pwa-push-error" role="alert">
+                        {i18n.t(key())}
+                      </p>
+                    )}
+                  </Show>
+                </div>
+              </Show>
               <h2>{i18n.t("bots.sidebar.title")}</h2>
               <Show when={state.connection !== "connected"}>
                 <p role="status">

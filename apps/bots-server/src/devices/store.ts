@@ -124,6 +124,7 @@ export async function revokeDevice(
     await tx.query("UPDATE event_ticket SET consumed_at = now() WHERE device_id = $1 AND consumed_at IS NULL", [
       deviceId,
     ]);
+    await tx.query("DELETE FROM push_subscription WHERE workspace_id = $1 AND device_id = $2", [workspaceId, deviceId]);
     const event = await appendEvent(tx, workspaceId, "device.revoked", { deviceId });
     await writeAudit(tx, {
       workspaceId,

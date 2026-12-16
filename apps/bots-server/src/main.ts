@@ -16,6 +16,7 @@ import { claudeStatus } from "./machine/claude.ts";
 import { CredentialStore } from "./machine/credentials.ts";
 import type { MachineLogger } from "./machine/supervisor.ts";
 import { startMaintenance } from "./maintenance.ts";
+import { createPushService } from "./push/service.ts";
 import { startServer } from "./server.ts";
 import { SessionCoordinator } from "./sessions/coordinator.ts";
 import { TurnJudges } from "./sessions/judges/supervisor.ts";
@@ -65,6 +66,15 @@ const machineLog: MachineLogger = (level, msg, fields) => {
 };
 
 const hub = new RealtimeHub();
+const push = createPushService({
+  client,
+  ...(config.vapidPrivateKey !== undefined ? { vapidPrivateKey: config.vapidPrivateKey } : {}),
+  ...(config.vapidSubject !== undefined
+    ? { subject: config.vapidSubject }
+    : config.webOrigin !== undefined
+      ? { subject: config.webOrigin }
+      : {}),
+});
 const vaultSocket = vaultClient();
 const resolver = vaultResolver(client, vaultSocket, new CredentialStore());
 let approvals: ReturnType<typeof createApprovalService>;
@@ -72,7 +82,7 @@ const channel = new MachineChannel({
   log: machineLog,
   decideTool: (call) => approvals.asToolDecider()(call),
 });
-approvals = createApprovalService({ sql: client, hub, channel, log: machineLog });
+approvals = createApprovalService({ sql: client, hub, channel, log: machineLog, push });
 const keyRequests = createKeyRequestService({
   sql: client,
   hub,
@@ -88,7 +98,7 @@ const toolGateway = createToolGateway({
 });
 approvals.attachGateway(toolGateway);
 keyRequests.attachGateway(toolGateway);
-const bridge = new TurnBridge(client, hub);
+const bridge = new TurnBridge(client, hub, push);
 const coordinator = new SessionCoordinator(client, channel, {
   log: machineLog,
   deferRecover: true,
@@ -118,6 +128,7 @@ const app = createApp({
   bots: { client, hub, webOrigin: config.webOrigin, coordinator, judges, bridge, provisioner },
   approvals: { client, approvals, webOrigin: config.webOrigin },
   keyRequests: { client, keyRequests, webOrigin: config.webOrigin },
+  push: { client, push, webOrigin: config.webOrigin },
   ...(web === undefined ? {} : { web }),
 });
 const events = createEventSocket({ client, hub, webOrigin: config.webOrigin });

@@ -18,7 +18,7 @@ import {
   vector,
 } from "drizzle-orm/pg-core";
 
-// Espelho tipado das migrações 0001 a 0008. A migração em SQL é a fonte; um teste confere as colunas.
+// Espelho tipado das migrações 0001 a 0009. A migração em SQL é a fonte; um teste confere as colunas.
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -783,7 +783,54 @@ export const keyRequest = pgTable(
   ],
 );
 
+export const pushSubscription = pgTable(
+  "push_subscription",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    deviceId: uuid("device_id").notNull(),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    state: text("state", { enum: ["active", "revoked", "gone"] })
+      .notNull()
+      .default("active"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("push_subscription_workspace_id_device_id_endpoint_key").on(t.workspaceId, t.deviceId, t.endpoint),
+    foreignKey({
+      name: "push_subscription_workspace_id_device_id_fkey",
+      columns: [t.workspaceId, t.deviceId],
+      foreignColumns: [device.workspaceId, device.id],
+    }).onDelete("cascade"),
+    index("push_subscription_workspace_active_idx").on(t.workspaceId, t.createdAt, t.id).where(sql`state = 'active'`),
+    index("push_subscription_device_idx").on(t.deviceId),
+  ],
+);
+
+export const pushDelivery = pgTable(
+  "push_delivery",
+  {
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    subscriptionId: uuid("subscription_id")
+      .notNull()
+      .references(() => pushSubscription.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "push_delivery_pkey", columns: [t.subscriptionId, t.eventId] }),
+    index("push_delivery_workspace_created_idx").on(t.workspaceId, t.createdAt),
+  ],
+);
+
 export const tables = {
+  pushSubscription,
+  pushDelivery,
   keyRequest,
   vaultAdeUse,
   vaultGrant,

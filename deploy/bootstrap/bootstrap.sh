@@ -66,7 +66,7 @@ bootstrap_main() {
   local BS_VERSION="" BS_SERVER_IMAGE="" BS_RUNNER_IMAGE="" BS_ORIGIN=""
   local BS_DOCKER=0 BS_KEY_PENDING=0 BS_RESULT=0 BS_UID BS_PROBLEM="" BS_PATH_STATE=""
   local BS_VOL_PGDATA="" BS_VOL_NUQ="" BS_PATH_STATE_KEY=""
-  local PG_FILE="$SECRETS_DIR/postgres-password" URL_FILE="$SECRETS_DIR/database-url"
+  local PG_FILE="$SECRETS_DIR/postgres-password" URL_FILE="$SECRETS_DIR/database-url" VAPID_FILE="$SECRETS_DIR/vapid-private-key"
   # Dono esperado das pastas e arquivos de estado: o usuário que roda (root na VPS). Numa árvore de teste
   # (DISRUPTIVE_HOST_ROOT), é o dono da própria árvore, porque os testes simulam o root com um id falso.
   if [ -n "$ROOT" ]; then BS_UID=$(stat -c '%u' -- "$ROOT"); else BS_UID=$(id -u); fi
@@ -158,7 +158,7 @@ bs_state_dirs() {
   printf '%s\n' "$CONF_DIR" "$SECRETS_DIR" "$DEPLOY_DIR" "$DEPLOY_DIR/compose" "$DEPLOY_DIR/ingress" "$DEPLOY_DIR/backup" "$DEPLOY_DIR/update" "$DEPLOY_DIR/vault"
 }
 bs_state_files() {
-  printf '%s\n' "$MASTER_KEY" "$MASTER_CONFIRMED" "$PG_FILE" "$URL_FILE" "$FIRECRAWL_ENV" "$ENV_FILE" \
+  printf '%s\n' "$MASTER_KEY" "$MASTER_CONFIRMED" "$PG_FILE" "$URL_FILE" "$VAPID_FILE" "$FIRECRAWL_ENV" "$ENV_FILE" \
     "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh" "$DEPLOY_DIR/update/update.sh" "$DEPLOY_DIR/update/trigger.py" "$DEPLOY_DIR/vault/host.ts" "$DEPLOY_DIR/vault/bun" "$DEPLOY_DIR/vault/bun.sha256"
 }
 
@@ -216,6 +216,13 @@ bs_gen_firecrawl_env() {
   bs_random_hex 24
   printf '\n'
 }
+# Escalar privado P-256 (32 bytes em hex): primeiro byte em 01..fe garante 0 < d < n sem depender de openssl.
+bs_gen_vapid_key() {
+  local first
+  first=$(bs_random_hex 1)
+  printf '%02x' "$(((16#$first % 254) + 1))"
+  bs_random_hex 31
+}
 
 # Resumo da chave para o marcador da cópia offline: SHA-256 com prefixo de domínio, calculado por pipe.
 # Fica num arquivo 0600 de root e nunca é impresso.
@@ -264,6 +271,12 @@ bs_firecrawl_valid() {
   value=$(cat -- "$FIRECRAWL_ENV")
   [[ $value == FIRECRAWL_INTERNAL_PASSWORD=* ]] && bs_token_valid "${value#FIRECRAWL_INTERNAL_PASSWORD=}"
 }
+bs_vapid_valid() {
+  local value
+  value=$(cat -- "$VAPID_FILE")
+  [ "$(tr -d '\n' <"$VAPID_FILE" | wc -c | tr -d ' ')" = "${#value}" ] || return 1
+  [[ $value =~ ^[0-9a-f]{64}$ || $value =~ ^[A-Za-z0-9_-]{43}$ ]]
+}
 
 # Estado de um volume de dados do projeto: present, absent ou unknown. Sem o Docker instalado, só a pasta de
 # dados do Docker pode indicar um volume. Erro ao listar é "unknown", nunca "absent" (falha fechada).
@@ -288,7 +301,7 @@ bs_read_volumes() {
 # Sinais de que já houve uma instalação. Com qualquer um deles, uma chave ausente não é regerada.
 bs_prior_install_evidence() {
   local found="" path
-  for path in "$MASTER_CONFIRMED" "$PG_FILE" "$URL_FILE" "$FIRECRAWL_ENV" "$ENV_FILE"; do
+  for path in "$MASTER_CONFIRMED" "$PG_FILE" "$URL_FILE" "$VAPID_FILE" "$FIRECRAWL_ENV" "$ENV_FILE"; do
     if [ -e "$path" ] || [ -L "$path" ]; then found="$found, ${path#"$ROOT"}"; fi
   done
   case $BS_VOL_PGDATA in
@@ -596,6 +609,10 @@ bs_compose_secrets() {
     printf '/etc/disruptive/secrets/firecrawl.env está vazio ou fora do formato. Não regravo: restaure do backup.\n' >&2
     return 1
   fi
+  if [ -e "$VAPID_FILE" ] && ! bs_vapid_valid; then
+    printf '/etc/disruptive/secrets/vapid-private-key está vazio ou fora do formato. Não regravo: restaure do backup.\n' >&2
+    return 1
+  fi
   if [ ! -e "$FIRECRAWL_ENV" ] && [ "$BS_VOL_NUQ" != absent ]; then
     printf 'O volume da fila do Firecrawl (%s_firecrawl-nuq) existe, mas a senha interna sumiu. Não gero outra.\n' \
       "$PROJECT" >&2
@@ -625,6 +642,13 @@ bs_compose_secrets() {
     bs_new_file "$FIRECRAWL_ENV" 600 bs_gen_firecrawl_env
     bs_done "gerar a senha interna do Firecrawl"
   fi
+  if [ -e "$VAPID_FILE" ]; then
+    bs_ok "chave privada VAPID mantida"
+  else
+    bs_new_file "$VAPID_FILE" 644 bs_gen_vapid_key
+    bs_done "gerar a chave privada VAPID"
+  fi
+  if [ "$(bs_mode_of "$VAPID_FILE")" != 644 ]; then chmod 644 "$VAPID_FILE"; fi
 }
 
 # O compose roda de /opt/disruptive, não da cópia do repositório: apagar ou mover o clone não derruba nada.
@@ -1032,6 +1056,14 @@ bs_check_state() {
     bs_block "secrets/firecrawl.env está vazio ou fora do formato." "Restaure do backup; não será regravado."
   else
     bs_ok "senha interna do Firecrawl"
+  fi
+
+  if [ ! -e "$VAPID_FILE" ]; then
+    bs_plan "gerar a chave privada VAPID"
+  elif ! bs_vapid_valid; then
+    bs_block "secrets/vapid-private-key está vazio ou fora do formato." "Restaure do backup; não será regravado."
+  else
+    bs_ok "chave privada VAPID"
   fi
 }
 
