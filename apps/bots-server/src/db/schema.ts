@@ -1047,6 +1047,232 @@ export const botSkill = pgTable(
   ],
 );
 
+// 0021 (#289, spec M4-03): WhatsApp. Conta do dono, conversas, mensagens, ligações do dono, níveis por bot e projeto,
+// padrões para conversas novas, fila de envio e códigos de aprovação por texto.
+export const whatsappAccount = pgTable(
+  "whatsapp_account",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    gateway: text("gateway", { enum: ["whatsmiau"] })
+      .notNull()
+      .default("whatsmiau"),
+    instanceId: text("instance_id"),
+    apiSecretId: uuid("api_secret_id").notNull(),
+    instanceSecretId: uuid("instance_secret_id"),
+    webhookSecretId: uuid("webhook_secret_id").notNull(),
+    webhookTokenHash: bytea("webhook_token_hash").notNull(),
+    ownerJid: text("owner_jid"),
+    state: text("state", { enum: ["pending_qr", "connecting", "connected", "logged_out", "error"] })
+      .notNull()
+      .default("pending_qr"),
+    historyImportedAt: timestamp("history_imported_at", { withTimezone: true }),
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("whatsapp_account_workspace_id_id_key").on(t.workspaceId, t.id),
+    unique("whatsapp_account_webhook_token_hash_key").on(t.webhookTokenHash),
+    uniqueIndex("whatsapp_account_one_active_idx").on(t.workspaceId).where(sql`removed_at IS NULL`),
+  ],
+);
+
+export const whatsappChat = pgTable(
+  "whatsapp_chat",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    jid: text("jid").notNull(),
+    kind: text("kind", { enum: ["self", "direct", "group"] }).notNull(),
+    name: text("name").notNull().default(""),
+    ownerOnly: boolean("owner_only").notNull().default(false),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("whatsapp_chat_workspace_id_id_key").on(t.workspaceId, t.id),
+    unique("whatsapp_chat_jid_key").on(t.workspaceId, t.accountId, t.jid),
+    foreignKey({
+      name: "whatsapp_chat_account_fkey",
+      columns: [t.workspaceId, t.accountId],
+      foreignColumns: [whatsappAccount.workspaceId, whatsappAccount.id],
+    }).onDelete("cascade"),
+    index("whatsapp_chat_recent_idx").on(t.workspaceId, t.lastMessageAt.desc().nullsLast(), t.id.desc()),
+  ],
+);
+
+export const whatsappMessage = pgTable(
+  "whatsapp_message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    remoteId: text("remote_id").notNull(),
+    fromMe: boolean("from_me").notNull(),
+    senderJid: text("sender_jid"),
+    senderName: text("sender_name"),
+    kind: text("kind", { enum: ["text", "image", "audio", "video", "document", "sticker", "other"] }).notNull(),
+    text: text("text").notNull().default(""),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("whatsapp_message_remote_key").on(t.workspaceId, t.chatId, t.remoteId),
+    foreignKey({
+      name: "whatsapp_message_chat_fkey",
+      columns: [t.workspaceId, t.chatId],
+      foreignColumns: [whatsappChat.workspaceId, whatsappChat.id],
+    }).onDelete("cascade"),
+    index("whatsapp_message_chat_sent_idx").on(t.workspaceId, t.chatId, t.sentAt.desc(), t.id.desc()),
+  ],
+);
+
+export const whatsappLink = pgTable(
+  "whatsapp_link",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "whatsapp_link_pkey", columns: [t.workspaceId, t.chatId, t.botId] }),
+    foreignKey({
+      name: "whatsapp_link_chat_fkey",
+      columns: [t.workspaceId, t.chatId],
+      foreignColumns: [whatsappChat.workspaceId, whatsappChat.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "whatsapp_link_bot_project_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botProject.workspaceId, botProject.botId, botProject.projectId],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const whatsappScope = pgTable(
+  "whatsapp_scope",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    level: text("level", { enum: ["blocked", "draft", "auto"] }).notNull(),
+    version: integer("version").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "whatsapp_scope_pkey", columns: [t.workspaceId, t.projectId, t.botId, t.chatId] }),
+    foreignKey({
+      name: "whatsapp_scope_bot_project_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botProject.workspaceId, botProject.botId, botProject.projectId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "whatsapp_scope_chat_fkey",
+      columns: [t.workspaceId, t.chatId],
+      foreignColumns: [whatsappChat.workspaceId, whatsappChat.id],
+    }).onDelete("cascade"),
+    uniqueIndex("whatsapp_scope_one_auto_idx").on(t.workspaceId, t.chatId).where(sql`level = 'auto'`),
+    index("whatsapp_scope_bot_idx").on(t.workspaceId, t.projectId, t.botId),
+  ],
+);
+
+export const whatsappDefault = pgTable(
+  "whatsapp_default",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    level: text("level", { enum: ["blocked", "draft"] })
+      .notNull()
+      .default("blocked"),
+    version: integer("version").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "whatsapp_default_pkey", columns: [t.workspaceId, t.projectId, t.botId, t.accountId] }),
+    foreignKey({
+      name: "whatsapp_default_bot_project_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botProject.workspaceId, botProject.botId, botProject.projectId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "whatsapp_default_account_fkey",
+      columns: [t.workspaceId, t.accountId],
+      foreignColumns: [whatsappAccount.workspaceId, whatsappAccount.id],
+    }).onDelete("cascade"),
+    index("whatsapp_default_account_idx").on(t.workspaceId, t.accountId).where(sql`level = 'draft'`),
+  ],
+);
+
+export const whatsappOutbox = pgTable(
+  "whatsapp_outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    runId: uuid("run_id"),
+    callId: text("call_id"),
+    draftId: uuid("draft_id"),
+    text: text("text").notNull(),
+    state: text("state", { enum: ["queued", "sending", "sent", "failed", "cancelled"] })
+      .notNull()
+      .default("queued"),
+    notBefore: timestamp("not_before", { withTimezone: true }).notNull(),
+    remoteId: text("remote_id"),
+    attempts: smallint("attempts").notNull().default(0),
+    errorCode: text("error_code"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "whatsapp_outbox_chat_fkey",
+      columns: [t.workspaceId, t.chatId],
+      foreignColumns: [whatsappChat.workspaceId, whatsappChat.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "whatsapp_outbox_bot_fkey",
+      columns: [t.workspaceId, t.botId],
+      foreignColumns: [bot.workspaceId, bot.id],
+    }).onDelete("cascade"),
+    uniqueIndex("whatsapp_outbox_call_idx").on(t.workspaceId, t.runId, t.callId).where(sql`run_id IS NOT NULL`),
+    uniqueIndex("whatsapp_outbox_draft_idx").on(t.workspaceId, t.draftId).where(sql`draft_id IS NOT NULL`),
+    index("whatsapp_outbox_due_idx").on(t.notBefore, t.id).where(sql`state = 'queued'`),
+  ],
+);
+
+export const whatsappPrompt = pgTable(
+  "whatsapp_prompt",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    approvalId: uuid("approval_id").notNull(),
+    codeHash: bytea("code_hash").notNull(),
+    failedAttempts: smallint("failed_attempts").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "whatsapp_prompt_approval_fkey",
+      columns: [t.workspaceId, t.approvalId],
+      foreignColumns: [toolApproval.workspaceId, toolApproval.id],
+    }).onDelete("cascade"),
+    index("whatsapp_prompt_open_idx").on(t.workspaceId, t.expiresAt).where(sql`used_at IS NULL`),
+  ],
+);
+
 export const tables = {
   pushSubscription,
   pushDelivery,
@@ -1079,6 +1305,14 @@ export const tables = {
   botSession,
   conversation,
   message,
+  whatsappAccount,
+  whatsappChat,
+  whatsappMessage,
+  whatsappLink,
+  whatsappScope,
+  whatsappDefault,
+  whatsappOutbox,
+  whatsappPrompt,
   idempotencyKey,
   skill,
   skillVersion,

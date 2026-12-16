@@ -25,6 +25,7 @@ import { createVaultRoutes, type VaultDeps } from "./vault/routes.ts";
 import type { WebAssets } from "./web/assets.ts";
 import { createWebRoutes } from "./web/page.ts";
 import { createPwaRoutes } from "./web/pwa.ts";
+import { createWhatsAppRoutes } from "./whatsapp/routes.ts";
 
 export interface AppDeps {
   /** Verdadeiro só depois das migrações e com o banco saudável. */
@@ -75,6 +76,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   if (deps.devices) app.route("/api/v1", createDecisionRoutes(deps.devices, deps.bots?.embeddings));
   if (deps.devices) app.route("/api/v1", createGitRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createGrantRoutes(deps.devices));
+  if (deps.devices) app.route("/api/v1", createWhatsAppRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createSuggestionRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createSearchRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createSkillRoutes(deps.devices));
