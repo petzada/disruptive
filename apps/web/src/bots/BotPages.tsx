@@ -66,6 +66,7 @@ export function EditBotPage(): JSX.Element {
         {(current) => (
           <BotForm
             mode="edit"
+            permissionApi={roster?.permissionApi}
             bot={current()}
             existingBots={roster?.state.items ?? []}
             connection={roster?.state.connection ?? "offline"}

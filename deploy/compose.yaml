@@ -54,6 +54,7 @@ services:
     <<: *hardening
     image: "${BOTS_SERVER_IMAGE:-ghcr.io/petzada/disruptive-bots-server:${DISRUPTIVE_VERSION:?defina DISRUPTIVE_VERSION}}"
     environment:
+      MACHINE_CONTROL_SOCKET: /run/machine/control.sock
       HOST: 0.0.0.0
       PORT: "3000"
       # A URL do banco (com a senha) vem de um arquivo montado, nunca do ambiente em claro nem deste arquivo.
@@ -68,6 +69,7 @@ services:
       - database_url
       - vapid_private_key
     volumes:
+      - machine-control:/run/machine
       - logs:/var/log/disruptive
       # Diretório dedicado para acompanhar a recriação do socket pelo systemd.
       - /run/disruptive-vault:/run/disruptive-vault:ro
@@ -247,6 +249,13 @@ networks:
     internal: true
 
 volumes:
+  machine-control:
+    name: "${DISRUPTIVE_SCOPE:-disruptive}-machine-control"
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=1000,gid=1000,mode=0700,size=1m,nosuid,nodev,noexec"
   pgdata:
   logs:
   firecrawl-nuq:

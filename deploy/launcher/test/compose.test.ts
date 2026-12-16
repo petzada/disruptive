@@ -32,6 +32,23 @@ const dockerfile = await Bun.file(join(dir, "Dockerfile")).text();
 const unit = await Bun.file(join(dir, "disruptive-launcher.service")).text();
 const envExample = await Bun.file(join(dir, "launcher.env.example")).text();
 
+test("somente API e máquina compartilham o tmpfs privado de controle", async () => {
+  const api = Bun.YAML.parse(await Bun.file(join(dir, "../compose.yaml")).text()) as Compose;
+  const volume = (file: Compose) => (file as Compose & { volumes: Record<string, unknown> }).volumes["machine-control"];
+  expect(volume(compose)).toEqual(volume(api));
+  expect(volume(api)).toMatchObject({
+    name: `\${DISRUPTIVE_SCOPE:-disruptive}-machine-control`,
+    driver_opts: { type: "tmpfs", o: "uid=1000,gid=1000,mode=0700,size=1m,nosuid,nodev,noexec" },
+  });
+  expect(machine.volumes).toContainEqual({ type: "volume", source: "machine-control", target: "/run/machine" });
+  expect(api.services["bots-server"]?.volumes).toContain("machine-control:/run/machine");
+  for (const [name, service] of Object.entries({ ...api.services, ...compose.services })) {
+    if (["bots-machine", "bots-server"].includes(name))
+      expect(service.environment?.MACHINE_CONTROL_SOCKET).toBe("/run/machine/control.sock");
+    else expect(JSON.stringify(service)).not.toContain("machine-control");
+  }
+});
+
 describe("compose.launcher.yaml", () => {
   test("só a entrada de máquina e o rótulo de escopo do proxy", () => {
     expect(Object.keys(compose.services).sort()).toEqual(["bots-machine", "egress-proxy"]);
@@ -64,7 +81,7 @@ describe("compose.launcher.yaml", () => {
   });
 
   test("só a pasta do socket do launcher, somente leitura, sem as credenciais", () => {
-    expect(machine.volumes).toHaveLength(2);
+    expect(machine.volumes).toHaveLength(3);
     const [mount, state] = machine.volumes ?? [];
     expect(state).toEqual({ type: "volume", source: "machine-state", target: "/var/lib/disruptive-machine" });
     expect(mount).toMatchObject({ type: "bind", target: "/run/disruptive-launcher/api", read_only: true });

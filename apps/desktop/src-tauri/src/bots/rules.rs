@@ -223,6 +223,18 @@ pub fn validate_api_request(
         (ApiMethod::Get, ["audit", "integrity"]) => ("/audit/integrity".to_string(), QueryKind::None),
         (ApiMethod::Get, ["bots"]) => ("/bots".to_string(), QueryKind::BotsList),
         (ApiMethod::Post, ["bots"]) => ("/bots".to_string(), QueryKind::None),
+        (ApiMethod::Get, ["bots", id, "permissions"]) if valid_uuid(id) => (
+            format!("/bots/{}/permissions", id.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        (ApiMethod::Patch, ["bots", id, "permissions"])
+            if valid_uuid(id) && idempotency_key.is_some() =>
+        {
+            (
+                format!("/bots/{}/permissions", id.to_ascii_lowercase()),
+                QueryKind::None,
+            )
+        }
         (ApiMethod::Get | ApiMethod::Patch, ["bots", id]) if valid_uuid(id) => (
             format!("/bots/{}", id.to_ascii_lowercase()),
             QueryKind::None,
@@ -704,6 +716,13 @@ mod tests {
         let idem = "1c7a2d2f-7d3c-4e2b-8b8f-3a2e4d5c6b7a";
 
         // Rotas aceitas
+        let permissions = format!("/bots/{id}/permissions");
+        assert!(validate_api_request("GET", &permissions, None).is_some());
+        assert!(validate_api_request("PATCH", &permissions, Some(idem)).is_some());
+        assert!(validate_api_request("PATCH", &permissions, None).is_none());
+        assert!(validate_api_request("POST", &permissions, Some(idem)).is_none());
+        assert!(validate_api_request("GET", "/bots/bad/permissions", None).is_none());
+        assert!(validate_api_request("GET", &format!("{permissions}?x=1"), None).is_none());
         assert!(validate_api_request("GET", "/bots", None).is_some());
         assert!(validate_api_request("GET", "/bots?after=cursor_1&limit=50", None).is_some());
         assert!(validate_api_request("POST", "/bots", Some(idem)).is_some());

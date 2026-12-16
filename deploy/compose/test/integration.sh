@@ -16,6 +16,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 deploy_dir="$(cd "$here/../.." && pwd)"
 project="dsr-compose-it-$$"
+export DISRUPTIVE_SCOPE="$project"
 outside_net="dsr-compose-it-outside-$$"
 target="dsr-compose-it-target-$$"
 client_image="disruptive-it/stub:it"
@@ -147,6 +148,7 @@ compose up -d --wait --wait-timeout 300 >/dev/null 2>&1 || {
   fail "up após down"
 }
 [[ "$(psql -c 'select embedding::text from it_persist where id = 1')" == "[1,2,3]" ]] || fail "linha não sobreviveu ao reinício"
+compose exec -T bots-server sh -ec 'test "$MACHINE_CONTROL_SOCKET" = /run/machine/control.sock && test "$(stat -c %u:%g:%a /run/machine)" = 1000:1000:700' || fail "diretório de controle sem isolamento"
 starts="$(compose exec -T bots-server sh -c 'grep -c "\"msg\":\"start\"" /var/log/disruptive/server.log')"
 [[ "$starts" -ge 2 ]] || fail "log não persistiu entre reinícios"
 ok "banco e logs persistem entre reinícios"

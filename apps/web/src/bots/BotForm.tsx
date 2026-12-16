@@ -16,6 +16,8 @@ import {
   BOT_NAME_MAX_LENGTH,
   type BotBrain,
   type BotCreateRequest,
+  type BotGitPermissions,
+  type BotGitPermissionsPatch,
   type BotPatchRequest,
 } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
@@ -40,9 +42,11 @@ import {
   type Bot,
   type BotCreated,
   type BotMutationResult,
+  type BotsApi,
   type BotVpsConnectionState,
   botPresence,
   botVolumePath,
+  generateIdempotencyKey,
 } from "../lib/bots/index.ts";
 import {
   BOT_MODEL_OPTIONS,
@@ -59,6 +63,7 @@ import {
 } from "./catalog.ts";
 
 export interface BotFormProps {
+  readonly permissionApi?: Pick<BotsApi, "permissions" | "patchPermissions"> | undefined;
   readonly mode: "create" | "edit";
   readonly bot?: Bot | undefined;
   readonly existingBots: readonly Bot[];
@@ -162,6 +167,29 @@ export function BotForm(props: BotFormProps): JSX.Element {
   const [confirmConflictOpen, setConfirmConflictOpen] = createSignal(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = createSignal(false);
   const [dirty, setDirty] = createSignal(false);
+
+  const permissionKeys = ["gitRead", "gitWrite", "allowMerge", "allowDeploy"] as const;
+  const [permissions, setPermissions] = createSignal<BotGitPermissions>();
+  const [loadFailed, setLoadFailed] = createSignal(false);
+  let original: BotGitPermissions | undefined;
+  async function loadPermissions() {
+    if (!initialBot || !props.permissionApi) return;
+    setLoadFailed(false);
+    try {
+      original = await props.permissionApi.permissions(initialBot.id);
+      setPermissions(original);
+    } catch {
+      setLoadFailed(true);
+    }
+  }
+  void loadPermissions();
+  function changePermission(key: (typeof permissionKeys)[number], checked: boolean) {
+    setPermissions(
+      (current) =>
+        current && { ...current, [key]: checked, ...(key === "gitRead" && !checked ? { gitWrite: false } : {}) },
+    );
+    setDirty(true);
+  }
 
   const templateButtons: Array<HTMLButtonElement | undefined> = [];
   const swatchButtons: Array<HTMLButtonElement | undefined> = [];
@@ -326,6 +354,21 @@ export function BotForm(props: BotFormProps): JSX.Element {
           setFormError(i18n.t("bots.form.saveFailed"));
         }
         return;
+      }
+      const current = permissions();
+      if (original && current && props.permissionApi) {
+        const changes: BotGitPermissionsPatch = Object.fromEntries(
+          permissionKeys.filter((key) => original?.[key] !== current[key]).map((key) => [key, current[key]]),
+        );
+        if (Object.keys(changes).length) {
+          try {
+            original = await props.permissionApi.patchPermissions(initialBot.id, changes, generateIdempotencyKey());
+            setPermissions(original);
+          } catch {
+            setFormError(i18n.t("bots.form.git.saveFailed"));
+            return;
+          }
+        }
       }
       setDirty(false);
       props.onOpenDm?.(result.data.id);
@@ -739,6 +782,42 @@ export function BotForm(props: BotFormProps): JSX.Element {
                 value={volumePath()}
               />
             </section>
+
+            <Show when={props.mode === "edit" && props.permissionApi}>
+              <section class="fsec" aria-labelledby={`git-title-${ids}`}>
+                <h3 id={`git-title-${ids}`}>
+                  <Icon name="shield-check" /> {i18n.t("bots.form.git.title")}
+                </h3>
+                <Show
+                  when={permissions()}
+                  fallback={
+                    <Show when={loadFailed()} fallback={<span role="status">{i18n.t("bots.form.git.loading")}</span>}>
+                      <span role="alert">{i18n.t("bots.form.git.loadFailed")}</span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={submitting()}
+                        onClick={() => void loadPermissions()}
+                      >
+                        {i18n.t("bots.form.git.retry")}
+                      </Button>
+                    </Show>
+                  }
+                >
+                  <For each={permissionKeys}>
+                    {(key) => (
+                      <Checkbox
+                        label={i18n.t(`bots.form.git.${key}`)}
+                        checked={permissions()?.[key] === true}
+                        description={i18n.t(`bots.form.git.${key}Help`)}
+                        disabled={submitting() || (key === "gitWrite" && !permissions()?.gitRead)}
+                        onChange={(checked) => changePermission(key, checked)}
+                      />
+                    )}
+                  </For>
+                </Show>
+              </section>
+            </Show>
 
             <div class="form-foot">
               <span class="cap botform-foot-hint">

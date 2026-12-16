@@ -25,6 +25,7 @@ import type {
 import { splitText } from "@disruptive/contracts/machine";
 
 import { BacklogFullError } from "./connection.ts";
+import type { GitClient } from "./git/client.ts";
 import { type Logger, silentLogger } from "./log.ts";
 import { decideTool, EMPTY_POLICY, type ToolDenial, type ToolPolicy } from "./policy.ts";
 
@@ -34,6 +35,7 @@ export interface SessionChannel {
 }
 
 export interface RunInfo {
+  readonly git?: GitClient;
   readonly runId: string;
   readonly sessionId: string;
   readonly projectId: string;
@@ -87,6 +89,7 @@ interface ActiveRun {
 }
 
 export interface SessionHostOptions {
+  readonly git?: (run: RunInfo) => GitClient;
   readonly drivers?: BrainDrivers;
   readonly policy?: ToolPolicy;
   readonly log?: Logger;
@@ -99,12 +102,14 @@ export class SessionHost {
   private channel: SessionChannel | undefined;
   private readonly active = new Map<string, ActiveRun>();
   private readonly finished = new Set<string>();
+  private readonly git: SessionHostOptions["git"];
   private readonly drivers: BrainDrivers;
   private readonly policy: ToolPolicy;
   private readonly log: Logger;
   private readonly newCallId: () => string;
 
   constructor(opts: SessionHostOptions = {}) {
+    this.git = opts.git;
     this.drivers = opts.drivers ?? {};
     this.policy = opts.policy ?? EMPTY_POLICY;
     this.log = opts.log ?? silentLogger;
@@ -203,7 +208,7 @@ export class SessionHost {
       return;
     }
     const controller = new AbortController();
-    const info: RunInfo = {
+    const context: RunInfo = {
       runId,
       sessionId,
       projectId: payload.projectId,
@@ -213,6 +218,7 @@ export class SessionHost {
       ...(payload.resumeId !== undefined ? { resumeId: payload.resumeId } : {}),
       signal: controller.signal,
     };
+    const info = this.git ? { ...context, git: this.git(context) } : context;
     const run: ActiveRun = {
       info,
       controller,
