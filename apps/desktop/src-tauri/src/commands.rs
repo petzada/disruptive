@@ -3,10 +3,11 @@
 
 use crate::bots::store::reserved_account;
 use crate::vault;
+use crate::vault_cache;
 
-/// O pareamento com a VPS (#160) é só do Rust: o webview não lê, troca nem apaga essa conta.
+/// O pareamento com a VPS (#160) e a chave do cache da ADE (#180) são só do Rust: o webview não lê, troca nem apaga essas contas.
 fn guard(account: &str) -> Result<(), String> {
-    if reserved_account(account) {
+    if reserved_account(account) || vault_cache::crypto::reserved_account(account) {
         return Err("conta reservada".to_string());
     }
     Ok(())
@@ -65,6 +66,7 @@ mod tests {
     fn the_webview_cannot_touch_the_bots_pairing() {
         assert_eq!(guard("bots-device").unwrap_err(), "conta reservada");
         assert_eq!(guard("BOTS-DEVICE").unwrap_err(), "conta reservada");
+        assert!(guard("ADE-VAULT-CACHE-KEY").is_err());
         assert!(guard("anthropic-api-key").is_ok());
         let set = tauri::async_runtime::block_on(vault_set("bots-device".into(), "x".into()));
         assert_eq!(set.unwrap_err(), "conta reservada");

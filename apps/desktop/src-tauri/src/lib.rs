@@ -14,6 +14,7 @@ mod tray;
 mod updater;
 mod updater_private;
 pub mod vault;
+pub mod vault_cache;
 
 use std::sync::Arc;
 
@@ -81,6 +82,9 @@ pub fn run() -> i32 {
             bots::commands::bots_unpair,
             bots::commands::bots_connect,
             bots::commands::bots_api,
+            vault_cache::commands::ade_vault_status,
+            vault_cache::commands::ade_vault_sync,
+            vault_cache::commands::ade_vault_clear,
             updater::updater_enabled,
             updater_private::updater_private,
             updater_private::updater_check,
@@ -107,8 +111,15 @@ pub fn run() -> i32 {
             tray::setup(app)?;
             updater::setup(app.handle());
             deep_link::setup(app.handle(), !smoke && !smoke_sidecar);
-            app.manage(bots_link(app.handle()));
-            let sidecar = start_sidecar(app.handle(), smoke_sidecar);
+            let vault_cache = vault_cache::VaultCache::new_default();
+            app.manage(vault_cache.clone());
+            let vault_bridge = vault_cache::bridge::VaultBridge::start(vault_cache.clone()).ok();
+            let bridge_info = vault_bridge.as_ref().map(|b| b.info());
+            if let Some(bridge) = vault_bridge {
+                app.manage(bridge);
+            }
+            app.manage(bots_link(app.handle(), vault_cache));
+            let sidecar = start_sidecar(app.handle(), smoke_sidecar, bridge_info);
             app.manage(sidecar.clone());
             if smoke {
                 smoke::start_watchdog(app.handle().clone());
@@ -125,6 +136,9 @@ pub fn run() -> i32 {
     // instalador da atualização (que encerra o sidecar antes, em `updater_private`).
     let code = app.run_return(|app, event| {
         if let RunEvent::Exit = event {
+            if let Some(bridge) = app.try_state::<vault_cache::bridge::VaultBridge>() {
+                bridge.shutdown();
+            }
             if let Some(sidecar) = app.try_state::<Sidecar>() {
                 sidecar.shutdown();
             }
@@ -142,13 +156,25 @@ fn smoke_data_dir() -> std::path::PathBuf {
 }
 
 /// Conexão com a VPS (#160). Os eventos vão só para a janela principal; o token nunca vai.
-fn bots_link(app: &tauri::AppHandle) -> bots::BotsLink {
+/// Ao revogar ou desparear, limpa imediatamente o cache nativo do Vault (#180).
+fn bots_link(app: &tauri::AppHandle, vault_cache: vault_cache::VaultCache) -> bots::BotsLink {
     let handle = app.clone();
     bots::BotsLink::new(
         Arc::new(bots::store::VaultStore),
         Arc::new(move |outbound| {
             let _ = match outbound {
                 bots::Outbound::Link(link) => {
+                    if matches!(
+                        link.state,
+                        bots::LinkState::Unpaired | bots::LinkState::Revoked
+                    ) {
+                        vault_cache.clear_in_background();
+                    } else if matches!(link.state, bots::LinkState::Online) {
+                        let cache = vault_cache.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let _ = cache.sync_uses().await;
+                        });
+                    }
                     handle.emit_to(main_window::LABEL, bots::LINK_EVENT, link)
                 }
                 bots::Outbound::Event(frame) => {
@@ -159,11 +185,16 @@ fn bots_link(app: &tauri::AppHandle) -> bots::BotsLink {
     )
 }
 
-fn start_sidecar(app: &tauri::AppHandle, smoke_sidecar: bool) -> Sidecar {
+fn start_sidecar(
+    app: &tauri::AppHandle,
+    smoke_sidecar: bool,
+    vault_bridge: Option<vault_cache::bridge::VaultBridgeInfo>,
+) -> Sidecar {
     let mut options = sidecar::Options::beside_current_exe();
     if smoke_sidecar {
         options.data_dir = Some(smoke_data_dir());
     }
+    options.vault_bridge = vault_bridge;
     let handle = app.clone();
     Sidecar::start(
         options,

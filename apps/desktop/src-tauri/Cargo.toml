@@ -29,6 +29,9 @@ tauri-plugin-updater = "2"
 # versões e o mesmo TLS (rustls com ring) do `tauri-plugin-updater`, para não trazer outra pilha.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy", "json"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+ring = "0.17"
+zeroize = "1"
+time = { version = "0.3", features = ["parsing", "formatting"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 keyring-core = "1.1"
