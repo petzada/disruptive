@@ -99,8 +99,11 @@ const server = startServer({ app, events, port: config.port, hostname: config.ho
 log("info", "bots-server ouvindo", { port: config.port });
 if (config.webOrigin === undefined) log("warn", "BOTS_WEB_ORIGIN ausente: login web desativado");
 
+let stopApprovalSweep: (() => void) | undefined;
+
 async function shutdown(signal: string): Promise<never> {
   log("info", "encerrando", { signal });
+  stopApprovalSweep?.();
   judges.dispose();
   bridge.dispose();
   await server.stop();
@@ -117,6 +120,7 @@ for (let attempt = 1; ; attempt++) {
     log("info", "migrações em dia", { applied: applied.length, latest });
     await coordinator.recover();
     await approvals.recover();
+    stopApprovalSweep = approvals.startExpirySweep();
     migrated = true;
     break;
   } catch (err) {

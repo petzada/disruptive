@@ -13,6 +13,7 @@ import type { SqlClient } from "../db/client.ts";
 import type { RealtimeHub } from "../events/hub.ts";
 import { appendEvent } from "../events/log.ts";
 import type { MachineChannel, ToolDecider, ToolDeciderResult } from "../machine/channel.ts";
+import type { ToolOutcome } from "../machine/contracts.ts";
 import type { MachineLogger } from "../machine/supervisor.ts";
 import { recordMessageFeedback } from "../memory/learning.ts";
 import { isPlainJsonObject, type ToolCatalogEntry } from "../tools/catalog.ts";
@@ -44,6 +45,9 @@ import {
   toApprovalCard,
   toApprovalRecord,
 } from "./store.ts";
+
+/** Intervalo padrão da varredura periódica de aprovações vencidas (30 segundos). */
+export const DEFAULT_EXPIRY_SWEEP_MS = 30_000;
 
 export interface ApprovalServiceOptions {
   readonly sql: SqlClient;
@@ -94,7 +98,7 @@ export type ConsumeResult =
     }
   | {
       readonly ok: false;
-      readonly outcome: "denied" | "failed";
+      readonly outcome: "denied" | "expired" | "failed";
       readonly reason: ConsumeDenyReason;
       readonly reconciliationRequired?: boolean;
       readonly approval?: ApprovalRecord;
@@ -194,6 +198,11 @@ export interface ApprovalService {
   >;
   /** Expira pendências vencidas no relógio do servidor, informando o canal de máquina e o hub. */
   expireOverdue(workspaceId?: string): Promise<ApprovalRecord[]>;
+  /**
+   * Inicia a varredura periódica de pendências vencidas em todos os workspaces.
+   * Retorna a função de parada para o desligamento limpo do servidor.
+   */
+  startExpirySweep(intervalMs?: number): () => void;
   /** Rotina de recuperação após reinício do servidor (expira vencidas e marca `running` como `uncertain`). */
   recover(): Promise<{ expired: ApprovalRecord[]; uncertain: ApprovalRecord[] }>;
 }
@@ -209,7 +218,7 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
 
   function settleChannel(
     approval: Pick<ApprovalRecord, "botId" | "runId" | "sessionId" | "callId">,
-    outcome: "denied" | "failed" | "allowed",
+    outcome: ToolOutcome,
     result?: unknown,
   ): void {
     gateway?.clearPending(approval.runId, approval.callId);
@@ -289,11 +298,33 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
     });
     const workspaces = new Set<string>();
     for (const item of expired) {
-      settleChannel(item, "denied");
+      settleChannel(item, "expired");
       workspaces.add(item.workspaceId);
     }
     for (const ws of workspaces) opts.hub.notify(ws);
     return expired;
+  }
+
+  function startExpirySweep(intervalMs: number = DEFAULT_EXPIRY_SWEEP_MS): () => void {
+    const ms = Math.max(1, Math.floor(intervalMs));
+    let running = false;
+    let stopped = false;
+    const timer = setInterval(() => {
+      if (stopped || running) return;
+      running = true;
+      void expireOverdue()
+        .catch(() => {
+          log("warn", "falha na varredura periódica de expiração de aprovações");
+        })
+        .finally(() => {
+          running = false;
+        });
+    }, ms);
+    timer.unref?.();
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
   }
 
   async function list(
@@ -312,7 +343,7 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
       recordAudit: writeAudit,
     });
     if (expired.length > 0) {
-      for (const item of expired) settleChannel(item, "denied");
+      for (const item of expired) settleChannel(item, "expired");
       opts.hub.notify(workspaceId);
     }
     return getApprovalCard(opts.sql, workspaceId, approvalId);
@@ -342,7 +373,7 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
           readonly reason: ConsumeDenyReason;
           readonly approval?: ApprovalRecord;
           readonly notifyWorkspace?: boolean;
-          readonly settleDenied?: boolean;
+          readonly settleOutcome?: "denied" | "expired";
         };
 
     let claim: ClaimOutcome;
@@ -427,7 +458,7 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
             result: "denied",
             createdAt: at,
           });
-          return { ok: false, reason, approval: rec, notifyWorkspace: true, settleDenied: true };
+          return { ok: false, reason, approval: rec, notifyWorkspace: true, settleOutcome: nextState };
         }
 
         // 1. Expiração avaliada no relógio do servidor antes do efeito.
@@ -521,10 +552,11 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
 
     if (!claim.ok) {
       if (claim.notifyWorkspace) opts.hub.notify(workspaceId);
-      if (claim.settleDenied && claim.approval) settleChannel(claim.approval, "denied");
+      if (claim.settleOutcome && claim.approval) settleChannel(claim.approval, claim.settleOutcome);
+      const outcome = claim.reason === "expired" ? "expired" : "denied";
       return {
         ok: false,
-        outcome: "denied",
+        outcome,
         reason: claim.reason,
         ...(claim.reason === "reconciliation_required" ? { reconciliationRequired: true } : {}),
         ...(claim.approval !== undefined ? { approval: claim.approval } : {}),
@@ -641,7 +673,7 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
 
     if (!txResult.ok) {
       if (txResult.reason === "expired" && txResult.changed && txResult.approval) {
-        settleChannel(txResult.approval, "denied");
+        settleChannel(txResult.approval, "expired");
       }
       return { ok: false, reason: txResult.reason };
     }
@@ -712,7 +744,7 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
     const res = await recoverApprovalsTx(opts.sql, { now: now(), recordAudit: writeAudit });
     const workspaces = new Set<string>();
     for (const item of res.expired) {
-      settleChannel(item, "denied");
+      settleChannel(item, "expired");
       workspaces.add(item.workspaceId);
     }
     for (const item of res.uncertain) {
@@ -733,6 +765,7 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
     consume,
     reconcile,
     expireOverdue,
+    startExpirySweep,
     recover,
   };
 }

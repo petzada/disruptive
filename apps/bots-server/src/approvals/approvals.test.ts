@@ -475,10 +475,10 @@ describe("aprovações persistidas e consumo único (M2-07 / #175)", () => {
     expect(decideRes.status).toBe(410);
     expect(executions).toBe(0);
 
-    // Runner recebe denied e cartão fica expired no banco
+    // Runner recebe expired e cartão fica expired no banco
     expect(sent.filter((f) => f.type === "tool.result")[0]?.payload).toMatchObject({
       callId: "call-exp",
-      outcome: "denied",
+      outcome: "expired",
     });
     const getAfter = await app.request(`/api/v1/approvals/${approvalId}`, {
       headers: { authorization: `Bearer ${env.device1.token}` },
@@ -1090,5 +1090,136 @@ describe("aprovações persistidas e consumo único (M2-07 / #175)", () => {
       body: JSON.stringify({ version: 1, decision: "approve" }),
     });
     expect(d1Conflict.status).toBe(409);
+  });
+
+  test("varredura periódica expira pendência vencida sem ação do cliente, notifica hub e envia outcome expired ao canal", async () => {
+    const env = await seedEnv(client, "periodic-expiry-sweep");
+    let currentTime = new Date("2026-12-15T15:00:00.000Z");
+
+    const { hub, channel, approvals } = createHarness(client, {
+      now: () => currentTime,
+    });
+
+    let wakes = 0;
+    const detachSub = hub.attach({
+      workspaceId: env.workspaceId,
+      deviceId: env.device1.id,
+      wake: () => {
+        wakes += 1;
+      },
+      close: () => {},
+    });
+
+    const sent: ServerSessionFrame[] = [];
+    const instanceId = "inst-periodic-sweep";
+    channel.attach(env.botId, instanceId, 0, (frame) => sent.push(frame));
+    channel.startRun(env.botId, {
+      runId: env.runId,
+      sessionId: env.sessionId,
+      projectId: env.projectId,
+      instructions: "teste",
+      brain: { kind: "claude", model: "claude-sonnet-5-5" },
+    });
+
+    channel.runnerFrame(
+      instanceId,
+      runnerToolFrame(env.runId, env.sessionId, "call-sweep-1", "billing.charge", { amountCents: 150 }),
+    );
+
+    const approvalId = await waitFor(async () => {
+      const [row] = await client.query<{ id: string }>(
+        "SELECT id FROM tool_approval WHERE workspace_id = $1 AND call_id = 'call-sweep-1'",
+        [env.workspaceId],
+      );
+      return row?.id;
+    });
+
+    const wakesBeforeSweep = wakes;
+    const stopSweep = approvals.startExpirySweep(20);
+    try {
+      // Avança o relógio do servidor até o vencimento exato, sem nenhuma chamada HTTP do cliente
+      currentTime = new Date(new Date("2026-12-15T15:00:00.000Z").getTime() + APPROVAL_TTL_MS);
+
+      const resultFrame = await waitFor(() => sent.find((f) => f.type === "tool.result"));
+      expect(resultFrame.payload).toMatchObject({ callId: "call-sweep-1", outcome: "expired" });
+      expect(wakes).toBeGreaterThan(wakesBeforeSweep);
+
+      const rec = await approvals.getRecord(env.workspaceId, approvalId);
+      expect(rec?.state).toBe("expired");
+
+      const events = await readEventsAfter(client, env.workspaceId, 0);
+      const approvalEvents = events.filter((e) => e.type === "approval.changed");
+      expect(approvalEvents.map((e) => e.data.state)).toEqual(["pending", "expired"]);
+      expect((await verifyAuditChain(client, env.workspaceId)).ok).toBe(true);
+    } finally {
+      stopSweep();
+      detachSub();
+    }
+  });
+
+  test("expiração detectada na revalidação antes do efeito envia outcome expired ao canal e não executa", async () => {
+    const env = await seedEnv(client, "consume-expired");
+    let currentTime = new Date("2026-12-15T16:00:00.000Z");
+    let executions = 0;
+
+    const { channel, approvals } = createHarness(client, {
+      now: () => currentTime,
+      autoConsume: false,
+      executeTool: async () => {
+        executions += 1;
+        return { ok: true };
+      },
+    });
+
+    const sent: ServerSessionFrame[] = [];
+    const instanceId = "inst-consume-expired";
+    channel.attach(env.botId, instanceId, 0, (frame) => sent.push(frame));
+    channel.startRun(env.botId, {
+      runId: env.runId,
+      sessionId: env.sessionId,
+      projectId: env.projectId,
+      instructions: "teste",
+      brain: { kind: "claude", model: "claude-sonnet-5-5" },
+    });
+
+    const args = { amountCents: 350 };
+    channel.runnerFrame(
+      instanceId,
+      runnerToolFrame(env.runId, env.sessionId, "call-reval-exp", "billing.charge", args),
+    );
+
+    const approvalId = await waitFor(async () => {
+      const [row] = await client.query<{ id: string }>(
+        "SELECT id FROM tool_approval WHERE workspace_id = $1 AND call_id = 'call-reval-exp'",
+        [env.workspaceId],
+      );
+      return row?.id;
+    });
+
+    // Aprova antes do vencimento
+    const decided = await approvals.decide({
+      workspaceId: env.workspaceId,
+      approvalId,
+      memberId: env.memberId,
+      deviceId: env.device1.id,
+      version: 1,
+      decision: "approve",
+    });
+    expect(decided.ok).toBe(true);
+
+    // Relógio avança para além da validade antes do consumo
+    currentTime = new Date(new Date("2026-12-15T16:00:00.000Z").getTime() + APPROVAL_TTL_MS);
+    const consumed = await approvals.consume(env.workspaceId, approvalId, args);
+    expect(consumed.ok).toBe(false);
+    if (!consumed.ok) {
+      expect(consumed.outcome).toBe("expired");
+      expect(consumed.reason).toBe("expired");
+    }
+    expect(executions).toBe(0);
+    expect(sent.filter((f) => f.type === "tool.result")[0]?.payload).toMatchObject({
+      callId: "call-reval-exp",
+      outcome: "expired",
+    });
+    expect((await approvals.getRecord(env.workspaceId, approvalId))?.state).toBe("expired");
   });
 });

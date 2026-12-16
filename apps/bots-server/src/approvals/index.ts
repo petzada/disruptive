@@ -10,6 +10,7 @@ export {
   type ConsumeDenyReason,
   type ConsumeResult,
   createApprovalService,
+  DEFAULT_EXPIRY_SWEEP_MS,
   type DecideResult,
 } from "./service.ts";
 export {
