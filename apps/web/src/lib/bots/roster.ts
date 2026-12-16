@@ -33,7 +33,9 @@ export type BotMutationResult<T> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly error: BotsCommandError };
 
+type PermissionApi = Pick<BotsApi, "permissions" | "patchPermissions">;
 export interface BotRosterController {
+  readonly permissionApi: PermissionApi | undefined;
   readonly state: Store<BotRosterState>;
   readonly load: () => Promise<void>;
   readonly create: (input: BotCreateRequest) => Promise<BotMutationResult<BotCreated>>;
@@ -47,7 +49,9 @@ export interface BotRosterController {
 }
 
 export interface BotRosterOptions {
-  readonly api: Pick<BotsApi, "list" | "get" | "create" | "patch" | "start" | "stop" | "openDm"> | undefined;
+  readonly api:
+    | (Pick<BotsApi, "list" | "get" | "create" | "patch" | "start" | "stop" | "openDm"> & Partial<PermissionApi>)
+    | undefined;
   readonly initialConnection?: BotVpsConnectionState | undefined;
   readonly initialItems?: readonly Bot[] | undefined;
   readonly initialStatus?: BotRosterStatus | undefined;
@@ -237,6 +241,10 @@ export function createBotRosterController(options: BotRosterOptions): BotRosterC
   };
 
   return {
+    permissionApi:
+      options.api?.permissions && options.api.patchPermissions
+        ? { permissions: options.api.permissions, patchPermissions: options.api.patchPermissions }
+        : undefined,
     state,
     load,
     create,
