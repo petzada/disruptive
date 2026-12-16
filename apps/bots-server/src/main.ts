@@ -17,6 +17,7 @@ import { startServer } from "./server.ts";
 import { SessionCoordinator } from "./sessions/coordinator.ts";
 import { TurnJudges } from "./sessions/judges/supervisor.ts";
 import { createToolGateway } from "./tools/gateway.ts";
+import { vaultClient } from "./vault/client.ts";
 import { loadWebAssets } from "./web/assets.ts";
 
 const MIGRATE_ATTEMPTS = 30;
@@ -89,6 +90,7 @@ const app = createApp({
   isReady,
   auth: { client, hasher: createPasswordHasher(), webOrigin: config.webOrigin },
   devices: { client, hub, webOrigin: config.webOrigin },
+  vault: { client, webOrigin: config.webOrigin, socket: vaultClient() },
   bots: { client, hub, webOrigin: config.webOrigin, coordinator, judges, bridge, provisioner },
   approvals: { client, approvals, webOrigin: config.webOrigin },
   ...(web === undefined ? {} : { web }),
