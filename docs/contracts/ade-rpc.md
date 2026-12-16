@@ -398,3 +398,18 @@ Extensões aditivas sobre o contrato M1, compatíveis com clientes anteriores.
 
 - **Extensão de `Part.Marker` (M3-02):** acrescenta `kind: "handed-off"` com `{botName, projectName, handoffId}`.
 - **Erro novo (M3-03):** `RepoNotCloned {repo}` (disparado por `pr.openForReview` quando o repositório não está adicionado/clonado na ADE).
+
+## M4 · Internet emprestada (aditiva)
+
+Internet emprestada ([M4-06](../specs/m4/06-internet-emprestada.md)). O ade-server empresta a rede do PC ao browser de um bot, por empréstimo aprovado num cartão. Ele só abre conexões TLS na porta 443 para o domínio aprovado e recusa qualquer endereço local do PC.
+
+| Grupo | RPC | Entrada → Saída |
+|---|---|---|
+| egress (M4-06) | `egress.getStatus` | `{}` → `{lending: "ask" \| "off", connected, loans: {loanId, botName, domain, expiresAt, bytesUp, bytesDown}[]}` |
+| | `egress.setLending` | `{lending: "ask" \| "off"}` → `{lending}` (com `off`, fecha o canal e os fluxos na hora) |
+| | `egress.attach` | `{origin, ticket}` → `{connected}` (a UI pede o ticket de uso único ao bots-server pelo transporte nativo e o entrega ao ade-server; erros: `InvalidTicket`, `Unavailable`) |
+| | `egress.endLoan` | `{loanId}` → `{ended: true}` (fecha os fluxos locais na hora e avisa o servidor) |
+
+- **Evento novo:** `egress.changed {connected, needsTicket, loans}`. Com `needsTicket: true`, a UI pede um ticket novo e chama `egress.attach` (reconexão de 1 a 30 s).
+- **Ajuste novo:** `settings.update` aceita `internetLending?: "ask" | "off"` (padrão `"ask"`), igual a `egress.setLending`.
+- **Guarda de rede no PC:** resolve o nome no PC, recusa loopback, privados, CGNAT e tailnet, link-local, metadata, multicast e reservados (regras de `apps/egress-proxy/src/address.ts`) e conecta no endereço conferido. Logs sem host, caminho ou endereço.

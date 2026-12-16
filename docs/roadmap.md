@@ -8,7 +8,7 @@ Marcos com auto-construção: assim que o M1 fecha, o próprio disruptive passa 
 | **M1. ADE mínima de dogfood** | Programar o próprio disruptive dentro dele | Uma issue do repositório vira thread, o Claude Code implementa numa worktree, você revisa o diff, faz commit, push e PR, acompanha o CI e a worktree some depois do merge. Tudo sem sair do app | `specs/m1/` |
 | **M2. VPS e bots** | Ter bots vivos na VPS | Instalador de um comando na Contabo zerada; o desktop pareia; você conversa por DM com um bot que roda no próprio container, com memória e aprovações; o Vault guarda o token master; o PWA recebe push | [specs/m2](specs/m2/README.md) |
 | **M3. Ponte e rotinas** | Ligar a ADE aos bots | Você passa um caso da ADE para um bot, ele abre uma PR pelo proxy de git e você revisa na ADE; rotinas, quadro, Decisões, ⌘K e projetos de bots funcionam | [specs/m3](specs/m3/README.md) |
-| **M4. Integrações** | Bots úteis no dia a dia | MCP com OAuth, e-mail, WhatsApp com os 3 níveis, Firecrawl, browser do bot com o card ao vivo, internet emprestada, roteador Jev e canais | épico |
+| **M4. Integrações** | Bots úteis no dia a dia | MCP com OAuth, e-mail, WhatsApp com os 3 níveis, Firecrawl, browser do bot com o card ao vivo, internet emprestada, roteador Jev e canais | [specs/m4](specs/m4/README.md) |
 | **M5. Navegador e provedores** | O resto do MVP | Extensão no Brave dirigida pelo agente da thread, preview com seletor de elemento, Codex, Gemini e Grok (ACP) e API direta na ADE | épico |
 
 ## Épicos por marco

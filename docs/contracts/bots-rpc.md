@@ -1,4 +1,4 @@
-# UI ↔ bots-server e runner · M2 e M3
+# UI ↔ bots-server e runner · M2, M3 e M4
 
 ADRs 0001, 0002, 0004 e 0005. Implementar os tipos em Effect Schema em `packages/contracts`, com validação nos dois extremos. A ADE tem [contrato próprio](ade-rpc.md). A versão 1 usa HTTPS e WSS na tailnet. O ingresso público de webhooks tem outro listener e nenhuma das rotas abaixo.
 
@@ -121,3 +121,97 @@ O cofre fica em Ajustes › Chaves (tela 06). A PWA da M2-10 mostra o aviso do p
 - `GET /decisions?state=pending|resolved&kind=&botId=&projectId=&after=&limit=50` retorna `{items, counts:{pending, byKind}, nextCursor}` agregando `approval`, `key_request`, `instruction_proposal`, `routine_proposal`, `memory_proposal` e `draft` em ordem estável (`createdAt DESC, id DESC`), sem segredos nem argumentos brutos.
 - `POST /memory-proposals/:id/decision` (`{version, decision:"accept"|"reject", editedContent?}`) e `POST /drafts/:id/decision` (`{version, decision:"approve"|"discard", editedBody?}`), ambos idempotentes e com 409 em conflito de versão.
 - `GET /search?q=<texto>&kinds=bots,projects,routines,tasks,messages&limit=20` retorna `{items:[{kind, id, title, subtitle?, snippet?, botId?, projectId?, conversationId?, updatedAt?}]}` autenticado no escopo do workspace, sem jamais incluir registros do Vault. `400 invalid_input` com `q` vazio ou acima de 120 caracteres após o `trim`, `kinds` fora da lista, `limit` fora de 1..50, parâmetro desconhecido ou repetido; `401` sem dispositivo válido. Até 10 itens por categoria, distribuídos por rodadas até o `limit`, e itens agrupados na ordem `bots, projects, routines, tasks, messages`. Mensagens só de vínculos ativos (`removed_at IS NULL`) em projetos não arquivados, sem mensagens de ferramenta.
+
+## M4 · Convenções
+
+- Tudo do M4 é aditivo: campos novos nos quadros do runner são opcionais, e clientes antigos continuam válidos.
+- Toda mutação leva `Idempotency-Key` UUID, edição usa `version` (409 em divergência), lista usa cursor opaco base64url ligado aos filtros, e auditoria (`lockAuditChain` + `appendAudit`) vai na mesma transação da mudança.
+- Recursos de bot conferem o vínculo `bot_project.removed_at IS NULL` a cada chamada.
+- Resultado de ferramenta com conteúdo externo traz `untrusted: true` e `source` (`mcp:<slug>`, `email`, `whatsapp`, `web`). Nenhuma rota devolve valor de segredo, token, QR guardado ou texto do provedor.
+- Chamadas do servidor a terceiros saem por `net/guarded-fetch.ts` e pelo proxy `egress-server` (portas 443, 993, 465 e 587).
+
+## M4 · Base de ferramentas e conectores MCP (M4-01)
+
+- `GET /bots/:id/projects/:projectId/grants` → `{rules: string[], version, updatedAt}`. `PUT /bots/:id/projects/:projectId/grants` recebe `{version, rules}` e substitui o conjunto (regras no formato de `scopes.ts`: `<escopo>`, `tool:<nome>`, `deny:<nome>`, `deny_scope:<escopo>`, `deny_class:<classe>`, `*`). Sem conjunto, nada é concedido.
+- `Connector = {id, projectId, name, slug, url, transport:"streamable_http"|"sse", authKind:"none"|"oauth"|"api_key", state:"pending_auth"|"ok"|"expired"|"error"|"disabled", toolCount, lastCheckedAt?, toolsSyncedAt?, errorCode?, version, updatedAt}`.
+- `GET /projects/:projectId/connectors`, `POST /projects/:projectId/connectors` (`{name, url}` → 201 `{connector, next:"ready"|"authorize"|"api_key"}`; 409 com slug repetido), `GET /connectors/:id`, `PATCH /connectors/:id` (`{version, name?, enabled?}`), `DELETE /connectors/:id` (204; revoga tokens no Vault).
+- `POST /connectors/:id/authorize` → `{authorizeUrl, expiresAt}` (10 min). `GET /api/v1/connectors/oauth/callback?code=&state=` (tailnet, navegador do dono) autentica pelo `state` de uso único e responde uma página curta sem dados. `POST /connectors/:id/api-key` recebe `{secretId, version}` (segredo de finalidade `connector`).
+- `POST /connectors/:id/sync` (202), `GET /connectors/:id/tools` lista `{id, name, remoteName, description, inputSchema, hints, decision:"ask"|"allow"|"deny", changedSinceApproval, version}`. `PATCH /connectors/:id/tools/:toolId` recebe `{version, decision}`.
+- **Público (Funnel):** `GET /webhooks/oauth/client-metadata.json` com o documento CIMD (`client_id` igual à própria URL, `redirect_uris` com o retorno na tailnet, `token_endpoint_auth_method: "none"`).
+- **Ferramentas:** `mcp.<slug>.<ferramenta>` no catálogo dinâmico do projeto, escopo `mcp:<slug>`. `ask` = classe `sensitive`, `allow` = `scoped_write`, `deny` = fora da lista.
+- **Eventos:** `connector.changed {connectorId, projectId, state}` e `connector-tools.changed {connectorId, projectId}`.
+- **Runner:** `session.start` ganha `tools?: [{name, description, inputSchema}]` (até 128 ferramentas e 256 KB). O runner só oferece essas ferramentas ao cérebro: servidor MCP local `disruptive-tools` (stdio) para o Claude Code, definições nativas para a API e `mcpServers` para o ACP. `tool.result` ganha `untrusted?: true`, `source?: string` e `executeLocally?: true` (o runner executa a ferramenta já autorizada, como `browser.*`).
+
+## M4 · E-mail (M4-02)
+
+- `MailAccount = {id, projectId, label, address, imapHost, imapPort:993, smtpHost, smtpPort:465|587, username, state:"unchecked"|"ok"|"invalid"|"unavailable"|"disabled", lastCheckedAt?, version, updatedAt}`. A senha fica no Vault (`secretId`, finalidade `connector`) e nunca volta.
+- `GET /projects/:projectId/mail-accounts`, `POST /projects/:projectId/mail-accounts` (`{label, address, imapHost, smtpHost, smtpPort, username, secretId}`), `GET /mail-accounts/:id`, `PATCH /mail-accounts/:id` (`version`), `DELETE /mail-accounts/:id`, `POST /mail-accounts/:id/check` → `{state, checkedAt}` com código curto em falha (`auth_failed`, `tls_failed`, `unreachable`, `timeout`).
+- `GET /mail-accounts/:id/bots` e `PUT /mail-accounts/:id/bots/:botId` (`{version, canRead, canSend, recipients: string[]}`; cada destinatário é endereço exato ou `@dominio`).
+- Rotinas: `triggerKind:"email"` aceito com `triggerConfig = {accountId, folder?, filter?:{from?:string[], subject?, text?}}`; 503 `unavailable` se a conta não estiver `ok` ou o bot não tiver `canRead`.
+- Ferramentas: `email.search {accountId, query?, from?, since?, limit?:1..20}` e `email.read {accountId, messageId}` (classe `read`, escopo `email:read`); `email.send {accountId, to:string[1..10], subject, body, inReplyTo?}` (classe `external_send`, escopo `email:send`; todos os destinatários precisam estar no escopo); `draft.create` com `channelKind:"email"` grava `accountId`. Aprovar o rascunho envia uma única vez.
+- Eventos: `mail-account.changed {accountId, projectId, state}`.
+
+## M4 · WhatsApp (M4-03)
+
+- `GET /whatsapp/account` → `{id, state:"pending_qr"|"connecting"|"connected"|"logged_out"|"error", ownerJid?, historyImportedAt?, version}`. `POST /whatsapp/account` (`{apiSecretId}`), `POST /whatsapp/account/pairing-code` (`{phone}`), `DELETE /whatsapp/account`, `POST /whatsapp/account/rotate-webhook` (204; o token novo vai direto ao gateway e ao Vault, nunca à UI).
+- `GET /whatsapp/chats?query=&after=&limit=50` → `{id, kind:"self"|"direct"|"group", name, ownerOnly, lastMessageAt}`; `GET /whatsapp/chats/:id/messages?after=&limit=50` → `{id, fromMe, senderName?, kind, text, sentAt}` marcados `untrusted`.
+- Níveis: `GET /whatsapp/chats/:id/scopes` → `[{botId, projectId, level:"blocked"|"draft"|"auto", version}]`; `PUT /whatsapp/chats/:id/scopes/:botId` (`{projectId, level, version}`; 409 se outro bot já é `auto` na conversa). `GET /bots/:id/whatsapp-defaults` e `PUT /bots/:id/whatsapp-defaults/:projectId` (`{level:"blocked"|"draft", version}`).
+- Ligações do dono: `GET /whatsapp/links`, `PUT /whatsapp/links/:chatId/:botId` (`{projectId}`; só conversa `self` ou grupo `ownerOnly`), `DELETE /whatsapp/links/:chatId/:botId`.
+- **Público (Funnel):** `POST /webhooks/whatsapp/:token` (404 uniforme para token desconhecido, corpo até 256 KB, 120 req/min).
+- Ferramentas: `whatsapp.list_chats {query?}` e `whatsapp.read {chatId, limit?:1..50}` (classe `read`, escopo `whatsapp:read`), `whatsapp.send {chatId, text}` (classe `external_send`, escopo `whatsapp:send`, decidido pelo nível) e `draft.create` com `channelKind:"whatsapp"`.
+- Eventos: `whatsapp.changed {state, qr?, pairingCode?}` (o QR existe só no evento) e `whatsapp-chat.changed {chatId, lastMessageAt}`.
+
+## M4 · Firecrawl (M4-04)
+
+- `GET /integrations/firecrawl` → `{state:"ok"|"unavailable", checkedAt}`.
+- Ferramentas (classe `read`, escopo `web:read`): `web.read {url}` → `{url, title?, markdown, truncated}` e `web.crawl {url, limit?:1..20, includePaths?}` → `{pages:[{url, title?, markdown, truncated}], truncated}`. Resultado com `untrusted: true` e `source: "web"`. Falhas: `blocked_target`, `firecrawl_unavailable`, `timeout`, `rate_limited`.
+
+## M4 · Browser do bot (M4-05)
+
+- `BrowserSession = {id, botId, projectId, state:"queued"|"starting"|"active"|"idle"|"taken"|"closed"|"failed", holder:"bot"|"owner", currentHost?, queuePosition?, lastActivityAt?, version}`.
+- `GET /bots/:id/browser` → `{session?}`. `POST /browser/:sessionId/take` (`{version}`), `POST /browser/:sessionId/return` (`{version, note?}`; a nota entra na DM como mensagem do dono), `POST /browser/:sessionId/close` (`{version}`), `DELETE /bots/:id/browser-profile` (204).
+- `POST /browser/:sessionId/view-tickets` → `{ticket, expiresAt}` (uso único, 30 s). `WSS /api/v1/browser/:sessionId/view`: primeiro quadro `{type:"auth", ticket}` em até 5 s; servidor envia `{type:"frame", seq, mime:"image/jpeg", data, width, height}` (até 5 por segundo) e `{type:"state", state, holder, currentHost?}`; cliente envia `{type:"input", event}` só quando é o `holder`. Entrada do dono nunca é persistida nem registrada.
+- Ferramentas (escopo `browser:use`, executadas no runner com `executeLocally`): `browser.open {url}`, `browser.read {}`, `browser.screenshot {}` (classe `read`); `browser.click {ref}`, `browser.type {ref, text}`, `browser.back {}` (classe `scoped_write`); `browser.submit {ref}` (classe `sensitive`); `browser.close {}`. Com o dono no controle, respondem `browser_taken`.
+- **Quadros de controle do runner** (fora do envelope de sessão, com `{v:1, id}`): runner → servidor `browser.request {runId}`, `browser.state {sessionId, state, host?, title?}`, `browser.frame {sessionId, seq, data, width, height}`, `browser.closed {sessionId, reason}`; servidor → runner `browser.granted {sessionId}`, `browser.queued {position}`, `browser.watch {sessionId, watching}`, `browser.input {sessionId, event}`, `browser.control {sessionId, holder, note?}`, `browser.close {sessionId, reason}` e `browser.profile.clear {}`.
+- Eventos: `browser.changed {botId, sessionId, state, holder, queuePosition?}`.
+
+## M4 · Internet emprestada (M4-06)
+
+- Ferramenta `internet.borrow {domain, reason}` (classe `internet`, escopo `internet:borrow`): sempre decisão; origem externa negada; sem emprestador conectado responde `pc_offline` e o cartão nasce `unavailable`. O cartão de `tool_approval` traz `loan:{id, domain, reason, maxMinutes:120}`.
+- `GET /egress-loans?state=&after=&limit=50` → `{id, botId, projectId, runId, domain, reason, state:"pending"|"active"|"ended"|"denied"|"expired"|"unavailable", expiresAt?, endReason?, bytesUp, bytesDown, version}`. `POST /egress-loans/:id/end` (`{version}`).
+- `POST /egress/lender-tickets` → `{ticket, expiresAt}` (só desktop pareado, pelo transporte nativo; uso único, 30 s). `WSS /api/v1/egress/lend`: primeiro quadro `{type:"auth", ticket, lending:"ask"}`. Servidor → PC: `{type:"loan.active", loanId, domain, expiresAt}`, `{type:"loan.ended", loanId}`, `{type:"open", streamId, loanId, host, port:443}`, `{type:"close", streamId}` e dados binários com o `streamId` no cabeçalho. PC → servidor: `{type:"opened", streamId}`, `{type:"refused", streamId, reason:"blocked"|"unreachable"|"not_loaned"|"timeout"}`, `close`, `pause`, `resume` e dados.
+- **Relay interno** (rede isolada dos containers, fora de Serve e Funnel): proxy HTTP só `CONNECT <host>:443` com `Proxy-Authorization: Basic loan:<hmac>`; 403 para host fora do domínio do empréstimo, 503 sem emprestador.
+- **Quadros de controle do runner:** servidor → runner `egress.loan {loanId, domain, relayUrl, credential, expiresAt}` e `egress.loan.end {loanId}`. O runner reinicia o Chromium com o mesmo perfil e um PAC que manda só o domínio do empréstimo (e subdomínios) para o relay.
+- Eventos: `egress-loan.changed {loanId, botId, state, domain}`.
+
+## M4 · Canais e roteador (M4-07)
+
+- `Channel = {id, projectId, conversationId, name, topic, members:[{botId, readsAll}], pausedAt?, archivedAt?, version, updatedAt}`.
+- `GET /projects/:projectId/channels`, `POST /projects/:projectId/channels` (`{name, topic?, members:[{botId, readsAll?}]}`; só bots ativos no projeto), `GET /channels/:id`, `PATCH /channels/:id` (`{version, name?, topic?}`), `POST /channels/:id/archive`, `PUT /channels/:id/members/:botId` (`{readsAll}`), `DELETE /channels/:id/members/:botId`, `POST /channels/:id/resume`.
+- Mensagens pela rota de conversas. Num canal, `POST /conversations/:id/messages` retorna 202 `{messageId, runIds, routing:{strategy:"mention"|"jev"|"haiku"|"rules", botIds}}`; o item de mensagem ganha `authorBotId?`.
+- `GET /channels/:id/routing/:messageId` → `{strategy, botIds, latencyMs?, errorCode?}`. `GET /router/status` → `{jev:"off"|"ok"|"invalid"|"no_credit", haiku:"off"|"ok"|"invalid"}`.
+- Eventos: `channel.changed {channelId, projectId, pausedAt?, archived?}` e `router.decided {channelId, messageId, strategy, botIds}`.
+
+## M4 · Skills (M4-08)
+
+- `Skill = {id, name, description, sourceKind:"editor"|"zip"|"github", sourceRef?, currentVersion:{id, number}, archivedAt?, version, updatedAt}`. `SkillVersion = {id, skillId, number, state:"staged"|"published"|"discarded", files:[{path, mime, bytes}], note?, createdAt}`.
+- `GET /skills?query=&after=&limit=50`, `GET /skills/:id`, `POST /skills` (`{content}` com o `SKILL.md`), `PATCH /skills/:id` (`{version, archived?}`), `GET /skills/:id/versions`, `GET /skill-versions/:id`, `POST /skills/:id/versions` (`{version, content, files?, note?}`), `POST /skills/:id/current` (`{version, versionId}`).
+- `POST /skills/import/zip` (`application/zip`, até 10 MB) e `POST /skills/import/github` (`{url}`) → 201 com a prévia `{skillId?, versionId, name, description, files, diffFromCurrent?}`. `POST /skill-versions/:id/publish` (`{version}`) e `POST /skill-versions/:id/discard`.
+- `GET /bots/:id/skills`, `PUT /bots/:id/skills/:skillId` (`{version, enabled, pinnedVersionId?}`), `DELETE /bots/:id/skills/:skillId`.
+- Ferramenta `skill.read {name, path?}` (classe `read`, escopo `skills:read`, até 256 KB). O índice das skills ativas entra no prefixo de `session.start.instructions`.
+- Eventos: `skill.changed {skillId, currentVersionId}`.
+
+## M4 · Eventos novos
+
+| Tipo | data |
+|---|---|
+| connector.changed | connectorId, projectId, state |
+| connector-tools.changed | connectorId, projectId |
+| mail-account.changed | accountId, projectId, state |
+| whatsapp.changed | state, qr?, pairingCode? |
+| whatsapp-chat.changed | chatId, lastMessageAt |
+| browser.changed | botId, sessionId, state, holder, queuePosition? |
+| egress-loan.changed | loanId, botId, state, domain |
+| channel.changed | channelId, projectId, pausedAt?, archived? |
+| router.decided | channelId, messageId, strategy, botIds |
+| skill.changed | skillId, currentVersionId |
