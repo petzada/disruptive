@@ -23,6 +23,7 @@ import { PrRpcs } from "./groups/pr.ts";
 import { ProjectRpcs } from "./groups/project.ts";
 import { ProvidersRpcs } from "./groups/providers.ts";
 import { QueueRpcs } from "./groups/queue.ts";
+import { SearchRpcs } from "./groups/search.ts";
 import { ServerRpcs } from "./groups/server.ts";
 import { SettingsRpcs } from "./groups/settings.ts";
 import { TerminalRpcs } from "./groups/terminal.ts";
@@ -55,6 +56,7 @@ export const AdeRpcGroup = ServerRpcs.merge(
   AttachmentRpcs,
   CommandsRpcs,
   HandoffRpcs,
+  SearchRpcs,
 );
 export type AdeRpcGroup = typeof AdeRpcGroup;
 

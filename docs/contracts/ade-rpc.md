@@ -393,7 +393,7 @@ Extensões aditivas sobre o contrato M1, compatíveis com clientes anteriores.
 | | `pr.getReview` | `{threadId}` → `{pr, files, reviews, threads, checks}` (estado completo da PR para a tela `11-revisar-pr`) |
 | | `pr.submitReview` | `{threadId, event:"APPROVE"|"REQUEST_CHANGES"|"COMMENT", body?, comments?:{path, line, side:"LEFT"|"RIGHT", body}[]}` → `{reviewId, state}` |
 | | `pr.merge` | `{threadId, expectedHeadSha, method:"squash"|"merge"|"rebase", commitTitle?, commitMessage?}` → `{merged:true, sha}` (exige o SHA exibido na confirmação, recusa divergência e envia o SHA ao GitHub, atualiza `Thread.pr.state = "merged"` e aciona limpeza pós-merge) |
-| search (M3-08) | `search.query` | `{query, kinds?:("projects"|"threads"|"messages"|"files")[], activeProjectId?, limit?}` → `{items:{kind, id, title, subtitle?, snippet?, projectId?, threadId?, path?, updatedAt?}[]}` |
+| search (M3-08) | `search.query` | `{query, kinds?:("projects"|"threads"|"messages"|"files")[], activeProjectId?, limit?}` → `{items:{kind, id, title, subtitle?, snippet?, projectId?, threadId?, path?, updatedAt?}[]}` (sem erro tipado: `query` em branco devolve `items:[]`; `files` só com `activeProjectId` existente e caminhos relativos a ele; `limit` 1..50, padrão 20, até 10 por tipo) |
 | settings (M3-08) | `settings.get` / `settings.update` | Adiciona chave opcional `uiMode?: "simple" | "advanced"` (padrão `"simple"`). |
 
 - **Extensão de `Part.Marker` (M3-02):** acrescenta `kind: "handed-off"` com `{botName, projectName, handoffId}`.

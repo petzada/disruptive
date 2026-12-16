@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoCompactPercent: 85,
   claudeAiConnectors: false,
   onboardingCompletedAt: null,
+  uiMode: "simple",
 };
 
 export const SETTING_KEYS = Object.keys(DEFAULT_SETTINGS) as ReadonlyArray<keyof Settings>;
@@ -107,6 +108,8 @@ export function isValidSetting(key: keyof Settings, value: unknown, which: Which
       return (
         value === null || (typeof value === "string" && ISO_INSTANT.test(value) && !Number.isNaN(Date.parse(value)))
       );
+    case "uiMode":
+      return value === "simple" || value === "advanced";
     case "autoCompactPercent":
       return (
         typeof value === "number" && Number.isInteger(value) && value >= AUTO_COMPACT_MIN && value <= AUTO_COMPACT_MAX
