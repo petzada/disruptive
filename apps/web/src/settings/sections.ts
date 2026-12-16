@@ -7,6 +7,8 @@ export const settingsSections = [
   "keys",
   "github",
   "devices",
+  "usage",
+  "audit",
   "about",
 ] as const;
 export type SettingsSection = (typeof settingsSections)[number];
