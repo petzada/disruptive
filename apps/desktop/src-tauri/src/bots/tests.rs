@@ -222,6 +222,12 @@ async fn serve(
                     unauth
                 }
             }
+            ("GET", "/api/v1/secrets?after=cursor_1&limit=50") if authed =>
+                (200, r#"{"items":[],"nextCursor":null}"#.to_string()),
+            ("DELETE", p) if authed && p.starts_with("/api/v1/secrets/") => (204, String::new()),
+            ("POST", "/api/v1/secrets") | ("PATCH", "/api/v1/secrets/22222222-2222-4222-8222-222222222222")
+                if authed => (409, format!(r#"{{"error":{{"code":"conflict","detail":{body}}}}}"#)),
+            ("POST", p) if authed && p.starts_with("/api/v1/key-requests/") => (204, String::new()),
             ("GET", p) if p == "/api/v1/bots" || p.starts_with("/api/v1/bots?") => {
                 if authed {
                     (200, r#"{"items":[],"nextCursor":null}"#.to_string())
@@ -925,7 +931,7 @@ async fn bots_api_injects_token_forwards_json_and_blocks_outside_routes() {
     // Rota fora da lista fechada e traversal são barrados antes de qualquer chamada HTTP.
     let before = fake.seen().len();
     assert_eq!(
-        h.link.api("GET", "/secrets", None, None).await.unwrap_err().code,
+        h.link.api("GET", "/ade/secrets", None, None).await.unwrap_err().code,
         ErrorCode::InvalidInput
     );
     assert_eq!(
@@ -974,4 +980,35 @@ async fn bots_api_maps_unreachable_vps_to_network_error() {
     );
     let err = link.api("GET", "/bots", None, None).await.unwrap_err();
     assert_eq!(err.code, ErrorCode::Network);
+}
+
+// A ponte não tem logger. Proteja também os canais de diagnóstico que
+// escapariam do coletor de eventos do harness.
+#[test]
+fn vault_transport_has_no_diagnostic_output() {
+    for source in [include_str!("commands.rs"), include_str!("mod.rs")] {
+        for sink in ["println!", "print!", "dbg!", "log::", "tracing::"] {
+            assert!(!source.contains(sink), "revisar diagnóstico na ponte: {sink}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn vault_routes_keep_write_body_out_of_errors_and_event_log() {
+    let fake = Fake::start().await;
+    let h = paired(&fake).await;
+    let id = "22222222-2222-4222-8222-222222222222";
+    let item = format!("/secrets/{id}");
+    let marker = "vault-test-sentinel";
+    let body = serde_json::json!({"value":marker});
+    h.link.api("GET", "/secrets?after=cursor_1&limit=50", None, None).await.unwrap();
+    for (method, path) in [("POST", "/secrets"), ("PATCH", item.as_str())] {
+        let error = h.link.api(method, path, Some(body.clone()), Some(id)).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::Conflict);
+        assert!(!format!("{error:?}").contains(marker));
+    }
+    assert!(h.link.api("DELETE", &item, Some(body), Some(id)).await.is_err());
+    h.link.api("DELETE", &item, None, Some(id)).await.unwrap();
+    h.link.api("POST", &format!("/key-requests/{id}/resolve"), Some(serde_json::json!({})), Some(id)).await.unwrap();
+    assert!(h.log.lock().unwrap().iter().all(|line| !line.contains(marker)));
 }

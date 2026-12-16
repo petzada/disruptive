@@ -328,7 +328,7 @@ impl BotsLink {
     ) -> Result<ApiResponse, BotsError> {
         let validated =
             rules::validate_api_request(method, path, idempotency_key).ok_or(ErrorCode::InvalidInput)?;
-        if validated.method == rules::ApiMethod::Get && body.is_some() {
+        if matches!(validated.method, rules::ApiMethod::Get | rules::ApiMethod::Delete) && body.is_some() {
             return Err(ErrorCode::InvalidInput.into());
         }
         let pairing = self.inner.pairing().await?.ok_or(ErrorCode::NotPaired)?;
@@ -337,6 +337,7 @@ impl BotsLink {
             rules::ApiMethod::Get => Method::GET,
             rules::ApiMethod::Post => Method::POST,
             rules::ApiMethod::Patch => Method::PATCH,
+            rules::ApiMethod::Delete => Method::DELETE,
         };
         let (status, bytes) = self
             .inner

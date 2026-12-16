@@ -7,10 +7,11 @@ import {
 } from "../../../../../packages/contracts/src/bots/events.ts";
 import { type BotsApi, generateIdempotencyKey } from "./api.ts";
 import { toBotsError } from "./errors.ts";
+import type { Vault } from "./vault.ts";
 
 export type Target = { label: string; parentId?: string; replyToRunId?: string };
 export type Card = {
-  type: "approval.changed" | "proposal.changed";
+  type: "key-request.changed" | "approval.changed" | "proposal.changed";
   id: string;
   runId?: string;
   conversationId?: string;
@@ -22,6 +23,7 @@ export interface ConversationState {
   messages: ConversationMessage[];
   runs: RunView[];
   cards: Card[];
+  projectId?: string;
   draft: string;
   target: Target | undefined;
   sending: boolean;
@@ -33,6 +35,7 @@ export function createConversation(
   api: BotsApi,
   online: () => boolean,
   initial?: Partial<ConversationState>,
+  keyRequests = new Map<string, Card>(),
 ) {
   const [state, set] = createStore<ConversationState>({
     status: "loading",
@@ -60,6 +63,14 @@ export function createConversation(
       d.cards.push(card);
     });
   }
+  // Key events identify only the run. Wait for verified DM membership before displaying them.
+  function attachRequests() {
+    for (const [id, card] of keyRequests) {
+      if (!belongsToConversation(card)) continue;
+      addCard(card);
+      keyRequests.delete(id);
+    }
+  }
   const encoder = new TextEncoder();
   let id: string | undefined;
   let after: string | undefined;
@@ -85,8 +96,14 @@ export function createConversation(
         d.status = "loading";
       });
     const before = new Map(revisions);
-    const conversationId = id ?? (await api.openDm(botId)).conversationId;
-    id = conversationId;
+    if (!id) {
+      const dm = await api.openDm(botId);
+      id = dm.conversationId;
+      set((d) => {
+        d.projectId = dm.projectId;
+      });
+    }
+    const conversationId = id;
     for (const frame of opening.splice(0)) apply(frame);
     let cursor = full ? undefined : after;
     const visited = new Set<string>();
@@ -128,6 +145,7 @@ export function createConversation(
     }
     for (const card of pendingCards.values()) if (belongsToConversation(card)) addCard(card);
     pendingCards.clear();
+    attachRequests();
     for (const key of streams.keys()) {
       const state = runs.get(messages.get(key)?.runId ?? "")?.state;
       if (state === "failed" || state === "completed" || state === "interrupted") {
@@ -164,6 +182,14 @@ export function createConversation(
     return pending;
   }
   function apply(event: EventEnvelope) {
+    if (event.type === "key-request.changed") {
+      const { id, runId, state } = event.data;
+      if (runs.has(runId)) {
+        keyRequests.delete(id);
+        addCard({ type: event.type, id, runId, state });
+      }
+      return;
+    }
     if (event.type === "approval.changed" || event.type === "proposal.changed") {
       const card: Card = { type: event.type, ...event.data };
       if (belongsToConversation(card)) addCard(card);
@@ -207,6 +233,7 @@ export function createConversation(
               streams.delete(key);
               messages.delete(key);
             }
+        attachRequests();
         publish();
         return;
       }
@@ -226,6 +253,7 @@ export function createConversation(
       };
       messages.set(messageId, next);
       if (!old) runs.set(runId, { id: runId, sessionId, conversationId: id, state: "running", lastSeq: event.seq });
+      if (!old) attachRequests();
       // O texto cresce sem alterar a posição da linha na conversa.
       if (current) {
         set((d) => {
@@ -315,6 +343,11 @@ export function createConversation(
     reload,
     apply,
     conversationId: () => id,
+    resolveKey: (requestId: string) =>
+      set((d) => {
+        const card = d.cards.find((c) => c.type === "key-request.changed" && c.id === requestId);
+        if (card?.state === "pending") card.state = "resolved";
+      }),
     edit: (text: string) =>
       set((d) => {
         d.draft = text;
@@ -327,8 +360,14 @@ export function createConversation(
 }
 export type Conversation = ReturnType<typeof createConversation>;
 
-export function createInbox(api: BotsApi, online: () => boolean, notify: (botId: string | undefined) => void) {
+export function createInbox(
+  api: BotsApi,
+  online: () => boolean,
+  notify: (botId: string | undefined) => void,
+  vault?: Vault,
+) {
   const chats = new Map<string, Conversation>();
+  const keyRequests = new Map<string, Card>();
   let cursor = new EventCursor();
   let active: string | undefined;
   const reload = () => {
@@ -337,7 +376,7 @@ export function createInbox(api: BotsApi, online: () => boolean, notify: (botId:
   function open(botId: string) {
     let chat = chats.get(botId);
     if (!chat) {
-      chat = createConversation(botId, api, online);
+      chat = createConversation(botId, api, online, undefined, keyRequests);
       chats.set(botId, chat);
     }
     active = botId;
@@ -368,9 +407,17 @@ export function createInbox(api: BotsApi, online: () => boolean, notify: (botId:
       const bot = Array.from(chats).find(([, chat]) => chat.conversationId() === conversation)?.[0];
       if (!bot || bot !== active || !document.hasFocus() || document.hidden) notify(bot);
     }
+    if (frame.type === "key-request.changed") {
+      const { id, runId, state } = frame.data;
+      keyRequests.delete(id);
+      if (state === "pending") {
+        keyRequests.set(id, { type: frame.type, id, runId, state });
+      }
+    }
     for (const chat of chats.values()) chat.apply(frame);
   }
   return {
+    vault,
     open,
     receive,
     reload,
@@ -380,8 +427,9 @@ export function createInbox(api: BotsApi, online: () => boolean, notify: (botId:
     clear: () => {
       active = undefined;
       chats.clear();
+      keyRequests.clear();
       cursor = new EventCursor();
     },
   };
 }
-export const InboxContext = createContext<ReturnType<typeof createInbox>>();
+export const InboxContext = createContext<ReturnType<typeof createInbox> | null>(null);

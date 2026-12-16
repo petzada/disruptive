@@ -23,6 +23,7 @@ pub enum ApiMethod {
     Get,
     Post,
     Patch,
+    Delete,
 }
 
 /// Pedido já validado contra a lista fechada de rotas de bots sob `/api/v1`.
@@ -180,6 +181,7 @@ pub fn validate_api_request(
         "GET" => ApiMethod::Get,
         "POST" => ApiMethod::Post,
         "PATCH" => ApiMethod::Patch,
+        "DELETE" => ApiMethod::Delete,
         _ => return None,
     };
 
@@ -242,6 +244,15 @@ pub fn validate_api_request(
             format!("/runs/{}/interrupt", id.to_ascii_lowercase()),
             QueryKind::None,
         ),
+        (ApiMethod::Get, ["secrets"]) => ("/secrets".to_string(), QueryKind::BotsList),
+        (ApiMethod::Post, ["secrets"]) if idempotency_key.is_some() =>
+            ("/secrets".to_string(), QueryKind::None),
+        (ApiMethod::Patch | ApiMethod::Delete, ["secrets", id])
+            if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/secrets/{}", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Post, ["key-requests", id, "resolve"])
+            if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/key-requests/{}/resolve", id.to_ascii_lowercase()), QueryKind::None),
         (ApiMethod::Get, ["approvals"]) => ("/approvals".to_string(), QueryKind::ApprovalsList),
         (ApiMethod::Get, ["approvals", id]) if valid_uuid(id) => (
             format!("/approvals/{}", id.to_ascii_lowercase()),
@@ -614,7 +625,12 @@ mod tests {
             ("DELETE", &format!("/bots/{id}") as &str, None),
             ("PUT", "/bots", None),
             ("GET", "/devices", None),
-            ("GET", "/secrets", None),
+            ("GET", "/secrets?value=x", None),
+            ("POST", "/secrets", None),
+            ("PATCH", "/secrets/bad", Some(idem)),
+            ("DELETE", &format!("/secrets/{id}?limit=1"), Some(idem)),
+            ("POST", "/key-requests/bad/resolve", Some(idem)),
+            ("POST", &format!("/ade/secrets/{id}/lease"), Some(idem)),
             ("GET", "/bots/not-a-uuid", None),
             ("POST", "/bots/not-a-uuid/start", None),
             ("GET", "/bots/../devices", None),

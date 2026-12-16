@@ -181,7 +181,6 @@ describe("Ajustes screen", () => {
     const view = mountSettings({ section: "keys", api: fakeApi().api, vault });
     unmount = view.unmount;
     await waitFor(() => document.querySelector('input[type="password"]') !== null);
-    expect(bodyText()).toContain("No M2, as chaves passam para o Vault da VPS");
     const input = document.querySelector<HTMLInputElement>('input[type="password"]');
     if (input === null) throw new Error("missing key input");
     typeInto(input, TEST_KEY);

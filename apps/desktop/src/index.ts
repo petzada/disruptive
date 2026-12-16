@@ -135,7 +135,7 @@ export interface BotsCommandError {
   retryAfterMs?: number;
 }
 
-export type BotsApiMethod = "GET" | "POST" | "PATCH";
+export type BotsApiMethod = "GET" | "POST" | "PATCH" | "DELETE";
 
 export interface BotsApiRequest {
   readonly method: BotsApiMethod;
