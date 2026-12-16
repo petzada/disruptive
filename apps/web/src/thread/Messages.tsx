@@ -268,6 +268,7 @@ const MARKER_ICON: Readonly<Record<MarkerKind, IconName>> = {
   compacted: "arrows-minimize",
   "agent-switched": "switch-horizontal",
   "worktree-removed": "git-branch",
+  "handed-off": "switch-horizontal",
 };
 
 const MARKER_KEY = {
@@ -275,6 +276,7 @@ const MARKER_KEY = {
   compacted: "thread.marker.compacted",
   "agent-switched": "thread.marker.agentSwitched",
   "worktree-removed": "thread.marker.worktreeRemoved",
+  "handed-off": "thread.marker.agentSwitched",
 } as const;
 
 /** "Parada por você às 14h21" in gray under the message; the other markers as a gray notice. */

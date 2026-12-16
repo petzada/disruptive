@@ -17,6 +17,7 @@ import { EventsRpcs } from "./groups/events.ts";
 import { FilesRpcs } from "./groups/files.ts";
 import { GitRpcs } from "./groups/git.ts";
 import { GitHubRpcs } from "./groups/github.ts";
+import { HandoffRpcs } from "./groups/handoff.ts";
 import { MessageRpcs } from "./groups/message.ts";
 import { PrRpcs } from "./groups/pr.ts";
 import { ProjectRpcs } from "./groups/project.ts";
@@ -53,6 +54,7 @@ export const AdeRpcGroup = ServerRpcs.merge(
   WorkspaceRpcs,
   AttachmentRpcs,
   CommandsRpcs,
+  HandoffRpcs,
 );
 export type AdeRpcGroup = typeof AdeRpcGroup;
 
