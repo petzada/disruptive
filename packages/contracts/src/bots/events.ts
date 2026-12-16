@@ -15,6 +15,7 @@
 import * as Schema from "effect/Schema";
 import { AdeSuggestionCreated } from "./ade-suggestions.ts";
 import { DecisionChanged } from "./decisions.ts";
+import { SkillChanged } from "./skills.ts";
 
 export const EVENTS_PATH = "/api/v1/events";
 export const EVENT_TICKETS_PATH = "/api/v1/events/tickets";
@@ -82,6 +83,7 @@ export const EventData = {
     conversationId: Id,
     messageId: Id,
   }),
+  "skill.changed": SkillChanged,
 } as const;
 export type EventType = keyof typeof EventData;
 export const EVENT_TYPES = Object.keys(EventData) as EventType[];
@@ -112,6 +114,7 @@ export const EventEnvelope = Schema.Union([
   envelope("board.changed"),
   envelope("project.changed"),
   envelope("handoff.created"),
+  envelope("skill.changed"),
 ]);
 export type EventEnvelope = typeof EventEnvelope.Type;
 

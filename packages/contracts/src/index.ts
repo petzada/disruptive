@@ -160,6 +160,7 @@ export {
   RoutineRunList,
 } from "./bots/routines.ts";
 export * from "./bots/search.ts";
+export * from "./bots/skills.ts";
 export {
   AuditActorType,
   AuditChainBreakReason,
