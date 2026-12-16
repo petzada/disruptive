@@ -55,7 +55,7 @@ export interface DeviceDeps {
 }
 
 /** Quem chama uma rota de dispositivos: o dono pela sessão web ou um dispositivo pelo token. */
-type Caller = { workspaceId: string; deviceId?: string };
+type Caller = { workspaceId: string; memberId: string; deviceId?: string };
 
 /** `Authorization: Bearer <token>`. `null` se o cabeçalho existe mas está fora da forma. */
 export function readBearer(header: string | undefined): string | undefined | null {
@@ -72,14 +72,14 @@ async function authenticateCaller(c: Context<AuthEnv>, deps: DeviceDeps): Promis
     if (!originAcceptable(c.req.raw.headers, deps.webOrigin)) return fail(c, "forbidden");
     const device = await authenticateDevice(deps.client, readBearer(authorization) ?? undefined);
     if (device === undefined) return fail(c, "unauthenticated");
-    return { workspaceId: device.workspaceId, deviceId: device.deviceId };
+    return { workspaceId: device.workspaceId, memberId: device.memberId, deviceId: device.deviceId };
   }
   if (!SAFE_METHODS.has(c.req.method) && !isAllowedOrigin(c.req.raw.headers, deps.webOrigin)) {
     return fail(c, "forbidden");
   }
   const session = await authenticateSession(deps.client, readSessionCookie(c.req.header("cookie")));
   if (session === undefined) return fail(c, "unauthenticated");
-  return { workspaceId: session.workspaceId };
+  return { workspaceId: session.workspaceId, memberId: session.memberId };
 }
 
 async function requireDevice(c: Context<AuthEnv>, deps: DeviceDeps): Promise<DeviceAuth | Response> {
@@ -199,7 +199,11 @@ export function createDeviceRoutes(deps: DeviceDeps): Hono<AuthEnv> {
     const id = c.req.param("id");
     if (!UUID.test(id)) return fail(c, "invalid_input");
     const deviceId = id.toLowerCase();
-    const result = await revokeDevice(deps.client, caller.workspaceId, deviceId);
+    const actor =
+      caller.deviceId !== undefined
+        ? ({ type: "device", id: caller.deviceId } as const)
+        : ({ type: "owner", id: caller.memberId } as const);
+    const result = await revokeDevice(deps.client, caller.workspaceId, deviceId, { actor });
     if (result === undefined) return fail(c, "not_found");
     // Depois do commit: fecha os canais abertos do dispositivo e avisa os demais.
     const closed = deps.hub.closeDevice(deviceId, CLOSE_UNAUTHORIZED, "revoked");

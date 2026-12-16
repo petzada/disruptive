@@ -18,7 +18,7 @@ import {
   vector,
 } from "drizzle-orm/pg-core";
 
-// Espelho tipado das migrações 0001 a 0005. A migração em SQL é a fonte; um teste confere as colunas.
+// Espelho tipado das migrações 0001 a 0006. A migração em SQL é a fonte; um teste confere as colunas.
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -542,7 +542,38 @@ export const instructionProposal = pgTable(
   ],
 );
 
+// 0006 (#173): trilha de auditoria encadeada por workspace (append-only, sem argumentos nem conteúdo).
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "restrict" }),
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    actorType: text("actor_type", { enum: ["owner", "device", "bot", "system"] }).notNull(),
+    actorId: text("actor_id").notNull(),
+    botId: uuid("bot_id"),
+    action: text("action").notNull(),
+    target: text("target").notNull(),
+    purpose: text("purpose").notNull(),
+    result: text("result", { enum: ["allowed", "denied", "succeeded", "failed", "blocked"] }).notNull(),
+    previousHash: text("previous_hash").notNull(),
+    hash: text("hash").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("audit_log_workspace_seq_key").on(t.workspaceId, t.seq),
+    index("audit_log_workspace_created_idx").on(t.workspaceId, t.createdAt, t.seq),
+    index("audit_log_workspace_bot_idx").on(t.workspaceId, t.botId, t.seq).where(sql`bot_id IS NOT NULL`),
+    index("audit_log_workspace_actor_idx").on(t.workspaceId, t.actorId, t.seq),
+    index("audit_log_workspace_action_idx").on(t.workspaceId, t.action, t.seq),
+    index("audit_log_workspace_result_idx").on(t.workspaceId, t.result, t.seq),
+  ],
+);
+
 export const tables = {
+  auditLog,
   botFeedback,
   botMemory,
   botTurn,

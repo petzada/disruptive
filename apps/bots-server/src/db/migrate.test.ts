@@ -102,6 +102,26 @@ describe("migrações", () => {
     TIMEOUT,
   );
 
+  test(
+    "0006_auditoria é aditiva e permite rollback para a imagem com 0005",
+    async () => {
+      await withClient(undefined, async (client) => {
+        const migrations = loadMigrations();
+        const beforeAudit = migrations.filter((m) => m.id !== "0006_auditoria");
+        await migrate(client, beforeAudit);
+        expect(await migrate(client, migrations)).toEqual(["0006_auditoria"]);
+        // Rollback para a imagem anterior (sem 0006_auditoria) é tolerado sem erro.
+        expect(await migrate(client, beforeAudit)).toEqual([]);
+        expect(
+          await client.query(
+            "SELECT id, workspace_id, seq, actor_type, actor_id, bot_id, action, target, purpose, result, previous_hash, hash, created_at FROM audit_log",
+          ),
+        ).toEqual([]);
+      });
+    },
+    TIMEOUT,
+  );
+
   test("lista as migrações em ordem, começando pela 0001", () => {
     const migrations = loadMigrations();
     expect(migrations[0]?.id).toBe("0001_schema_inicial");
@@ -115,6 +135,7 @@ describe("migrações", () => {
     expect(migrations[5]?.id).toBe("0004_conversas_mensagens");
     expect(migrations[6]?.id).toBe("0005_aprendizado");
     expect(migrations[7]?.id).toBe("0005_memoria");
+    expect(migrations[8]?.id).toBe("0006_auditoria");
     expect(latestMigrationId(migrations)).toBe(migrations.at(-1)?.id ?? "");
     expect(checksum("a\r\nb")).toBe(checksum("a\nb"));
   });
