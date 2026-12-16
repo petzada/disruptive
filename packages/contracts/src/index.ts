@@ -128,6 +128,27 @@ export {
   PushSubscriptionKeys,
 } from "./bots/push.ts";
 export {
+  decodeRoutine,
+  decodeRoutineCreateRequest,
+  decodeRoutineDecisionRequest,
+  decodeRoutineDraft,
+  decodeRoutineList,
+  decodeRoutinePatchRequest,
+  decodeRoutineProposal,
+  decodeRoutineProposalList,
+  decodeRoutineRunList,
+  Routine,
+  RoutineCreateRequest,
+  RoutineDecisionRequest,
+  RoutineDraft,
+  RoutineList,
+  RoutinePatchRequest,
+  RoutineProposal,
+  RoutineProposalList,
+  RoutineRun,
+  RoutineRunList,
+} from "./bots/routines.ts";
+export {
   AuditActorType,
   AuditChainBreakReason,
   AuditIntegrity,

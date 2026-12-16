@@ -11,6 +11,7 @@ import { fail } from "./http.ts";
 import { createKeyRequestRoutes, type KeyRequestRoutesDeps } from "./key-requests/routes.ts";
 import { createProjectsRoutes, type ProjectsDeps } from "./projects/routes.ts";
 import { createPushRoutes, type PushRoutesDeps } from "./push/routes.ts";
+import { createRoutineRoutes } from "./routines/routes.ts";
 import { createUsageRoutes, type UsageRoutesDeps } from "./usage/routes.ts";
 import { createVaultRoutes, type VaultDeps } from "./vault/routes.ts";
 import type { WebAssets } from "./web/assets.ts";
@@ -61,6 +62,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
 
   if (deps.auth !== undefined) app.route("/api/v1", createAuthRoutes(deps.auth));
   if (deps.devices !== undefined) app.route("/api/v1", createDeviceRoutes(deps.devices));
+  if (deps.devices) app.route("/api/v1", createRoutineRoutes(deps.devices, deps.vault?.socket));
   if (deps.devices) app.route("/api/v1", createGitRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createSuggestionRoutes(deps.devices));
   if (deps.projects !== undefined) {

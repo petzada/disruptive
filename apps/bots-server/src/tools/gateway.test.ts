@@ -604,11 +604,114 @@ describe("gateway de autorização de ferramentas (M2-07 / #174)", () => {
     expect(gateway.listPending()).toHaveLength(0);
   });
 
+  for (const [name, flag] of [
+    ["git.merge_pr", "allow_merge"],
+    ["deploy.trigger", "allow_deploy"],
+  ] as const) {
+    test(`${name} só dispensa a decisão no turno confiável da rotina ativa com flag e alvo exato`, async () => {
+      const turn = await seedTurn(client, { label: name, messageSource: "routine" });
+      const { workspaceId, botId, projectId, conversationId, runId, messageId } = turn;
+      const id = crypto.randomUUID();
+      await client.query("INSERT INTO project_repo(workspace_id,project_id,repo) VALUES($1,$2,'org/repo')", [
+        workspaceId,
+        projectId,
+      ]);
+      await client.query(
+        `INSERT INTO routine(id,workspace_id,bot_id,project_id,conversation_id,name,prompt,trigger_kind,trigger_config)
+        VALUES($1,$2,$3,$4,$5,'Rotina','Teste','cron','{}')`,
+        [id, workspaceId, botId, projectId, conversationId],
+      );
+      await client.query(
+        "INSERT INTO routine_run(workspace_id,routine_id,run_id,status,trigger_source) VALUES($1,$2,$3,'running','cron')",
+        [workspaceId, id, runId],
+      );
+      await client.query(
+        "INSERT INTO routine_preapproval(workspace_id,routine_id,tool,target_pattern) VALUES($1,$2,$3,'org/repo'),($1,$2,'billing.charge','org/repo')",
+        [workspaceId, id, name],
+      );
+      let effects = 0;
+      const gateway = createToolGateway({
+        sql: client,
+        resolvePolicy: () => ({ grants: new Set(["*", "spend:execute"]) }),
+        executeTool: () => effects++,
+        approvalHook: {
+          async onPending(tx, pending) {
+            await insertPendingApproval(tx, pending);
+          },
+        },
+      });
+      const invoke = (args: Record<string, unknown> = { repo: "org/repo" }, tool: string = name) =>
+        gateway.evaluate({ ...turn, name: tool, args, callId: crypto.randomUUID() });
+      expect((await invoke()).status).toBe("denied");
+      await client.query(`INSERT INTO bot_git_permission(workspace_id,bot_id,${flag}) VALUES($1,$2,true)`, [
+        workspaceId,
+        botId,
+      ]);
+      expect((await invoke()).status).toBe("allowed");
+      expect((await invoke({ repo: "org/outro" })).status).toBe("pending");
+      expect((await invoke({ repo: "org/repo", action: "outra" })).status).toBe("pending");
+      expect((await invoke({ repo: "org/repo" }, "billing.charge")).status).toBe("pending");
+      expect((await invoke({ repo: "org/repo" }, "git.delete_branch")).status).toBe("pending");
+      await client.query("UPDATE message SET untrusted=true WHERE id=$1", [messageId]);
+      expect((await invoke()).status).toBe("denied");
+      await client.query("UPDATE message SET untrusted=false WHERE id=$1", [messageId]);
+      await client.query("UPDATE routine SET state='paused' WHERE id=$1", [id]);
+      expect((await invoke()).status).toBe("pending");
+      await client.query("UPDATE routine SET state='active' WHERE id=$1", [id]);
+      await client.query("UPDATE bot_project SET removed_at=now() WHERE bot_id=$1", [botId]);
+      expect((await invoke()).status).toBe("denied");
+      await client.query("UPDATE bot_project SET removed_at=NULL WHERE bot_id=$1", [botId]);
+      await client.query("DELETE FROM routine WHERE id=$1", [id]);
+      expect((await invoke()).status).toBe("pending");
+      expect(effects).toBe(1);
+      expect(
+        await client.query("SELECT action FROM audit_log WHERE workspace_id=$1 AND action='routine.preapproval_used'", [
+          workspaceId,
+        ]),
+      ).toHaveLength(1);
+      expect(
+        await client.query("SELECT tool FROM tool_approval WHERE run_id=$1 AND state='pending'", [runId]),
+      ).toHaveLength(6);
+      expect((await verifyAuditChain(client, workspaceId)).ok).toBe(true);
+    });
+  }
+
+  test("routine.propose deduplica sem ativar e reverte se a auditoria falhar", async () => {
+    const turn = await seedTurn(client, { label: "Proposta" });
+    const request = {
+      ...turn,
+      name: "routine.propose",
+      callId: crypto.randomUUID(),
+      args: {
+        name: "Resumo",
+        prompt: "Resumir",
+        triggerKind: "cron",
+        triggerConfig: { expression: "0 9 * * *", timezone: "UTC" },
+        preapprovals: [],
+      },
+    };
+    const faulty = createToolGateway({
+      sql: client,
+      recordAudit: async () => {
+        throw new Error("falha");
+      },
+    });
+    expect((await faulty.evaluate(request)).status).toBe("denied");
+    expect(await client.query("SELECT id FROM routine_proposal WHERE run_id=$1", [turn.runId])).toHaveLength(0);
+    const gateway = createToolGateway({ sql: client });
+    expect((await gateway.evaluate(request)).status).toBe("allowed");
+    expect((await gateway.evaluate(request)).status).toBe("allowed");
+    expect(await client.query("SELECT state FROM routine_proposal WHERE run_id=$1", [turn.runId])).toEqual([
+      { state: "pending" },
+    ]);
+    expect(await client.query("SELECT id FROM routine WHERE bot_id=$1", [turn.botId])).toHaveLength(0);
+  });
+
   for (const [name, flag, other] of [
     ["git.merge_pr", "allow_merge", "deploy.trigger"],
     ["deploy.trigger", "allow_deploy", "git.merge_pr"],
   ] as const) {
-    test(`${name} exige a flag do bot e decisão do dono, inclusive em rotina`, async () => {
+    test(`${name} exige a flag do bot e decisão do dono sem pré-aprovação válida`, async () => {
       const turn = await seedTurn(client, { label: name });
       let executions = 0;
       const gateway = createToolGateway({

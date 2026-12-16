@@ -18,12 +18,21 @@
 
 import { createHash } from "node:crypto";
 import { createSuggestion, parseSuggestion } from "../ade-suggestions/suggestions.ts";
-import { type AuditAppendInput, type AuditRecord, appendAudit, auditCanonicalJson } from "../audit/chain.ts";
+import {
+  type AuditAppendInput,
+  type AuditRecord,
+  appendAudit,
+  auditCanonicalJson,
+  lockAuditChain,
+} from "../audit/chain.ts";
 import type { SqlClient, SqlExecutor } from "../db/client.ts";
 import type { RealtimeHub } from "../events/hub.ts";
 import { getGitPermissions } from "../git/permissions-store.ts";
 import type { ToolDecider, ToolDeciderResult } from "../machine/channel.ts";
 import type { MachineLogger } from "../machine/supervisor.ts";
+import { coveringRule, fixedTarget } from "../routines/preapprovals.ts";
+import { propose } from "../routines/proposals.ts";
+import { RoutineError } from "../routines/store.ts";
 import {
   DEFAULT_MAX_ARGS_CHARS,
   DEFAULT_TOOL_CATALOG,
@@ -595,7 +604,7 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
       return deny(request, scope.workspaceId, "missing_scope", toolClass);
     }
 
-    const verdict = evaluateToolPolicy({
+    let verdict = evaluateToolPolicy({
       tool: entry,
       args: checkedArgs.args,
       policy,
@@ -606,6 +615,51 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
       return deny(request, scope.workspaceId, verdict.reason, verdict.toolClass);
     }
 
+    if (entry.name === "routine.propose") {
+      try {
+        const created = await opts.sql.transaction((tx) =>
+          propose(tx, scope, request.callId, checkedArgs.args, recordAudit),
+        );
+        opts.hub?.notify(scope.workspaceId);
+        return { status: "allowed", outcome: "allowed", toolClass, result: { id: created.id }, audit: created.audit };
+      } catch (error) {
+        if (error instanceof RoutineError) return deny(request, scope.workspaceId, "invalid_args", toolClass);
+        return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass };
+      }
+    }
+
+    let preapprovalAudit: AuditRecord | undefined;
+    const target = fixedTarget(entry.name, checkedArgs.args);
+    if (verdict.action === "require_decision" && scope.origin.kind === "routine" && !scope.origin.untrusted && target) {
+      try {
+        preapprovalAudit = await opts.sql.transaction(async (tx) => {
+          await lockAuditChain(tx, scope.workspaceId);
+          const id = await coveringRule(tx, scope, entry.name, target);
+          if (!id) return;
+          const current = await resolvePolicy(scope, toolClass, tx);
+          const decision = evaluateToolPolicy({
+            tool: entry,
+            args: checkedArgs.args,
+            policy: current,
+            origin: scope.origin,
+            preapproval: { tool: entry.name, target },
+          });
+          if (decision.action !== "allow") return;
+          return recordAudit(tx, {
+            workspaceId: scope.workspaceId,
+            actor: { type: "bot", id: scope.botId },
+            botId: scope.botId,
+            action: "routine.preapproval_used",
+            target: `routine:${id}`,
+            purpose: entry.name,
+            result: "allowed",
+          });
+        });
+        if (preapprovalAudit) verdict = { action: "allow", toolClass };
+      } catch {
+        return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass };
+      }
+    }
     // 6. Gastos, envios fora do escopo permitido e ações sensíveis ficam retidos sem executar.
     if (verdict.action === "require_decision") {
       // Pedidos de chave (`secret.use`, #224): verificam concessão ativa e, se ausente, abrem pedido de chave
@@ -758,14 +812,16 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
     }
 
     // 7. Permitido: gravar auditoria antes de qualquer efeito; se a auditoria falhar, nada executa.
-    const written = await writeAudit({
-      workspaceId: scope.workspaceId,
-      botId: scope.botId,
-      name: entry.name,
-      action: "tool.allowed",
-      purpose: "policy_allowed",
-      result: "allowed",
-    });
+    const written = preapprovalAudit
+      ? { ok: true, record: preapprovalAudit }
+      : await writeAudit({
+          workspaceId: scope.workspaceId,
+          botId: scope.botId,
+          name: entry.name,
+          action: "tool.allowed",
+          purpose: "policy_allowed",
+          result: "allowed",
+        });
     if (!written.ok || !written.record) {
       return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass: verdict.toolClass };
     }
