@@ -34,6 +34,8 @@ export interface WebhookReceiver {
   readonly provider: string;
   /** Quantos segmentos depois do provedor a rota aceita. Padrão: 0. */
   readonly restSegments?: number;
+  /** Método aceito. Padrão: POST. GET só para documentos públicos sem corpo (o CIMD dos conectores). */
+  readonly method?: "GET" | "POST";
   /** Validação do provedor (assinatura ou token de caminho). Sem validação, nada é tratado. */
   verify(context: WebhookContext): boolean | Promise<boolean>;
   handle(context: WebhookContext): Response | Promise<Response>;
@@ -83,7 +85,7 @@ export function rawTargetOf(url: string): string {
   return target.length === 0 ? "/" : target;
 }
 
-function refuse(status: 400 | 401 | 404 | 405 | 413 | 500): Response {
+function refuse(status: 400 | 401 | 404 | 405 | 413 | 500, allow: "GET" | "POST" = "POST"): Response {
   const text: Record<typeof status, string> = {
     400: "bad request",
     401: "unauthorized",
@@ -98,7 +100,7 @@ function refuse(status: 400 | 401 | 404 | 405 | 413 | 500): Response {
     "x-content-type-options": "nosniff",
     [GATE_HEADER]: GATE_HEADER_VALUE,
   });
-  if (status === 405) headers.set("allow", "POST");
+  if (status === 405) headers.set("allow", allow);
   return new Response(text[status], { status, headers });
 }
 
@@ -155,7 +157,8 @@ export function createGate(options: GateOptions = {}): (request: Request) => Pro
 
     const receiver = receivers.get(target.provider);
     if (receiver === undefined || target.rest.length !== (receiver.restSegments ?? 0)) return refuse(404);
-    if (request.method !== "POST") return refuse(405);
+    const method = receiver.method ?? "POST";
+    if (request.method !== method) return refuse(405, method);
 
     const body = await readLimited(request, maxBodyBytes);
     if (body === null) return refuse(413);
@@ -236,12 +239,43 @@ export function routineReceiver(provider: "github" | "routines"): WebhookReceive
   };
 }
 
+/**
+ * Documento CIMD dos conectores MCP (#283): `GET /webhooks/oauth/client-metadata.json`. Público por definição (o
+ * servidor de autorização busca o `client_id`), sem corpo de pedido, cabeçalho repassado ou dado de workspace.
+ */
+export function oauthMetadataReceiver(): WebhookReceiver {
+  return {
+    provider: "oauth",
+    restSegments: 1,
+    method: "GET",
+    verify: ({ rest, body }) => rest[0] === "client-metadata.json" && body.byteLength === 0,
+    async handle() {
+      const response = await fetch("http://localhost/webhooks/oauth/client-metadata.json", {
+        unix: "/run/webhooks/listener.sock",
+        method: "GET",
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+      });
+      const headers = new Headers({
+        "cache-control": response.ok ? "public, max-age=300" : "no-store",
+        "x-content-type-options": "nosniff",
+        [GATE_HEADER]: GATE_HEADER_VALUE,
+      });
+      if (!response.ok) return new Response(null, { status: response.status === 429 ? 429 : 404, headers });
+      headers.set("content-type", "application/json");
+      const text = await response.text();
+      if (text.length > 8192) return new Response(null, { status: 500, headers });
+      return new Response(text, { status: 200, headers });
+    },
+  };
+}
+
 if (import.meta.main) {
   // Sem variável de host: o ponto de entrada nunca escuta fora do loopback.
   const server = startGate({
     port: portFromEnv(process.env.INGRESS_GATE_PORT),
     maxBodyBytes: 65536,
-    receivers: [routineReceiver("github"), routineReceiver("routines")],
+    receivers: [routineReceiver("github"), routineReceiver("routines"), oauthMetadataReceiver()],
   });
-  console.log(JSON.stringify({ msg: "ingress gate listening", port: server.port, receivers: 2 }));
+  console.log(JSON.stringify({ msg: "ingress gate listening", port: server.port, receivers: 3 }));
 }
