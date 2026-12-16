@@ -133,15 +133,22 @@ export type BotsErrorCode =
 export interface BotsCommandError {
   code: BotsErrorCode;
   retryAfterMs?: number;
+  /** Motivo de recusa de um pacote de skill (`SkillRejectReason`, `skill.*`): só o código, nunca o valor recusado. */
+  reason?: string;
 }
 
-export type BotsApiMethod = "GET" | "POST" | "PATCH" | "DELETE";
+export type BotsApiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export interface BotsApiRequest {
   readonly method: BotsApiMethod;
   /** Caminho sob `/api/v1` (ex.: `/bots`, `/bots/<uuid>/start`). */
   readonly path: string;
   readonly body?: unknown;
+  /**
+   * Corpo binário `application/zip`, só para `POST /skills/import/zip` (#306). Nunca vai junto de `body`; no
+   * desktop atravessa o comando nativo em base64 e o shell confere a rota e o tamanho.
+   */
+  readonly zip?: Uint8Array | undefined;
   readonly idempotencyKey?: string | undefined;
 }
 
