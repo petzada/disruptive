@@ -6,6 +6,8 @@
  */
 import { rmSync } from "node:fs";
 
+import { GitCredentials } from "../git/credential.ts";
+import { machineGit, machinePr, unixGit } from "../git/internal.ts";
 import { MachineChannel } from "./channel.ts";
 import { loadMachineConfig, MachineConfigError } from "./config.ts";
 import { createControlHandler } from "./control.ts";
@@ -39,8 +41,8 @@ try {
 const store = new CredentialStore(Date.now, config.credentialTtlMs);
 // Until the first reconcile, unknown credentials are told to try again (see `reconciled` in socket.ts).
 const gate = { reconciled: () => false };
-// Typed session commands to the runners (M2-04). Sem banco nesta entrada isolada, o canal falha fechado (`denyAllTools`).
-const channel = new MachineChannel({ log });
+const gitTransport = unixGit(config.controlSocket);
+const channel = new MachineChannel({ log, decideTool: machinePr(gitTransport) });
 const socket = createMachineSocket({
   store,
   heartbeatMs: config.heartbeatMs,
@@ -67,10 +69,12 @@ try {
 }
 gate.reconciled = () => supervisor.reconciled;
 
+const git = machineGit(new GitCredentials(store), gitTransport, config.maxPushBytes);
 const server = Bun.serve<MachineSocketData>({
   port: config.port,
   hostname: config.hostname,
   fetch(req, srv) {
+    if (new URL(req.url).pathname.startsWith("/git/")) return git(req, srv.requestIP(req)?.address ?? "");
     const upgraded = socket.upgrade(req, srv);
     if (upgraded !== null) return upgraded;
     if (req.method === "GET" && new URL(req.url).pathname === "/healthz") return Response.json({ ready: true });

@@ -4,9 +4,11 @@
  */
 import { isAbsolute } from "node:path/posix";
 
+import { pushLimit } from "../git/body.ts";
 import { CREDENTIAL_TTL_MS } from "./credentials.ts";
 
 export interface MachineConfig {
+  readonly maxPushBytes: number;
   readonly port: number;
   readonly hostname: string;
   readonly launcherSocket: string;
@@ -42,6 +44,7 @@ function path(env: Env, name: string, fallback: string): string {
 
 export function loadMachineConfig(env: Env): MachineConfig {
   return {
+    maxPushBytes: pushLimit(env.GIT_MAX_PUSH_BYTES),
     port: int(env, "MACHINE_PORT", 3100, 1, 65535),
     hostname: env.MACHINE_HOST?.trim() || "0.0.0.0",
     launcherSocket: path(env, "LAUNCHER_SOCKET", "/run/disruptive-launcher/api/launcher.sock"),

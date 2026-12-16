@@ -1,3 +1,4 @@
+import { rmSync } from "node:fs";
 import { createApp } from "./app.ts";
 import { createApprovalService } from "./approvals/service.ts";
 import { createPasswordHasher } from "./auth/password.ts";
@@ -8,6 +9,10 @@ import { connectPostgres, createPostgresClient } from "./db/client.ts";
 import { latestMigrationId, loadMigrations, MigrationError, migrate } from "./db/migrate.ts";
 import { RealtimeHub } from "./events/hub.ts";
 import { createEventSocket } from "./events/socket.ts";
+import { pushLimit } from "./git/body.ts";
+import { getGitPermissions } from "./git/permissions-store.ts";
+import { createPrExecutor } from "./git/pr-tool.ts";
+import { gitBackend } from "./git/proxy.ts";
 import { isDatabaseReady } from "./health.ts";
 import { createKeyRequestService } from "./key-requests/service.ts";
 import { configureLogSink, errorCode, isTransient, log } from "./log.ts";
@@ -92,7 +97,13 @@ const keyRequests = createKeyRequestService({
   channel,
   log: machineLog,
 });
+const git = { sql: client, vault: resolver, github: fetch, maxPushBytes: pushLimit(process.env.GIT_MAX_PUSH_BYTES) };
 const toolGateway = createToolGateway({
+  executeTool: createPrExecutor(git),
+  resolvePolicy: async (scope) => {
+    const permissions = await getGitPermissions(client, scope.workspaceId, scope.botId);
+    return { grants: new Set(permissions?.gitWrite && permissions.gitRead ? ["tool:git.open_pr"] : []) };
+  },
   sql: client,
   log: machineLog,
   approvalHook: approvals.approvalHook,
@@ -137,6 +148,13 @@ const app = createApp({
   audit: { client, webOrigin: config.webOrigin },
   ...(web === undefined ? {} : { web }),
 });
+// O diretório de controle é privado aos dois processos. Nunca montar essas rotas no app HTTP.
+function startGitSocket(control: string) {
+  const unix = `${control}.git`;
+  rmSync(unix, { force: true });
+  return Bun.serve({ unix, fetch: gitBackend(git, toolGateway.asToolDecider()) });
+}
+const gitSocket = config.machineControlSocket ? startGitSocket(config.machineControlSocket) : undefined;
 const events = createEventSocket({ client, hub, webOrigin: config.webOrigin });
 // O servidor escuta desde já, mas /healthz só responde 200 depois das migrações.
 const server = startServer({ app, events, port: config.port, hostname: config.hostname });
@@ -153,6 +171,7 @@ async function shutdown(signal: string): Promise<never> {
   judges.dispose();
   usageRecorder.dispose();
   bridge.dispose();
+  await gitSocket?.stop();
   await server.stop();
   await Promise.all([bridge.settled().catch(() => {}), usageRecorder.settled().catch(() => {})]);
   await client.close().catch(() => {});
