@@ -80,7 +80,12 @@ function DiffScreenView(props: DiffViewProps & { github: boolean; switchMode: ()
               data = await client.run((rpc) => rpc["pr.getReview"]({ threadId: props.threadId }));
               if (request === latestRequest) setReview(data);
             }
-            return { base: "merge-base", baseSha: data.pr.headSha, baseRef: data.pr.baseBranch, files: data.files };
+            return {
+              base: "merge-base",
+              reviewHeadSha: data.pr.headSha,
+              baseRef: data.pr.baseBranch,
+              files: data.files,
+            };
           },
         }
       : api,

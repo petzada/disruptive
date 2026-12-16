@@ -118,6 +118,16 @@ test("Esc cancela o diálogo e só confirmar envia método e SHA vistos", async 
   await waitFor(() => !!dialog());
   expect(dialog()?.textContent).toContain(review.pr.headSha);
   expect(dialog()?.textContent).toContain("CI");
+  expect(
+    Array.from(document.querySelectorAll<HTMLOptionElement>('[role="alertdialog"] option'), (option) => [
+      option.value,
+      option.textContent,
+    ]),
+  ).toEqual([
+    ["squash", "Combinar em um único commit"],
+    ["merge", "Criar um commit de merge"],
+    ["rebase", "Reaplicar commits na base"],
+  ]);
   dialog()?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   await waitFor(() => !dialog());
   expect(calls).toHaveLength(0);
@@ -193,4 +203,24 @@ test("J e K mudam o arquivo, Esc volta e os comentários publicados são texto",
   } finally {
     globalThis.IntersectionObserver = observer;
   }
+});
+
+test("Visto permanece ao atualizar e é invalidado após push mesmo com patch idêntico", async () => {
+  const { root, push } = render("diff");
+  const seen = () => root.querySelector<HTMLButtonElement>(".dfile .seen-btn");
+  await waitFor(() => !!seen());
+  seen()?.click();
+  flush();
+  expect(seen()?.getAttribute("aria-pressed")).toBe("true");
+  const refresh = async () => {
+    const action = root.querySelector<HTMLButtonElement>('[aria-label="Atualizar PR"]');
+    if (!action) throw Error("refresh");
+    action.click();
+    await settle();
+  };
+  await refresh();
+  expect(seen()?.getAttribute("aria-pressed")).toBe("true");
+  push();
+  await refresh();
+  expect(seen()?.getAttribute("aria-pressed")).toBe("false");
 });

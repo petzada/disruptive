@@ -49,6 +49,7 @@ export const review: Review = {
   files: [],
 };
 export function screen(mode: "desktop" | "pwa" | "bar" | "diff", allowed = true, missing = false) {
+  let headSha = review.pr.headSha;
   let cloned = false;
   let permitted = allowed;
   const calls: { method: string; payload: unknown }[] = [];
@@ -65,6 +66,7 @@ export function screen(mode: "desktop" | "pwa" | "bar" | "diff", allowed = true,
               if (method === "pr.getReview")
                 return {
                   ...review,
+                  pr: { ...review.pr, headSha },
                   files: ["a.ts", "b.ts"].map((path) => ({
                     path,
                     status: "M",
@@ -144,6 +146,9 @@ export function screen(mode: "desktop" | "pwa" | "bar" | "diff", allowed = true,
   return {
     ...view,
     calls,
+    push: () => {
+      headSha = "b".repeat(40);
+    },
     revoke: () => {
       permitted = false;
     },

@@ -32,6 +32,8 @@ export interface PatchEntry {
 export interface SeenMark {
   /** `fileSignature` when it was marked. */
   file: string;
+  /** A PR mark belongs to the reviewed head, even when the next push has an identical patch. */
+  reviewHeadSha?: string;
   /** Hash of the patch, when it was known. */
   patch: string | undefined;
 }
@@ -53,9 +55,11 @@ export interface DiffState {
   refreshing: boolean;
 }
 
+type DiffSnapshot = Pick<DiffResult, "base" | "baseRef" | "files"> & { readonly reviewHeadSha?: string };
+
 /** What the controller needs from the server. `adeDiffApi` binds it to the ade client. */
 export interface DiffApi {
-  readonly get: (payload: { threadId: string; base: DiffBase; path?: string }) => Promise<DiffResult>;
+  readonly get: (payload: { threadId: string; base: DiffBase; path?: string }) => Promise<DiffSnapshot>;
   readonly discard: (payload: { threadId: string; path: string; from?: string }) => Promise<void>;
   readonly send: (threadId: string, text: string) => Promise<void>;
 }
@@ -196,6 +200,7 @@ export function createDiffController(
   let base: DiffBase = "merge-base";
   let generation = 0;
   let loaded = false;
+  let reviewHeadSha: string | undefined;
   let signatures = new Map<string, string>();
   const patchHashes = new Map<string, string>();
   const patchRequests = new Map<string, number>();
@@ -256,7 +261,7 @@ export function createDiffController(
       if (draft.status === "ready") draft.refreshing = true;
       else draft.status = "loading";
     });
-    let result: DiffResult;
+    let result: DiffSnapshot;
     try {
       result = await api.get({ threadId, base: requested });
     } catch (error) {
@@ -270,6 +275,7 @@ export function createDiffController(
     }
     if (gen !== generation) return;
 
+    reviewHeadSha = result.reviewHeadSha;
     const next = new Map(result.files.map((file) => [file.path, fileSignature(file)]));
     const wasLoaded = loaded;
     const previous = signatures;
@@ -289,7 +295,7 @@ export function createDiffController(
       }
       for (const [path, mark] of Object.entries(draft.seen)) {
         const signature = next.get(path);
-        if (signature !== undefined && signature !== mark.file) {
+        if (mark.reviewHeadSha !== reviewHeadSha || (signature !== undefined && signature !== mark.file)) {
           delete draft.seen[path];
           seenChanged = true;
         }
@@ -366,7 +372,12 @@ export function createDiffController(
       if (file === undefined) return;
       setState((draft) => {
         if (draft.seen[path] !== undefined) delete draft.seen[path];
-        else draft.seen[path] = { file: fileSignature(file), patch: patchHashes.get(path) };
+        else
+          draft.seen[path] = {
+            file: fileSignature(file),
+            patch: patchHashes.get(path),
+            ...(reviewHeadSha ? { reviewHeadSha } : {}),
+          };
       });
       persistSeen();
     },

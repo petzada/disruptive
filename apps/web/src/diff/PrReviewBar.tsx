@@ -239,14 +239,16 @@ export function PrReviewBar(props: { threadId: string; review: Review; controlle
         <code>{confirm()}</code>
         <Checks />
         <label>
-          {t("prReview.method")}{" "}
+          {t("prReview.method.label")}{" "}
           <select
             class="text"
             disabled={busy()}
             value={method()}
             onChange={(e) => setMethod(e.currentTarget.value as Method)}
           >
-            <For each={["squash", "merge", "rebase"]}>{(m) => <option value={m}>{m}</option>}</For>
+            <For each={["squash", "merge", "rebase"] as const}>
+              {(m) => <option value={m}>{t(`prReview.method.${m}`)}</option>}
+            </For>
           </select>
         </label>
       </Dialog>

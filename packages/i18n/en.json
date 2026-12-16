@@ -8,7 +8,12 @@
     "request": "Request changes",
     "comment": "Comment ({count} inline)",
     "merge": "Merge",
-    "method": "Method",
+    "method": {
+      "label": "Method",
+      "squash": "Squash into one commit",
+      "merge": "Create a merge commit",
+      "rebase": "Rebase commits onto the base branch"
+    },
     "confirm": "Confirm merge of PR #{number}?",
     "blocked": "Merge unavailable. Check permissions, checks and PR status.",
     "relay": "Send the summary and comments to the bot DM when requesting changes",
