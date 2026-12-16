@@ -2388,7 +2388,7 @@
     "invalid": "Confira o nome, o código e a origem do QR ou gere um novo código.",
     "storage": "Não foi possível acessar o pareamento local. Confira o armazenamento e a conexão.",
     "revoked": "Acesso revogado. Pareie de novo para continuar.",
-    "approvals": "Aprovações",
+    "approvals": "Decisões",
     "pending": "As aprovações ainda não estão disponíveis neste dispositivo.",
     "choose": "Escolha um bot para conversar.",
     "back": "Voltar aos bots",
@@ -2454,5 +2454,130 @@
     "logoutFailed": "Não deu para confirmar a saída. Os dados saíram desta tela; tente sair de novo.",
     "cancel": "Cancelar",
     "sessionEnded": "Sua sessão terminou. Entre de novo."
+  },
+  "decisions": {
+    "title": "Decisões",
+    "nav": "Decisões",
+    "subtitle": "{count} esperando você",
+    "emptySubtitle": "nada esperando você",
+    "hint": "J e K navegam · Ctrl ↵ confirma",
+    "tabs": {
+      "label": "Decisões",
+      "pending": "Esperando você",
+      "resolved": "Resolvidas hoje"
+    },
+    "filter": {
+      "label": "Tipo",
+      "all": "Tudo",
+      "approvals": "Aprovações",
+      "proposals": "Propostas",
+      "keys": "Chaves",
+      "drafts": "Rascunhos"
+    },
+    "pendingList": "Decisões esperando você",
+    "resolvedList": "Decisões resolvidas hoje",
+    "emptyTitle": "Nada esperando você",
+    "emptyBody": "Quando um bot ou uma sessão precisar de você (uma ação fora do combinado, uma chave, uma proposta ou um rascunho), o pedido aparece aqui e na conversa de onde veio.",
+    "emptyFiltered": "Nada deste tipo esperando você.",
+    "emptyResolvedAction": "Ver as resolvidas hoje",
+    "emptyResolvedTitle": "Nada resolvido hoje",
+    "emptyResolvedBody": "O que for decidido hoje fica aqui para consulta, sem ações.",
+    "openConversation": "Abrir conversa",
+    "loadMore": "Carregar mais",
+    "loading": "Carregando decisões…",
+    "loadFailed": "Não foi possível carregar as decisões.",
+    "retry": "Tentar agora",
+    "offline": "Sem conexão com a VPS. Os pedidos continuam aqui e os botões voltam quando a conexão voltar.",
+    "vpsOffline": "VPS desconectada. Mostrando só as decisões da ADE local.",
+    "adeOrigin": "Sessão da ADE · Claude Code",
+    "adeTitle": "Sessão da ADE",
+    "unknownBot": "Bot {id}",
+    "external": "Origem externa: este conteúdo veio de fora (web, e-mail ou WhatsApp). Revise antes de decidir; nada disso é aprovado sozinho.",
+    "kind": {
+      "approval": "Aprovação",
+      "key_request": "Pedido de chave",
+      "instruction_proposal": "Proposta de instrução",
+      "routine_proposal": "Proposta de rotina",
+      "memory_proposal": "Proposta de memória",
+      "draft": "Rascunho",
+      "question": "Pergunta"
+    },
+    "notice": {
+      "conflict": "Este item mudou em outro dispositivo. Recarregamos o estado atual.",
+      "obsolete": "Proposta obsoleta: as instruções do bot mudaram desde que ela foi feita. Nada foi sobrescrito.",
+      "failed": "Não foi possível registrar a decisão. Tente novamente.",
+      "gone": "Este item não está mais disponível."
+    },
+    "actions": {
+      "accept": "Aceitar",
+      "reject": "Recusar",
+      "approve": "Aprovar",
+      "discard": "Descartar",
+      "edit": "Editar antes",
+      "cancelEdit": "Cancelar edição",
+      "acceptEdited": "Aceitar com a edição",
+      "approveEdited": "Aprovar com a edição",
+      "keys": "Ctrl ↵"
+    },
+    "state": {
+      "pending": "Aguardando você",
+      "accepted": "Aceita",
+      "rejected": "Recusada",
+      "obsolete": "Obsoleta",
+      "approved": "Aprovado",
+      "discarded": "Descartado",
+      "expired": "Expirado",
+      "denied": "Negado",
+      "cancelled": "Cancelado",
+      "resolved": "Resolvido"
+    },
+    "instruction": {
+      "title": "{bot} propõe mudar as próprias instruções",
+      "diff": "Mudanças nas instruções",
+      "added": "Adicionado:",
+      "removed": "Removido:",
+      "unchanged": "Sem mudança:",
+      "legend": "Linhas com + entram, linhas com − saem."
+    },
+    "memory": {
+      "title": "{bot} quer guardar algo na memória",
+      "scope": "Escopo",
+      "global": "Memória do bot (todos os projetos)",
+      "project": "Memória do projeto",
+      "reason": "Motivo",
+      "content": "Conteúdo",
+      "editLabel": "Conteúdo a guardar"
+    },
+    "draft": {
+      "title": "{bot} preparou um rascunho",
+      "channel": "Canal",
+      "target": "Para",
+      "subject": "Assunto",
+      "body": "Texto",
+      "editLabel": "Texto do rascunho",
+      "channels": {
+        "note": "Nota",
+        "github_comment": "Comentário no GitHub",
+        "email": "E-mail",
+        "whatsapp": "WhatsApp"
+      }
+    },
+    "routine": {
+      "title": "{bot} propõe uma rotina",
+      "loading": "Carregando a proposta de rotina…",
+      "name": "Rotina",
+      "trigger": "Gatilho",
+      "prompt": "Pedido",
+      "unavailable": "Não foi possível carregar a proposta completa. Abra a conversa para decidir."
+    },
+    "key": {
+      "unknownBot": "Pedido de chave de um bot que não está na lista.",
+      "purpose": "Finalidade",
+      "name": "Nome sugerido"
+    },
+    "dm": {
+      "open": "Abrir em Decisões",
+      "waiting": "Esperando sua decisão em Decisões"
+    }
   }
 }

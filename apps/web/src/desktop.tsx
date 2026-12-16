@@ -15,6 +15,7 @@ import { AdeProvider } from "./lib/ade/index.ts";
 import { BotsProvider } from "./lib/bots/index.ts";
 import { applyInitialTheme, createPrefs, initialLocale, PrefsProvider } from "./lib/prefs/context.ts";
 import { ProjectsProvider } from "./lib/projects/store.ts";
+import { AdePendingProvider } from "./lib/thread/pending-provider.ts";
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("#root is missing from index.html");
@@ -45,7 +46,9 @@ if (import.meta.env.DEV && location.hash.startsWith("#/dev/gallery")) {
           <AdeProvider>
             <BotsProvider>
               <ProjectsProvider>
-                <App />
+                <AdePendingProvider>
+                  <App />
+                </AdePendingProvider>
               </ProjectsProvider>
             </BotsProvider>
           </AdeProvider>

@@ -55,6 +55,7 @@ import type {
 } from "@disruptive/desktop";
 import type { Presence } from "@disruptive/ui";
 
+import { type DecisionApi, decisionApi } from "./decisions.ts";
 import { toBotsError } from "./errors.ts";
 import { type ProjectApi, projectApi } from "./projects.ts";
 import { routineApi } from "./routines.ts";
@@ -89,6 +90,8 @@ export interface ListBotApprovalsOptions {
 
 export interface BotsApi {
   readonly routines?: ReturnType<typeof routineApi>;
+  /** Unified feed and decision routes of the Decisões screen (spec M3-07). */
+  readonly decisions?: DecisionApi;
   /** Bot projects CRUD, links, repositories and shared memory (spec M3-04). */
   readonly botProjects?: ProjectApi;
   readonly projects: () => Promise<BotProject[]>;
@@ -214,6 +217,7 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
 
   return {
     routines: routineApi(call, generateIdempotencyKey),
+    decisions: decisionApi(call),
     botProjects: projectApi(call, generateIdempotencyKey),
     projects: async () => {
       const projects: BotProject[] = [];

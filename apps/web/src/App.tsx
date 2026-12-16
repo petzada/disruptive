@@ -1,7 +1,7 @@
 import { createRouter, hashHistory } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 
-import { BotDmPage, DesktopApprovalsPage, EditBotPage, NewBotPage } from "./bots/BotPages.tsx";
+import { BotDmPage, DesktopDecisionsPage, EditBotPage, NewBotPage } from "./bots/BotPages.tsx";
 import { ProjectPage } from "./bots/ProjectPage.tsx";
 import { RoutinesPage } from "./bots/RoutinesPage.tsx";
 import { OnboardingRoot } from "./onboarding/OnboardingRoot.tsx";
@@ -24,7 +24,9 @@ export const Router = createRouter({
     { path: "/new/:projectId?", component: NewThreadPage },
     { path: "/thread/:threadId", component: ThreadPage },
     { path: "/routines", component: RoutinesPage },
-    { path: "/approvals", component: DesktopApprovalsPage },
+    { path: "/decisions", component: DesktopDecisionsPage },
+    // The M2 route of the screen still opens it.
+    { path: "/approvals", component: DesktopDecisionsPage },
     { path: "/bot-projects/:projectId", component: ProjectPage },
     { path: "/bots/new", component: NewBotPage },
     { path: "/bots/:botId/edit", component: EditBotPage },

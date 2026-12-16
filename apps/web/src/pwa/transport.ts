@@ -9,6 +9,7 @@ import {
 import { type BotVpsConnectionState, httpBotsApi } from "../lib/bots/api.ts";
 import { createBotApprovalsController } from "../lib/bots/approvals.ts";
 import { createInbox } from "../lib/bots/conversation.ts";
+import { createDecisionsController } from "../lib/bots/decisions.ts";
 import { createBotRosterController } from "../lib/bots/roster.ts";
 import { privateRequest } from "./device.ts";
 
@@ -44,6 +45,7 @@ export function connect(token: string, revoked: () => void) {
   const roster = createBotRosterController({ api, initialConnection: "offline" });
   const approvals = createBotApprovalsController({ api, online });
   const inbox = createInbox(api, online, () => {});
+  const decisions = createDecisionsController({ api: api.decisions, routines: api.routines, online });
   function reset(state: BotVpsConnectionState) {
     authenticated = false;
     generation++;
@@ -92,11 +94,13 @@ export function connect(token: string, revoked: () => void) {
             queueMicrotask(() => {
               inbox.reload();
               void approvals.load();
+              void decisions.load();
             });
             if (frame.type === "resync.required") return;
           }
           roster.applyEvent(frame);
           approvals.applyEvent(frame);
+          decisions.applyEvent(frame);
           inbox.receive(frame);
         } catch {
           retry();
@@ -113,11 +117,13 @@ export function connect(token: string, revoked: () => void) {
     inbox.clear();
     approvals.dispose();
     approvals.clear();
+    decisions.dispose();
+    decisions.clear();
     window.removeEventListener("online", dial);
     window.removeEventListener("offline", offline);
   }
   window.addEventListener("online", dial);
   window.addEventListener("offline", offline);
   void dial();
-  return { roster, inbox, approvals, dispose };
+  return { roster, inbox, approvals, decisions, dispose };
 }

@@ -180,6 +180,7 @@ test("link direto e recarga autenticam antes da DM certa e revogação apaga dad
         `wss://${location.host}/api/v1/events`,
         "/api/v1/bots",
         "/api/v1/approvals",
+        "/api/v1/decisions",
         `/api/v1/bots/${BOT_TESS.id}/dm`,
         "/api/v1/routine-proposals",
         `/api/v1/conversations/${BOT_DEPLOY.id}/suggestions`,
@@ -200,7 +201,7 @@ test("link direto e recarga autenticam antes da DM certa e revogação apaga dad
         expect(paths.filter((path) => path.endsWith("/messages"))).toHaveLength(1);
         mounted.root.querySelector<HTMLButtonElement>("nav button")?.click();
         await settle();
-        expect(location.pathname).toBe("/bots/approvals");
+        expect(location.pathname).toBe("/bots/decisions");
         expect(mounted.root.querySelector('main [role="tablist"]')).not.toBeNull();
         expect(mounted.root.querySelector("main .notice.warn")).not.toBeNull();
         history.replaceState(null, "", `/bots/dm/${BOT_TESS.id}`);

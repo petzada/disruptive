@@ -7,17 +7,24 @@ import { BotFace, Button, Icon, Spinner } from "@disruptive/ui";
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Match, Show, Switch } from "solid-js";
+import { OpenDecisionsContext } from "../lib/bots/decisions.ts";
 import { botPresence, useBotProjects, useBotRoster } from "../lib/bots/index.ts";
 import { ReviewActionContext } from "./AdeSuggestionCard.tsx";
-import { ApprovalsPage } from "./ApprovalsPage.tsx";
 import { BotForm } from "./BotForm.tsx";
 import { DmPage } from "./Conversation.tsx";
 import { formatBrainLabel } from "./catalog.ts";
+import { DecisionsPage } from "./DecisionsPage.tsx";
 import { OpenReview } from "./OpenReview.tsx";
 
-export function DesktopApprovalsPage(): JSX.Element {
+/** Decisões (`/decisions`, and the old `/approvals`): VPS items plus the local ADE requests. */
+export function DesktopDecisionsPage(): JSX.Element {
   const navigate = useNavigate();
-  return <ApprovalsPage onOpenBot={(botId) => navigate(botDmPath(botId))} />;
+  return (
+    <DecisionsPage
+      onOpenBot={(botId, projectId) => navigate(`${botDmPath(botId)}?project=${encodeURIComponent(projectId)}`)}
+      onOpenThread={(threadId) => navigate(`/thread/${encodeURIComponent(threadId)}`)}
+    />
+  );
 }
 
 export function botDmPath(botId: string, conversationId?: string): string {
@@ -182,7 +189,9 @@ export function BotDmPage(): JSX.Element {
             </Show>
 
             <ReviewActionContext value={(card) => <OpenReview card={card} navigate={navigate} />}>
-              <DmPage bot={current()} projectId={query.project} />
+              <OpenDecisionsContext value={() => navigate("/decisions")}>
+                <DmPage bot={current()} projectId={query.project} />
+              </OpenDecisionsContext>
             </ReviewActionContext>
           </div>
         )}

@@ -2388,7 +2388,7 @@
     "invalid": "Check the name, code and QR origin or generate a new code.",
     "storage": "Could not access local pairing. Check storage and connectivity.",
     "revoked": "Access revoked. Pair again to continue.",
-    "approvals": "Approvals",
+    "approvals": "Decisions",
     "pending": "Approvals are not yet available on this device.",
     "choose": "Choose a bot to start chatting.",
     "back": "Back to bots",
@@ -2454,5 +2454,130 @@
     "logoutFailed": "Could not confirm signing out. The data was cleared from this screen; try signing out again.",
     "cancel": "Cancel",
     "sessionEnded": "Your session ended. Sign in again."
+  },
+  "decisions": {
+    "title": "Decisions",
+    "nav": "Decisions",
+    "subtitle": "{count} waiting for you",
+    "emptySubtitle": "nothing waiting for you",
+    "hint": "J and K move · Ctrl ↵ confirms",
+    "tabs": {
+      "label": "Decisions",
+      "pending": "Waiting for you",
+      "resolved": "Resolved today"
+    },
+    "filter": {
+      "label": "Type",
+      "all": "All",
+      "approvals": "Approvals",
+      "proposals": "Proposals",
+      "keys": "Keys",
+      "drafts": "Drafts"
+    },
+    "pendingList": "Decisions waiting for you",
+    "resolvedList": "Decisions resolved today",
+    "emptyTitle": "Nothing waiting for you",
+    "emptyBody": "When a bot or a session needs you (an action outside the agreement, a key, a proposal or a draft), the request shows up here and in the conversation it came from.",
+    "emptyFiltered": "Nothing of this type is waiting for you.",
+    "emptyResolvedAction": "See today's resolved",
+    "emptyResolvedTitle": "Nothing resolved today",
+    "emptyResolvedBody": "What gets decided today stays here for reference, with no actions.",
+    "openConversation": "Open conversation",
+    "loadMore": "Load more",
+    "loading": "Loading decisions…",
+    "loadFailed": "Could not load the decisions.",
+    "retry": "Try now",
+    "offline": "No connection to the VPS. Requests stay here and the buttons come back when the connection does.",
+    "vpsOffline": "VPS disconnected. Showing only the local ADE decisions.",
+    "adeOrigin": "ADE session · Claude Code",
+    "adeTitle": "ADE session",
+    "unknownBot": "Bot {id}",
+    "external": "External origin: this content came from outside (web, email or WhatsApp). Review it before deciding; none of it is approved on its own.",
+    "kind": {
+      "approval": "Approval",
+      "key_request": "Key request",
+      "instruction_proposal": "Instruction proposal",
+      "routine_proposal": "Routine proposal",
+      "memory_proposal": "Memory proposal",
+      "draft": "Draft",
+      "question": "Question"
+    },
+    "notice": {
+      "conflict": "This item changed on another device. We reloaded its current state.",
+      "obsolete": "Obsolete proposal: the bot's instructions changed since it was made. Nothing was overwritten.",
+      "failed": "Could not record the decision. Try again.",
+      "gone": "This item is no longer available."
+    },
+    "actions": {
+      "accept": "Accept",
+      "reject": "Reject",
+      "approve": "Approve",
+      "discard": "Discard",
+      "edit": "Edit first",
+      "cancelEdit": "Cancel editing",
+      "acceptEdited": "Accept with the edit",
+      "approveEdited": "Approve with the edit",
+      "keys": "Ctrl ↵"
+    },
+    "state": {
+      "pending": "Waiting for you",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "obsolete": "Obsolete",
+      "approved": "Approved",
+      "discarded": "Discarded",
+      "expired": "Expired",
+      "denied": "Denied",
+      "cancelled": "Cancelled",
+      "resolved": "Resolved"
+    },
+    "instruction": {
+      "title": "{bot} proposes changing its own instructions",
+      "diff": "Changes to the instructions",
+      "added": "Added:",
+      "removed": "Removed:",
+      "unchanged": "Unchanged:",
+      "legend": "Lines with + come in, lines with − go out."
+    },
+    "memory": {
+      "title": "{bot} wants to save something to memory",
+      "scope": "Scope",
+      "global": "Bot memory (all projects)",
+      "project": "Project memory",
+      "reason": "Reason",
+      "content": "Content",
+      "editLabel": "Content to save"
+    },
+    "draft": {
+      "title": "{bot} prepared a draft",
+      "channel": "Channel",
+      "target": "To",
+      "subject": "Subject",
+      "body": "Text",
+      "editLabel": "Draft text",
+      "channels": {
+        "note": "Note",
+        "github_comment": "GitHub comment",
+        "email": "Email",
+        "whatsapp": "WhatsApp"
+      }
+    },
+    "routine": {
+      "title": "{bot} proposes a routine",
+      "loading": "Loading the routine proposal…",
+      "name": "Routine",
+      "trigger": "Trigger",
+      "prompt": "Request",
+      "unavailable": "Could not load the full proposal. Open the conversation to decide."
+    },
+    "key": {
+      "unknownBot": "Key request from a bot that is not on the list.",
+      "purpose": "Purpose",
+      "name": "Suggested name"
+    },
+    "dm": {
+      "open": "Open in Decisions",
+      "waiting": "Waiting for your decision in Decisions"
+    }
   }
 }

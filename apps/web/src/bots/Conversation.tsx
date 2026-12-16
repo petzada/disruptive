@@ -6,12 +6,13 @@ import {
   type Message,
   type QueuedMessage,
 } from "@disruptive/contracts";
-import { useI18n } from "@disruptive/i18n";
+import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { BotFace, Button, Icon, Spinner } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch, useContext } from "solid-js";
 import { useBotApprovals } from "../lib/bots/approvals.ts";
 import { type Card, type Conversation, InboxContext, type Target } from "../lib/bots/conversation.ts";
+import { type DecisionItem, useDecisions, useOpenDecisions } from "../lib/bots/decisions.ts";
 import { buildTimeline, type TimelineItem } from "../lib/thread/timeline.ts";
 import { AgentMessage, MarkerLine, UserMessage } from "../thread/Messages.tsx";
 import { QueueList } from "../thread/QueueList.tsx";
@@ -143,11 +144,57 @@ function ConversationCard(props: { card: Card }): JSX.Element {
   );
 }
 
+/**
+ * Compact card of an instruction or memory proposal in the DM (spec M3-07 §5): the decision itself lives in
+ * Decisões, so the DM only points there and reads the state from the same store (no duplicated state).
+ */
+function DecisionLinkCard(props: { item: DecisionItem; open: (() => void) | undefined }): JSX.Element {
+  const i18n = useI18n();
+  return (
+    <div class="card approval proposal dc-dm" data-decision-id={props.item.id}>
+      <div class="card-head">
+        <Icon name={props.item.kind === "memory_proposal" ? "brain" : "file-diff"} />
+        <b>{i18n.t(`decisions.kind.${props.item.kind}` as TranslationKey)}</b>
+        <span class="head-end">
+          <span class="cap">{i18n.t(`decisions.state.${props.item.state}` as TranslationKey)}</span>
+        </span>
+      </div>
+      <div class="card-body">
+        <Show when={props.item.state === "pending"}>
+          <p class="cap">{i18n.t("decisions.dm.waiting")}</p>
+        </Show>
+        <Show when={props.open}>
+          {(open) => (
+            <div class="card-actions">
+              <Button size="sm" variant="secondary" icon="external-link" onClick={() => open()()}>
+                {i18n.t("decisions.dm.open")}
+              </Button>
+            </div>
+          )}
+        </Show>
+      </div>
+    </div>
+  );
+}
+
 export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Conversation }): JSX.Element {
   const i18n = useI18n();
   const approvals = useBotApprovals();
-  const inbox = useContext(InboxContext);
+  const decisions = useDecisions();
+  const openDecisions = useOpenDecisions();
   const state = () => props.chat.state;
+  // Instruction and memory proposals of this DM, from the Decisões store.
+  const dmDecisions = createMemo(() =>
+    (decisions?.state.items ?? []).filter(
+      (item) =>
+        (item.kind === "instruction_proposal" || item.kind === "memory_proposal") &&
+        item.botId === props.bot.id &&
+        item.projectId === state().projectId &&
+        (props.chat.conversationId() === undefined || item.conversationId === props.chat.conversationId()),
+    ),
+  );
+  const knownDecision = (card: Card) => card.type === "proposal.changed" && decisions?.byId(card.id) !== undefined;
+  const inbox = useContext(InboxContext);
   const offline = () => !props.chat.online();
   const messages = createMemo(() => new Map(state().messages.map((m) => [m.id, m])));
   const runs = createMemo(() => new Map(state().runs.map((r) => [r.id, r])));
@@ -197,11 +244,14 @@ export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Convers
   const standaloneCards = createMemo(() =>
     state().cards.filter(
       (card) =>
-        card.runId === undefined && (card.type !== "approval.changed" || approvals?.byId(card.id) === undefined),
+        card.runId === undefined &&
+        !knownDecision(card) &&
+        (card.type !== "approval.changed" || approvals?.byId(card.id) === undefined),
     ),
   );
   const count = () =>
     rows().length +
+    dmDecisions().length +
     state().proposals.length +
     state().suggestions.length +
     standaloneCards().length +
@@ -353,6 +403,7 @@ export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Convers
                             (c) =>
                               c.runId !== undefined &&
                               c.runId === message()?.runId &&
+                              !knownDecision(c) &&
                               (c.type !== "approval.changed" || approvals?.byId(c.id) === undefined),
                           )}
                         >
@@ -418,6 +469,13 @@ export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Convers
                   </For>
                 )}
               </Show>
+              <For each={dmDecisions()} keyed={(item) => item.id}>
+                {(item) => (
+                  <li class="tl-row">
+                    <DecisionLinkCard item={item()} open={openDecisions} />
+                  </li>
+                )}
+              </For>
               <For each={standaloneCards()}>
                 {(card) => (
                   <li class="tl-row">
