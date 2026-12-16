@@ -25,6 +25,8 @@ import {
   auditCanonicalJson,
   lockAuditChain,
 } from "../audit/chain.ts";
+import { BoardError } from "../board/store.ts";
+import { activeBoard, boardTool, prepareTaskPr, taskForTurn } from "../board/tools.ts";
 import type { SqlClient, SqlExecutor } from "../db/client.ts";
 import { createPending, DecisionError } from "../decisions/store.ts";
 import type { RealtimeHub } from "../events/hub.ts";
@@ -802,6 +804,36 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
       return { status: "pending", toolClass: verdict.toolClass, pending, audit: written.record };
     }
 
+    if (name === "issues.list" || name === "issues.update") {
+      try {
+        const decision = await opts.sql.transaction(async (tx) => {
+          const board = await activeBoard(tx, scope);
+          const audit = await recordAudit(tx, {
+            workspaceId: scope.workspaceId,
+            actor: { type: "bot", id: scope.botId },
+            botId: scope.botId,
+            action: "tool.allowed",
+            target: safeAuditTarget(name),
+            purpose: "policy_allowed",
+            result: "allowed",
+          });
+          const result = await boardTool(board, name, checkedArgs.args);
+          return { audit, result };
+        });
+        if (name === "issues.update") opts.hub?.notify(scope.workspaceId);
+        return { status: "allowed", outcome: "allowed", toolClass, ...decision };
+      } catch (error) {
+        if (error instanceof BoardError)
+          return deny(
+            request,
+            scope.workspaceId,
+            error.code === "forbidden" ? "bot_not_in_project" : "invalid_args",
+            toolClass,
+          );
+        return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass };
+      }
+    }
+
     if (entry.name === "ade.suggest_open") {
       const input = parseSuggestion(checkedArgs.args);
       if (!input) return deny(request, scope.workspaceId, "invalid_args", toolClass);
@@ -836,12 +868,40 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
     }
 
     try {
+      const linked =
+        entry.name === "git.open_pr"
+          ? await opts.sql.transaction(async (tx) => {
+              const taskId = checkedArgs.args.taskId ?? (await taskForTurn(tx, scope));
+              if (taskId === undefined) return;
+              return prepareTaskPr(await activeBoard(tx, scope), { ...checkedArgs.args, taskId });
+            })
+          : undefined;
       const result = await opts.executeTool({
         scope,
         tool: entry,
         callId: request.callId,
-        args: checkedArgs.args,
+        args: linked?.args ?? checkedArgs.args,
       });
+      if (linked && isPlainJsonObject(result) && typeof result.number === "number" && typeof result.url === "string") {
+        const { number, url } = result;
+        // A PR já existe: falhar aqui não pode transformar a chamada em falha. Uma edição concorrente
+        // do dono prevalece sobre a coluna; o vínculo da PR é anexado na versão atual.
+        try {
+          await opts.sql.transaction(async (tx) => {
+            const board = await activeBoard(tx, scope);
+            const current = await board.task(linked.taskId);
+            return board.update(linked.taskId, {
+              version: current.version,
+              githubPrNumber: number,
+              githubPrUrl: url,
+              ...(current.version === linked.version ? { columnId: linked.columnId } : {}),
+            });
+          });
+          opts.hub?.notify(scope.workspaceId);
+        } catch {
+          /* O bot ou o dono ligam a PR depois por issues.update ou PATCH da tarefa. */
+        }
+      }
       // A PR já existe. Uma sugestão opcional passa novamente por escopo, origem e política.
       if (entry.name === "git.open_pr" && isPlainJsonObject(result) && checkedArgs.args.suggestOpen !== false) {
         const { repo, title, body } = checkedArgs.args;
