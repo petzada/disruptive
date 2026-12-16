@@ -31,6 +31,10 @@ export const BUILTIN_SCOPES: Readonly<Record<string, BuiltinScopeInfo>> = {
   "ade:suggest": { label: "Sugerir abertura na ADE", description: "Criar cartões para repositórios do projeto." },
   "git:read": { label: "Ler git", description: "Consultar estado de repositórios do projeto." },
   "git:write": { label: "Escrever git", description: "Enviar branch e abrir PR nos repositórios do projeto." },
+  "skills:read": {
+    label: "Ler skills",
+    description: "Ler as skills ligadas ao bot (concedido quando o bot tem skills ativas).",
+  },
   "issues:read": { label: "Ler tarefas", description: "Listar tarefas do projeto." },
   "issues:write": { label: "Atualizar tarefas", description: "Criar e atualizar tarefas do projeto." },
   "email:send": { label: "Enviar e-mail", description: "Enviar e-mail para destinatários externos.", sensitive: true },

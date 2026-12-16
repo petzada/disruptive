@@ -1,4 +1,5 @@
 import { redact } from "../memory/embeddings.ts";
+import { renderSkillIndex, type SkillIndexEntry } from "../skills/index.ts";
 
 /**
  * The fixed instruction prefix of a bot's CLI session (ADR 0004: "o servidor … mantém a sessão estável e o prompt
@@ -53,6 +54,17 @@ export function buildInstructionPrefix(input: PrefixInput): string {
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")}\n`;
   return withProjectContext(text, input.project.context);
+}
+
+/**
+ * Acrescenta o índice das skills do bot (`renderSkillIndex`) depois das regras fixas e antes do contexto do projeto.
+ * Sem skill, devolve as instruções como estão: o prefixo de um bot sem skills não muda.
+ */
+export function withSkillIndex(instructions: string, skills: readonly SkillIndexEntry[]): string {
+  const index = renderSkillIndex(skills);
+  const text = index ? `${instructions}\n${index}` : instructions;
+  if (text.length > MAX_PREFIX_CHARS) throw new PrefixError();
+  return text;
 }
 
 export function withProjectContext(instructions: string, context = ""): string {

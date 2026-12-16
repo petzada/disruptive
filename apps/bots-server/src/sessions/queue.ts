@@ -1,6 +1,7 @@
 import type { SqlClient, SqlExecutor } from "../db/client.ts";
+import { resolveBotSkills } from "../skills/store.ts";
 import type { TurnRequest } from "./coordinator.ts";
-import { withProjectContext } from "./prefix.ts";
+import { withProjectContext, withSkillIndex } from "./prefix.ts";
 import { resolveSession, type SessionScope } from "./store.ts";
 
 const scopeWhere = "workspace_id=$1 AND bot_id=$2 AND project_id=$3 AND conversation_id=$4";
@@ -143,7 +144,9 @@ export async function claim(sql: SqlClient, scope: SessionScope, limit: number, 
     const session = await resolveSession(tx, { ...scope, slot }, head.payload.brain.kind);
     // Confirmar antes de enviar. Após queda, um turno já entregue nunca é repetido.
     await tx.query("UPDATE bot_turn SET state='running' WHERE run_id=$1", [head.run_id]);
-    const instructions = withProjectContext(head.payload.instructions, activeLink.context);
+    // Skills ligadas ao bot neste projeto (#305): o índice entra no prefixo, em ordem estável por nome.
+    const skills = await resolveBotSkills(tx, scope);
+    const instructions = withProjectContext(withSkillIndex(head.payload.instructions, skills), activeLink.context);
     return { ...head.payload, instructions, ...session, runId: head.run_id, messageId: head.message_id };
   });
 }
