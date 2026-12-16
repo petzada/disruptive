@@ -23,6 +23,11 @@ export interface ServerConfig {
   readonly logDir: string;
   readonly version: string;
   readonly production: boolean;
+  /** Local loopback channel to the desktop native Vault cache (#180). Secret: never log. */
+  readonly vaultBridge?: {
+    readonly url: string;
+    readonly token: string;
+  };
 }
 
 export class ConfigError extends Error {
@@ -36,9 +41,16 @@ const TOKEN_PATTERN = /^[0-9a-f]{32,}$/i;
  * visible to every other process of the same user, the environment block is not.
  */
 export const TOKEN_ENV = "DISRUPTIVE_ADE_TOKEN";
+export const VAULT_BRIDGE_URL_ENV = "DISRUPTIVE_VAULT_BRIDGE_URL";
+export const VAULT_BRIDGE_TOKEN_ENV = "DISRUPTIVE_VAULT_BRIDGE_TOKEN";
 
-/** Env vars that may carry the token. Removed from `process.env` right after reading (`takeConfig`). */
-export const TOKEN_ENV_VARS: ReadonlyArray<string> = [TOKEN_ENV, "ADE_TOKEN"];
+/** Env vars that may carry secrets. Removed from `process.env` right after reading (`takeConfig`). */
+export const TOKEN_ENV_VARS: ReadonlyArray<string> = [
+  TOKEN_ENV,
+  "ADE_TOKEN",
+  VAULT_BRIDGE_URL_ENV,
+  VAULT_BRIDGE_TOKEN_ENV,
+];
 
 /**
  * Default data directory.
@@ -115,6 +127,13 @@ export function loadConfig(
   const rawDataDir = values["data-dir"] ?? env.ADE_DATA_DIR;
   const dataDir = rawDataDir === undefined || rawDataDir === "" ? defaultDataDir(env) : rawDataDir;
 
+  const bridgeUrl = nonEmpty(env[VAULT_BRIDGE_URL_ENV]);
+  const bridgeToken = nonEmpty(env[VAULT_BRIDGE_TOKEN_ENV]);
+  const vaultBridge =
+    bridgeUrl && bridgeToken && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(bridgeUrl) && TOKEN_PATTERN.test(bridgeToken)
+      ? { url: bridgeUrl, token: bridgeToken }
+      : undefined;
+
   return {
     host: SERVER_HOST,
     port,
@@ -124,6 +143,7 @@ export function loadConfig(
     logDir: join(dataDir, "logs"),
     version: SERVER_VERSION,
     production,
+    ...(vaultBridge === undefined ? {} : { vaultBridge }),
   };
 }
 

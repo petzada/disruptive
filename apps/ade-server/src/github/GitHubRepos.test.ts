@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 
-import { resolveGitHubToken } from "./auth.ts";
+import { resolveGitHubToken, vaultBridgeToken } from "./auth.ts";
 import { type Fetch, make, nextLink } from "./GitHubRepos.ts";
 
 const API = "https://api.test";
@@ -102,6 +102,44 @@ describe("github.listRepos", () => {
 describe("resolveGitHubToken", () => {
   const resolve = (source: Parameters<typeof resolveGitHubToken>[0]) =>
     Effect.runPromiseExit(resolveGitHubToken(source));
+
+  test("the native bridge authenticates on loopback and refuses redirects", async () => {
+    const token = crypto.randomUUID();
+    let redirect = false;
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request) {
+        if (
+          request.method !== "POST" ||
+          new URL(request.url).pathname !== "/github-token" ||
+          request.headers.get("authorization") !== `Bearer ${token}` ||
+          request.headers.has("origin")
+        )
+          return new Response(null, { status: 403 });
+        if (redirect) return Response.redirect(request.url, 307);
+        return Response.json({ token: TOKEN });
+      },
+    });
+    try {
+      const read = vaultBridgeToken({ url: server.url.origin, token });
+      expect(await read()).toBe(TOKEN);
+      redirect = true;
+      expect(await read()).toBeNull();
+    } finally {
+      server.stop(true);
+    }
+  });
+
+  test("Vault precedes GH_TOKEN and gh, with fallback when unavailable", async () => {
+    const ghToken = async () => "cli";
+    const env = { GH_TOKEN: "environment" };
+    const resolve = (vaultToken: () => Promise<string | null>, environment = env) =>
+      Effect.runPromise(resolveGitHubToken({ vaultToken, env: environment, ghToken }));
+    expect(await resolve(async () => TOKEN)).toBe(TOKEN);
+    expect(await resolve(async () => null)).toBe("environment");
+    expect(await resolve(async () => Promise.reject(new Error("offline")), { GH_TOKEN: "" })).toBe("cli");
+  });
 
   test("GH_TOKEN, then GITHUB_TOKEN, then gh auth token", async () => {
     expect(await resolve({ env: { GH_TOKEN: "a", GITHUB_TOKEN: "b" }, ghToken: async () => "c" })).toEqual(
