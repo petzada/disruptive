@@ -256,7 +256,10 @@ test("cofre seleciona bots e projetos pelo nome e só aceita Ctrl+Enter após co
     expect(saved).toBeUndefined();
     activate(get("[data-confirm]"));
     shortcut();
-    await settle();
+    // Sob carga no CI o salvamento assíncrono pode levar mais que um tique.
+    await waitFor(
+      () => saved !== undefined && !!view.root.querySelector(".vault-table")?.textContent?.includes(checkout.name),
+    );
     expect(saved).toEqual({ ...access, botIds: [BOT_TESS.id], projectIds: [checkout.id], ade: true });
     const table = get(".vault-table");
     expect(table.textContent).toContain(BOT_TESS.name);
