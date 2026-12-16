@@ -175,6 +175,10 @@ impl MockVps {
                             })
                             .to_string();
                             write_http(&mut stream, 200, &body);
+                        } else if method == "GET" && path == "/api/v1/devices?limit=1" {
+                            write_http(&mut stream, ls.load(Ordering::SeqCst), "{}");
+                        } else if method == "POST" && path == "/api/v1/connections/github/check" {
+                            write_http(&mut stream, 200, r#"{"state":"missing_scope"}"#);
                         } else if method == "GET" && path.starts_with("/api/v1/secrets") {
                             let items = match gid.lock().unwrap().clone() {
                                 Some(id) => vec![serde_json::json!({
@@ -492,6 +496,33 @@ fn no_command_or_debug_returns_secret_value_and_key_account_is_reserved() {
     assert!(super::crypto::reserved_account(KEY_ACCOUNT));
     assert!(super::crypto::reserved_account("ADE-VAULT-CACHE-KEY"));
     let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn fresh_connection_status() {
+    let vps = MockVps::start("sentinela");
+    let pairing = MemoryPairingStore::paired(vps.origin.clone(), DEVICE_A, "token-teste");
+    let cache = VaultCache::with_deps(
+        pairing.clone(),
+        Arc::new(MemoryKeyStore::default()),
+        FakeClock::new(1_700_000_000_000),
+        temp_cache_path("status"),
+        true,
+    );
+    tauri::async_runtime::block_on(async {
+        assert_eq!(cache.connection_status(true).await, "missing_scope");
+        for (code, state) in [
+            (200, "ok"),
+            (403, "missing_scope"),
+            (503, "unavailable"),
+            (401, "invalid"),
+        ] {
+            vps.lease_status.store(code, Ordering::SeqCst);
+            assert_eq!(cache.connection_status(false).await, state);
+        }
+        pairing.set(None);
+        assert_eq!(cache.connection_status(false).await, "absent");
+    });
 }
 
 #[test]

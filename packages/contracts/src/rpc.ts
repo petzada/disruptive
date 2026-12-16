@@ -2,9 +2,13 @@
  * The UI ↔ ade-server RPC contract (ADR 0001/0003, docs/contracts/ade-rpc.md): `effect/rpc` over the
  * local WebSocket `/ws?token=`, JSON serialization. One file per group in `groups/`, merged here.
  */
+
+import * as Rpc from "effect/rpc/Rpc";
 import type * as RpcClient from "effect/rpc/RpcClient";
 import type * as RpcClientError from "effect/rpc/RpcClientError";
-
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { ConnectionState, LocalProvider } from "./connections.ts";
 import { ApprovalRpcs } from "./groups/approval.ts";
 import { AttachmentRpcs } from "./groups/attachment.ts";
 import { CommandsRpcs } from "./groups/commands.ts";
@@ -30,6 +34,9 @@ export const ADE_RPC_PATH = "/ws";
 /** Every RPC the ade-server serves. New groups are merged here (`ServerRpcs.merge(ProjectRpcs, ...)`). */
 export const AdeRpcGroup = ServerRpcs.merge(
   ProjectRpcs,
+  RpcGroup.make(
+    Rpc.make("connections.check", { payload: Schema.Struct({ provider: LocalProvider }), success: ConnectionState }),
+  ),
   GitHubRpcs,
   ThreadRpcs,
   MessageRpcs,

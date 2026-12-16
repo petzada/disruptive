@@ -80,7 +80,7 @@ const server = Bun.serve<MachineSocketData>({
 });
 
 rmSync(config.controlSocket, { force: true });
-const control = Bun.serve({ unix: config.controlSocket, fetch: createControlHandler(supervisor) });
+const control = Bun.serve({ unix: config.controlSocket, fetch: createControlHandler(supervisor, socket.claudeStatus) });
 
 const reconcile = () => supervisor.reconcile().catch(() => log("warn", "reconcile failed"));
 await reconcile();

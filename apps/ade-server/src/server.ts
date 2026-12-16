@@ -177,6 +177,7 @@ export const layerServer = (config: ServerConfig) =>
   HttpRouter.serve(
     layerRoutes({
       token: config.token,
+      bridge: config.vaultBridge,
       info: { version: config.version, dataDir: resolve(config.dataDir), platform: process.platform },
     }),
     {

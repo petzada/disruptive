@@ -12,6 +12,7 @@ import { isDatabaseReady } from "./health.ts";
 import { createKeyRequestService } from "./key-requests/service.ts";
 import { errorCode, isTransient, log } from "./log.ts";
 import { MachineChannel } from "./machine/channel.ts";
+import { claudeStatus } from "./machine/claude.ts";
 import { CredentialStore } from "./machine/credentials.ts";
 import type { MachineLogger } from "./machine/supervisor.ts";
 import { startMaintenance } from "./maintenance.ts";
@@ -108,7 +109,12 @@ const app = createApp({
   isReady,
   auth: { client, hasher: createPasswordHasher(), webOrigin: config.webOrigin },
   devices: { client, hub, webOrigin: config.webOrigin },
-  vault: { client, webOrigin: config.webOrigin, socket: vaultSocket },
+  vault: {
+    client,
+    webOrigin: config.webOrigin,
+    socket: vaultSocket,
+    claudeStatus: claudeStatus(config.machineControlSocket),
+  },
   bots: { client, hub, webOrigin: config.webOrigin, coordinator, judges, bridge, provisioner },
   approvals: { client, approvals, webOrigin: config.webOrigin },
   keyRequests: { client, keyRequests, webOrigin: config.webOrigin },

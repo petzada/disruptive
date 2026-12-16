@@ -10,6 +10,7 @@
 
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { ConnectionState } from "../connections.ts";
 
 /** The only version this build speaks. A frame with any other `v` is refused before anything else is read. */
 export const MACHINE_PROTOCOL_VERSION = 1;
@@ -141,6 +142,13 @@ export type ReadyFrame = typeof ReadyFrame.Type;
 export const AckFrame = Schema.Struct({ v: Version, type: Schema.Literal("ack"), seq: AckSeq });
 export type AckFrame = typeof AckFrame.Type;
 
+const ClaudeCheck = Schema.Struct({ v: Version, type: Schema.Literal("claude.check"), id: MachineId });
+const ClaudeStatus = Schema.Struct({
+  v: Version,
+  type: Schema.Literal("claude.status"),
+  id: MachineId,
+  state: ConnectionState,
+});
 export const PingFrame = Schema.Struct({ v: Version, type: Schema.Literal("ping"), at: NonNegativeInt });
 export type PingFrame = typeof PingFrame.Type;
 
@@ -221,11 +229,11 @@ export const RunnerSessionFrame = Schema.Union([DeltaFrame, ToolRequestFrame, Us
 export type RunnerSessionFrame = typeof RunnerSessionFrame.Type;
 
 /** Everything the server may send to a runner. */
-export const ServerFrame = Schema.Union([ReadyFrame, AckFrame, PingFrame, ServerSessionFrame]);
+export const ServerFrame = Schema.Union([ReadyFrame, AckFrame, PingFrame, ClaudeCheck, ServerSessionFrame]);
 export type ServerFrame = typeof ServerFrame.Type;
 
 /** Everything a runner may send to the server. */
-export const RunnerFrame = Schema.Union([HelloFrame, AckFrame, PongFrame, RunnerSessionFrame]);
+export const RunnerFrame = Schema.Union([HelloFrame, AckFrame, PongFrame, ClaudeStatus, RunnerSessionFrame]);
 export type RunnerFrame = typeof RunnerFrame.Type;
 
 /** Session frame types and their payloads, for building frames without repeating the envelope. */

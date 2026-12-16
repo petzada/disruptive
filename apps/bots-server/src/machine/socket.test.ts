@@ -98,6 +98,25 @@ const delta = (seq: number) =>
     payload: { offset: 0, text: "oi" },
   });
 
+test("consulta Claude só na instância ativa, sem turno, e descarta resposta após revogação", async () => {
+  const h = await start();
+  const { instanceId, credential } = h.store.issue(BOT);
+  h.store.activate(instanceId, "127.0.0.1");
+  const c = await connect(h.url);
+  c.ws.send(hello(instanceId, credential));
+  await c.next();
+  for (const state of ["ok", "absent", "missing_scope", "invalid", "unavailable", "revoked"]) {
+    const pending = h.socket.claudeStatus(instanceId);
+    const frame = (await c.next()) as { v: number; type: string; id: string };
+    expect(frame).toEqual({ v: 1, type: "claude.check", id: expect.any(String) });
+    if (state === "revoked") h.store.revoke(instanceId);
+    c.ws.send(JSON.stringify({ v: 1, type: "claude.status", id: frame.id, state: state === "revoked" ? "ok" : state }));
+    expect(String(await pending)).toBe(state === "revoked" ? "unavailable" : state);
+  }
+  expect(h.frames).toEqual([]);
+  c.ws.close();
+});
+
 describe("hello", () => {
   test("credencial ativa do endereço certo recebe ready com o bot", async () => {
     const h = await start();

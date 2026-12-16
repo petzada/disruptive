@@ -1,4 +1,5 @@
 import { type Context, Hono } from "hono";
+import type { ConnectionState } from "../../../../packages/contracts/src/connections.ts";
 import { originAcceptable } from "../auth/origin.ts";
 import { type AuthEnv, readBodyLimited } from "../auth/routes.ts";
 import { hashBody, lookupIdempotency, saveIdempotency } from "../bots/store.ts";
@@ -8,6 +9,8 @@ import { authenticateDevice, type DeviceAuth } from "../devices/store.ts";
 import { fail } from "../http.ts";
 import { createAdeVaultRoutes } from "./ade.ts";
 import { type Access, listSecretMetadata, type Secret, type VaultSocket } from "./client.ts";
+import { connectionRoutes } from "./connections.ts";
+import type { RequestProvider } from "./providers.ts";
 import { type Change, changeSecret, VaultError } from "./store.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -78,12 +81,16 @@ export interface VaultDeps {
   webOrigin: string | undefined;
   socket: VaultSocket;
   now?: () => number;
+  requestProvider?: RequestProvider;
+  claudeStatus?: (botId: string) => Promise<ConnectionState>;
 }
 
 type VaultEnv = AuthEnv & { Variables: { vaultDevice: DeviceAuth } };
 
-export function createVaultRoutes({ client, webOrigin, socket, now }: VaultDeps) {
+export function createVaultRoutes(deps: VaultDeps) {
+  const { client, webOrigin, socket, now } = deps;
   const app = new Hono<VaultEnv>();
+  app.route("/", connectionRoutes(deps));
   app.route("/", createAdeVaultRoutes({ client, socket, ...(now ? { now } : {}) }));
   app.use("/secrets/*", async (c, next) => {
     if (!originAcceptable(c.req.raw.headers, webOrigin)) return fail(c, "forbidden");

@@ -10,6 +10,13 @@ export const ADE_LEASE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 type Denial = "unauthenticated" | "forbidden" | "not_found" | "unavailable";
 type Resolved = { value: string; version: number };
 
+export const checkPurposes = {
+  github: "github_master",
+  cloudflare: "cloudflare_master",
+  anthropic: "environment",
+} as const;
+type CheckCaller = { kind: "check"; token: string; botId?: string; provider: keyof typeof checkPurposes };
+
 export type VaultCaller =
   | { kind: "machine"; instanceId: string; credential: string; runId: string; sessionId: string }
   | { kind: "bot_run"; botId: string; runId: string; sessionId: string }
@@ -17,10 +24,17 @@ export type VaultCaller =
 type Caller = VaultCaller;
 type Identity = { workspaceId: string; actor: AuditActor; projectId: string | null };
 
-async function identify(tx: SqlExecutor, credentials: CredentialStore, caller: Caller): Promise<Identity | Denial> {
-  if (caller.kind === "ade") {
+async function identify(
+  tx: SqlExecutor,
+  credentials: CredentialStore,
+  caller: Caller | CheckCaller,
+): Promise<Identity | Denial> {
+  if (caller.kind === "ade" || caller.kind === "check") {
     const device = await authenticateDevice(tx, caller.token);
     if (!device) return "unauthenticated";
+    if (caller.kind === "check") {
+      return { workspaceId: device.workspaceId, actor: { type: "device", id: device.deviceId }, projectId: null };
+    }
     const [desktop] = await tx.query(
       "SELECT id FROM device WHERE id=$1 AND kind='desktop' AND revoked_at IS NULL FOR SHARE",
       [device.deviceId],
@@ -53,7 +67,7 @@ async function identify(tx: SqlExecutor, credentials: CredentialStore, caller: C
 // Somente o servidor escolhe a finalidade. A credencial e a execução determinam bot e projeto.
 export function vaultResolver(client: SqlClient, socket: VaultSocket, credentials: CredentialStore) {
   async function resolve(
-    caller: Caller,
+    caller: Caller | CheckCaller,
     id: string,
     requested: Purpose | undefined,
     injection: boolean,
@@ -63,17 +77,24 @@ export function vaultResolver(client: SqlClient, socket: VaultSocket, credential
         const identity = await identify(tx, credentials, caller);
         if (typeof identity === "string") return identity;
         const { workspaceId, actor, projectId } = identity;
-        const botId = actor.type === "bot" ? actor.id : null;
+        const botId = caller.kind === "check" ? (caller.botId ?? null) : actor.type === "bot" ? actor.id : null;
         // A mesma linha serializa a leitura com a substituição das concessões, rotação e revogação.
-        const [secret] = await tx.query<Pick<Secret, "type" | "ciphertext" | "version" | "id" | "purpose">>(
-          `SELECT id,type,ciphertext,version,purpose FROM vault_secret
+        const [secret] = await tx.query<Pick<Secret, "type" | "ciphertext" | "version" | "id" | "purpose" | "name">>(
+          `SELECT id,type,ciphertext,version,purpose,name FROM vault_secret
       WHERE id=$1 AND workspace_id=$2 AND revoked_at IS NULL
        AND (type <> 'github_token' OR purpose='github_master') FOR SHARE`,
           [id, workspaceId],
         );
         const purpose = requested ?? secret?.purpose;
         const audit = { workspaceId, actor, botId, target: `secret:${id}`, purpose: purpose ?? "ade_lease" };
-        if (!secret || !purpose || secret.purpose !== purpose) {
+        if (
+          !secret ||
+          !purpose ||
+          secret.purpose !== purpose ||
+          (caller.kind === "check" &&
+            caller.provider === "anthropic" &&
+            (secret.type !== "api_key" || secret.name.toLowerCase() !== "anthropic_api_key"))
+        ) {
           await appendAudit(tx, { ...audit, action: injection ? "vault.inject" : "vault.read", result: "denied" });
           return "not_found";
         }
@@ -108,9 +129,11 @@ export function vaultResolver(client: SqlClient, socket: VaultSocket, credential
   }
   const nullable = (result: Resolved | Denial) => (typeof result === "string" ? null : result);
   // Only the native ADE lease may infer purpose from the locked secret row.
+  function resolveForProxy(caller: CheckCaller, id: string): Promise<Resolved | Denial>;
   function resolveForProxy(caller: Extract<Caller, { kind: "ade" }>, id: string): Promise<Resolved | Denial>;
   function resolveForProxy(caller: Caller, id: string, purpose: Purpose): Promise<Resolved | null>;
-  async function resolveForProxy(caller: Caller, id: string, purpose?: Purpose) {
+  async function resolveForProxy(caller: Caller | CheckCaller, id: string, purpose?: Purpose) {
+    if (caller.kind === "check") return resolve(caller, id, checkPurposes[caller.provider], false);
     if (purpose === undefined && caller.kind !== "ade") return null;
     const result = await resolve(caller, id, purpose, false);
     return purpose === undefined ? result : nullable(result);
