@@ -60,7 +60,7 @@ Migração Postgres reservada (`bots-server`): **0016** (`0016_quadro_tarefas.sq
 Ver seção **M3 · Quadro de tarefas** em [docs/contracts/bots-rpc.md](../../contracts/bots-rpc.md).
 
 Resumo das rotas `/api/v1`:
-- `GET /projects/:projectId/board` — retorna `{ columns: BoardColumn[], tasks: BoardTask[] }` (cria as 4 colunas padrão de forma idempotente se o projeto ainda não tiver colunas).
+- `GET /projects/:projectId/board?limit=&after=` — retorna `{ columns: BoardColumn[], tasks: BoardTask[], nextCursor: string | null }` (cria as 4 colunas padrão de forma idempotente se o projeto ainda não tiver colunas). As tarefas são paginadas por cursor (`limit` 1–100, padrão 50); detalhes em `bots-rpc.md`.
 - `POST /projects/:projectId/board/columns`, `PATCH /projects/:projectId/board/columns/:columnId`, `DELETE /projects/:projectId/board/columns/:columnId` (recusa excluir coluna com tarefas com `409 conflict`).
 - `POST /projects/:projectId/tasks` — cria tarefa (`{ title?, description?, columnId?, assignedBotId?, githubIssue?: { repo, number }, startBot?: boolean }`).
   - Se `githubIssue` for informado, o servidor consulta a issue no GitHub via `resolveForProxy(..., "github_master")`, importa `title` (se não sobrescrito) e `url`, e grava o vínculo.
