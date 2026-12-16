@@ -2820,6 +2820,10 @@
         "other": "{count} projetos"
       }
     },
+    "skills": {
+      "title": "Skills",
+      "description": "O que os bots sabem fazer, em SKILL.md com versões."
+    },
     "usage": {
       "title": "Uso e custo",
       "description": "Quanto cada bot gastou, e com qual modelo."
@@ -2831,6 +2835,225 @@
     "audit": {
       "title": "Auditoria",
       "description": "Tudo o que bots e agentes fizeram, com o resultado."
+    }
+  },
+  "skills": {
+    "title": "Skills",
+    "subtitle": "Instruções de trabalho que os bots leem quando a tarefa pede.",
+    "new": "Nova skill",
+    "refresh": "Atualizar",
+    "retry": "Tentar de novo",
+    "cancel": "Cancelar",
+    "back": "Todas as skills",
+    "edit": "Editar",
+    "archive": "Arquivar",
+    "unarchive": "Desarquivar",
+    "archived": "Arquivada",
+    "staged": "Em prévia",
+    "loading": "Carregando skills…",
+    "listLabel": "Skills",
+    "keyboardHint": "Setas, Home e End andam entre as skills; Enter abre.",
+    "simpleHint": "Ids, origem exata (repositório e SHA) e tipos de arquivo ficam no modo Avançado.",
+    "versionShort": "v{number}",
+    "versionLong": "Versão {number}",
+    "archiveTitle": "Arquivar a skill {name}?",
+    "archiveBody": "Ela some da lista e não pode ser ligada a outros bots. Os bots que já a usam continuam com ela; as versões ficam guardadas.",
+    "unarchiveTitle": "Desarquivar a skill {name}?",
+    "unarchiveBody": "Ela volta para a lista e pode ser ligada a bots de novo.",
+    "archivedDone": "Skill arquivada.",
+    "unarchivedDone": "Skill desarquivada.",
+    "search": {
+      "label": "Buscar skills",
+      "placeholder": "Nome ou descrição",
+      "archived": "Mostrar arquivadas",
+      "clear": "Limpar busca"
+    },
+    "source": {
+      "editor": "Editor",
+      "zip": "Zip",
+      "github": "GitHub"
+    },
+    "empty": {
+      "title": "Nenhuma skill ainda",
+      "text": "Uma skill é um SKILL.md com o passo a passo de um tipo de tarefa. O bot vê o nome e a descrição e lê o resto quando precisa.",
+      "searchTitle": "Nada encontrado para “{query}”",
+      "searchText": "Procurei no nome e na descrição das skills."
+    },
+    "offline": {
+      "title": "Conecte a VPS para ver as skills",
+      "text": "As skills ficam na VPS dos bots. Pareie este computador em Ajustes › Bots e volte aqui."
+    },
+    "saved": {
+      "created": "Skill criada na versão 1. Ligue-a a um bot na tela do bot.",
+      "version": "Nova versão publicada. Bots que seguem a versão atual já leem esta.",
+      "imported": "Skill publicada. Ligue-a a um bot na tela do bot."
+    },
+    "errors": {
+      "load": "Não consegui carregar as skills.",
+      "save": "Não consegui salvar. Tente de novo.",
+      "offline": "A VPS não respondeu. Confira a conexão e tente de novo.",
+      "changed": "Esta skill mudou em outro lugar. Recarreguei; confira e tente de novo.",
+      "gone": "Esta skill não existe mais.",
+      "nameTaken": "Já existe uma skill ativa com esse nome. Troque o name ou edite a skill existente.",
+      "rejected": "O servidor recusou: {reason}"
+    },
+    "reason": {
+      "no_frontmatter": "Falta o cabeçalho entre linhas --- no começo do arquivo.",
+      "invalid_frontmatter": "O cabeçalho entre --- precisa ter campos no formato chave: valor.",
+      "invalid_name": "O name precisa ter de 1 a 64 caracteres: letras minúsculas, números e hífens, começando por letra ou número.",
+      "invalid_description": "A description é obrigatória e tem até 1024 caracteres.",
+      "empty_body": "Escreva as instruções abaixo do cabeçalho.",
+      "body_too_long": "As instruções passam de 200 mil caracteres.",
+      "name_mismatch": "O name não pode mudar numa nova versão. Para outro nome, crie outra skill.",
+      "too_many_files": "O pacote passa de 200 arquivos.",
+      "too_large": "O pacote passa de 5 MB descompactado.",
+      "file_too_large": "Um arquivo passa de 1 MB.",
+      "invalid_path": "Um caminho de arquivo é inválido (absoluto, com .. ou com caracteres fora do padrão).",
+      "hidden_path": "O pacote tem arquivo ou pasta oculta (como .git ou .env).",
+      "duplicate_path": "O pacote tem dois arquivos com o mesmo nome, só mudando maiúsculas e minúsculas.",
+      "not_utf8": "Um arquivo de texto não está em UTF-8.",
+      "binary_not_allowed": "O pacote tem um binário que não é imagem nem PDF.",
+      "zip_too_large": "O zip passa de 10 MB.",
+      "invalid_zip": "O arquivo não é um zip válido.",
+      "symlink": "O zip tem um link simbólico.",
+      "compression_ratio": "O zip tem um arquivo comprimido demais (possível bomba de compressão).",
+      "no_skill_md": "Não achei o SKILL.md na raiz do zip ou da pasta do link.",
+      "github_invalid_url": "Use um link como https://github.com/dono/repo ou …/tree/ref/pasta.",
+      "github_not_found": "Não achei o repositório, a ref ou a pasta no GitHub. Para repositório privado, o token master do GitHub precisa estar no cofre.",
+      "github_too_large": "A pasta no GitHub passa dos limites de uma skill.",
+      "github_unavailable": "O GitHub não respondeu agora. Tente de novo em alguns minutos.",
+      "unknown": "O pacote não passou na validação."
+    },
+    "detail": {
+      "description": "Descrição",
+      "source": "Origem",
+      "version": "Versão atual",
+      "noVersion": "Nenhuma publicada",
+      "id": "Id",
+      "content": "SKILL.md",
+      "extraFields": "O cabeçalho tem outros campos (como allowed-tools). Eles ficam guardados, mas nunca dão permissão: permissões vêm só das regras do bot."
+    },
+    "files": {
+      "title": {
+        "one": "{count} arquivo",
+        "other": "{count} arquivos"
+      },
+      "count": {
+        "one": "{count} arquivo",
+        "other": "{count} arquivos"
+      },
+      "script": "Script · nunca roda",
+      "scriptsNote": "Scripts ficam guardados como texto. O bot pode lê-los, mas nada aqui os executa."
+    },
+    "versions": {
+      "title": "Versões",
+      "current": "Atual",
+      "state": {
+        "published": "Publicada",
+        "staged": "Em prévia",
+        "discarded": "Descartada"
+      },
+      "showDiff": "Ver diferença",
+      "hideDiff": "Esconder diferença",
+      "restore": "Voltar para esta versão",
+      "restoreTitle": "Voltar para a versão {number}?",
+      "restoreBody": "Os bots que seguem a versão atual passam a ler esta. Bots com versão fixada não mudam. Dá para voltar de novo depois.",
+      "restoreConfirm": "Voltar para esta versão",
+      "restored": "Pronto: esta é a versão atual agora."
+    },
+    "diff": {
+      "label": "Diferença entre a versão atual e a versão {number}",
+      "legend": "− só na v{from} (atual) · + só na v{to}",
+      "added": "Só na versão escolhida:",
+      "removed": "Só na versão atual:",
+      "unchanged": "Igual:",
+      "fileAdded": "Arquivo novo: {path}",
+      "fileRemoved": "Arquivo removido: {path}",
+      "fileChanged": "Arquivo mudou: {path}"
+    },
+    "editor": {
+      "createTitle": "Nova skill",
+      "editTitle": "Nova versão de {name}",
+      "intro": "Comece com o cabeçalho (name e description entre linhas ---) e escreva as instruções em Markdown. O bot vê só o nome e a descrição até precisar do resto.",
+      "content": "SKILL.md",
+      "contentHelp": "Texto puro. Nada aqui roda: é instrução de trabalho, nunca permissão.",
+      "fix": "Para salvar, corrija:",
+      "valid": "Tudo certo com {name}.",
+      "note": "O que mudou",
+      "optional": "· opcional",
+      "noteHelp": "Aparece no histórico de versões. Até 300 caracteres.",
+      "carried": {
+        "one": "{count} arquivo de apoio segue na nova versão.",
+        "other": "{count} arquivos de apoio seguem na nova versão."
+      },
+      "dropped": {
+        "one": "{count} arquivo binário (imagem ou PDF) não passa pelo editor e fica só nas versões anteriores.",
+        "other": "{count} arquivos binários (imagens ou PDF) não passam pelo editor e ficam só nas versões anteriores."
+      },
+      "conflict": "Esta skill ganhou outra versão enquanto você editava. Seu texto continua aqui; salvar agora cria a versão seguinte.",
+      "create": "Criar skill",
+      "publish": "Publicar versão",
+      "cancel": "Cancelar",
+      "keys": "Ctrl ↵",
+      "template": "---\nname: minha-skill\ndescription: Quando usar esta skill, em uma frase.\n---\n\n# Minha skill\n\n1. Primeiro passo.\n2. Segundo passo.\n"
+    },
+    "import": {
+      "open": "Importar",
+      "title": "Importar skill",
+      "description": "Arraste um .zip ou cole o link do GitHub. Nada é publicado antes da sua confirmação.",
+      "previewDescription": "Revise antes de publicar. Até lá, nenhum bot vê esta versão.",
+      "dropTitle": "Arraste o .zip da skill aqui",
+      "dropText": "Até 10 MB, com o SKILL.md na raiz ou numa pasta única.",
+      "choose": "Escolher arquivo .zip",
+      "or": "ou",
+      "githubLabel": "Link do GitHub",
+      "githubHelp": "Repositório ou pasta: https://github.com/dono/repo/tree/ref/pasta. A ref vira um SHA fixo.",
+      "githubPlaceholder": "https://github.com/dono/repo/tree/main/skills/nome",
+      "fetch": "Buscar no GitHub",
+      "reading": "Lendo e conferindo o pacote…",
+      "rejected": "Pacote recusado: {reason}",
+      "failed": "Não consegui importar agora. Tente de novo.",
+      "conflict": "A skill mudou desde a prévia. Descarte e importe de novo.",
+      "thirdParty": "Conteúdo de terceiros. Leia antes de publicar: vira instrução de trabalho do bot, mas nunca dá permissão.",
+      "name": "Nome",
+      "becomes": "Vira",
+      "newSkill": "Uma skill nova",
+      "newVersion": "A versão {number} (a atual é a {from})",
+      "scripts": {
+        "one": "{count} script fica guardado como texto e nunca roda.",
+        "other": "{count} scripts ficam guardados como texto e nunca rodam."
+      },
+      "added": "novo",
+      "changed": "mudou",
+      "unchanged": {
+        "one": "{count} arquivo igual à versão atual.",
+        "other": "{count} arquivos iguais à versão atual."
+      },
+      "discard": "Descartar",
+      "publish": "Publicar"
+    },
+    "bot": {
+      "title": "Skills",
+      "globalHelp": "Valem em todos os projetos do bot. Ligar ou desligar vale na hora, sem salvar.",
+      "projectsHelp": "Valem em todos os projetos do bot ({projects}). Ligar ou desligar vale na hora, sem salvar.",
+      "unlinked": "Ligue o bot a um projeto para dar skills a ele.",
+      "offline": "Conecte a VPS para ver as skills deste bot.",
+      "empty": "Nenhuma skill ainda. Crie ou importe em Ferramentas › Skills.",
+      "listLabel": "Skills deste bot",
+      "toggleLabel": "Usar a skill {name} neste bot",
+      "versionLabel": "Versão da skill {name}",
+      "removeLabel": "Tirar a skill {name} deste bot",
+      "follow": "Seguir a atual",
+      "followNumber": "Seguir a atual (v{number})",
+      "pinTo": "Fixar na v{number}",
+      "enabled": "Skill ligada neste bot.",
+      "disabled": "Skill desligada neste bot.",
+      "pinned": "Versão fixada: o bot continua nela mesmo quando sair outra.",
+      "following": "O bot agora segue a versão atual.",
+      "removed": "Skill tirada deste bot.",
+      "changed": "As skills deste bot mudaram em outro lugar. Recarreguei a lista.",
+      "archivedConflict": "Esta skill foi arquivada e não pode ser ligada.",
+      "gone": "Esta skill ou o vínculo do bot não existem mais. Recarreguei a lista."
     }
   }
 }

@@ -61,6 +61,16 @@ function subscribe<T>(bridge: () => Promise<TauriBridge>, event: string, handler
   };
 }
 
+/** Standard base64 (with padding) of `bytes`, in chunks so a 10 MB zip never overflows the call stack. */
+export function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
+}
+
 /** The native link, or `undefined` outside the desktop shell. `bridge` is injected in tests. */
 export function desktopBots(bridge: () => Promise<TauriBridge> = loadTauriBridge): BotsNative | undefined {
   if (!isTauri()) return undefined;
@@ -95,6 +105,8 @@ export function nativeBots(bridge: () => Promise<TauriBridge>): BotsNative {
         method: request.method,
         path: request.path,
         ...(request.body === undefined ? {} : { body: request.body }),
+        // The zip of a skill import crosses the IPC as base64; the shell checks the route and the size.
+        ...(request.zip === undefined ? {} : { bodyBase64: toBase64(request.zip) }),
         ...(request.idempotencyKey === undefined ? {} : { idempotencyKey: request.idempotencyKey }),
       }),
     onLink: (listener) => subscribe<BotsLinkSnapshot>(bridge, BOTS_LINK_EVENT, listener),

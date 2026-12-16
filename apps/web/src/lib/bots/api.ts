@@ -61,6 +61,7 @@ import { toBotsError } from "./errors.ts";
 import { type ProjectApi, projectApi } from "./projects.ts";
 import { routineApi } from "./routines.ts";
 import { type BotSearch, searchApi } from "./search.ts";
+import { type SkillApi, skillApi } from "./skills.ts";
 
 export type {
   Bot,
@@ -100,6 +101,8 @@ export interface BotsApi {
   readonly board?: BoardApi;
   /** Global text search of the ⌘K palette (spec M3-08). */
   readonly search?: BotSearch;
+  /** Skills: list, versions, editor, import and the bots they are bound to (spec M4-08). */
+  readonly skills?: SkillApi;
   readonly projects: () => Promise<BotProject[]>;
   readonly suggestions: (id: string) => Promise<AdeSuggestion[]>;
   readonly markOpened: (id: string) => Promise<void>;
@@ -227,6 +230,7 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
     botProjects: projectApi(call, generateIdempotencyKey),
     board: boardApi(call, generateIdempotencyKey),
     search: searchApi(call),
+    skills: skillApi(call, generateIdempotencyKey),
     projects: async () => {
       const projects: BotProject[] = [];
       let after: string | null = null;
@@ -360,15 +364,22 @@ export function httpBotsApi(options: HttpBotsApiOptions): BotsApi {
   return createBotsApi(async (request) => {
     const headers: Record<string, string> = {};
     if (options.token !== undefined) headers.Authorization = `Bearer ${options.token}`;
-    if (request.body !== undefined) headers["Content-Type"] = "application/json";
+    if (request.zip !== undefined) headers["Content-Type"] = "application/zip";
+    else if (request.body !== undefined) headers["Content-Type"] = "application/json";
     if (request.idempotencyKey !== undefined) headers["Idempotency-Key"] = request.idempotencyKey;
 
+    const body: BodyInit | undefined =
+      request.zip !== undefined
+        ? (request.zip as Uint8Array<ArrayBuffer>)
+        : request.body === undefined
+          ? undefined
+          : JSON.stringify(request.body);
     let response: Response;
     try {
       response = await doFetch(`${base}/api/v1${request.path}`, {
         method: request.method,
         headers,
-        ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
+        ...(body === undefined ? {} : { body }),
       });
     } catch {
       throw { code: "network" } satisfies BotsCommandError;

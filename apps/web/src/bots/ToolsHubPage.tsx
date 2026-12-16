@@ -1,6 +1,6 @@
 /**
- * Ferramentas em tiles (spec M3-08 [3.8.3], `docs/07` §I1), em `/tools`: Tarefas, Rotinas, Memória, Uso e custo,
- * Cofre de chaves e Auditoria, cada um com ícone, título, descrição curta e, quando faz sentido, um número.
+ * Ferramentas em tiles (spec M3-08 [3.8.3], `docs/07` §I1), em `/tools`: Tarefas, Rotinas, Memória, Skills (M4-08),
+ * Uso e custo, Cofre de chaves e Auditoria, cada um com ícone, título, descrição curta e, quando faz sentido, um número.
  * Sem tela própria no design: montado com o cabeçalho das telas de bots e o cartão (`.utile` da tela 18).
  *
  * - A Auditoria é detalhe técnico: aparece só no modo Avançado (o modo simples diz onde ela está).
@@ -18,7 +18,7 @@ import { useUiMode } from "../lib/prefs/uiMode.ts";
 import { settingsPath } from "../settings/sections.ts";
 import { SimpleModeHint, UiModeSwitch } from "../shell/UiModeSwitch.tsx";
 
-export const toolIds = ["tasks", "routines", "memory", "usage", "vault", "audit"] as const;
+export const toolIds = ["tasks", "routines", "memory", "skills", "usage", "vault", "audit"] as const;
 export type ToolId = (typeof toolIds)[number];
 
 /** Só no modo Avançado. */
@@ -28,6 +28,7 @@ export const TOOL_ICONS: Readonly<Record<ToolId, IconName>> = {
   tasks: "list-check",
   routines: "calendar-time",
   memory: "brain",
+  skills: "book",
   usage: "bolt",
   vault: "lock",
   audit: "shield-check",
@@ -59,6 +60,8 @@ export function toolPath(id: ToolId, projects: readonly BotProject[] = []): stri
       const project = memoryProject(projects);
       return project === undefined ? "/bot-projects/new" : `/bot-projects/${encodeURIComponent(project.id)}`;
     }
+    case "skills":
+      return "/skills";
     case "usage":
       return settingsPath("usage");
     case "vault":

@@ -6,7 +6,8 @@ import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { BotFace, Button, Icon, Spinner } from "@disruptive/ui";
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal, Match, Show, Switch, useContext } from "solid-js";
+import { InboxContext } from "../lib/bots/conversation.ts";
 import { OpenDecisionsContext } from "../lib/bots/decisions.ts";
 import { botPresence, useBotProjects, useBotRoster } from "../lib/bots/index.ts";
 import { UiModeSwitch } from "../shell/UiModeSwitch.tsx";
@@ -16,6 +17,7 @@ import { DmPage } from "./Conversation.tsx";
 import { formatBrainLabel } from "./catalog.ts";
 import { DecisionsPage } from "./DecisionsPage.tsx";
 import { OpenReview } from "./OpenReview.tsx";
+import { BotSkills } from "./skills/BotSkills.tsx";
 
 /** Decisões (`/decisions`, and the old `/approvals`): VPS items plus the local ADE requests. */
 export function DesktopDecisionsPage(): JSX.Element {
@@ -63,6 +65,7 @@ export function EditBotPage(): JSX.Element {
   const roster = useBotRoster();
   const botId = createMemo(() => decodeURIComponent(params.botId ?? ""));
   const bot = createMemo(() => roster?.byId(botId()));
+  const skills = useContext(InboxContext)?.api?.skills;
 
   return (
     <Switch>
@@ -92,6 +95,7 @@ export function EditBotPage(): JSX.Element {
             }
             onOpenDm={(id) => navigate(botDmPath(id))}
             onCancel={() => navigate(botDmPath(current().id))}
+            after={<BotSkills botId={current().id} api={skills} />}
           />
         )}
       </Match>

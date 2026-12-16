@@ -140,6 +140,11 @@
   align-items: start;
 }
 
+/* A coluna do formulário e as seções que agem sozinhas, abaixo dele (skills do bot). */
+.botform-main {
+  min-width: 0;
+}
+
 .botform-banner {
   margin-bottom: var(--space-5);
   flex-wrap: wrap;

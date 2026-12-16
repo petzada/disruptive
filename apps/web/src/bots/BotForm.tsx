@@ -84,6 +84,11 @@ export interface BotFormProps {
   readonly onRetryProvision?: ((botId: string) => Promise<BotMutationResult<Bot>>) | undefined;
   readonly onOpenDm?: ((botId: string, conversationId?: string) => void) | undefined;
   readonly onCancel?: (() => void) | undefined;
+  /**
+   * Sections that act on their own, outside the form (no Save): the bot's skills on the edit screen (spec M4-08).
+   * Rendered below the form, in the same column.
+   */
+  readonly after?: JSX.Element | undefined;
 }
 
 function radioKeyIndex(event: KeyboardEvent, current: number, length: number): number | undefined {
@@ -525,334 +530,339 @@ export function BotForm(props: BotFormProps): JSX.Element {
 
       <Show when={formVisible()}>
         <div class="botform">
-          <form
-            novalidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              requestSubmit();
-            }}
-          >
-            <Show when={provisionFailedBot()}>
-              {(failedBot) => (
-                <div class="notice danger botform-banner" role="alert">
-                  <Icon name="alert-circle" />
-                  <div class="notice-text">
-                    <b>{i18n.t("bots.form.provisionFailedTitle")}</b>
-                    <span> {i18n.t("bots.form.provisionFailedBody")}</span>
+          <div class="botform-main">
+            <form
+              novalidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                requestSubmit();
+              }}
+            >
+              <Show when={provisionFailedBot()}>
+                {(failedBot) => (
+                  <div class="notice danger botform-banner" role="alert">
+                    <Icon name="alert-circle" />
+                    <div class="notice-text">
+                      <b>{i18n.t("bots.form.provisionFailedTitle")}</b>
+                      <span> {i18n.t("bots.form.provisionFailedBody")}</span>
+                    </div>
+                    <div class="botform-banner-actions">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={retryingProvision()}
+                        onClick={() => void handleRetryProvision()}
+                      >
+                        {retryingProvision()
+                          ? i18n.t("bots.form.provisionRetrying")
+                          : i18n.t("bots.form.provisionRetry")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={retryingProvision()}
+                        onClick={() => props.onOpenDm?.(failedBot().id, provisionConversationId())}
+                      >
+                        {i18n.t("bots.form.openDmAnyway")}
+                      </Button>
+                    </div>
                   </div>
-                  <div class="botform-banner-actions">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      loading={retryingProvision()}
-                      onClick={() => void handleRetryProvision()}
-                    >
-                      {retryingProvision() ? i18n.t("bots.form.provisionRetrying") : i18n.t("bots.form.provisionRetry")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={retryingProvision()}
-                      onClick={() => props.onOpenDm?.(failedBot().id, provisionConversationId())}
-                    >
-                      {i18n.t("bots.form.openDmAnyway")}
-                    </Button>
+                )}
+              </Show>
+
+              <Show when={formError()}>
+                {(message) => (
+                  <div class="notice danger botform-banner" role="alert">
+                    <Icon name="alert-circle" />
+                    <span class="notice-text">{message()}</span>
                   </div>
+                )}
+              </Show>
+
+              <section class="fsec">
+                <h3>{i18n.t("bots.form.sections.face")}</h3>
+
+                <div class="field">
+                  <span class="label" id={`bot-color-label-${ids}`}>
+                    {i18n.t("bots.form.color")}
+                  </span>
+                  <div
+                    class="swatches"
+                    role="radiogroup"
+                    aria-labelledby={`bot-color-label-${ids}`}
+                    aria-describedby={`bot-color-help-${ids}`}
+                  >
+                    <For each={BOT_COLORS}>
+                      {(item, index) => {
+                        const taken = () => takenColors().has(item);
+                        const colorName = () => i18n.t(`bots.colors.${item}` as TranslationKey);
+                        const ariaLabel = () =>
+                          taken() ? i18n.t("bots.colors.taken", { color: colorName() }) : colorName();
+                        return (
+                          // biome-ignore lint/a11y/useSemanticElements: custom color swatch radio group per design/guide-rosto.html
+                          <button
+                            ref={(el) => {
+                              swatchButtons[index()] = el;
+                            }}
+                            type="button"
+                            role="radio"
+                            class={["swatch", `c-${item}`, { taken: taken() }]}
+                            aria-checked={color() === item ? "true" : "false"}
+                            aria-label={ariaLabel()}
+                            tabindex={color() === item ? 0 : -1}
+                            disabled={submitting()}
+                            data-color={item}
+                            onClick={() => {
+                              setColor(item);
+                              setDirty(true);
+                            }}
+                            onKeyDown={(event) => {
+                              const next = radioKeyIndex(event, index(), BOT_COLORS.length);
+                              if (next === undefined) return;
+                              event.preventDefault();
+                              const picked = BOT_COLORS[next];
+                              if (picked !== undefined) {
+                                setColor(picked);
+                                setDirty(true);
+                                swatchButtons[next]?.focus();
+                              }
+                            }}
+                          />
+                        );
+                      }}
+                    </For>
+                  </div>
+                  <span id={`bot-color-help-${ids}`} class="help">
+                    {i18n.t("bots.form.colorHelp")}
+                  </span>
                 </div>
-              )}
-            </Show>
 
-            <Show when={formError()}>
-              {(message) => (
-                <div class="notice danger botform-banner" role="alert">
-                  <Icon name="alert-circle" />
-                  <span class="notice-text">{message()}</span>
-                </div>
-              )}
-            </Show>
-
-            <section class="fsec">
-              <h3>{i18n.t("bots.form.sections.face")}</h3>
-
-              <div class="field">
-                <span class="label" id={`bot-color-label-${ids}`}>
-                  {i18n.t("bots.form.color")}
-                </span>
-                <div
-                  class="swatches"
-                  role="radiogroup"
-                  aria-labelledby={`bot-color-label-${ids}`}
-                  aria-describedby={`bot-color-help-${ids}`}
-                >
-                  <For each={BOT_COLORS}>
-                    {(item, index) => {
-                      const taken = () => takenColors().has(item);
-                      const colorName = () => i18n.t(`bots.colors.${item}` as TranslationKey);
-                      const ariaLabel = () =>
-                        taken() ? i18n.t("bots.colors.taken", { color: colorName() }) : colorName();
-                      return (
-                        // biome-ignore lint/a11y/useSemanticElements: custom color swatch radio group per design/guide-rosto.html
+                <div class="field">
+                  <span class="label" id={`bot-acc-label-${ids}`}>
+                    {i18n.t("bots.form.accessory")}
+                  </span>
+                  <div
+                    class="accs"
+                    role="radiogroup"
+                    aria-labelledby={`bot-acc-label-${ids}`}
+                    aria-describedby={faceConflict() !== undefined ? `bot-face-warn-${ids}` : undefined}
+                  >
+                    <For each={BOT_ACCESSORIES}>
+                      {(item, index) => (
+                        // biome-ignore lint/a11y/useSemanticElements: custom accessory radio group per design/guide-rosto.html
                         <button
                           ref={(el) => {
-                            swatchButtons[index()] = el;
+                            accessoryButtons[index()] = el;
                           }}
                           type="button"
                           role="radio"
-                          class={["swatch", `c-${item}`, { taken: taken() }]}
-                          aria-checked={color() === item ? "true" : "false"}
-                          aria-label={ariaLabel()}
-                          tabindex={color() === item ? 0 : -1}
+                          class="acc"
+                          aria-checked={accessory() === item ? "true" : "false"}
+                          aria-label={i18n.t(`bots.accessories.${item}` as TranslationKey)}
+                          tabindex={accessory() === item ? 0 : -1}
                           disabled={submitting()}
-                          data-color={item}
+                          data-accessory={item}
                           onClick={() => {
-                            setColor(item);
+                            setAccessory(item);
                             setDirty(true);
                           }}
                           onKeyDown={(event) => {
-                            const next = radioKeyIndex(event, index(), BOT_COLORS.length);
+                            const next = radioKeyIndex(event, index(), BOT_ACCESSORIES.length);
                             if (next === undefined) return;
                             event.preventDefault();
-                            const picked = BOT_COLORS[next];
+                            const picked = BOT_ACCESSORIES[next];
                             if (picked !== undefined) {
-                              setColor(picked);
+                              setAccessory(picked);
                               setDirty(true);
-                              swatchButtons[next]?.focus();
+                              accessoryButtons[next]?.focus();
                             }
                           }}
-                        />
-                      );
-                    }}
-                  </For>
-                </div>
-                <span id={`bot-color-help-${ids}`} class="help">
-                  {i18n.t("bots.form.colorHelp")}
-                </span>
-              </div>
-
-              <div class="field">
-                <span class="label" id={`bot-acc-label-${ids}`}>
-                  {i18n.t("bots.form.accessory")}
-                </span>
-                <div
-                  class="accs"
-                  role="radiogroup"
-                  aria-labelledby={`bot-acc-label-${ids}`}
-                  aria-describedby={faceConflict() !== undefined ? `bot-face-warn-${ids}` : undefined}
-                >
-                  <For each={BOT_ACCESSORIES}>
-                    {(item, index) => (
-                      // biome-ignore lint/a11y/useSemanticElements: custom accessory radio group per design/guide-rosto.html
-                      <button
-                        ref={(el) => {
-                          accessoryButtons[index()] = el;
-                        }}
-                        type="button"
-                        role="radio"
-                        class="acc"
-                        aria-checked={accessory() === item ? "true" : "false"}
-                        aria-label={i18n.t(`bots.accessories.${item}` as TranslationKey)}
-                        tabindex={accessory() === item ? 0 : -1}
-                        disabled={submitting()}
-                        data-accessory={item}
-                        onClick={() => {
-                          setAccessory(item);
-                          setDirty(true);
-                        }}
-                        onKeyDown={(event) => {
-                          const next = radioKeyIndex(event, index(), BOT_ACCESSORIES.length);
-                          if (next === undefined) return;
-                          event.preventDefault();
-                          const picked = BOT_ACCESSORIES[next];
-                          if (picked !== undefined) {
-                            setAccessory(picked);
-                            setDirty(true);
-                            accessoryButtons[next]?.focus();
-                          }
-                        }}
-                      >
-                        <BotFace color={color()} accessory={item} state="free" size="lg" decorative />
-                      </button>
+                        >
+                          <BotFace color={color()} accessory={item} state="free" size="lg" decorative />
+                        </button>
+                      )}
+                    </For>
+                  </div>
+                  <Show when={faceConflict()}>
+                    {(conflict) => (
+                      <div id={`bot-face-warn-${ids}`} class="msg warn" role="status">
+                        <Icon name="alert-triangle" />
+                        <span>{i18n.t("bots.form.faceConflict", { name: conflict().name })}</span>
+                      </div>
                     )}
-                  </For>
+                  </Show>
                 </div>
-                <Show when={faceConflict()}>
-                  {(conflict) => (
-                    <div id={`bot-face-warn-${ids}`} class="msg warn" role="status">
-                      <Icon name="alert-triangle" />
-                      <span>{i18n.t("bots.form.faceConflict", { name: conflict().name })}</span>
-                    </div>
-                  )}
-                </Show>
-              </div>
-            </section>
+              </section>
 
-            <section class="fsec">
-              <h3>{i18n.t("bots.form.sections.identity")}</h3>
+              <section class="fsec">
+                <h3>{i18n.t("bots.form.sections.identity")}</h3>
 
-              <Input
-                id={`bot-name-${ids}`}
-                label={i18n.t("bots.form.name")}
-                placeholder={i18n.t("bots.form.namePlaceholder")}
-                maxlength={BOT_NAME_MAX_LENGTH}
-                showCount
-                disabled={submitting()}
-                value={name()}
-                error={nameError()}
-                onInput={(event) => {
-                  setName(event.currentTarget.value);
-                  setNameError(undefined);
-                  setDirty(true);
-                }}
-              />
-
-              <Input
-                id={`bot-description-${ids}`}
-                label={i18n.t("bots.form.description")}
-                optional={i18n.t("bots.form.optional")}
-                placeholder={i18n.t("bots.form.descriptionPlaceholder")}
-                help={i18n.t("bots.form.descriptionHelp")}
-                maxlength={BOT_DESCRIPTION_MAX_LENGTH}
-                disabled={submitting()}
-                value={description()}
-                onInput={(event) => {
-                  setDescription(event.currentTarget.value);
-                  setDirty(true);
-                }}
-              />
-
-              <Textarea
-                id={`bot-instructions-${ids}`}
-                class="botform-instructions"
-                label={i18n.t("bots.form.instructions")}
-                optional={i18n.t("bots.form.optional")}
-                placeholder={i18n.t("bots.form.instructionsPlaceholder")}
-                help={i18n.t("bots.form.instructionsHelp")}
-                rows={5}
-                disabled={submitting()}
-                value={instructions()}
-                onInput={(event) => {
-                  setInstructions(event.currentTarget.value);
-                  setDirty(true);
-                }}
-              />
-            </section>
-
-            <section class="fsec">
-              <h3>{i18n.t("bots.form.sections.brain")}</h3>
-
-              <div class="two">
-                <Select
-                  label={i18n.t("bots.form.primaryModel")}
-                  options={primaryOptions()}
-                  value={brainValue()}
+                <Input
+                  id={`bot-name-${ids}`}
+                  label={i18n.t("bots.form.name")}
+                  placeholder={i18n.t("bots.form.namePlaceholder")}
+                  maxlength={BOT_NAME_MAX_LENGTH}
+                  showCount
                   disabled={submitting()}
-                  onChange={(next) => {
-                    setBrainValue(next);
+                  value={name()}
+                  error={nameError()}
+                  onInput={(event) => {
+                    setName(event.currentTarget.value);
+                    setNameError(undefined);
                     setDirty(true);
                   }}
                 />
-                <Show when={uiMode.advanced()}>
-                  <Select
-                    label={i18n.t("bots.form.fallbackModel")}
-                    optional={i18n.t("bots.form.optional")}
-                    options={fallbackOptions()}
-                    value={fallbackValue()}
-                    disabled={submitting()}
-                    onChange={handleFallbackChange}
-                  />
-                </Show>
-              </div>
-              <Show when={uiMode.advanced()}>
-                <span class="help botform-brain-help">{i18n.t("bots.form.fallbackHelp")}</span>
-              </Show>
 
-              <Show when={uiMode.advanced() && fallbackBrain() !== undefined}>
-                <div class="botform-fallback-auth">
-                  <Checkbox
-                    checked={fallbackAuthorized()}
+                <Input
+                  id={`bot-description-${ids}`}
+                  label={i18n.t("bots.form.description")}
+                  optional={i18n.t("bots.form.optional")}
+                  placeholder={i18n.t("bots.form.descriptionPlaceholder")}
+                  help={i18n.t("bots.form.descriptionHelp")}
+                  maxlength={BOT_DESCRIPTION_MAX_LENGTH}
+                  disabled={submitting()}
+                  value={description()}
+                  onInput={(event) => {
+                    setDescription(event.currentTarget.value);
+                    setDirty(true);
+                  }}
+                />
+
+                <Textarea
+                  id={`bot-instructions-${ids}`}
+                  class="botform-instructions"
+                  label={i18n.t("bots.form.instructions")}
+                  optional={i18n.t("bots.form.optional")}
+                  placeholder={i18n.t("bots.form.instructionsPlaceholder")}
+                  help={i18n.t("bots.form.instructionsHelp")}
+                  rows={5}
+                  disabled={submitting()}
+                  value={instructions()}
+                  onInput={(event) => {
+                    setInstructions(event.currentTarget.value);
+                    setDirty(true);
+                  }}
+                />
+              </section>
+
+              <section class="fsec">
+                <h3>{i18n.t("bots.form.sections.brain")}</h3>
+
+                <div class="two">
+                  <Select
+                    label={i18n.t("bots.form.primaryModel")}
+                    options={primaryOptions()}
+                    value={brainValue()}
                     disabled={submitting()}
-                    label={i18n.t("bots.form.fallbackAuthorize")}
-                    description={i18n.t("bots.form.fallbackAuthorizeHelp")}
-                    onChange={(checked) => {
-                      setFallbackAuthorized(checked);
+                    onChange={(next) => {
+                      setBrainValue(next);
                       setDirty(true);
                     }}
                   />
+                  <Show when={uiMode.advanced()}>
+                    <Select
+                      label={i18n.t("bots.form.fallbackModel")}
+                      optional={i18n.t("bots.form.optional")}
+                      options={fallbackOptions()}
+                      value={fallbackValue()}
+                      disabled={submitting()}
+                      onChange={handleFallbackChange}
+                    />
+                  </Show>
                 </div>
-              </Show>
-            </section>
+                <Show when={uiMode.advanced()}>
+                  <span class="help botform-brain-help">{i18n.t("bots.form.fallbackHelp")}</span>
+                </Show>
 
-            <Show when={uiMode.advanced()}>
-              <section class="fsec">
-                <h3>{i18n.t("bots.form.sections.workspace")}</h3>
-
-                <Input
-                  id={`bot-volume-${ids}`}
-                  label={i18n.t("bots.form.workspacePath")}
-                  help={i18n.t("bots.form.workspaceHelp")}
-                  mono
-                  readonly
-                  value={volumePath()}
-                />
-              </section>
-            </Show>
-
-            <Show when={uiMode.advanced() && props.mode === "edit" && props.permissionApi}>
-              <section class="fsec" aria-labelledby={`git-title-${ids}`}>
-                <h3 id={`git-title-${ids}`}>
-                  <Icon name="shield-check" /> {i18n.t("bots.form.git.title")}
-                </h3>
-                <Show
-                  when={permissions()}
-                  fallback={
-                    <Show when={loadFailed()} fallback={<span role="status">{i18n.t("bots.form.git.loading")}</span>}>
-                      <span role="alert">{i18n.t("bots.form.git.loadFailed")}</span>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={submitting()}
-                        onClick={() => void loadPermissions()}
-                      >
-                        {i18n.t("bots.form.git.retry")}
-                      </Button>
-                    </Show>
-                  }
-                >
-                  <For each={permissionKeys}>
-                    {(key) => (
-                      <Checkbox
-                        label={i18n.t(`bots.form.git.${key}`)}
-                        checked={permissions()?.[key] === true}
-                        description={i18n.t(`bots.form.git.${key}Help`)}
-                        disabled={submitting() || (key === "gitWrite" && !permissions()?.gitRead)}
-                        onChange={(checked) => changePermission(key, checked)}
-                      />
-                    )}
-                  </For>
+                <Show when={uiMode.advanced() && fallbackBrain() !== undefined}>
+                  <div class="botform-fallback-auth">
+                    <Checkbox
+                      checked={fallbackAuthorized()}
+                      disabled={submitting()}
+                      label={i18n.t("bots.form.fallbackAuthorize")}
+                      description={i18n.t("bots.form.fallbackAuthorizeHelp")}
+                      onChange={(checked) => {
+                        setFallbackAuthorized(checked);
+                        setDirty(true);
+                      }}
+                    />
+                  </div>
                 </Show>
               </section>
-            </Show>
 
-            <SimpleModeHint text={i18n.t("uiMode.botFormHint")} />
+              <Show when={uiMode.advanced()}>
+                <section class="fsec">
+                  <h3>{i18n.t("bots.form.sections.workspace")}</h3>
 
-            <div class="form-foot">
-              <span class="cap botform-foot-hint">
-                {submitting()
-                  ? props.mode === "create"
-                    ? i18n.t("bots.form.creating")
-                    : i18n.t("bots.form.saving")
-                  : props.mode === "create"
-                    ? i18n.t("bots.form.shortcutCreate")
-                    : i18n.t("bots.form.shortcutSave")}
-              </span>
-              <Button type="button" variant="ghost" disabled={submitting()} onClick={handleCancel}>
-                {props.mode === "create" ? i18n.t("bots.form.cancel") : i18n.t("bots.form.discard")}
-              </Button>
-              <Button type="submit" variant="primary" loading={submitting()}>
-                {props.mode === "create" ? i18n.t("bots.form.create") : i18n.t("bots.form.save")}
-              </Button>
-            </div>
-          </form>
+                  <Input
+                    id={`bot-volume-${ids}`}
+                    label={i18n.t("bots.form.workspacePath")}
+                    help={i18n.t("bots.form.workspaceHelp")}
+                    mono
+                    readonly
+                    value={volumePath()}
+                  />
+                </section>
+              </Show>
+
+              <Show when={uiMode.advanced() && props.mode === "edit" && props.permissionApi}>
+                <section class="fsec" aria-labelledby={`git-title-${ids}`}>
+                  <h3 id={`git-title-${ids}`}>
+                    <Icon name="shield-check" /> {i18n.t("bots.form.git.title")}
+                  </h3>
+                  <Show
+                    when={permissions()}
+                    fallback={
+                      <Show when={loadFailed()} fallback={<span role="status">{i18n.t("bots.form.git.loading")}</span>}>
+                        <span role="alert">{i18n.t("bots.form.git.loadFailed")}</span>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={submitting()}
+                          onClick={() => void loadPermissions()}
+                        >
+                          {i18n.t("bots.form.git.retry")}
+                        </Button>
+                      </Show>
+                    }
+                  >
+                    <For each={permissionKeys}>
+                      {(key) => (
+                        <Checkbox
+                          label={i18n.t(`bots.form.git.${key}`)}
+                          checked={permissions()?.[key] === true}
+                          description={i18n.t(`bots.form.git.${key}Help`)}
+                          disabled={submitting() || (key === "gitWrite" && !permissions()?.gitRead)}
+                          onChange={(checked) => changePermission(key, checked)}
+                        />
+                      )}
+                    </For>
+                  </Show>
+                </section>
+              </Show>
+
+              <SimpleModeHint text={i18n.t("uiMode.botFormHint")} />
+
+              <div class="form-foot">
+                <span class="cap botform-foot-hint">
+                  {submitting()
+                    ? props.mode === "create"
+                      ? i18n.t("bots.form.creating")
+                      : i18n.t("bots.form.saving")
+                    : props.mode === "create"
+                      ? i18n.t("bots.form.shortcutCreate")
+                      : i18n.t("bots.form.shortcutSave")}
+                </span>
+                <Button type="button" variant="ghost" disabled={submitting()} onClick={handleCancel}>
+                  {props.mode === "create" ? i18n.t("bots.form.cancel") : i18n.t("bots.form.discard")}
+                </Button>
+                <Button type="submit" variant="primary" loading={submitting()}>
+                  {props.mode === "create" ? i18n.t("bots.form.create") : i18n.t("bots.form.save")}
+                </Button>
+              </div>
+            </form>
+            {props.after}
+          </div>
 
           <aside class="preview-card" aria-label={i18n.t("bots.form.previewLabel")}>
             <BotFace
