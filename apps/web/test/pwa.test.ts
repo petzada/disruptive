@@ -181,6 +181,7 @@ test("link direto e recarga autenticam antes da DM certa e revogação apaga dad
         "/api/v1/bots",
         "/api/v1/approvals",
         `/api/v1/bots/${BOT_TESS.id}/dm`,
+        `/api/v1/conversations/${BOT_DEPLOY.id}/suggestions`,
         `/api/v1/conversations/${BOT_DEPLOY.id}/messages`,
       ]);
       expect(mounted.root.querySelector("main h1")?.textContent).toBe(BOT_TESS.name);

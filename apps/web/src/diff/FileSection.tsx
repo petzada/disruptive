@@ -3,7 +3,7 @@
  * the actions: copy the path, discard the changes) and the body. The patch is asked for only when
  * the section comes near the viewport and is open.
  */
-import type { DiffFile } from "@disruptive/contracts";
+import type { DiffFile, PrReviewCommentThread } from "@disruptive/contracts";
 import { useI18n } from "@disruptive/i18n";
 import { Button, Icon, Menu, MenuContent, MenuItem, MenuTrigger, Spinner } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
@@ -14,7 +14,10 @@ import { useDiffScreen } from "./context.ts";
 import { FileBody } from "./FileBody.tsx";
 import { FileDelta } from "./FileTree.tsx";
 
-export function FileSection(props: { readonly file: DiffFile }): JSX.Element {
+export function FileSection(props: {
+  readonly file: DiffFile;
+  threads?: readonly PrReviewCommentThread[] | undefined;
+}): JSX.Element {
   const i18n = useI18n();
   const screen = useDiffScreen();
   const controller = screen.controller;
@@ -135,17 +138,19 @@ export function FileSection(props: { readonly file: DiffFile }): JSX.Element {
             <MenuItem icon="copy" onSelect={copyPath}>
               {i18n.t("diff.copyPath")}
             </MenuItem>
-            <MenuItem
-              icon="trash"
-              destructive
-              onSelect={() =>
-                screen.setUi((draft) => {
-                  draft.discarding = path();
-                })
-              }
-            >
-              {i18n.t("diff.discard")}
-            </MenuItem>
+            <Show when={!props.threads}>
+              <MenuItem
+                icon="trash"
+                destructive
+                onSelect={() =>
+                  screen.setUi((draft) => {
+                    draft.discarding = path();
+                  })
+                }
+              >
+                {i18n.t("diff.discard")}
+              </MenuItem>
+            </Show>
           </MenuContent>
         </Menu>
       </div>
@@ -173,7 +178,7 @@ export function FileSection(props: { readonly file: DiffFile }): JSX.Element {
           <Match when={entry()?.patch}>
             {(patch) => (
               <>
-                <FileBody file={props.file} patch={patch()} />
+                <FileBody threads={props.threads} file={props.file} patch={patch()} />
                 <Show when={entry()?.truncated === true}>
                   <p class="dnote cap">
                     <Icon name="alert-triangle" /> {i18n.t("diff.truncated")}

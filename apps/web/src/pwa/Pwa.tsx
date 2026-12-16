@@ -228,7 +228,7 @@ function Workspace(props: { token: string; revoked: () => void }) {
                 <Match when={approvals()}>
                   <ApprovalsPage embedded onOpenBot={(botId) => navigate(`/bots/dm/${encodeURIComponent(botId)}`)} />
                 </Match>
-                <Match when={selected()}>{(bot) => <DmPage bot={bot()} />}</Match>
+                <Match when={selected()}>{(bot) => <DmPage pwa bot={bot()} />}</Match>
                 <Match when={!list() && state.connection !== "connected"}>
                   <p class="notice" role="status">
                     {i18n.t(state.connection === "offline" ? "bots.sidebar.offlineNote" : "pwa.connecting")}

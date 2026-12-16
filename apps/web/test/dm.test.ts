@@ -28,6 +28,7 @@ function setup() {
     calls.push(request);
     const path = request.path;
     if (path.endsWith("/dm")) return { status: 200, body: { conversationId: "dm", projectId: "personal" } };
+    if (path.endsWith("/suggestions")) return { status: 200, body: { items: [], nextCursor: null } };
     if (path.includes("/messages?")) {
       const next = path.includes("after=next");
       return {
@@ -256,4 +257,57 @@ test("proposta sem turno aparece apenas na DM indicada, mesmo sem mensagens", as
   } finally {
     view.unmount();
   }
+});
+
+test("ade-suggestion.created recarrega os cartões paginados da DM sem abrir nada", async () => {
+  const botId = crypto.randomUUID(),
+    conversationId = crypto.randomUUID(),
+    projectId = crypto.randomUUID();
+  const card = {
+    id: crypto.randomUUID(),
+    botId,
+    conversationId,
+    projectId,
+    repo: "org/repo",
+    kind: "pr",
+    prNumber: 7,
+    branch: "fix",
+    title: "<img>",
+    summary: "Resumo",
+    createdAt: at,
+  };
+  let created = false;
+  const calls: BotsApiRequest[] = [];
+  const api = createBotsApi(async (request) => {
+    calls.push(request);
+    if (request.path.endsWith("/dm")) return { status: 200, body: { conversationId, projectId } };
+    if (created && request.path.endsWith("/suggestions"))
+      return { status: 200, body: { items: [], nextCursor: "next" } };
+    if (request.path.endsWith("/suggestions?after=next"))
+      return {
+        status: 200,
+        body: { items: [card, { ...card, conversationId: crypto.randomUUID() }], nextCursor: null },
+      };
+    return { status: 200, body: { items: [], nextCursor: null } };
+  });
+  const inbox = createInbox(
+    api,
+    () => true,
+    () => {},
+  );
+  const chat = inbox.open(botId);
+  await settle();
+  expect(chat.state.suggestions).toHaveLength(0);
+  created = true;
+  inbox.receive({ v: 1, eventId: "1", seq: 1, at, type: "ade-suggestion.created", data: card });
+  await settle();
+  expect(chat.state.suggestions.map((item) => item.id)).toEqual([card.id]);
+  expect(calls.some((call) => call.path.endsWith("/opened"))).toBe(false);
+  await api.markOpened(card.id);
+  expect(calls.at(-1)).toMatchObject({
+    method: "POST",
+    path: `/ade-suggestions/${card.id}/opened`,
+    body: {},
+    idempotencyKey: expect.any(String),
+  });
 });

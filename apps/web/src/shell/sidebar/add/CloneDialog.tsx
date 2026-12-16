@@ -36,6 +36,7 @@ import {
 import { type Failure, failureOf } from "../../../lib/projects/store.ts";
 
 export interface CloneDialogProps {
+  readonly initialRepo?: string;
   readonly open: boolean;
   readonly onClose: () => void;
   readonly api: AddProjectApi;
@@ -92,7 +93,7 @@ export function CloneDialog(props: CloneDialogProps): JSX.Element {
   const i18n = useI18n();
   const listId = `clone-list-${createUniqueId()}`;
   const optionId = (index: number) => `${listId}-${index}`;
-  const [query, setQuery] = createSignal("");
+  const [query, setQuery] = createSignal(props.initialRepo ?? "");
   const [parentDir, setParentDir] = createSignal("");
   const [active, setActive] = createSignal(0);
   const [list, setList] = createStore<ListState>({ status: "loading", repos: [], owner: "", failure: undefined });
