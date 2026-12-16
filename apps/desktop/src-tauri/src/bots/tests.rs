@@ -1012,3 +1012,23 @@ async fn vault_routes_keep_write_body_out_of_errors_and_event_log() {
     h.link.api("POST", &format!("/key-requests/{id}/resolve"), Some(serde_json::json!({})), Some(id)).await.unwrap();
     assert!(h.log.lock().unwrap().iter().all(|line| !line.contains(marker)));
 }
+
+#[test]
+fn connection_checks_only_allow_known_providers_and_no_query() {
+    use super::rules::validate_api_request;
+    assert!(validate_api_request("GET", "/connections", None).is_some());
+    for provider in ["github", "cloudflare", "anthropic", "claude"] {
+        let path = format!("/connections/{provider}/check");
+        assert!(validate_api_request("POST", &path, None).is_some());
+        assert!(validate_api_request("GET", &path, None).is_none());
+    }
+    for (method, path) in [
+        ("GET", "/connections?limit=1"),
+        ("POST", "/connections"),
+        ("POST", "/connections/tailscale/check"),
+        ("POST", "/connections/github/check?secretId=x"),
+        ("DELETE", "/connections/claude/check"),
+    ] {
+        assert!(validate_api_request(method, path, None).is_none());
+    }
+}

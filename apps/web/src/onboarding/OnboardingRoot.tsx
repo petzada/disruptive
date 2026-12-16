@@ -1,6 +1,6 @@
 /**
  * Mounts the first run in the shell (issue 1.8.1): one `Onboarding` for the shell — settings,
- * providers and GitHub loaded once and kept current by `settings.updated` — shared with the sidebar
+ * providers and the live VPS pairing — shared with the sidebar
  * strip, and the first run itself over the shell body while it is open.
  */
 import type { Project } from "@disruptive/contracts";
@@ -11,6 +11,7 @@ import { onCleanup, onSettled, Show } from "solid-js";
 import { newThreadPath } from "../issues/route.ts";
 import { useAde } from "../lib/ade/context.ts";
 import { followEvents } from "../lib/ade/events.ts";
+import { useBots } from "../lib/bots/store.ts";
 import { isOnboardingPath } from "../lib/onboarding/state.ts";
 import { adeOnboardingApi, createOnboarding, OnboardingProvider } from "../lib/onboarding/store.ts";
 import { useProjects } from "../lib/projects/store.ts";
@@ -25,7 +26,9 @@ export function OnboardingRoot(props: { readonly children?: JSX.Element }): JSX.
   const navigate = useNavigate();
   const client = ade.client;
   const settings = createSettingsController(client === undefined ? undefined : adeSettingsApi(client));
+  const bots = useBots();
   const onboarding = createOnboarding({
+    paired: () => bots?.state.status === "paired",
     settings,
     api: client === undefined ? undefined : adeOnboardingApi(client),
     projectsLoaded: () => projects.state.status === "ready",
@@ -45,7 +48,6 @@ export function OnboardingRoot(props: { readonly children?: JSX.Element }): JSX.
   onSettled(() => {
     void settings.load();
     void settings.loadProviders(false);
-    void settings.loadGitHub();
   });
 
   const onFinish = (project: Project | undefined) => {

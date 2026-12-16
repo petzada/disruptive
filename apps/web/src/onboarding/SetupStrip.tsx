@@ -1,8 +1,3 @@
-/**
- * "Deixe tudo pronto (n de 4)" at the foot of the sidebar (spec m1/08): lists git, Claude, GitHub
- * and "VPS (em breve)", and stays until the first three are green. A pending item opens the first
- * run on Ferramentas.
- */
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Icon, Menu, MenuContent, MenuItem, MenuTrigger } from "@disruptive/ui";
 import { useNavigate } from "@solidjs/router";
@@ -15,7 +10,6 @@ import { type Onboarding, useOptionalOnboarding } from "../lib/onboarding/store.
 import "./onboarding.css";
 
 const itemIcon = (item: ReadyItem) => {
-  if (item.soon) return "server" as const;
   return item.done ? ("circle-check" as const) : ("circle-dashed" as const);
 };
 
@@ -31,7 +25,6 @@ function Strip(props: { readonly onboarding: Onboarding }): JSX.Element {
   const doneCount = () => items().filter((item) => item.done).length;
   const label = () => i18n.t("onboarding.strip.label", { done: doneCount(), total: items().length });
   const detail = (item: ReadyItem) => {
-    if (item.soon) return i18n.t("onboarding.strip.soon");
     return item.done ? i18n.t("onboarding.strip.done") : i18n.t("onboarding.strip.pending");
   };
 
@@ -52,7 +45,6 @@ function Strip(props: { readonly onboarding: Onboarding }): JSX.Element {
                 <MenuItem
                   icon={itemIcon(item)}
                   class={["ob-strip-item", { done: item.done }]}
-                  disabled={item.soon}
                   detail={detail(item)}
                   onSelect={() => navigate(onboardingPath("tools"))}
                 >

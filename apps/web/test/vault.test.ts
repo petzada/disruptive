@@ -114,6 +114,8 @@ test("existing grants are preserved and expanding requires explicit confirmation
   const view = mountRequest(
     createVault(async (req) => {
       if (req.method === "GET") return listing([{ ...secret, access: { ...access, botIds: ["old"] } }]);
+      if (req.path.startsWith("/connections/"))
+        return { status: 200, body: { provider: req.path.split("/")[2], state: "ok" } };
       sent = req.body;
       return { status: 204, body: null };
     }),

@@ -3,6 +3,7 @@ import { createI18n, I18nProvider } from "@disruptive/i18n";
 import { createComponent } from "solid-js";
 
 import { mount } from "../../../../packages/ui/test/fixtures/mount.tsx";
+import { BotsContext, type BotsController } from "../../src/lib/bots/store.ts";
 import { createPrefs, PrefsProvider } from "../../src/lib/prefs/context.ts";
 import { memoryStore } from "../../src/lib/prefs/storage.ts";
 import type { SettingsApi, VaultApi } from "../../src/settings/api.ts";
@@ -95,12 +96,14 @@ export function fakeVault() {
 }
 
 export function mountSettings(options: {
+  readonly bots?: BotsController;
+  readonly locale?: "en" | "pt-BR";
   readonly section: SettingsSection;
   readonly api?: SettingsApi | undefined;
   readonly vault?: VaultApi | undefined;
 }) {
   const store = memoryStore();
-  const i18n = createI18n({ locale: "pt-BR" });
+  const i18n = createI18n({ locale: options.locale ?? "pt-BR" });
   const prefs = createPrefs(i18n, store);
   const navigated: SettingsSection[] = [];
   let back = 0;
@@ -110,13 +113,21 @@ export function mountSettings(options: {
         {createComponent(SettingsContext, {
           value: createSettingsSession(options.api, options.vault),
           get children() {
-            return (
+            const view = () => (
               <SettingsView
                 section={options.section}
                 onNavigate={(section) => navigated.push(section)}
                 onBack={() => back++}
               />
             );
+            return options.bots
+              ? createComponent(BotsContext, {
+                  value: options.bots,
+                  get children() {
+                    return view();
+                  },
+                })
+              : view();
           },
         })}
       </PrefsProvider>

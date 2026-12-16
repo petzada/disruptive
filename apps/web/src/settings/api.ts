@@ -3,13 +3,21 @@
  * `github.*`) and the desktop vault (the Anthropic API key). Bound to the real ones by `adeSettingsApi`
  * and `desktopVault`; tests pass fakes.
  */
-import type { GitHubAuthStatus, ProvidersStatus, SettingsPatch, SettingsState } from "@disruptive/contracts";
+import type {
+  ConnectionState,
+  GitHubAuthStatus,
+  LocalProvider,
+  ProvidersStatus,
+  SettingsPatch,
+  SettingsState,
+} from "@disruptive/contracts";
 import type { AdeClient } from "@disruptive/contracts/client";
 import { DesktopCommand } from "@disruptive/desktop";
 
 import { isTauri, loadTauriBridge } from "../lib/ade/source.ts";
 
 export interface SettingsApi {
+  readonly check?: (provider: typeof LocalProvider.Type) => Promise<ConnectionState>;
   readonly get: () => Promise<SettingsState>;
   readonly update: (patch: SettingsPatch) => Promise<SettingsState>;
   readonly providers: (refresh: boolean) => Promise<ProvidersStatus>;
@@ -21,6 +29,7 @@ export interface SettingsApi {
 
 export function adeSettingsApi(client: Pick<AdeClient, "run">): SettingsApi {
   return {
+    check: (provider) => client.run((rpc) => rpc["connections.check"]({ provider })),
     get: () => client.run((rpc) => rpc["settings.get"]({})),
     update: (patch) => client.run((rpc) => rpc["settings.update"](patch)),
     providers: (refresh) => client.run((rpc) => rpc["providers.status"]({ refresh })),

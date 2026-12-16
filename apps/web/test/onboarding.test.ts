@@ -77,13 +77,12 @@ describe("pure logic", () => {
     expect(state.githubState({ source: "keyring" }, false, false)).toBe("signedOut");
     expect(state.githubState({ source: "gh", login: "octo" }, false, false)).toBe("ok");
 
-    const items = state.readyItems({ git: "ok", claude: "signedOut", github: "ok" });
-    expect(items.map((item) => item.id)).toEqual(["git", "claude", "github", "vps"]);
-    expect(items.filter((item) => item.done).length).toBe(2);
+    const items = state.readyItems("signedOut", true);
+    expect(items.map((item) => item.id)).toEqual(["claude", "vps"]);
+    expect(items.filter((item) => item.done).length).toBe(1);
     expect(state.stripVisible(items, false)).toBe(true);
     expect(state.stripVisible(items, true)).toBe(false);
-    // VPS is "em breve": it never holds the strip once the rest is green.
-    expect(state.stripVisible(state.readyItems({ git: "ok", claude: "ok", github: "ok" }), false)).toBe(false);
+    expect(state.stripVisible(state.readyItems("ok", true), false)).toBe(false);
   });
 
   test("Entrar types the executable that was found when its path has no spaces", () => {
@@ -153,14 +152,14 @@ describe("first run store", () => {
     expect(offline.onboarding.showStrip()).toBe(false);
   });
 
-  test("the strip counts git, Claude and GitHub and hides once they are green", async () => {
+  test("the strip counts Claude and VPS and hides once they are green", async () => {
     const server = fakeServer({ providers: providers({ loggedIn: false }), github: { source: null } });
     const store = onboardingStore(server);
     cleanup = store.dispose;
     expect(store.onboarding.showStrip()).toBe(false);
     await Promise.all([store.settings.loadProviders(false), store.settings.loadGitHub()]);
     flush();
-    expect(store.onboarding.ready().filter((item) => item.done).length).toBe(1);
+    expect(store.onboarding.ready().filter((item) => item.done).length).toBe(0);
     expect(store.onboarding.showStrip()).toBe(true);
 
     server.setProviders(providers());
@@ -168,7 +167,7 @@ describe("first run store", () => {
     flush();
     expect(server.calls.providers.at(-1)).toBe(true);
     expect(store.onboarding.showStrip()).toBe(true);
-    await store.settings.connectGitHub("ghp_test0000000000000000000000000000");
+    store.setPaired(true);
     flush();
     expect(store.onboarding.showStrip()).toBe(false);
   });
@@ -177,7 +176,7 @@ describe("first run store", () => {
 describe("first run screen", () => {
   test("moves between the steps with Continuar, Pular and Mudar, focusing each step", async () => {
     const server = fakeServer();
-    const view = mountFirstRun(server);
+    const view = mountFirstRun(server, { pathname: "/welcome/welcome" });
     cleanup = view.unmount;
     await settle();
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
@@ -206,7 +205,7 @@ describe("first run screen", () => {
   });
 
   test("language and theme of step 1 apply right away", async () => {
-    const view = mountFirstRun(fakeServer());
+    const view = mountFirstRun(fakeServer(), { pathname: "/welcome/welcome" });
     cleanup = view.unmount;
     await settle();
     button("Escuro").click();
@@ -228,7 +227,7 @@ describe("first run screen", () => {
     await waitFor(() => row("Claude Code")?.textContent?.includes("pronto") === true);
     expect(server.calls.providers).toContain(true);
     expect(row("Claude Code")?.textContent).not.toContain("Instalar");
-    expect(bodyText()).not.toContain("Continuar assim mesmo");
+    expect(bodyText()).toContain("Continuar assim mesmo");
   });
 
   test("Claude Code signed out offers Entrar; outdated offers Atualizar; ok shows the version", async () => {
@@ -251,26 +250,10 @@ describe("first run screen", () => {
     cleanup = ok.unmount;
     await waitFor(() => row("Claude Code")?.textContent?.includes("pronto") === true);
     expect(row("Claude Code")?.textContent).toContain("v2.1.0");
-    expect(row("Git")?.textContent).toContain("pronto");
-    expect(row("GitHub")?.textContent).toContain("octo");
-  });
-
-  test("GitHub: a pasted token goes to github.setToken and is not kept in the field", async () => {
-    const server = fakeServer({ github: { source: null } });
-    const view = mountFirstRun(server, { pathname: "/welcome/tools" });
-    cleanup = view.unmount;
-    await waitFor(() => row("GitHub")?.textContent?.includes("Colar token") === true);
-    button("Colar token").click();
-    flush();
-    const input = document.querySelector<HTMLInputElement>('input[type="password"]');
-    if (input === null) throw new Error("missing token input");
-    input.value = "ghp_test0000000000000000000000000000";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    flush();
-    input.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    await waitFor(() => row("GitHub")?.textContent?.includes("pronto") === true);
+    expect(row("Git")).toBeUndefined();
+    expect(row("GitHub")).toBeUndefined();
+    expect(row("VPS")).toBeDefined();
     expect(document.querySelector('input[type="password"]')).toBeNull();
-    expect(bodyText()).not.toContain("ghp_test");
   });
 
   test("step 3 lists the detected repositories; opening one adds it and finishes, saved on the server", async () => {
