@@ -3,8 +3,8 @@
 #
 # - O Funnel do host (tailscale funnel --https=8443) só chega a http://127.0.0.1:3100. Para escutar nesse
 #   loopback, o container usa a rede do host. O próprio gate.ts recusa qualquer endereço fora do loopback.
-# - Não publica porta, não fala com o bots-server (o gate não tem upstream) e não entra em nenhuma rede do compose.
-# - Usa a imagem do bots-server só pelo Bun. Monta apenas o gate.ts, somente leitura. Sem segredo,
+# - Só encaminha as duas rotas de rotinas ao socket exclusivo, sem rede do compose ou porta publicada.
+# - Monta o gate.ts e o volume do listener somente para leitura. Sem segredo,
 #   socket do Docker ou chave mestra. Raiz somente leitura, sem capacidades, usuário sem root.
 # Regras conferidas em deploy/compose/gate.test.ts.
 
@@ -17,6 +17,7 @@ services:
       INGRESS_GATE_PORT: "${DISRUPTIVE_GATE_PORT:-3100}"
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0"
     volumes:
+      - webhooks:/run/webhooks:ro
       - type: bind
         source: "${DISRUPTIVE_GATE_FILE:-/opt/disruptive/ingress/gate.ts}"
         target: /opt/disruptive-gate/gate.ts

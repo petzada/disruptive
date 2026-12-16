@@ -59,8 +59,9 @@ describe("deploy/compose/gate.yaml", () => {
     expect(Object.keys(gate.environment ?? {}).some((key) => /HOST/.test(key))).toBe(false);
   });
 
-  test("monta só o gate.ts, somente leitura; sem segredo, socket do Docker ou chave mestra", () => {
+  test("monta só o gate.ts e o socket de webhooks, somente leitura; sem segredo, socket do Docker ou chave mestra", () => {
     expect(gate.volumes).toEqual([
+      "webhooks:/run/webhooks:ro",
       {
         type: "bind",
         source: ref("DISRUPTIVE_GATE_FILE:-/opt/disruptive/ingress/gate.ts"),

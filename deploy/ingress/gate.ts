@@ -1,7 +1,6 @@
 // Destino local do Funnel (spec M2-01, "Separar Serve e Funnel").
 //
-// O Funnel publica só este processo, numa porta própria. Ele não conhece a aplicação: não há upstream,
-// proxy nem fetch para o bots-server. Por isso o ingresso público nunca alcança UI, API, WS ou saúde.
+// O Funnel publica só este processo. O socket de webhooks não serve UI, API, WS nem saúde.
 // Cada rota pública é um receptor de webhook registrado aqui, que valida o provedor antes de agir.
 // Sem receptor registrado, toda requisição recebe 404.
 
@@ -202,8 +201,47 @@ function portFromEnv(value: string | undefined): number {
   return Number(value);
 }
 
+// O listener confere a assinatura sobre os bytes originais antes de qualquer disparo.
+// O destino e os cabeçalhos são fixos, sem URL, cookies ou credenciais do solicitante.
+export function routineReceiver(provider: "github" | "routines"): WebhookReceiver {
+  return {
+    provider,
+    restSegments: 1,
+    verify: ({ rest }) => /^[a-f0-9-]{36}$/i.test(rest[0] ?? ""),
+    async handle({ headers, rest, body }) {
+      const signed = new Headers();
+      for (const key of [
+        "x-hub-signature-256",
+        "x-github-delivery",
+        "x-github-event",
+        "webhook-id",
+        "webhook-timestamp",
+        "webhook-signature",
+      ]) {
+        const value = headers.get(key);
+        if (value) signed.set(key, value);
+      }
+      const ip = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+      if (ip) signed.set("x-gate-ip", ip);
+      const response = await fetch(`http://localhost/webhooks/${provider}/${rest[0]}`, {
+        unix: "/run/webhooks/listener.sock",
+        method: "POST",
+        headers: signed,
+        body,
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+      });
+      return new Response(null, { status: response.status, headers: { [GATE_HEADER]: GATE_HEADER_VALUE } });
+    },
+  };
+}
+
 if (import.meta.main) {
   // Sem variável de host: o ponto de entrada nunca escuta fora do loopback.
-  const server = startGate({ port: portFromEnv(process.env.INGRESS_GATE_PORT) });
-  console.log(JSON.stringify({ msg: "ingress gate listening", port: server.port, receivers: 0 }));
+  const server = startGate({
+    port: portFromEnv(process.env.INGRESS_GATE_PORT),
+    maxBodyBytes: 65536,
+    receivers: [routineReceiver("github"), routineReceiver("routines")],
+  });
+  console.log(JSON.stringify({ msg: "ingress gate listening", port: server.port, receivers: 2 }));
 }

@@ -54,6 +54,7 @@ services:
     <<: *hardening
     image: "${BOTS_SERVER_IMAGE:-ghcr.io/petzada/disruptive-bots-server:${DISRUPTIVE_VERSION:?defina DISRUPTIVE_VERSION}}"
     environment:
+      WEBHOOK_SOCKET: /run/webhooks/listener.sock
       MACHINE_CONTROL_SOCKET: /run/machine/control.sock
       HOST: 0.0.0.0
       PORT: "3000"
@@ -70,6 +71,7 @@ services:
       - vapid_private_key
     volumes:
       - machine-control:/run/machine
+      - webhooks:/run/webhooks
       - logs:/var/log/disruptive
       # Diretório dedicado para acompanhar a recriação do socket pelo systemd.
       - /run/disruptive-vault:/run/disruptive-vault:ro
@@ -249,6 +251,12 @@ networks:
     internal: true
 
 volumes:
+  webhooks:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=1000,gid=1000,mode=0700,size=1m,nosuid,nodev,noexec"
   machine-control:
     name: "${DISRUPTIVE_SCOPE:-disruptive}-machine-control"
     driver: local
