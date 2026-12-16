@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { parseWebOrigin } from "./auth/origin.ts";
+import { firecrawlUrlFromEnv } from "./firecrawl/client.ts";
 import { egressProxyFromEnv } from "./net/guarded-fetch.ts";
 
 export interface Config {
@@ -21,6 +22,8 @@ export interface Config {
   logDir?: string;
   /** Proxy de saída do servidor (`EGRESS_SERVER_PROXY`, serviço `egress-server`). Ausente: saída direta já checada. */
   egressServerProxy?: string;
+  /** Endereço interno do Firecrawl self-host (`FIRECRAWL_URL`). Ausente: Firecrawl indisponível. */
+  firecrawlUrl?: string;
 }
 
 export class ConfigError extends Error {
@@ -93,8 +96,16 @@ export function loadConfig(env: Env, readFile: (path: string) => string = (p) =>
     throw new ConfigError("EGRESS_SERVER_PROXY precisa ser http://host:porta");
   }
 
+  let firecrawlUrl: string | undefined;
+  try {
+    firecrawlUrl = firecrawlUrlFromEnv(env.FIRECRAWL_URL);
+  } catch {
+    throw new ConfigError("FIRECRAWL_URL precisa ser http://host:porta");
+  }
+
   const rawOrigin = env.BOTS_WEB_ORIGIN?.trim();
   const extras = {
+    ...(firecrawlUrl ? { firecrawlUrl } : {}),
     ...(egressServerProxy ? { egressServerProxy } : {}),
     ...(machineControlSocket ? { machineControlSocket } : {}),
     ...(vapidPrivateKey ? { vapidPrivateKey } : {}),

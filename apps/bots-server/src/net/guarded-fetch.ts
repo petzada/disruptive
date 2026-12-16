@@ -136,7 +136,11 @@ export interface TargetOptions {
   resolveTimeoutMs?: number;
   /** Portas aceitas além da padrão do HTTPS. Padrão: só 443. */
   allowedPorts?: ReadonlySet<number>;
+  /** Esquemas aceitos. Padrão: só `https:` (o Firecrawl, spec M4-04, aceita também `http:` na porta 80). */
+  allowedProtocols?: ReadonlySet<string>;
 }
+
+const HTTPS_ONLY: ReadonlySet<string> = new Set(["https:"]);
 
 function normalizeHost(host: string): string {
   return host
@@ -162,10 +166,14 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-/** Checagem síncrona da forma da URL e do host (sem DNS): HTTPS, porta permitida, sem credenciais, não local. */
+/**
+ * Checagem síncrona da forma da URL e do host (sem DNS): esquema permitido (padrão só HTTPS), porta permitida, sem
+ * credenciais, não local.
+ */
 export function parsePublicUrl(
   raw: string,
   allowedPorts: ReadonlySet<number> = new Set([443]),
+  allowedProtocols: ReadonlySet<string> = HTTPS_ONLY,
 ): { ok: true; url: URL; host: string } | { ok: false; reason: "invalid_url" | "blocked" } {
   if (raw.length === 0 || raw.length > MAX_URL_LENGTH) return { ok: false, reason: "invalid_url" };
   let url: URL;
@@ -174,9 +182,11 @@ export function parsePublicUrl(
   } catch {
     return { ok: false, reason: "invalid_url" };
   }
-  if (url.protocol !== "https:") return { ok: false, reason: "invalid_url" };
+  if (!allowedProtocols.has(url.protocol)) return { ok: false, reason: "invalid_url" };
   if (url.username !== "" || url.password !== "") return { ok: false, reason: "invalid_url" };
   if (url.port !== "" && !allowedPorts.has(Number(url.port))) return { ok: false, reason: "blocked" };
+  // `http:` sem porta é a 80, que precisa estar na lista (a 443 do HTTPS continua implícita).
+  if (url.protocol === "http:" && url.port === "" && !allowedPorts.has(80)) return { ok: false, reason: "blocked" };
   const host = normalizeHost(url.hostname);
   if (host === "" || host.includes("%")) return { ok: false, reason: "blocked" };
   if (isIP(host)) return isBlockedAddress(host) ? { ok: false, reason: "blocked" } : { ok: true, url, host };
@@ -188,7 +198,7 @@ export function parsePublicUrl(
 
 /** Confere a URL e resolve o nome: recusa se qualquer endereço for interno. */
 export async function checkTarget(raw: string, options: TargetOptions = {}): Promise<TargetCheck> {
-  const parsed = parsePublicUrl(raw, options.allowedPorts);
+  const parsed = parsePublicUrl(raw, options.allowedPorts, options.allowedProtocols);
   if (!parsed.ok) return parsed;
   const { url, host } = parsed;
   const literal = isIP(host);

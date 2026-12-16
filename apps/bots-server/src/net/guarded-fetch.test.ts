@@ -222,3 +222,24 @@ describe("fetch protegido", () => {
       expect(() => egressProxyFromEnv(bad), bad).toThrow();
   });
 });
+
+describe("esquemas permitidos (Firecrawl, spec M4-04)", () => {
+  test("padrão continua só HTTPS; http só com o esquema e a porta 80 liberados", async () => {
+    expect(await checkTarget("http://api.servico.com/x", { resolve: publicDns })).toEqual({
+      ok: false,
+      reason: "invalid_url",
+    });
+    const web = { resolve: publicDns, allowedProtocols: new Set(["http:", "https:"]) };
+    expect((await checkTarget("http://api.servico.com/x", web)).ok).toBe(false);
+    const withPort80 = { ...web, allowedPorts: new Set([80, 443]) };
+    expect((await checkTarget("http://api.servico.com/x", withPort80)).ok).toBe(true);
+    expect((await checkTarget("https://api.servico.com/x", withPort80)).ok).toBe(true);
+    for (const url of [
+      "http://privado.servico.com/x",
+      "http://10.0.0.7/x",
+      "http://api.servico.com:8080/x",
+      "ftp://api.servico.com/x",
+    ])
+      expect((await checkTarget(url, withPort80)).ok, url).toBe(false);
+  });
+});

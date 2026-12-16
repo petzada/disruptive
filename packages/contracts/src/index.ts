@@ -58,6 +58,7 @@ export {
   SecretPurpose,
 } from "./bots/bots.ts";
 export * from "./bots/decisions.ts";
+export * from "./bots/firecrawl.ts";
 export {
   BotGitPermissions,
   BotGitPermissionsPatch,

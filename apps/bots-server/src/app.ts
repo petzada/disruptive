@@ -7,6 +7,8 @@ import { createBoardRoutes } from "./board/routes.ts";
 import { type BotsDeps, createBotsRoutes } from "./bots/routes.ts";
 import { createDecisionRoutes } from "./decisions/routes.ts";
 import { createDeviceRoutes, type DeviceDeps } from "./devices/routes.ts";
+import type { FirecrawlHealth } from "./firecrawl/health.ts";
+import { createFirecrawlRoutes } from "./firecrawl/routes.ts";
 import type { GitDeps } from "./git/access.ts";
 import { createGitRoutes } from "./git/routes.ts";
 import { createHandoffRoutes } from "./handoffs/routes.ts";
@@ -49,6 +51,8 @@ export interface AppDeps {
   usage?: UsageRoutesDeps;
   /** Consulta e integridade da trilha de auditoria (#188). */
   audit?: AuditRoutesDeps;
+  /** Saúde do Firecrawl self-host para `GET /integrations/firecrawl` (#293). */
+  firecrawl?: FirecrawlHealth;
   /** Página web do dono (#160): login, QR e código, aparelhos. Só com o login web configurado. */
   web?: WebAssets;
 }
@@ -78,6 +82,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   if (deps.devices) app.route("/api/v1", createSuggestionRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createSearchRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createSkillRoutes(deps.devices));
+  if (deps.devices && deps.firecrawl) app.route("/api/v1", createFirecrawlRoutes(deps.devices, deps.firecrawl));
   const messages = deps.bots ? createBotsRoutes(deps.bots) : undefined;
   const projects = deps.projects ?? deps.devices;
   if (projects) {
