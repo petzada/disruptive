@@ -432,6 +432,14 @@ function ProjectView(props: { project: BotProject }): JSX.Element {
           <Badge tone="warn">{i18n.t("botProjects.page.archivedBadge")}</Badge>
         </Show>
         <span class="ap-head-spacer" />
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="list-check"
+          onClick={() => navigate(`/bot-projects/${encodeURIComponent(id())}/board`)}
+        >
+          {i18n.t("botProjects.page.board")}
+        </Button>
         <Button size="sm" variant="secondary" icon="clock-hour-4" onClick={() => navigate("/routines")}>
           {i18n.t("botProjects.page.routines")}
         </Button>
