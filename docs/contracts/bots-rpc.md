@@ -1,4 +1,4 @@
-# UI ↔ bots-server e runner · M2
+# UI ↔ bots-server e runner · M2 e M3
 
 ADRs 0001, 0002, 0004 e 0005. Implementar os tipos em Effect Schema em `packages/contracts`, com validação nos dois extremos. A ADE tem [contrato próprio](ade-rpc.md). A versão 1 usa HTTPS e WSS na tailnet. O ingresso público de webhooks tem outro listener e nenhuma das rotas abaixo.
 
@@ -64,6 +64,12 @@ Envelope {v:1, eventId, seq, type, at, data}. seq crescente por workspace, intei
 | proposal.changed | id, runId?, conversationId?, botId?, state |
 | connection.changed | provider, state |
 | device.revoked | deviceId |
+| project.changed | projectId, archived? (M3) |
+| handoff.created | handoffId, botId, projectId, conversationId, messageId (M3) |
+| ade-suggestion.created | id, botId, projectId, conversationId, kind, repo, prNumber? (M3) |
+| routine.changed | routineId, state, lastRunStatus? (M3) |
+| board.changed | projectId, taskId?, columnId? (M3) |
+| decision.changed | kind, id, state, pendingCount (M3) |
 
 ## Canal de máquina · M2-03 e M2-04
 
@@ -76,3 +82,42 @@ Quadros {v:1, id, seq, type, runId, sessionId, payload}. Servidor envia session.
 Na criação fora da DM, o cofre oferece somente os bots do roster e os projetos carregados na barra lateral. A lista local não garante que o projeto já exista na VPS. O servidor valida os IDs no workspace. Projetos ausentes no cliente não aparecem como opções. Nas concessões já salvas, o ID identifica um item sem nome disponível.
 
 O cofre fica em Ajustes › Chaves (tela 06). A PWA da M2-10 mostra o aviso do pedido na DM e orienta a abrir o desktop. Só o desktop recebe o cliente do cofre. Revogar acessos envia PATCH com a versão e a lista completa vazia. Remover envia DELETE, que revoga a chave no servidor. O cartão associa o runId ao bot e ao projectId da DM. As concessões de bot e de projeto são alternativas. O cartão preserva as concessões existentes e exige confirmação para ampliá-las.
+
+## Proxy de git e permissões · M3 (M3-01)
+
+- `GET /projects/:projectId/repos` lista `{id, repo, defaultBranch?, createdAt}`. `POST /projects/:projectId/repos` recebe `{repo}` (normalizado `owner/name` minúsculo) e retorna 201 (409 em duplicata). `DELETE /projects/:projectId/repos/:repoId` retorna 204.
+- `GET /bots/:id/permissions` e `PATCH /bots/:id/permissions` gerenciam `{gitRead, gitWrite, allowMerge, allowDeploy, updatedAt}`. Todos iniciam `false`; `gitWrite: true` exige `gitRead: true`. Alterações exigem `Idempotency-Key` e gravam auditoria.
+- **Listener interno do proxy de git** (rede isolada dos containers, inacessível por Serve e Funnel): `GET /git/:owner/:repo/info/refs`, `POST /git/:owner/:repo/git-upload-pack` e `POST /git/:owner/:repo/git-receive-pack`. Autenticação HTTP Basic `x-disruptive:<hmac>` com credencial HMAC-SHA-256 de até 6 h vinculada a `(instanceId, botId, projectId)`, revogável. O servidor resolve o token do GitHub via `vaultResolver.resolveForProxy(..., "github_master")`, bloqueia repositórios fora de `project_repo` (403) e inspeciona o packfile de `git-receive-pack` bloqueando branch padrão, tags e force-push.
+- Ferramentas no gateway: `git.open_pr` cria/atualiza PR no servidor via Vault sem expor token ao runner; `git.merge_pr` e `deploy.trigger` só deixam de ser bloqueados quando `allowMerge`/`allowDeploy` está ativo no bot — pedem aprovação em chat normal e rodam sem pedir apenas em rotina pré-aprovada com alvo exato e origem confiável.
+
+## Passar caso e Abrir na ADE · M3 (M3-02 e M3-03)
+
+- `POST /handoffs` recebe `{botId, projectId, sourceThreadId, clientMessageId, repo?, branch?, commitSha?, summary:{objective, done, remaining, notes?}, files:[{path, kind:"repo_ref"|"snippet", excerpt?, sha256?}]}` (com `Idempotency-Key`) e retorna 202 `{handoffId, conversationId, messageId, runId}`. `GET /handoffs/:id` retorna o caso gravado. Valida `bot_project`, rejeita caminhos fora do padrão relativo ou arquivos secretos e nunca aceita transcrição completa por padrão.
+- `GET /conversations/:id/suggestions` lista cartões "Abrir na ADE" `{id, botId, projectId, conversationId, messageId?, kind:"pr"|"branch"|"task", repo, prNumber?, branch?, baseBranch?, title, summary, url?, openedAt?, createdAt}`. `POST /ade-suggestions/:id/opened` marca `openedAt` de forma idempotente (200).
+- Ferramenta no gateway: `ade.suggest_open` grava `ade_suggestion` após validar `repo` em `project_repo`, `branch` sem prefixo `-` e `url` em `https://github.com/`; emite `ade-suggestion.created`. Nunca executa comando no PC.
+
+## Projetos de bots · M3 (M3-04)
+
+- `GET /projects?includeArchived=false` lista `{id, name, description, context, personal, botIds, repos, archivedAt?, updatedAt}` ordenados por nome A→Z com `personal: true` sempre por último. `POST /projects` cria projeto nomeado (201; 409 se nome duplicado). `GET /projects/:id`, `PATCH /projects/:id`, `POST /projects/:id/archive` e `POST /projects/:id/unarchive` (arquivar/renomear Pessoal retorna 403).
+- `POST /projects/:id/bots` (`{botId}`) e `DELETE /projects/:id/bots/:botId` gerenciam vínculo `bot_project`. Remover um bot interrompe turnos ativos no projeto e revoga credenciais de git daquele escopo; um bot sem outro projeto permanece em Pessoal.
+- `GET /projects/:id/memory`, `POST /projects/:id/memory` (`{content}`), `DELETE /projects/:id/memory/:memoryId` gerenciam a memória compartilhada do projeto (`project_memory`), combinada na busca híbrida RRF apenas quando o turno pertence ao mesmo `projectId`.
+
+## Rotinas e webhooks · M3 (M3-05)
+
+- `GET /routines?botId=&projectId=&state=&failedOnly=&after=&limit=50`, `GET /routines/:id`, `POST /routines`, `PATCH /routines/:id` (com `version`), `DELETE /routines/:id`, `POST /routines/:id/run` (202 `{routineRunId, runId}`), `GET /routines/:id/runs`, `POST /routines/:id/rotate-webhook-secret` (retorna `{secret}` uma única vez).
+- `Routine = {id, botId, projectId, conversationId, name, prompt, triggerKind:"cron"|"github"|"webhook"|"email", triggerConfig, preapprovals:[{tool, targetPattern?}], state:"active"|"paused", nextRunAt?, lastRunAt?, lastRunStatus?, version, updatedAt}`. No M3, `triggerKind: "email"` é recusado para criação/ativação com `503 unavailable` até E4.2.
+- `GET /routine-proposals?state=pending` e `POST /routine-proposals/:id/decision` (`{version, decision:"accept"|"reject", overrides?}`). Ferramenta `routine.propose` no gateway cria proposta pendente sem ativar nada automaticamente.
+- **Ingresso público de webhooks (Tailscale Funnel, listener separado):** `POST /webhooks/github/:hookId` (valida `X-Hub-Signature-256` em tempo constante, deduplica `X-GitHub-Delivery` e confere `repo`) e `POST /webhooks/routines/:hookId` (valida Standard Webhooks `webhook-id`, `webhook-timestamp` ±5 min e `webhook-signature`). Todo payload entra marcado `untrusted: true` e nunca eleva permissão.
+
+## Quadro de tarefas · M3 (M3-06)
+
+- `GET /projects/:projectId/board` retorna `{columns, tasks}` (cria as 4 colunas padrão `todo`, `in_progress`, `in_review`, `done` sob demanda). `POST /projects/:projectId/board/columns`, `PATCH /projects/:projectId/board/columns/:columnId`, `DELETE /projects/:projectId/board/columns/:columnId` (409 se houver tarefas).
+- `POST /projects/:projectId/tasks` (`{title?, description?, columnId?, assignedBotId?, githubIssue?:{repo, number}, startBot?}`), `PATCH /projects/:projectId/tasks/:taskId` (com `version`, 409 em conflito), `DELETE /projects/:projectId/tasks/:taskId`.
+- `GET /projects/:projectId/github-issues?repo=&query=&page=` lista issues abertas de um repositório de `project_repo` via `resolveForProxy(..., "github_master")`.
+- Ferramentas `issues.list` e `issues.update` no gateway operam estritamente dentro do `projectId` do turno ativo.
+
+## Decisões e busca global · M3 (M3-07 e M3-08)
+
+- `GET /decisions?state=pending|resolved&kind=&botId=&projectId=&after=&limit=50` retorna `{items, counts:{pending, byKind}, nextCursor}` agregando `approval`, `key_request`, `instruction_proposal`, `routine_proposal`, `memory_proposal` e `draft` em ordem estável (`createdAt DESC, id DESC`), sem segredos nem argumentos brutos.
+- `POST /memory-proposals/:id/decision` (`{version, decision:"accept"|"reject", editedContent?}`) e `POST /drafts/:id/decision` (`{version, decision:"approve"|"discard", editedBody?}`), ambos idempotentes e com 409 em conflito de versão.
+- `GET /search?q=<texto>&kinds=bots,projects,routines,tasks,messages&limit=20` retorna `{items:[{kind, id, title, subtitle?, snippet?, botId?, projectId?, conversationId?, updatedAt?}]}` autenticado no escopo do workspace, sem jamais incluir registros do Vault.
