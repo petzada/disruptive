@@ -11,6 +11,7 @@
  * - Gastos, envios externos fora do escopo permitido e ações sensíveis exigem decisão do dono (ficam retidos
  *   sem executar até que a aprovação seja decidida).
  */
+import { fixedTarget } from "../routines/preapprovals.ts";
 import { effectiveToolClass, type ToolCatalogEntry, type ToolClass } from "./catalog.ts";
 import { accessWithNeeds, isAllowedAccess } from "./scopes.ts";
 
@@ -101,9 +102,9 @@ function isExternalTargetAllowed(
   return allowed.has(target);
 }
 
-// #246 poderá verificar pré-aprovação de rotina por alvo exato após excluir origens externas.
-function gitDecision(toolClass: "merge" | "deploy", origin: CallOrigin): PolicyVerdict {
+function gitDecision(toolClass: "merge" | "deploy", origin: CallOrigin, covered: boolean): PolicyVerdict {
   if (isExternalOrigin(origin)) return { action: "deny", toolClass, reason: "external_untrusted" };
+  if (covered) return { action: "allow", toolClass };
   return { action: "require_decision", toolClass, reason: "sensitive_action" };
 }
 
@@ -121,6 +122,7 @@ function gitDecision(toolClass: "merge" | "deploy", origin: CallOrigin): PolicyV
  * 6. Leitura, escrita no escopo (origem confiável) e envio externo dentro do escopo permitido (origem confiável) -> `allow`.
  */
 export function evaluateToolPolicy(input: {
+  readonly preapproval?: { tool: string; target: string };
   readonly tool: ToolCatalogEntry;
   readonly args: Readonly<Record<string, unknown>>;
   readonly policy: BotToolPolicy;
@@ -134,13 +136,28 @@ export function evaluateToolPolicy(input: {
     return { action: "deny", toolClass, reason: "explicit_deny" };
   }
 
+  const covered =
+    input.origin.kind === "routine" &&
+    !input.origin.untrusted &&
+    input.preapproval?.tool === input.tool.name &&
+    input.preapproval.target === fixedTarget(input.tool.name, input.args);
+  // Propor só registra um rascunho pendente. A decisão é exclusiva da API do dono.
+  if (
+    input.tool.name === "routine.propose" &&
+    toolClass === "sensitive" &&
+    !input.tool.needs &&
+    input.origin.kind === "owner" &&
+    !input.origin.untrusted
+  )
+    return { action: "allow", toolClass };
+  if (input.tool.name === "routine.propose") return { action: "deny", toolClass, reason: "external_untrusted" };
   // A flag persistida é a concessão específica, mesmo sem escopos genéricos.
   if (toolClass === "merge" || toolClass === "deploy") {
     if (toolClass === "merge" && (input.tool.name !== "git.merge_pr" || !input.policy.allowMerge))
       return { action: "deny", toolClass, reason: "merge_disabled" };
     if (toolClass === "deploy" && (input.tool.name !== "deploy.trigger" || !input.policy.allowDeploy))
       return { action: "deny", toolClass, reason: "deploy_disabled" };
-    return gitDecision(toolClass, input.origin);
+    return gitDecision(toolClass, input.origin, covered);
   }
   if (toolClass === "internet") return { action: "deny", toolClass, reason: "internet_disabled" };
 
@@ -168,6 +185,7 @@ export function evaluateToolPolicy(input: {
     return { action: "allow", toolClass };
   }
 
+  if (covered && (toolClass === "sensitive" || toolClass === "external_send")) return { action: "allow", toolClass };
   // 5. Classes que exigem decisão do dono (nada executa enquanto faltar decisão).
   if (toolClass === "spend") {
     return { action: "require_decision", toolClass, reason: "spend_requires_decision" };
@@ -176,7 +194,7 @@ export function evaluateToolPolicy(input: {
     return { action: "require_decision", toolClass, reason: "sensitive_action" };
   }
   if (toolClass === "external_send") {
-    if (!isExternalTargetAllowed(input.policy, input.tool, input.args)) {
+    if (input.origin.kind === "routine" || !isExternalTargetAllowed(input.policy, input.tool, input.args)) {
       return { action: "require_decision", toolClass, reason: "external_send_outside_scope" };
     }
     return { action: "allow", toolClass };
