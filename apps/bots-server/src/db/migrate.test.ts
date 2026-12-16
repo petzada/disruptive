@@ -4,6 +4,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPgliteClient } from "../testing/pglite.ts";
+import { listSecretMetadata } from "../vault/client.ts";
 import type { SqlClient } from "./client.ts";
 import { checksum, latestMigrationId, loadMigrations, MigrationError, migrate } from "./migrate.ts";
 
@@ -117,6 +118,33 @@ describe("migrações", () => {
             "SELECT id, workspace_id, seq, actor_type, actor_id, bot_id, action, target, purpose, result, previous_hash, hash, created_at FROM audit_log",
           ),
         ).toEqual([]);
+      });
+    },
+    TIMEOUT,
+  );
+
+  test(
+    "0008_vault mantém apenas metadados na listagem e tolera rollback",
+    async () => {
+      await withClient(undefined, async (client) => {
+        const migrations = loadMigrations();
+        const previous = migrations.filter((m) => m.id !== "0008_vault");
+        await migrate(client, previous);
+        expect(await migrate(client, migrations)).toEqual(["0008_vault"]);
+        const workspaceId = crypto.randomUUID();
+        await client.query("INSERT INTO workspace (id, name) VALUES ($1, 'w')", [workspaceId]);
+        for (const type of ["github_token", "api_key", "oauth", "env_bundle", "custom"]) {
+          await client.query(
+            "INSERT INTO vault_secret (id, workspace_id, name, type, ciphertext) VALUES ($1,$2,$3,$3,$4)",
+            [crypto.randomUUID(), workspaceId, type, "sentinela-confidencial"],
+          );
+        }
+        expect(await migrate(client, previous)).toEqual([]);
+        const items = await listSecretMetadata(client, workspaceId);
+        expect(items).toHaveLength(5);
+        expect(Object.keys(items[0] ?? {}).sort()).toEqual(["id", "name", "type", "updatedAt", "version"]);
+        expect(JSON.stringify(items)).not.toContain("sentinela-confidencial");
+        expect(await listSecretMetadata(client, crypto.randomUUID())).toEqual([]);
       });
     },
     TIMEOUT,

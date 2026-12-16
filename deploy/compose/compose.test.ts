@@ -137,13 +137,14 @@ describe("deploy/compose.yaml", () => {
     }
   });
 
-  test("nenhum serviço monta o socket do Docker, a chave mestra ou pastas do host", () => {
+  test("nenhum serviço monta o socket do Docker, a chave mestra ou pastas do host fora do Vault", () => {
+    expect(services["bots-server"]?.volumes).toContain("/run/disruptive-vault:/run/disruptive-vault:ro");
     expect(raw).not.toContain("docker.sock");
     expect(raw).not.toContain("master.key");
     for (const [name, service] of Object.entries(services)) {
       for (const volume of service.volumes ?? []) {
         const source = typeof volume === "string" ? volume.split(":")[0] : (volume.source ?? "");
-        // Só volumes nomeados: nada de bind do host.
+        if (name === "bots-server" && volume === "/run/disruptive-vault:/run/disruptive-vault:ro") continue;
         expect(Object.keys(compose.volumes), `${name}: ${source}`).toContain(source);
       }
       expect(service.privileged, name).toBeUndefined();

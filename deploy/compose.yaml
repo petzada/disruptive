@@ -67,6 +67,10 @@ services:
       - database_url
     volumes:
       - logs:/var/log/disruptive
+      # Diretório dedicado para acompanhar a recriação do socket pelo systemd.
+      - /run/disruptive-vault:/run/disruptive-vault:ro
+    group_add:
+      - "${DISRUPTIVE_VAULT_GID:-65534}"
     ports:
       # Só loopback: o ingresso local (#155) é o único caminho até a aplicação. Docker publica portas pelo
       # iptables, por cima do firewall do host, por isso nunca 0.0.0.0. DISRUPTIVE_HTTP_PORT só muda a porta do host.

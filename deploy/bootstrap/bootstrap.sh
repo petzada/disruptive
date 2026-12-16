@@ -62,6 +62,7 @@ bootstrap_main() {
   local TTY_OUT=${DISRUPTIVE_TTY_OUT:-/dev/tty}
   local INGRESS_SCRIPT=${DISRUPTIVE_INGRESS_SCRIPT:-$BS_DIST/deploy/ingress/ingress.sh}
   local BS_BLOCKERS=0 BS_PENDING="" BS_STEP="verificação" BS_TMP=""
+  local BS_VAULT_GID=""
   local BS_VERSION="" BS_SERVER_IMAGE="" BS_RUNNER_IMAGE="" BS_ORIGIN=""
   local BS_DOCKER=0 BS_KEY_PENDING=0 BS_RESULT=0 BS_UID BS_PROBLEM="" BS_PATH_STATE=""
   local BS_VOL_PGDATA="" BS_VOL_NUQ="" BS_PATH_STATE_KEY=""
@@ -154,11 +155,11 @@ bs_validate_path() {
 
 # Pastas e arquivos de estado e de deploy, na ordem: pastas antes do que fica dentro delas.
 bs_state_dirs() {
-  printf '%s\n' "$CONF_DIR" "$SECRETS_DIR" "$DEPLOY_DIR" "$DEPLOY_DIR/compose" "$DEPLOY_DIR/ingress" "$DEPLOY_DIR/backup" "$DEPLOY_DIR/update"
+  printf '%s\n' "$CONF_DIR" "$SECRETS_DIR" "$DEPLOY_DIR" "$DEPLOY_DIR/compose" "$DEPLOY_DIR/ingress" "$DEPLOY_DIR/backup" "$DEPLOY_DIR/update" "$DEPLOY_DIR/vault"
 }
 bs_state_files() {
   printf '%s\n' "$MASTER_KEY" "$MASTER_CONFIRMED" "$PG_FILE" "$URL_FILE" "$FIRECRAWL_ENV" "$ENV_FILE" \
-    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh" "$DEPLOY_DIR/update/update.sh" "$DEPLOY_DIR/update/trigger.py"
+    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh" "$DEPLOY_DIR/update/update.sh" "$DEPLOY_DIR/update/trigger.py" "$DEPLOY_DIR/vault/host.ts" "$DEPLOY_DIR/vault/bun" "$DEPLOY_DIR/vault/bun.sha256"
 }
 
 # Na aplicação, qualquer problema para tudo antes de ler, gravar ou mudar permissões.
@@ -404,6 +405,9 @@ bs_apply() {
   bs_say "Imagens:"
   BS_STEP="imagens"
   bs_images
+  BS_STEP="Vault"
+  bs_vault
+  bs_operation_units
   BS_STEP="variáveis do compose"
   BS_ORIGIN=$(bs_env_value "$ENV_FILE" BOTS_WEB_ORIGIN)
   bs_write_env
@@ -412,8 +416,6 @@ bs_apply() {
   bs_say "Compose:"
   BS_STEP="compose"
   bs_compose_up
-  BS_STEP="backup diário"
-  bs_operation_units
 
   bs_say ""
   bs_say "Conta do dono:"
@@ -458,6 +460,8 @@ bs_prereqs() {
     [ ! -f "$BS_DIST/deploy/update/update.sh" ] || [ ! -f "$BS_DIST/deploy/update/disruptive-update@.service" ] ||
     [ ! -f "$BS_DIST/deploy/update/trigger.py" ] || [ ! -f "$BS_DIST/deploy/update/disruptive-trigger.socket" ] ||
     [ ! -f "$BS_DIST/deploy/update/disruptive-trigger@.service" ] ||
+    [ ! -f "$BS_DIST/deploy/vault/host.ts" ] || [ ! -f "$BS_DIST/deploy/vault/disruptive-vault.socket" ] ||
+    [ ! -f "$BS_DIST/deploy/vault/disruptive-vault@.service" ] ||
     [ ! -f "$BS_DIST/deploy/backup/disruptive-backup.timer" ]; then
     bs_block "A distribuição está incompleta (deploy/)." "Rode a partir de uma cópia completa do repositório."
   fi
@@ -627,8 +631,8 @@ bs_compose_secrets() {
 bs_deploy_files() {
   local src dest dir
   bs_ensure_dir "$DEPLOY_DIR" 755
-  for dir in compose ingress backup update; do bs_ensure_dir "$DEPLOY_DIR/$dir" 755; done
-  for src in compose.yaml compose/gate.yaml ingress/gate.ts backup/backup.sh update/update.sh update/trigger.py; do
+  for dir in compose ingress backup update vault; do bs_ensure_dir "$DEPLOY_DIR/$dir" 755; done
+  for src in compose.yaml compose/gate.yaml ingress/gate.ts backup/backup.sh update/update.sh update/trigger.py vault/host.ts; do
     dest="$DEPLOY_DIR/$src"
     if ! bs_validate_path "$dest" file; then
       printf '%s. Nada foi alterado.\n' "$BS_PROBLEM" >&2
@@ -646,11 +650,42 @@ bs_deploy_files() {
   bs_ok "arquivos do deploy em /opt/disruptive"
 }
 
+bs_vault_checksum() (
+  cd "$DEPLOY_DIR/vault" || exit 1
+  sha256sum bun && printf '# %s\n' "$1"
+)
+
+# Índice OCI do Docker Hub (linux/amd64 e linux/arm64). Ao atualizar o Bun, confira
+# o digest do índice da nova tag. A troca invalida também o cache do binário no host.
+bs_vault() {
+  [ -z "$ROOT" ] || return 0
+  local -r image='oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643'
+  local runtime="$DEPLOY_DIR/vault/bun" checksum="$DEPLOY_DIR/vault/bun.sha256"
+  # Não execute o binário existente para validar a versão. A segunda linha vincula o hash à imagem.
+  if [ ! -x "$runtime" ] || [ ! -f "$checksum" ] ||
+    ! bs_vault_checksum "$image" | cmp -s - "$checksum"; then
+    docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image" >/dev/null
+    BS_TMP=$(mktemp "$DEPLOY_DIR/vault/.bun.XXXXXXXX")
+    docker run --pull=never --rm --network none --entrypoint /bin/cat "$image" /usr/local/bin/bun >"$BS_TMP"
+    chmod 755 "$BS_TMP"
+    [ "$("$BS_TMP" --version)" = 1.4.5 ] || return 1
+    mv -T -- "$BS_TMP" "$runtime"
+    BS_TMP=$(mktemp "$DEPLOY_DIR/vault/.sha256.XXXXXXXX")
+    bs_vault_checksum "$image" >"$BS_TMP"
+    chmod 644 "$BS_TMP"
+    mv -T -- "$BS_TMP" "$checksum"
+    BS_TMP=""
+  fi
+  getent group disruptive-vault >/dev/null || groupadd --system disruptive-vault
+  BS_VAULT_GID=$(getent group disruptive-vault | cut -d: -f3)
+  [[ "$BS_VAULT_GID" =~ ^[1-9][0-9]*$ ]]
+}
+
 bs_operation_units() {
   local units="$ROOT/etc/systemd/system" unit src
   mkdir -p "$units"
   for src in backup/disruptive-backup.service backup/disruptive-backup.timer update/disruptive-update@.service \
-    update/disruptive-trigger.socket update/disruptive-trigger@.service; do
+    update/disruptive-trigger.socket update/disruptive-trigger@.service vault/disruptive-vault.socket vault/disruptive-vault@.service; do
     unit=${src##*/}
     if ! cmp -s "$BS_DIST/deploy/$src" "$units/$unit"; then
       BS_TMP=$(mktemp "$units/.backup.XXXXXXXX")
@@ -662,6 +697,7 @@ bs_operation_units() {
   # Uma árvore de teste nunca deve ativar o systemd do host.
   if [ -z "$ROOT" ]; then
     systemctl daemon-reload
+    systemctl enable --now disruptive-vault.socket
     systemctl enable --now disruptive-backup.timer
   fi
   bs_ok "backup diário às 04h em America/Sao_Paulo"
@@ -724,6 +760,7 @@ bs_write_env() {
     printf '# Gerado pelo install.sh. Os segredos ficam em secrets/.\n'
     printf 'DISRUPTIVE_VERSION=%s\n' "$BS_VERSION"
     printf 'BOTS_SERVER_IMAGE=%s\n' "$BS_SERVER_IMAGE"
+    if [ -n "$BS_VAULT_GID" ]; then printf 'DISRUPTIVE_VAULT_GID=%s\n' "$BS_VAULT_GID"; fi
     printf 'RUNNER_IMAGE=%s\n' "$BS_RUNNER_IMAGE"
     printf 'DISRUPTIVE_SECRETS_DIR=%s\n' "$SECRETS_DIR"
     printf 'DISRUPTIVE_HTTP_PORT=%s\n' "$HTTP_PORT"
