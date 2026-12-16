@@ -15,6 +15,14 @@
   padding: var(--space-8) var(--space-6) 0;
 }
 
+.form-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
 .form-head h1 {
   margin: 0;
   font-size: var(--text-title);
@@ -1240,4 +1248,99 @@
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* Modo simples/Avançado (spec M3-08 [3.8.3]): o segmentado de Ajustes no cabeçalho das telas. */
+.ui-mode-switch {
+  display: inline-flex;
+  flex: none;
+}
+
+.ui-mode-hint {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+}
+
+/* Ferramentas em tiles (spec M3-08 [3.8.3]): cartões no padrão `.utile` da tela 18. */
+.tools-hint {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.tools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tools-item {
+  display: flex;
+  min-width: 0;
+}
+
+.tool-tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: var(--space-3);
+  row-gap: var(--space-2);
+  align-items: start;
+  width: 100%;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tool-tile:hover {
+  border-color: var(--color-border-hover);
+  background: var(--color-tint-hover-soft);
+}
+
+.tool-tile:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.tool-tile-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h-md);
+  height: var(--control-h-md);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+  color: var(--color-accent-text);
+  font-size: var(--text-subtitle);
+}
+
+.tool-tile-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.tool-tile-title {
+  font-weight: var(--weight-medium);
+  font-size: var(--text-body);
+}
+
+.tool-tile-desc {
+  color: var(--color-text-muted);
+}
+
+.tool-tile-count {
+  grid-column: 2;
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
 }

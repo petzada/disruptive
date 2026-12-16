@@ -1,6 +1,7 @@
 /**
  * Ajustes › Agentes e contas (screen 08, M1 part: Claude Code only; spec m1/08): the Claude Code
- * status from `providers.status`, and the defaults of new threads and agent sessions.
+ * status from `providers.status`, and the defaults of new threads and agent sessions. The effort is a model
+ * parameter: it shows only in Advanced mode (spec M3-08 [3.8.3]); a saved value stays as it is.
  */
 import type { ClaudeStatus, EffortLevel, PermissionMode, SettingsPatch } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
@@ -8,6 +9,7 @@ import { Button, Icon, Select, Switch } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createUniqueId, Match, Show, Switch as SwitchCase } from "solid-js";
 
+import { useUiMode } from "../lib/prefs/uiMode.ts";
 import { Scope, SetRow, SetSection } from "./parts.tsx";
 import { ServerSettingsGate, settingError } from "./ServerSettingsGate.tsx";
 import { useSettings } from "./store.ts";
@@ -119,6 +121,7 @@ function ClaudeCard(): JSX.Element {
 export function AgentsSection(): JSX.Element {
   const i18n = useI18n();
   const settings = useSettings();
+  const uiMode = useUiMode();
   const ids = {
     model: `set-model-${createUniqueId()}`,
     effort: `set-effort-${createUniqueId()}`,
@@ -201,20 +204,22 @@ export function AgentsSection(): JSX.Element {
               onChange={(defaultModel) => change({ defaultModel })}
             />
           </SetRow>
-          <SetRow
-            titleId={ids.effort}
-            title={i18n.t("settings.agents.effort.label")}
-            caption={i18n.t("settings.agents.effort.help")}
-          >
-            <Select
-              class="set-select"
-              aria-label={i18n.t("settings.agents.effort.label")}
-              options={effortOptions()}
-              value={current()?.defaultEffort ?? NO_EFFORT}
-              error={error("defaultEffort")}
-              onChange={(value) => change({ defaultEffort: value === NO_EFFORT ? null : (value as EffortLevel) })}
-            />
-          </SetRow>
+          <Show when={uiMode.advanced()}>
+            <SetRow
+              titleId={ids.effort}
+              title={i18n.t("settings.agents.effort.label")}
+              caption={i18n.t("settings.agents.effort.help")}
+            >
+              <Select
+                class="set-select"
+                aria-label={i18n.t("settings.agents.effort.label")}
+                options={effortOptions()}
+                value={current()?.defaultEffort ?? NO_EFFORT}
+                error={error("defaultEffort")}
+                onChange={(value) => change({ defaultEffort: value === NO_EFFORT ? null : (value as EffortLevel) })}
+              />
+            </SetRow>
+          </Show>
           <SetRow
             titleId={ids.permission}
             title={i18n.t("settings.agents.permission.label")}

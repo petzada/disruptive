@@ -3,6 +3,8 @@
  * description and context (with the warning not to paste keys), linked bots, repositories, a safe summary of
  * the vault secrets granted to the project (names and types, never values), shared memory, archive and
  * shortcuts. Everything that comes from the server is shown as text.
+ *
+ * Simple mode (spec M3-08 [3.8.3]) hides the secrets summary; Advanced shows it. Only visual.
  */
 
 import {
@@ -40,9 +42,11 @@ import {
 } from "../lib/bots/projects.ts";
 import { useBotRoster } from "../lib/bots/roster.ts";
 import type { Secret } from "../lib/bots/vault.ts";
+import { useUiMode } from "../lib/prefs/uiMode.ts";
 import { SetSection } from "../settings/parts.tsx";
 import { settingsPath } from "../settings/sections.ts";
 import { botProjectDmPath } from "../shell/sidebar/BotsSection.tsx";
+import { SimpleModeHint, UiModeSwitch } from "../shell/UiModeSwitch.tsx";
 import "../settings/settings.css";
 
 export type ProjectAction = "save" | "create" | "archive" | "link" | "unlink" | "repo" | "memory";
@@ -266,6 +270,7 @@ function ProjectView(props: { project: BotProject }): JSX.Element {
   const store = useBotProjects();
   const roster = useBotRoster();
   const vault = useContext(InboxContext)?.vault;
+  const uiMode = useUiMode();
   const [busy, setBusy] = createSignal(false);
   const [feedback, setFeedback] = createSignal<Feedback>();
   const [confirmArchive, setConfirmArchive] = createSignal(false);
@@ -432,6 +437,7 @@ function ProjectView(props: { project: BotProject }): JSX.Element {
           <Badge tone="warn">{i18n.t("botProjects.page.archivedBadge")}</Badge>
         </Show>
         <span class="ap-head-spacer" />
+        <UiModeSwitch />
         <Button
           size="sm"
           variant="secondary"
@@ -440,7 +446,7 @@ function ProjectView(props: { project: BotProject }): JSX.Element {
         >
           {i18n.t("botProjects.page.board")}
         </Button>
-        <Button size="sm" variant="secondary" icon="clock-hour-4" onClick={() => navigate("/routines")}>
+        <Button size="sm" variant="secondary" icon="calendar-time" onClick={() => navigate("/routines")}>
           {i18n.t("botProjects.page.routines")}
         </Button>
         <Show when={!personal()}>
@@ -664,38 +670,43 @@ function ProjectView(props: { project: BotProject }): JSX.Element {
             <Notice feedback={feedback()} section="repos" />
           </SetSection>
 
-          <SetSection title={i18n.t("botProjects.secrets.section")}>
-            <p class="cap bp-lead">{i18n.t("botProjects.secrets.lead")}</p>
-            <Switch>
-              <Match when={vault === undefined}>
-                <p class="muted">{i18n.t("botProjects.secrets.unavailable")}</p>
-              </Match>
-              <Match when={secretStatus() === "loading"}>
-                <Spinner label={i18n.t("botProjects.memory.loading")} />
-              </Match>
-              <Match when={secretStatus() === "failed"}>
-                <p role="alert">{i18n.t("botProjects.secrets.loadFailed")}</p>
-              </Match>
-              <Match when={true}>
-                <ul class="bp-list">
-                  <For each={granted()} fallback={<li class="muted bp-row">{i18n.t("botProjects.secrets.empty")}</li>}>
-                    {(secret) => (
-                      <li class="bp-row">
-                        <Icon name="key" />
-                        <span class="bp-row-main mono ellipsis">{secret.name}</span>
-                        <span class="cap">{i18n.t(`vault.${secret.type}` as TranslationKey)}</span>
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              </Match>
-            </Switch>
-            <div class="card-actions">
-              <Button size="sm" variant="secondary" icon="lock" onClick={() => navigate(settingsPath("keys"))}>
-                {i18n.t("botProjects.secrets.manage")}
-              </Button>
-            </div>
-          </SetSection>
+          <Show when={uiMode.advanced()}>
+            <SetSection title={i18n.t("botProjects.secrets.section")}>
+              <p class="cap bp-lead">{i18n.t("botProjects.secrets.lead")}</p>
+              <Switch>
+                <Match when={vault === undefined}>
+                  <p class="muted">{i18n.t("botProjects.secrets.unavailable")}</p>
+                </Match>
+                <Match when={secretStatus() === "loading"}>
+                  <Spinner label={i18n.t("botProjects.memory.loading")} />
+                </Match>
+                <Match when={secretStatus() === "failed"}>
+                  <p role="alert">{i18n.t("botProjects.secrets.loadFailed")}</p>
+                </Match>
+                <Match when={true}>
+                  <ul class="bp-list">
+                    <For
+                      each={granted()}
+                      fallback={<li class="muted bp-row">{i18n.t("botProjects.secrets.empty")}</li>}
+                    >
+                      {(secret) => (
+                        <li class="bp-row">
+                          <Icon name="key" />
+                          <span class="bp-row-main mono ellipsis">{secret.name}</span>
+                          <span class="cap">{i18n.t(`vault.${secret.type}` as TranslationKey)}</span>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Match>
+              </Switch>
+              <div class="card-actions">
+                <Button size="sm" variant="secondary" icon="lock" onClick={() => navigate(settingsPath("keys"))}>
+                  {i18n.t("botProjects.secrets.manage")}
+                </Button>
+              </div>
+            </SetSection>
+          </Show>
 
           <SetSection title={i18n.t("botProjects.memory.section")}>
             <p class="cap bp-lead">{i18n.t("botProjects.memory.lead")}</p>
@@ -806,6 +817,7 @@ function ProjectView(props: { project: BotProject }): JSX.Element {
             </form>
             <Notice feedback={feedback()} section="memory" />
           </SetSection>
+          <SimpleModeHint text={i18n.t("uiMode.projectHint")} />
         </div>
       </div>
     </div>

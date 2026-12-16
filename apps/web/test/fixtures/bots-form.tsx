@@ -10,6 +10,8 @@ import {
   type BotRosterOptions,
   createBotRosterController,
 } from "../../src/lib/bots/index.ts";
+import { memoryStore } from "../../src/lib/prefs/storage.ts";
+import { createUiMode, UI_MODE_STORAGE_KEY, type UiMode, UiModeProvider } from "../../src/lib/prefs/uiMode.ts";
 import { BotsSection, type BotsSectionProps } from "../../src/shell/sidebar/BotsSection.tsx";
 
 export const BOT_TESS: Bot = {
@@ -57,11 +59,17 @@ export function mountBotsSection(
   return { ...mounted, roster };
 }
 
-export function mountBotForm(props: BotFormProps, locale: "pt-BR" | "en" = "pt-BR") {
+/** O formulário com o modo dado (Avançado por padrão: mostra todos os campos). */
+export function mountBotForm(props: BotFormProps, locale: "pt-BR" | "en" = "pt-BR", mode: UiMode = "advanced") {
   const i18n = createI18n({ locale });
-  return mount(() => (
+  const store = memoryStore({ [UI_MODE_STORAGE_KEY]: mode });
+  const uiMode = createUiMode({ store });
+  const mounted = mount(() => (
     <I18nProvider i18n={i18n}>
-      <BotForm {...props} />
+      <UiModeProvider controller={uiMode}>
+        <BotForm {...props} />
+      </UiModeProvider>
     </I18nProvider>
   ));
+  return { ...mounted, uiMode, store };
 }

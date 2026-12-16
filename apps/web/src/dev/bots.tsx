@@ -18,6 +18,8 @@ import {
   type BotVpsConnectionState,
   createBotRosterController,
 } from "../lib/bots/index.ts";
+import { memoryStore } from "../lib/prefs/storage.ts";
+import { createUiMode, UI_MODE_STORAGE_KEY, UiModeProvider } from "../lib/prefs/uiMode.ts";
 import { BotsSection } from "../shell/sidebar/BotsSection.tsx";
 import { dmCases, galleryConversation } from "./dm.ts";
 
@@ -309,7 +311,10 @@ export function mount(root: HTMLElement): void {
   render(
     () => (
       <I18nProvider locale="pt-BR">
-        <BotsGallery />
+        {/* Avançado: a galeria mostra todos os campos do formulário. */}
+        <UiModeProvider controller={createUiMode({ store: memoryStore({ [UI_MODE_STORAGE_KEY]: "advanced" }) })}>
+          <BotsGallery />
+        </UiModeProvider>
       </I18nProvider>
     ),
     root,

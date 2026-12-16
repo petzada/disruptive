@@ -48,7 +48,13 @@ export function Sidebar(): JSX.Element {
   // Decisões: VPS items plus the local ADE requests (spec M3-07).
   const pendingDecisions = () => (decisions?.pendingCount() ?? 0) + (adePending?.pendingCount() ?? 0);
   const onDecisions = () => location.pathname === "/decisions" || location.pathname === "/approvals";
-  const onBoard = () => location.pathname === "/board" || /^\/bot-projects\/[^/]+\/board$/.test(location.pathname);
+  // Ferramentas (spec M3-08 [3.8.3]) reúne Tarefas, Rotinas, Memória, Uso, Cofre e Auditoria: fica marcada no hub
+  // e nas telas que ele abre e que não têm item próprio na barra.
+  const onTools = () =>
+    location.pathname === "/tools" ||
+    location.pathname === "/routines" ||
+    location.pathname === "/board" ||
+    /^\/bot-projects\/[^/]+\/board$/.test(location.pathname);
   const dmProjectId = () => {
     const value = new URLSearchParams(location.search).get("project");
     return value === null || value === "" ? undefined : value;
@@ -218,21 +224,12 @@ export function Sidebar(): JSX.Element {
           </button>
           <button
             type="button"
-            class={["nav-item", { selected: location.pathname === "/routines" }]}
-            aria-current={location.pathname === "/routines" ? "page" : undefined}
-            onClick={() => navigate("/routines")}
+            class={["nav-item", { selected: onTools() }]}
+            aria-current={location.pathname === "/tools" ? "page" : undefined}
+            onClick={() => navigate("/tools")}
           >
-            <Icon name="clock-hour-4" />
-            {i18n.t("routines.title")}
-          </button>
-          <button
-            type="button"
-            class={["nav-item", { selected: onBoard() }]}
-            aria-current={onBoard() ? "page" : undefined}
-            onClick={() => navigate("/board")}
-          >
-            <Icon name="list-check" />
-            {i18n.t("board.nav")}
+            <Icon name="layout-grid" />
+            {i18n.t("tools.nav")}
           </button>
           <button type="button" class="nav-item" onClick={() => palette?.open()}>
             <Icon name="search" />

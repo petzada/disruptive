@@ -9,14 +9,27 @@ import "./thread/thread.css";
 import "./issues/issues.css";
 import "./bots/bots.css";
 import { createI18n, I18nProvider } from "@disruptive/i18n";
-import { render } from "@solidjs/web";
+import { type JSX, render } from "@solidjs/web";
 
 import { App } from "./App.tsx";
-import { AdeProvider } from "./lib/ade/index.ts";
+import { AdeProvider, useAde } from "./lib/ade/index.ts";
 import { BotsProvider } from "./lib/bots/index.ts";
 import { applyInitialTheme, createPrefs, initialLocale, PrefsProvider } from "./lib/prefs/context.ts";
+import { adeUiModeRemote, createUiMode, UiModeProvider } from "./lib/prefs/uiMode.ts";
 import { ProjectsProvider } from "./lib/projects/store.ts";
 import { AdePendingProvider } from "./lib/thread/pending-provider.ts";
+
+/** Modo simples/Avançado: `localStorage` já na primeira tela e, com o ade-server de pé, os ajustes dele. */
+function DesktopUiMode(props: { readonly children?: JSX.Element }): JSX.Element {
+  const ade = useAde();
+  const client = ade.client;
+  const controller = createUiMode({ remote: client === undefined ? undefined : adeUiModeRemote(client) });
+  return (
+    <UiModeProvider controller={controller} connection={ade.state}>
+      {props.children}
+    </UiModeProvider>
+  );
+}
 
 const root = document.getElementById("root");
 if (root === null) throw new Error("#root is missing from index.html");
@@ -45,13 +58,15 @@ if (import.meta.env.DEV && location.hash.startsWith("#/dev/gallery")) {
       <I18nProvider i18n={i18n}>
         <PrefsProvider prefs={prefs} i18n={i18n}>
           <AdeProvider>
-            <BotsProvider>
-              <ProjectsProvider>
-                <AdePendingProvider>
-                  <App />
-                </AdePendingProvider>
-              </ProjectsProvider>
-            </BotsProvider>
+            <DesktopUiMode>
+              <BotsProvider>
+                <ProjectsProvider>
+                  <AdePendingProvider>
+                    <App />
+                  </AdePendingProvider>
+                </ProjectsProvider>
+              </BotsProvider>
+            </DesktopUiMode>
           </AdeProvider>
         </PrefsProvider>
       </I18nProvider>

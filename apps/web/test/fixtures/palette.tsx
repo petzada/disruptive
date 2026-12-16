@@ -71,6 +71,7 @@ export function mountPalette(
   const server = options.server ?? paletteServer();
   const visited: string[] = [];
   let dark = false;
+  let advanced = false;
   const env: PaletteEnv = {
     navigate: (path) => visited.push(path),
     openFile: (projectId, path) => visited.push(`file:${projectId}:${path}`),
@@ -79,6 +80,11 @@ export function mountPalette(
       visited.push(dark ? "theme:dark" : "theme:light");
     },
     isDark: () => dark,
+    toggleUiMode: () => {
+      advanced = !advanced;
+      visited.push(advanced ? "uiMode:advanced" : "uiMode:simple");
+    },
+    isAdvanced: () => advanced,
     activeProject: () => ({ id: ADE_PROJECT, name: "loja-checkout" }),
     bots: () => [{ id: BOT_ID, name: "Tess · QA" }],
     recentThreads: () => [{ id: "t-recent", title: "Corrigir imposto no checkout", projectName: "loja-checkout" }],

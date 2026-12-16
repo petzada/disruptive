@@ -15,6 +15,8 @@ import {
 } from "../../src/lib/bots/projects.ts";
 import { BotRosterProvider, createBotRosterController } from "../../src/lib/bots/roster.ts";
 import type { Vault } from "../../src/lib/bots/vault.ts";
+import { memoryStore } from "../../src/lib/prefs/storage.ts";
+import { createUiMode, UI_MODE_STORAGE_KEY, type UiMode, UiModeProvider } from "../../src/lib/prefs/uiMode.ts";
 import { BotsSection, type BotsSectionProps } from "../../src/shell/sidebar/BotsSection.tsx";
 import { BOT_DEPLOY, BOT_TESS } from "./bots-form.tsx";
 
@@ -139,19 +141,23 @@ export function mountProjectPage(
   controller: BotProjectsController,
   vault?: Pick<Vault, "list">,
   locale: "pt-BR" | "en" = "pt-BR",
+  mode: UiMode = "advanced",
 ) {
   const visited: string[] = [];
   const inbox = { vault } as unknown as ReturnType<typeof createInbox>;
+  const uiMode = createUiMode({ store: memoryStore({ [UI_MODE_STORAGE_KEY]: mode }) });
   const view = mount(() => (
     <I18nProvider i18n={createI18n({ locale })}>
-      <InboxContext value={vault === undefined ? null : inbox}>
-        <ProjectNavigate value={(path) => visited.push(path)}>
-          {withProjects(controller, () => (
-            <ProjectScreen id={id} />
-          ))}
-        </ProjectNavigate>
-      </InboxContext>
+      <UiModeProvider controller={uiMode}>
+        <InboxContext value={vault === undefined ? null : inbox}>
+          <ProjectNavigate value={(path) => visited.push(path)}>
+            {withProjects(controller, () => (
+              <ProjectScreen id={id} />
+            ))}
+          </ProjectNavigate>
+        </InboxContext>
+      </UiModeProvider>
     </I18nProvider>
   ));
-  return { ...view, visited };
+  return { ...view, visited, uiMode };
 }

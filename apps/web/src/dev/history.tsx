@@ -2,6 +2,8 @@ import { I18nProvider } from "@disruptive/i18n";
 import { render } from "@solidjs/web";
 import { For } from "solid-js";
 import type { BotsApiTransport } from "../lib/bots/api.ts";
+import { memoryStore } from "../lib/prefs/storage.ts";
+import { createUiMode, UI_MODE_STORAGE_KEY, UiModeProvider } from "../lib/prefs/uiMode.ts";
 import { HistorySection } from "../settings/HistorySection.tsx";
 import "../settings/settings.css";
 
@@ -80,25 +82,28 @@ export function mount(root: HTMLElement) {
   return render(
     () => (
       <I18nProvider locale="pt-BR">
-        <div class="history-gallery">
-          <For each={["light", "dark"]}>
-            {(theme) => (
-              <For each={cases}>
-                {(kind) => (
-                  <For each={kind === "invalid" ? (["audit"] as const) : (["usage", "audit"] as const)}>
-                    {(report) => (
-                      <article data-theme={theme} data-state={kind} data-report={report}>
-                        <div class="set-col">
-                          <HistorySection report={report} send={sample(kind)} />
-                        </div>
-                      </article>
-                    )}
-                  </For>
-                )}
-              </For>
-            )}
-          </For>
-        </div>
+        {/* Avançado: a galeria mostra todos os detalhes do registro. */}
+        <UiModeProvider controller={createUiMode({ store: memoryStore({ [UI_MODE_STORAGE_KEY]: "advanced" }) })}>
+          <div class="history-gallery">
+            <For each={["light", "dark"]}>
+              {(theme) => (
+                <For each={cases}>
+                  {(kind) => (
+                    <For each={kind === "invalid" ? (["audit"] as const) : (["usage", "audit"] as const)}>
+                      {(report) => (
+                        <article data-theme={theme} data-state={kind} data-report={report}>
+                          <div class="set-col">
+                            <HistorySection report={report} send={sample(kind)} />
+                          </div>
+                        </article>
+                      )}
+                    </For>
+                  )}
+                </For>
+              )}
+            </For>
+          </div>
+        </UiModeProvider>
       </I18nProvider>
     ),
     root,

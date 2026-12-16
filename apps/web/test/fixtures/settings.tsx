@@ -6,6 +6,13 @@ import { mount } from "../../../../packages/ui/test/fixtures/mount.tsx";
 import { BotsContext, type BotsController } from "../../src/lib/bots/store.ts";
 import { createPrefs, PrefsProvider } from "../../src/lib/prefs/context.ts";
 import { memoryStore } from "../../src/lib/prefs/storage.ts";
+import {
+  createUiMode,
+  UI_MODE_STORAGE_KEY,
+  type UiMode,
+  UiModeProvider,
+  type UiModeRemote,
+} from "../../src/lib/prefs/uiMode.ts";
 import type { SettingsApi, VaultApi } from "../../src/settings/api.ts";
 import { createSettingsSession, SettingsView } from "../../src/settings/SettingsPage.tsx";
 import type { SettingsSection } from "../../src/settings/sections.ts";
@@ -101,37 +108,43 @@ export function mountSettings(options: {
   readonly section: SettingsSection;
   readonly api?: SettingsApi | undefined;
   readonly vault?: VaultApi | undefined;
+  /** Modo simples/Avançado ao abrir. Padrão: Avançado (mostra todos os ajustes). */
+  readonly uiMode?: UiMode;
+  readonly uiModeRemote?: UiModeRemote;
 }) {
-  const store = memoryStore();
+  const store = memoryStore({ [UI_MODE_STORAGE_KEY]: options.uiMode ?? "advanced" });
   const i18n = createI18n({ locale: options.locale ?? "pt-BR" });
   const prefs = createPrefs(i18n, store);
+  const uiMode = createUiMode({ store, remote: options.uiModeRemote });
   const navigated: SettingsSection[] = [];
   let back = 0;
   const mounted = mount(() => (
     <I18nProvider i18n={i18n}>
       <PrefsProvider prefs={prefs} i18n={i18n}>
-        {createComponent(SettingsContext, {
-          value: createSettingsSession(options.api, options.vault),
-          get children() {
-            const view = () => (
-              <SettingsView
-                section={options.section}
-                onNavigate={(section) => navigated.push(section)}
-                onBack={() => back++}
-              />
-            );
-            return options.bots
-              ? createComponent(BotsContext, {
-                  value: options.bots,
-                  get children() {
-                    return view();
-                  },
-                })
-              : view();
-          },
-        })}
+        <UiModeProvider controller={uiMode}>
+          {createComponent(SettingsContext, {
+            value: createSettingsSession(options.api, options.vault),
+            get children() {
+              const view = () => (
+                <SettingsView
+                  section={options.section}
+                  onNavigate={(section) => navigated.push(section)}
+                  onBack={() => back++}
+                />
+              );
+              return options.bots
+                ? createComponent(BotsContext, {
+                    value: options.bots,
+                    get children() {
+                      return view();
+                    },
+                  })
+                : view();
+            },
+          })}
+        </UiModeProvider>
       </PrefsProvider>
     </I18nProvider>
   ));
-  return { ...mounted, store, prefs, navigated, backs: () => back };
+  return { ...mounted, store, prefs, uiMode, navigated, backs: () => back };
 }

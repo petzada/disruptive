@@ -7,6 +7,7 @@ import "./pwa.css";
 import { createI18n, detectLocale, I18nProvider } from "@disruptive/i18n";
 import { render } from "@solidjs/web";
 import { applyTheme } from "../lib/prefs/theme.ts";
+import { createUiMode, UiModeProvider } from "../lib/prefs/uiMode.ts";
 import { Pwa } from "./Pwa.tsx";
 import { registerWorker } from "./worker.ts";
 
@@ -23,7 +24,10 @@ if (import.meta.env.PROD && "serviceWorker" in navigator)
 render(
   () => (
     <I18nProvider i18n={i18n}>
-      <Pwa />
+      {/* Modo simples/Avançado: no PWA, só o localStorage (spec M3-08 [3.8.3]). */}
+      <UiModeProvider controller={createUiMode()}>
+        <Pwa />
+      </UiModeProvider>
     </I18nProvider>
   ),
   root,

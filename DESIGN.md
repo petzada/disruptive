@@ -157,6 +157,14 @@ Fonte dos valores: `design/tokens.css`. Guia: `design/guide-foundations.html`. A
   - Com texto livre, a última seção Ações oferece "Nova sessão sobre…" (no projeto ativo, com o texto no compositor) e "Pedir a <bot> sobre…" para até 3 bots (abre a DM com o texto no compositor, sem enviar).
   - Rodapé: com a VPS fora ou sem pareamento, o lado direito troca "em todos os projetos" por um aviso discreto com ícone de tomada; a ADE continua respondendo.
   - Ícones do conjunto atual do `packages/ui`: sessões e mensagens com `message`, bots com `robot`, rotinas com `clock-hour-4`, tarefas com `list-check`, arquivos com `file-code`.
+- 2026-12-16: **Modo simples/Avançado e Ferramentas em tiles** (#255, spec M3-08 §3.8.3), sem tela própria no design; montados com peças existentes (decisões tomadas sem perguntar):
+  - O seletor é o segmentado de Ajustes (`.scope`): "Simples | Avançado". Fica em Ajustes › Geral (linha "Modo da interface", logo depois do tema), no cabeçalho das telas de bot (DM e formulário), Rotinas, página do projeto e Ferramentas, sempre antes dos botões de ação. Padrão: simples.
+  - O simples esconde: reserva, pasta do bot e permissões de Git no formulário do bot; URL e segredo do webhook, troca de segredo, identificadores das ações e códigos de erro nas Rotinas; o resumo de segredos na página do projeto; o esforço em Ajustes › Agentes; identificador, sequência e hashes no detalhe da Auditoria. Onde algo sumiu, uma linha discreta (`.ui-mode-hint`, texto secundário) diz que está no Avançado. Um segredo de webhook recém-gerado aparece nos dois modos, porque só se copia uma vez.
+  - Na sidebar, "Ferramentas" (ícone `layout-grid`) substitui Rotinas e Quadro, e fica marcada no hub, nas Rotinas e no quadro.
+  - A grade (`/tools`) usa o cartão `.utile` da tela 18 como base: borda, raio grande, fundo elevado, ícone num quadrado `--color-fill-1` com a cor de destaque, título em peso médio, descrição em texto secundário e, embaixo, o número quando há (rotinas ativas, projetos com memória). Colunas automáticas de no mínimo 220px. Sem animação.
+  - Tiles: Tarefas (quadro), Rotinas (ícone novo `calendar-time`, também no cabeçalho das Rotinas e na palette), Memória (página do primeiro projeto ativo, Pessoal por último), Uso e custo, Cofre de chaves e Auditoria. A Auditoria só aparece no Avançado; no simples, uma linha avisa.
+  - Teclado: todos os tiles na ordem do Tab; setas andam na grade (↑/↓ pulam uma linha), Home e End vão às pontas. Foco com o contorno padrão.
+  - Na palette, "Abrir Ferramentas" e "Usar modo Avançado"/"Usar modo simples" (o rótulo diz o próximo, como o tema).
 
 ## Questões em aberto
 - **Marca:** antes da nuvem paga, um advogado de marcas faz a busca formal de "Disruptive" (risco conhecido: pedido 99569806 da Disruptive Technologies Research AS nas classes 9 e 42).

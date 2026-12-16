@@ -245,6 +245,7 @@ describe("palette ⌘K", () => {
       "Criar bot",
       "Novo projeto de bots",
       "Abrir Decisões",
+      "Abrir Ferramentas",
       "Abrir Rotinas",
       "Abrir Tarefas",
       "Abrir Cofre de chaves",
@@ -252,6 +253,7 @@ describe("palette ⌘K", () => {
       "Abrir Auditoria",
       "Ajustes",
       "Usar tema claro",
+      "Usar modo Avançado",
     ]);
     type("> decisoes");
     await settle();

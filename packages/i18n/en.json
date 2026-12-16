@@ -2764,7 +2764,10 @@
       "audit": "Open Audit",
       "settings": "Settings",
       "themeDark": "Use dark theme",
-      "themeLight": "Use light theme"
+      "themeLight": "Use light theme",
+      "tools": "Open Tools",
+      "uiModeAdvanced": "Use Advanced mode",
+      "uiModeSimple": "Use simple mode"
     },
     "free": {
       "newSession": "New session about “{text}”",
@@ -2778,6 +2781,56 @@
       "botProject": "bot project",
       "routine": "routine",
       "task": "task"
+    }
+  },
+  "uiMode": {
+    "label": "Interface mode",
+    "help": "Simple hides technical details; Advanced shows everything. It never changes permissions or approvals.",
+    "simple": "Simple",
+    "advanced": "Advanced",
+    "botFormHint": "Fallback model, bot folder and Git permissions are in Advanced mode.",
+    "routineHint": "Webhook, secret and action identifiers are in Advanced mode.",
+    "projectHint": "The project's secrets are in Advanced mode.",
+    "auditHint": "The record's identifier, sequence and hashes are in Advanced mode."
+  },
+  "tools": {
+    "nav": "Tools",
+    "title": "Tools",
+    "subtitle": "Everything your bots use, in one place.",
+    "gridLabel": "Tools",
+    "keyboardHint": "Arrows or Tab move between tools; Enter opens.",
+    "advancedHint": "Audit shows in Advanced mode.",
+    "tasks": {
+      "title": "Tasks",
+      "description": "The task board of each bot project."
+    },
+    "routines": {
+      "title": "Routines",
+      "description": "What your bots do on their own, on a schedule or on an event.",
+      "count": {
+        "one": "{count} active",
+        "other": "{count} active"
+      }
+    },
+    "memory": {
+      "title": "Memory",
+      "description": "What your bots remember in each project.",
+      "count": {
+        "one": "{count} project",
+        "other": "{count} projects"
+      }
+    },
+    "usage": {
+      "title": "Usage and cost",
+      "description": "How much each bot spent, and on which model."
+    },
+    "vault": {
+      "title": "Key vault",
+      "description": "Keys and tokens your bots use, never showing the value."
+    },
+    "audit": {
+      "title": "Audit",
+      "description": "Everything bots and agents did, with the result."
     }
   }
 }
