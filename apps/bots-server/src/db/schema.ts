@@ -18,7 +18,7 @@ import {
   vector,
 } from "drizzle-orm/pg-core";
 
-// Espelho tipado das migrações 0001 a 0006. A migração em SQL é a fonte; um teste confere as colunas.
+// Espelho tipado das migrações 0001 a 0008. A migração em SQL é a fonte; um teste confere as colunas.
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -572,7 +572,25 @@ export const auditLog = pgTable(
   ],
 );
 
+export const vaultSecret = pgTable(
+  "vault_secret",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    name: text("name").notNull(),
+    type: text("type", { enum: ["github_token", "api_key", "oauth", "env_bundle", "custom"] }).notNull(),
+    ciphertext: text("ciphertext").notNull(),
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("vault_secret_workspace_created_idx").on(t.workspaceId, t.createdAt, t.id)],
+);
+
 export const tables = {
+  vaultSecret,
   auditLog,
   botFeedback,
   botMemory,

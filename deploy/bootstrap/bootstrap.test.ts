@@ -262,6 +262,16 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
 
     // Segunda execução: nada muda, nada é construído e a conta não duplica.
     const before = snapshot(join(root, "etc"));
+    const vault = readFileSync(join(root, "etc/systemd/system/disruptive-vault.socket"), "utf8");
+    expect(vault).toContain("ListenStream=/run/disruptive-vault/vault.sock");
+    expect(vault).toContain("SocketMode=0660");
+    expect(vault).toContain("SocketGroup=disruptive-vault");
+    expect(readFileSync(join(root, "etc/systemd/system/disruptive-vault@.service"), "utf8")).toContain(
+      "ExecStart=/opt/disruptive/vault/bun --no-install /opt/disruptive/vault/host.ts",
+    );
+    expect(readFileSync(join(root, "opt/disruptive/vault/host.ts"), "utf8")).toBe(
+      readFileSync(join(REPO, "deploy/vault/host.ts"), "utf8"),
+    );
     const timer = join(root, "etc/systemd/system/disruptive-backup.timer");
     const unit = readFileSync(timer, "utf8");
     expect(unit).toContain("OnCalendar=*-*-* 04:00:00 America/Sao_Paulo");

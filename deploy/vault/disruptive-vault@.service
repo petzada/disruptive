@@ -1,0 +1,19 @@
+[Unit]
+Description=Operação local do Vault do disruptive
+
+[Service]
+ExecStart=/opt/disruptive/vault/bun --no-install /opt/disruptive/vault/host.ts
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+RuntimeMaxSec=10s
+LimitCORE=0
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+InaccessiblePaths=/etc/disruptive/secrets
