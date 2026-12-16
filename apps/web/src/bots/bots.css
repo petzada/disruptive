@@ -736,3 +736,88 @@
   color: var(--color-text-muted);
   font-weight: var(--weight-medium);
 }
+
+/* Página do projeto de bots (spec M3-04 [3.4.3]) */
+.bp-page .set-col {
+  padding-top: var(--space-6);
+}
+
+.bp-lead {
+  margin: var(--space-2) 0;
+}
+
+.bp-notice {
+  margin: var(--space-3) 0;
+}
+
+.bp-form {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.bp-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  font-size: var(--text-small);
+}
+
+.bp-inline-label {
+  align-self: center;
+}
+
+.bp-inline select.text {
+  min-width: 0;
+  font: inherit;
+  color: var(--color-text);
+}
+
+.bp-inline select:focus-visible {
+  outline: 2px solid var(--color-focus);
+}
+
+.bp-inline .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.bp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bp-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-divider);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.bp-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.bp-memory {
+  align-items: flex-start;
+}
+
+.bp-memory .bp-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.bp-memory-text {
+  flex-basis: 100%;
+  margin: 0;
+  white-space: pre-wrap;
+}

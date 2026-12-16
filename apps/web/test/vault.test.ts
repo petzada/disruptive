@@ -221,12 +221,14 @@ test("cofre seleciona bots e projetos pelo nome e só aceita Ctrl+Enter após co
     get(".vault-bar button").click();
     flush();
     // Bots e projetos chegam de cargas assíncronas separadas; sob carga a segunda pode atrasar.
-    await waitFor(() => view.root.querySelectorAll("input[type=checkbox]").length >= 5);
+    await waitFor(() => view.root.querySelectorAll("input[type=checkbox]").length >= 6);
     const choices = Array.from(view.root.querySelectorAll<HTMLInputElement>("input[type=checkbox]"));
     expect(choices.map((box) => box.closest("label")?.textContent?.trim())).toEqual([
       BOT_TESS.name,
       "Deploy",
+      // Projetos de bots reais da VPS (GET /projects), com "Pessoal" por último.
       checkout.name,
+      "Pessoal",
       "Todos os bots",
       "ADE",
     ]);
@@ -245,7 +247,7 @@ test("cofre seleciona bots e projetos pelo nome e só aceita Ctrl+Enter após co
         new KeyboardEvent("keydown", { ctrlKey: true, key: "Enter", bubbles: true, cancelable: true }),
       );
     }
-    const [bot, , project, , ade] = choices;
+    const [bot, , project, , , ade] = choices;
     if (!bot || !project || !ade) throw Error("missing choices");
     activate(bot);
     shortcut();

@@ -15,6 +15,7 @@ import {
   useContext,
 } from "solid-js";
 import type { Card } from "../lib/bots/conversation.ts";
+import { type BotProject, useBotProjects } from "../lib/bots/projects.ts";
 import { useBotRoster } from "../lib/bots/roster.ts";
 import { type Access, kinds, type Secret, type Vault } from "../lib/bots/vault.ts";
 import { SetSection } from "../settings/parts.tsx";
@@ -22,6 +23,17 @@ import { SetSection } from "../settings/parts.tsx";
 const master = "cloudflare_master";
 const empty = (): Access => ({ botIds: [], projectIds: [], ade: false, allBots: false });
 type Choice = { readonly id: string; readonly name: string };
+type Translate = ReturnType<typeof useI18n>["t"];
+/** Bot projects from the VPS as access choices; "Pessoal" by its translated name, archived ones flagged. */
+export function projectChoices(projects: readonly BotProject[], t: Translate): Choice[] {
+  return projects.map((project) => {
+    const name = project.personal ? t("botProjects.personal") : project.name;
+    return {
+      id: project.id,
+      name: project.archivedAt === undefined ? name : `${name} · ${t("botProjects.page.archivedBadge")}`,
+    };
+  });
+}
 const Directory = createContext<{ bots: readonly Choice[]; projects: readonly Choice[] }>({ bots: [], projects: [] });
 
 function AccessText(props: { access: Access }) {
@@ -121,6 +133,14 @@ function KeyForm(props: {
   const [kind, setKind] = createSignal<Secret["type"] | typeof master>("api_key");
   const [name, setName] = createSignal("");
   const directory = useContext(Directory);
+  const botProjects = useBotProjects();
+  const projectName = (projectId: string) => {
+    const project = directory.projects.find((p) => p.id === projectId);
+    if (project !== undefined) return project.name;
+    const known = botProjects?.byId(projectId);
+    if (known === undefined) return projectId;
+    return known.personal ? i.t("botProjects.personal") : known.name;
+  };
   const [bots, setBots] = createSignal<string[]>(props.request ? [props.request.bot.id] : []);
   const [projects, setProjects] = createSignal<string[]>(props.request ? [props.request.projectId] : []);
   const [all, setAll] = createSignal(false);
@@ -312,7 +332,7 @@ function KeyForm(props: {
                   checked={projects().length > 0}
                   onChange={(e) => setProjects(e.currentTarget.checked ? [r().projectId] : [])}
                 />
-                {i.t("vault.project", { id: r().projectId })}
+                {i.t("vault.project", { id: projectName(r().projectId) })}
               </label>
             </>
           )}
@@ -523,15 +543,21 @@ function KeyList(props: { vault: Vault; request?: Request; done?: () => void }) 
   );
 }
 
-export function VaultSection(props: { vault: Vault; projects: readonly Choice[] }) {
+/**
+ * Ajustes › Chaves, vault part. The project choices are the bot projects of the VPS (`GET /projects`, spec
+ * M3-04), not the ADE projects of this computer; `projects` only overrides them in tests and the gallery.
+ */
+export function VaultSection(props: { vault: Vault; projects?: readonly Choice[] | undefined }) {
   const i = useI18n();
   const roster = useBotRoster();
+  const botProjects = useBotProjects();
+  const choices = createMemo(() => props.projects ?? projectChoices(botProjects?.state.items ?? [], i.t));
   const directory = {
     get bots() {
       return roster?.state.items ?? [];
     },
     get projects() {
-      return props.projects;
+      return choices();
     },
   };
   return (

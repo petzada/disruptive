@@ -6,6 +6,7 @@ import { type BotsApi, createBotsApi, vpsConnectionState } from "./api.ts";
 import { type BotApprovalsController, BotApprovalsProvider, createBotApprovalsController } from "./approvals.ts";
 import { createInbox, InboxContext } from "./conversation.ts";
 import { type BotsNative, desktopBots } from "./native.ts";
+import { type BotProjectsController, BotProjectsProvider, createBotProjectsController } from "./projects.ts";
 import { type BotRosterController, BotRosterProvider, createBotRosterController } from "./roster.ts";
 import { BotsContext, type BotsController, createBotsController } from "./store.ts";
 import { createVault } from "./vault.ts";
@@ -49,6 +50,16 @@ export {
   useBotApprovals,
 } from "./approvals.ts";
 export {
+  type BotProjectGroup,
+  BotProjectsContext,
+  type BotProjectsController,
+  BotProjectsProvider,
+  type BotProjectsState,
+  createBotProjectsController,
+  groupBotsByProject,
+  useBotProjects,
+} from "./projects.ts";
+export {
   type BotMutationResult,
   BotRosterContext,
   type BotRosterController,
@@ -68,6 +79,7 @@ export interface BotsProviderProps {
   readonly api?: BotsApi | undefined;
   readonly roster?: BotRosterController;
   readonly approvals?: BotApprovalsController;
+  readonly projects?: BotProjectsController;
   readonly children?: SolidElement;
 }
 
@@ -94,6 +106,8 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
       online,
     });
 
+  const projects = props.projects ?? createBotProjectsController({ api: api?.botProjects, online });
+
   const i18n = useI18n();
   const inbox =
     api &&
@@ -114,6 +128,7 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
       if (!device) {
         inbox?.clear();
         if (props.approvals === undefined) approvals.clear();
+        if (props.projects === undefined) projects.clear();
       }
     },
   );
@@ -124,6 +139,7 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
       if (next === "connected") {
         inbox?.reload();
         if (props.approvals === undefined) void approvals.load();
+        if (props.projects === undefined) void projects.load();
       }
     },
   );
@@ -136,10 +152,14 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
     if (props.approvals === undefined && api !== undefined && online()) {
       void approvals.load();
     }
+    if (props.projects === undefined && api !== undefined && online()) {
+      void projects.load();
+    }
   });
   const unsubEvent = native?.onEvent((frame) => {
     roster.applyEvent(frame);
     approvals.applyEvent(frame);
+    projects.applyEvent(frame);
     inbox?.receive(frame);
   });
   onCleanup(() => {
@@ -156,14 +176,19 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
           return createComponent(BotApprovalsProvider, {
             controller: approvals,
             get children() {
-              return inbox === undefined
-                ? props.children
-                : createComponent(InboxContext, {
-                    value: inbox,
-                    get children() {
-                      return props.children;
-                    },
-                  });
+              return createComponent(BotProjectsProvider, {
+                controller: projects,
+                get children() {
+                  return inbox === undefined
+                    ? props.children
+                    : createComponent(InboxContext, {
+                        value: inbox,
+                        get children() {
+                          return props.children;
+                        },
+                      });
+                },
+              });
             },
           });
         },

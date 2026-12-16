@@ -28,7 +28,7 @@ import { SetupStrip } from "../../onboarding/SetupStrip.tsx";
 import { settingsPath } from "../../settings/sections.ts";
 import { PANEL_IDS } from "../TitleBar.tsx";
 import { AddProjectDialogs, AddProjectNotice, createAddProject, DropOverlay } from "./add/AddProjectDialogs.tsx";
-import { BotsSection, botIdFromPath } from "./BotsSection.tsx";
+import { BotsSection, botIdFromPath, botProjectDmPath, botProjectIdFromPath } from "./BotsSection.tsx";
 import { type ProjectNode, ProjectTree } from "./ProjectTree.tsx";
 
 const PROJECTS_TITLE_ID = "sidebar-projects-title";
@@ -51,6 +51,10 @@ export function Sidebar(): JSX.Element {
   const actions = useProjectActions();
   const approvals = useBotApprovals();
   const pendingApprovals = () => approvals?.pendingCount() ?? 0;
+  const dmProjectId = () => {
+    const value = new URLSearchParams(location.search).get("project");
+    return value === null || value === "" ? undefined : value;
+  };
 
   const [query, setQuery] = createSignal<string | undefined>(undefined);
   const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>(undefined);
@@ -404,9 +408,13 @@ export function Sidebar(): JSX.Element {
 
         <BotsSection
           selectedBotId={botIdFromPath(location.pathname)}
+          selectedProjectId={dmProjectId()}
+          openProjectId={botProjectIdFromPath(location.pathname)}
           creating={location.pathname === "/bots/new"}
           onCreate={() => navigate("/bots/new")}
-          onOpenBot={(botId) => navigate(`/bots/${encodeURIComponent(botId)}`)}
+          onOpenBot={(botId, projectId) => navigate(botProjectDmPath(botId, projectId))}
+          onOpenProject={(projectId) => navigate(`/bot-projects/${encodeURIComponent(projectId)}`)}
+          onCreateProject={() => navigate("/bot-projects/new")}
           onEditBot={(botId) => navigate(`/bots/${encodeURIComponent(botId)}/edit`)}
           onConnectVps={() => navigate(settingsPath("devices"))}
         />
