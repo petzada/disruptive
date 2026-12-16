@@ -18,6 +18,7 @@ import { ConnectionsSection } from "./ConnectionsSection.tsx";
 import { DevicesSection } from "./DevicesSection.tsx";
 import { GeneralSection } from "./GeneralSection.tsx";
 import { GitHubSection } from "./GitHubSection.tsx";
+import { HistorySection } from "./HistorySection.tsx";
 import { KeysSection } from "./KeysSection.tsx";
 import { ShortcutsSection } from "./ShortcutsSection.tsx";
 import { isSettingsSection, type SettingsSection, settingsPath } from "./sections.ts";
@@ -53,6 +54,13 @@ const NAV: ReadonlyArray<NavGroup> = [
       { id: "keys", icon: "lock", label: "settings.nav.keys" },
       { id: "github", icon: "brand-github", label: "settings.nav.github" },
       { id: "devices", icon: "devices", label: "settings.nav.devices" },
+    ],
+  },
+  {
+    label: "history.title",
+    items: [
+      { id: "usage", icon: "bolt", label: "history.usage" },
+      { id: "audit", icon: "shield-check", label: "history.audit" },
     ],
   },
   {
@@ -155,6 +163,12 @@ export function SettingsView(props: SettingsViewProps): JSX.Element {
             </Match>
             <Match when={props.section === "devices"}>
               <DevicesSection />
+            </Match>
+            <Match when={props.section === "usage"}>
+              <HistorySection report="usage" />
+            </Match>
+            <Match when={props.section === "audit"}>
+              <HistorySection report="audit" />
             </Match>
             <Match when={props.section === "about"}>
               <AboutSection />

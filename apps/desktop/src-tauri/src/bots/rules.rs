@@ -186,7 +186,7 @@ pub fn validate_api_request(
     };
 
     if raw_path.is_empty()
-        || raw_path.len() > 512
+        || raw_path.len() > 1536
         || !raw_path.starts_with('/')
         || raw_path.starts_with("//")
         || raw_path.contains("..")
@@ -218,6 +218,9 @@ pub fn validate_api_request(
 
     let (normalized_path, allowed_query): (String, QueryKind) = match (method, segments.as_slice())
     {
+        (ApiMethod::Get, ["usage"]) => ("/usage".to_string(), QueryKind::Usage),
+        (ApiMethod::Get, ["audit"]) => ("/audit".to_string(), QueryKind::Audit),
+        (ApiMethod::Get, ["audit", "integrity"]) => ("/audit/integrity".to_string(), QueryKind::None),
         (ApiMethod::Get, ["bots"]) => ("/bots".to_string(), QueryKind::BotsList),
         (ApiMethod::Post, ["bots"]) => ("/bots".to_string(), QueryKind::None),
         (ApiMethod::Get | ApiMethod::Patch, ["bots", id]) if valid_uuid(id) => (
@@ -268,6 +271,9 @@ pub fn validate_api_request(
         _ => return None,
     };
 
+    if raw_path.len() > 512 && !matches!(allowed_query, QueryKind::Usage | QueryKind::Audit) {
+        return None;
+    }
     let query = parse_allowed_query(query_part, allowed_query)?;
 
     let idempotency_key = match idempotency_key {
@@ -291,6 +297,8 @@ pub fn validate_api_request(
 #[derive(Clone, Copy)]
 enum QueryKind {
     None,
+    Usage,
+    Audit,
     BotsList,
     MessagesList,
     ApprovalsList,
@@ -310,10 +318,75 @@ fn valid_limit(value: &str) -> bool {
     matches!(value.parse::<u16>(), Ok(1..=100))
 }
 
+fn history_query(raw: &str, audit: bool) -> Option<Vec<(String, String)>> {
+    use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+    let mut pairs = Vec::new();
+    let (mut from, mut to) = (None, None);
+    for part in raw.split('&') {
+        let (key, value) = part.split_once('=')?;
+        if pairs.iter().any(|(k, _)| k == key) {
+            return None;
+        }
+        match key {
+            "from" | "to" => {
+                // RFC 3339 também aceita t/z minúsculos e frações mais longas que o servidor.
+                if value.as_bytes().get(10) != Some(&b'T')
+                    || value.ends_with('z')
+                    || value.split_once('.').is_some_and(|(_, tail)| {
+                        tail.bytes().take_while(u8::is_ascii_digit).count() > 9
+                    })
+                {
+                    return None;
+                }
+                let date = OffsetDateTime::parse(value, &Rfc3339).ok()?;
+                if key == "from" {
+                    from = Some(date);
+                } else {
+                    to = Some(date);
+                }
+            }
+            "botId" if valid_uuid(value) => {}
+            "limit" if valid_limit(value) => {}
+            "after" if valid_opaque(value, 1, 1024) => {}
+            "actorId"
+                if audit
+                    && (1..=128).contains(&value.len())
+                    && value
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b)) => {}
+            "action"
+                if audit
+                    && value.len() <= 64
+                    && value.contains('.')
+                    && value.split('.').all(|s| {
+                        s.starts_with(|c: char| c.is_ascii_lowercase())
+                            && s.bytes().all(|b| {
+                                b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-".contains(&b)
+                            })
+                    }) => {}
+            "result"
+                if audit
+                    && matches!(
+                        value,
+                        "allowed" | "denied" | "succeeded" | "failed" | "blocked"
+                    ) => {}
+            _ => return None,
+        }
+        pairs.push((key.to_string(), value.to_string()));
+    }
+    if matches!((from, to), (Some(a), Some(b)) if a > b) {
+        return None;
+    }
+    Some(pairs)
+}
+
 fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String, String)>> {
     let Some(raw) = raw else {
         return Some(Vec::new());
     };
+    if matches!(kind, QueryKind::Usage | QueryKind::Audit) {
+        return history_query(raw, matches!(kind, QueryKind::Audit));
+    }
     if matches!(kind, QueryKind::None) {
         return None;
     }
@@ -581,6 +654,48 @@ mod tests {
         assert_eq!(error_from_response(302, b"").code, ErrorCode::Protocol);
         let json = serde_json::to_string(&error_from_response(410, b"")).unwrap();
         assert_eq!(json, r#"{"code":"expired"}"#);
+    }
+
+    #[test]
+    fn history_is_read_only_and_validates_filters() {
+        let get = |path: &str| validate_api_request("GET", path, None);
+        for path in ["/usage", "/audit", "/audit/integrity"] {
+            assert!(get(path).is_some());
+            for method in ["POST", "PATCH", "DELETE"] {
+                assert!(validate_api_request(method, path, None).is_none());
+            }
+        }
+        for path in ["/usage", "/audit"] {
+            assert!(get(&format!("{path}?from=2026-01-01T00:00:00.000Z&to=2026-01-02T00:00:00Z&botId=0b6f1c1e-6c2b-4d1a-9a7e-2f1d3c4b5a69&limit=100&after={}", "a".repeat(1024))).is_some());
+            assert!(get(&format!("{path}?after={}", "a".repeat(1025))).is_none());
+            for query in [
+                "limit=101",
+                "limit=0",
+                "after=a!",
+                "botId=bad",
+                "from=tomorrow",
+                "from=2026-01-01t00:00:00z",
+                "to=2026-01-01T00:00:00.1234567890Z",
+                "from=2026-02-02T00:00:00Z&to=2026-01-01T00:00:00Z",
+                "limit=1&limit=2",
+                "other=1",
+            ] {
+                assert!(get(&format!("{path}?{query}")).is_none());
+            }
+        }
+        assert!(get("/audit?actorId=bot:1&action=secret.read&result=blocked").is_some());
+        for path in [
+            "/usage?actorId=x",
+            "/usage?result=allowed",
+            "/audit?actorId=x/y",
+            "/audit?action=read",
+            "/audit?action=a.1",
+            "/audit?result=ok",
+            "/audit?actorId=x&actorId=y",
+            "/audit/integrity?limit=1",
+        ] {
+            assert!(get(path).is_none());
+        }
     }
 
     #[test]

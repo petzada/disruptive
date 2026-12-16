@@ -28,6 +28,8 @@ if (import.meta.env.DEV && location.hash.startsWith("#/dev/gallery")) {
   void import("./dev/timeline.tsx").then((page) => page.mount(root));
 } else if (import.meta.env.DEV && location.hash.startsWith("#/dev/context")) {
   void import("./dev/context.tsx").then((page) => page.mount(root));
+} else if (import.meta.env.DEV && location.hash.startsWith("#/dev/history")) {
+  void import("./dev/history.tsx").then((page) => page.mount(root));
 } else if (import.meta.env.DEV && location.hash.startsWith("#/dev/bots")) {
   void import("./dev/bots.tsx").then((page) => page.mount(root));
 } else {

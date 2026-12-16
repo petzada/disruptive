@@ -1,0 +1,127 @@
+.history {
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.history form,
+.history > .history-costs,
+.history-events {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  margin-block: var(--space-5);
+}
+.history form,
+.history > .history-costs {
+  flex-wrap: wrap;
+  align-items: end;
+}
+.history label {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+}
+.history :is(input, select),
+.history aside,
+.history > .history-costs > * {
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  font: inherit;
+}
+.history :is(input, select) {
+  border-color: var(--color-text-muted);
+  max-width: 32ch;
+}
+.history :focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: var(--space-1);
+}
+.history > .history-costs > * {
+  padding: var(--space-4);
+  flex: 1;
+}
+.history > .history-costs > strong {
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+}
+.history .history-costs span {
+  color: var(--color-warn-text);
+}
+.history td .history-costs {
+  display: grid;
+  gap: var(--space-1);
+}
+.history table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: start;
+  margin-bottom: var(--space-5);
+}
+.history caption,
+.history h2 {
+  text-align: start;
+  font-weight: var(--weight-strong);
+  font-size: var(--text-body);
+  margin-bottom: var(--space-2);
+}
+.history :is(th, td) {
+  padding: var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--color-divider);
+  text-align: start;
+}
+.history th {
+  font-weight: var(--weight-medium);
+}
+.history thead,
+.history dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+.history tbody tr:hover {
+  background: var(--color-tint-hover);
+}
+.history tr[aria-current="true"] {
+  background: var(--color-tint-selected);
+}
+.history aside {
+  flex: 0 0 40%;
+  min-width: 0;
+  position: sticky;
+  top: var(--space-3);
+  max-height: 75vh;
+  overflow: auto;
+}
+.history dd {
+  margin: var(--space-1) 0 var(--space-3);
+}
+.history-open {
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  cursor: pointer;
+  padding: var(--space-1);
+  text-align: start;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+}
+.history [role="alert"] {
+  padding: var(--space-3);
+  background: var(--color-danger-bg);
+  border-radius: var(--radius-md);
+}
+.history :is([role="alert"], [data-result="denied"], [data-result="blocked"], [data-result="failed"]) {
+  color: var(--color-danger-text);
+}
+.history-gallery {
+  height: 100%;
+  overflow: auto;
+}
+.history-gallery article {
+  background: var(--color-canvas);
+  color: var(--color-text);
+  padding: var(--space-6);
+}
