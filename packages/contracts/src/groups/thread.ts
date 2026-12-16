@@ -111,16 +111,23 @@ export const ApprovalPart = Schema.Struct({ type: Schema.Literal("approval"), ap
  * A line in the timeline. `interrupted`: the turn was stopped (`turn.interrupt`) or the server went
  * down in the middle of it (on the next start, a `running` thread goes back to `idle` with this marker).
  * `worktree-removed`: archiving (or the cleanup after a merge) removed the worktree.
+ * `handed-off`: the case was handed off to a bot on the VPS (`handoff.recordSent`).
  */
 export const MarkerPart = Schema.Struct({
   type: Schema.Literal("marker"),
-  kind: Schema.Literals(["compacted", "agent-switched", "worktree-removed", "interrupted"]),
+  kind: Schema.Literals(["compacted", "agent-switched", "worktree-removed", "interrupted", "handed-off"]),
   /** `compacted`: the summary the agent goes on from (Markdown). */
   summary: Schema.optionalKey(Schema.String),
   /** `compacted`: tokens in the context before the compaction. */
   tokensBefore: Schema.optionalKey(Schema.Number),
   /** `compacted`: size of the summary in tokens (what the new session starts with, besides its system prompt). */
   tokensAfter: Schema.optionalKey(Schema.Number),
+  /** `handed-off`: display name of the target bot. */
+  botName: Schema.optionalKey(Schema.String),
+  /** `handed-off`: display name of the target bot project. */
+  projectName: Schema.optionalKey(Schema.String),
+  /** `handed-off`: id of the created handoff on the bots-server. */
+  handoffId: Schema.optionalKey(Schema.String),
 });
 
 /**

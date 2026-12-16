@@ -228,6 +228,22 @@ export {
   GitHubRpcs,
   GitHubSetTokenRpc,
 } from "./groups/github.ts";
+export {
+  HANDOFF_MAX_FILE_BYTES,
+  HANDOFF_MAX_FILES,
+  HANDOFF_MAX_TOTAL_BYTES,
+  HandoffExcerpt,
+  HandoffGeneratedBy,
+  HandoffPrepared,
+  HandoffPrepareRpc,
+  HandoffPushBranchResult,
+  HandoffPushBranchRpc,
+  HandoffReadExcerptsRpc,
+  HandoffRecordSentRpc,
+  HandoffRpcs,
+  HandoffSuggestedFile,
+  HandoffSummary,
+} from "./groups/handoff.ts";
 export { MessageDelivery, MessageRpcs, MessageSendRpc, TurnInterruptRpc } from "./groups/message.ts";
 export {
   PrCheck,
