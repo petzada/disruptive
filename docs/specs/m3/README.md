@@ -4,14 +4,14 @@ Cada linha aponta para uma spec. As issues de uma linha seguem a ordem das seç�
 
 | Épico | Spec | Issues | Migrações Postgres |
 |---|---|---|---|
-| #71 | [Proxy de git dos bots](01-proxy-git.md) | a criar | 0011 |
-| #72 | [Passar caso ADE → bot](02-passar-caso.md) | a criar | 0012 |
-| #73 | [Abrir na ADE e revisar PRs dos bots](03-revisar-prs.md) | a criar | 0013 |
-| #74 | [Projetos de bots](04-projetos.md) | a criar | 0014 |
-| #75 | [Rotinas](05-rotinas.md) | a criar | 0015 |
-| #76 | [Quadro de tarefas](06-quadro.md) | a criar | 0016 |
-| #77 | [Decisões](07-decisoes.md) | a criar | 0017 |
-| #78 | [⌘K e modo simples/Avançado](08-busca-modo.md) | a criar | — |
+| #71 | [Proxy de git dos bots](01-proxy-git.md) | #234, #235, #236 | 0011 |
+| #72 | [Passar caso ADE → bot](02-passar-caso.md) | #237, #238, #239 | 0012 |
+| #73 | [Abrir na ADE e revisar PRs dos bots](03-revisar-prs.md) | #240, #241, #242 | 0013 |
+| #74 | [Projetos de bots](04-projetos.md) | #243, #244, #245 | 0014 |
+| #75 | [Rotinas](05-rotinas.md) | #246, #247, #248 | 0015 |
+| #76 | [Quadro de tarefas](06-quadro.md) | #249, #250 | 0016 |
+| #77 | [Decisões](07-decisoes.md) | #251, #252 | 0017 |
+| #78 | [⌘K e modo simples/Avançado](08-busca-modo.md) | #253, #254, #255 | — |
 
 ## Ordem e dependências
 
