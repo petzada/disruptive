@@ -106,6 +106,35 @@ describe("Settings", () => {
       }),
     );
   });
+
+  test("uiMode (M3-08): simple by default and in older databases, validated, kept across instances", async () => {
+    await run(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        // A database from before the key: other settings saved, no uiMode.
+        yield* sql`INSERT INTO settings (key, value, updated_at) VALUES ('defaultModel', '"opus"', '2026-12-12T00:00:00.000Z')`;
+        const first = yield* make({ defaults: DEFAULTS, which });
+        expect(first.current().uiMode).toBe("simple");
+        expect((yield* first.get).settings).toMatchObject({ uiMode: "simple", defaultModel: "opus" });
+
+        const error = yield* Effect.flip(
+          first.update({ uiMode: "expert" } as unknown as Parameters<typeof first.update>[0]),
+        );
+        expect(error).toMatchObject({ _tag: "InvalidSetting", key: "uiMode" });
+        expect(first.current().uiMode).toBe("simple");
+
+        const state = yield* first.update({ uiMode: "advanced" });
+        expect(state.settings.uiMode).toBe("advanced");
+        const second = yield* make({ defaults: DEFAULTS, which });
+        expect(second.current()).toMatchObject({ uiMode: "advanced", defaultModel: "opus" });
+
+        // A hand-edited value that no longer validates goes back to simple.
+        yield* sql`UPDATE settings SET value = '"weird"' WHERE key = 'uiMode'`;
+        const third = yield* make({ defaults: DEFAULTS, which });
+        expect(third.current().uiMode).toBe("simple");
+      }),
+    );
+  });
 });
 
 describe("Claude adapter and Ajustes", () => {

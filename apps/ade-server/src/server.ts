@@ -32,6 +32,7 @@ import * as ClaudeAdapter from "./provider/claude/ClaudeAdapter.ts";
 import * as ClaudeSummarizer from "./provider/claude/ClaudeSummarizer.ts";
 import type { ProviderAdapter } from "./provider/ProviderAdapter.ts";
 import * as PrWatcher from "./prWatch/PrWatcher.ts";
+import * as SearchService from "./search/service.ts";
 import * as SettingsService from "./settings/Settings.ts";
 import { layerTerminalManagerBun, resolveDefaultShell } from "./terminal/index.ts";
 import * as ClaudeShipTextGenerator from "./textGeneration/ClaudeShipTextGenerator.ts";
@@ -144,10 +145,14 @@ export const layerServices = (options: AppOptions = {}) => {
           ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
           ...options.diff,
         }),
-        WorkspaceSearch.layer({
-          ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
-          ...options.workspaceSearch,
-        }),
+        SearchService.layer.pipe(
+          Layer.provideMerge(
+            WorkspaceSearch.layer({
+              ...(options.threads?.env === undefined ? {} : { env: options.threads.env }),
+              ...options.workspaceSearch,
+            }),
+          ),
+        ),
         AttachmentStore.layer({
           ...(options.orchestrator?.attachmentsDir === undefined
             ? {}

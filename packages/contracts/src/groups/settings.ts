@@ -14,6 +14,10 @@ import { PermissionMode } from "./project.ts";
 export const EffortLevel = Schema.Literals(["low", "medium", "high", "xhigh", "max"]);
 export type EffortLevel = typeof EffortLevel.Type;
 
+/** Density of the UI (spec M3-08): `simple` hides technical controls; it never relaxes any rule. */
+export const UiMode = Schema.Literals(["simple", "advanced"]);
+export type UiMode = typeof UiMode.Type;
+
 export const Settings = Schema.Struct({
   /** Shell of new terminals (absolute path or a command on the PATH). `null`: the default one. */
   terminalShell: Schema.NullOr(Schema.String),
@@ -43,6 +47,11 @@ export const Settings = Schema.Struct({
    * `null`: never; the app shows it while there is no project.
    */
   onboardingCompletedAt: Schema.NullOr(Schema.String),
+  /**
+   * Simple or Advanced mode (spec M3-08). Additive and optional in the schema; the ade-server always
+   * sends it, `"simple"` when it was never set.
+   */
+  uiMode: Schema.optionalKey(UiMode),
 });
 export type Settings = typeof Settings.Type;
 
@@ -74,6 +83,7 @@ export const SettingsPatch = Schema.Struct({
   autoCompactPercent: Schema.optionalKey(Settings.fields.autoCompactPercent),
   claudeAiConnectors: Schema.optionalKey(Settings.fields.claudeAiConnectors),
   onboardingCompletedAt: Schema.optionalKey(Settings.fields.onboardingCompletedAt),
+  uiMode: Schema.optionalKey(UiMode),
 });
 export type SettingsPatch = typeof SettingsPatch.Type;
 

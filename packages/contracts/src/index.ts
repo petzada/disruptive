@@ -150,6 +150,7 @@ export {
   RoutineRun,
   RoutineRunList,
 } from "./bots/routines.ts";
+export * from "./bots/search.ts";
 export {
   AuditActorType,
   AuditChainBreakReason,
@@ -347,6 +348,18 @@ export {
   QueueSendNowRpc,
   QueueState,
 } from "./groups/queue.ts";
+export {
+  ADE_SEARCH_LIMIT_DEFAULT,
+  ADE_SEARCH_LIMIT_MAX,
+  ADE_SEARCH_PER_KIND_MAX,
+  ADE_SEARCH_QUERY_MAX_LENGTH,
+  AdeSearchHit,
+  AdeSearchKind,
+  AdeSearchResult,
+  adeSearchKinds,
+  SearchQueryRpc,
+  SearchRpcs,
+} from "./groups/search.ts";
 export { ServerInfo, ServerInfoRpc, ServerRpcs } from "./groups/server.ts";
 export {
   EffortLevel,
@@ -357,6 +370,7 @@ export {
   SettingsRpcs,
   SettingsState,
   SettingsUpdateRpc,
+  UiMode,
 } from "./groups/settings.ts";
 export {
   Terminal,
