@@ -129,6 +129,7 @@ export class BrainRouter implements BrainDriver {
     routed.attempt++;
     routed.onReserve = true;
     const info: RunInfo = {
+      ...(run.git ? { git: run.git } : {}),
       runId: run.runId,
       sessionId: run.sessionId,
       projectId: run.projectId,

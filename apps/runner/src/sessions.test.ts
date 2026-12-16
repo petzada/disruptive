@@ -40,6 +40,22 @@ function setup(policy = createToolPolicy({})) {
 }
 
 describe("session commands", () => {
+  test("vincula o cliente git ao turno e cancela no fim da sessão", async () => {
+    const driver = new RecordingDriver();
+    const host = new SessionHost({
+      drivers: { claude: driver },
+      git: (run) => {
+        expect(run).toMatchObject({ runId: RUN_ID, sessionId: SESSION_ID, projectId: PROJECT_ID });
+        return async () => ({ ok: !run.signal.aborted, stderr: "" });
+      },
+    });
+    host.attach({ send: () => {} });
+    host.handle(frame(sessionStart(1)));
+    const git = driver.started[0]?.git;
+    expect((await git?.({ action: "fetch", repo: "a/b" }))?.ok).toBe(true);
+    host.abortAll();
+    expect((await git?.({ action: "fetch", repo: "a/b" }))?.ok).toBe(false);
+  });
   test("session.start runs once per runId, even when repeated after it finished", () => {
     const { host, driver, sent } = setup();
     host.handle(frame(sessionStart(1)));

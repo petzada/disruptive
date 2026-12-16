@@ -13,10 +13,11 @@ import { BrainRouter } from "./brains/router.ts";
 import { BrainStore } from "./brains/store.ts";
 import { ClaudeCodeDriver } from "./claude/driver.ts";
 import { SessionJournal } from "./claude/journal.ts";
-import { claudePaths } from "./claude/launch.ts";
+import { claudePaths, projectDir } from "./claude/launch.ts";
 import { bunSpawnCli } from "./claude/process.ts";
 import { ConfigError, loadConfig, scrubEnv } from "./config.ts";
 import { RunnerConnection } from "./connection.ts";
+import { gitClient } from "./git/client.ts";
 import { jsonLogger } from "./log.ts";
 import { EMPTY_POLICY } from "./policy.ts";
 import { SessionHost } from "./sessions.ts";
@@ -63,6 +64,7 @@ export async function main(): Promise<number> {
   const router = new BrainRouter({ claude, api, acp }, { log: jsonLogger });
   const host = new SessionHost({
     drivers: { claude: router, api: router, acp: router },
+    git: (run) => gitClient(config, run, projectDir(paths, run.projectId)),
     policy: EMPTY_POLICY,
     log: jsonLogger,
   });

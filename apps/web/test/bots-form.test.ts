@@ -35,6 +35,111 @@ const typeInto = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => 
   flush();
 };
 
+describe("permissões de Git na edição", () => {
+  const defaults = { gitRead: false, gitWrite: false, allowMerge: false, allowDeploy: false, updatedAt: "2026-12-01" };
+  test("dependência de leitura, avisos e Ctrl+Enter enviam somente alterações com chave", async () => {
+    const requests: unknown[] = [];
+    const api = createBotsApi(async (req) => {
+      requests.push(req);
+      return { status: 200, body: { ...defaults, ...(req.body ?? {}) } };
+    });
+    const mounted = mountBotForm({
+      mode: "edit",
+      bot: BOT_TESS,
+      existingBots: [BOT_TESS],
+      connection: "connected",
+      permissionApi: api,
+      onSubmitUpdate: async () => ({ ok: true, data: BOT_TESS }),
+    });
+    unmount = mounted.unmount;
+    expect(mounted.root.textContent).toContain("Carregando permissões");
+    await settle();
+    const boxes = Array.from(
+      mounted.root.querySelectorAll<HTMLInputElement>('section[aria-labelledby^="git-title"] input[type=checkbox]'),
+    );
+    expect(boxes.map((box) => box.checked)).toEqual([false, false, false, false]);
+    const [read, write, merge, deploy] = boxes;
+    if (!read || !write || !merge || !deploy) throw new Error("missing permissions");
+    expect(write.disabled).toBe(true);
+    read.click();
+    flush();
+    expect(write.disabled).toBe(false);
+    write.click();
+    flush();
+    expect(write.checked).toBe(true);
+    read.click();
+    flush();
+    expect(write.checked).toBe(false);
+    expect(write.disabled).toBe(true);
+    expect(mounted.root.textContent?.match(/aprovação no chat/g)).toHaveLength(2);
+    merge.click();
+    deploy.click();
+    flush();
+    deploy.focus();
+    expect(document.activeElement).toBe(deploy);
+    deploy.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }),
+    );
+    await settle();
+    const path = `/bots/${BOT_TESS.id}/permissions`;
+    expect(requests).toEqual([
+      { method: "GET", path },
+      { method: "PATCH", path, body: { allowMerge: true, allowDeploy: true }, idempotencyKey: expect.any(String) },
+    ]);
+  });
+
+  test("mantém as escolhas se o PATCH falha e permite repetir sem sair da edição", async () => {
+    let attempts = 0;
+    let opened = false;
+    const api = createBotsApi(async (req) => {
+      if (req.method === "PATCH" && !attempts++) throw new Error("offline");
+      return { status: 200, body: { ...defaults, gitRead: true } };
+    });
+    const mounted = mountBotForm({
+      mode: "edit",
+      bot: BOT_TESS,
+      existingBots: [BOT_TESS],
+      connection: "connected",
+      permissionApi: api,
+      onSubmitUpdate: async () => ({ ok: true, data: BOT_TESS }),
+      onOpenDm: () => {
+        opened = true;
+      },
+    });
+    unmount = mounted.unmount;
+    await settle();
+    const read = mounted.root.querySelector<HTMLInputElement>('section[aria-labelledby^="git-title"] input');
+    read?.click();
+    flush();
+    buttonByText(mounted.root, "Salvar").click();
+    await settle();
+    expect(opened).toBe(false);
+    expect(mounted.root.textContent).toContain("Não foi possível salvar as permissões");
+    expect(read?.checked).toBe(false);
+    buttonByText(mounted.root, "Salvar").click();
+    await settle();
+    expect(opened).toBe(true);
+    expect(attempts).toBe(2);
+  });
+  test("falha de leitura não inventa permissões e permite repetir em inglês", async () => {
+    let attempts = 0;
+    const api = createBotsApi(async () => {
+      if (!attempts++) throw new Error("offline");
+      return { status: 200, body: { ...defaults, gitRead: true, gitWrite: true } };
+    });
+    const mounted = mountBotForm(
+      { mode: "edit", bot: BOT_TESS, existingBots: [BOT_TESS], connection: "connected", permissionApi: api },
+      "en",
+    );
+    unmount = mounted.unmount;
+    await settle();
+    expect(mounted.root.textContent).toContain("Could not load permissions");
+    buttonByText(mounted.root, "Try again").click();
+    await settle();
+    expect(mounted.root.querySelectorAll('section[aria-labelledby^="git-title"] input:checked')).toHaveLength(2);
+  });
+});
+
 describe("lógica de conexão, volume e API HTTP de bots", () => {
   test("mapeia o estado da conexão da VPS para conectado, reconectando e fora", () => {
     expect(vpsConnectionState({ state: "online" }, true)).toBe("connected");
