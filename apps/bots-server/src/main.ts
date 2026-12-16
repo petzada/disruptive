@@ -157,6 +157,7 @@ const app = createApp({
   audit: { client, webOrigin: config.webOrigin },
   // Só a checagem de saúde: o servidor segue de pé com o Firecrawl fora do ar (spec M4-04).
   firecrawl: createFirecrawlHealth({ baseUrl: config.firecrawlUrl }),
+  skillsGithub: { fetch: guardedFetch, vault: resolver },
   ...(web === undefined ? {} : { web }),
 });
 // O diretório de controle é privado aos dois processos. Nunca montar essas rotas no app HTTP.
