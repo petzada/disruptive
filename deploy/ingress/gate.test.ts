@@ -10,6 +10,8 @@ import {
   startGate,
   type WebhookContext,
   type WebhookReceiver,
+  WHATSAPP_MAX_BODY_BYTES,
+  whatsappReceiver,
 } from "./gate.ts";
 
 const ORIGIN = "https://vps.example.ts.net:8443";
@@ -323,6 +325,55 @@ describe("gate: documento CIMD dos conectores (#283)", () => {
     expect(post.headers.get("allow")).toBe("GET");
     expect((await gate(request("/webhooks/oauth/outro.json"))).status).toBe(401);
     expect((await gate(request("/webhooks/oauth"))).status).toBe(404);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("gate: webhook do WhatsApp (#290)", () => {
+  let fetchSpy: ReturnType<typeof spyOn>;
+  const gate = createGate({ receivers: [whatsappReceiver()], maxBodyBytes: WHATSAPP_MAX_BODY_BYTES });
+  const token = `${"A".repeat(20)}${"b_-".repeat(7)}12`;
+  beforeEach(() => {
+    fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+      (async () => new Response(null, { status: 202, headers: { "set-cookie": "x=1" } })) as unknown as typeof fetch,
+    );
+  });
+  afterEach(() => {
+    fetchSpy.mockRestore();
+  });
+
+  test("repassa só o corpo e o IP ao listener, com o token no caminho", async () => {
+    const response = await gate(
+      request(`/webhooks/whatsapp/${token}`, {
+        method: "POST",
+        body: '{"event":"messages.upsert"}',
+        headers: { authorization: "Bearer x", cookie: "y=1", "x-forwarded-for": "203.0.113.5" },
+      }),
+    );
+    expect(response.status).toBe(202);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit & { unix?: string }];
+    expect(url).toBe(`http://localhost/webhooks/whatsapp/${token}`);
+    expect(init.unix).toBe("/run/webhooks/listener.sock");
+    const headers = new Headers(init.headers);
+    expect([...headers.keys()].sort()).toEqual(["content-type", "x-gate-ip"]);
+    expect(headers.get("x-gate-ip")).toBe("203.0.113.5");
+  });
+
+  test("token malformado recebe o mesmo 404 de um desconhecido, sem chegar ao listener", async () => {
+    for (const path of ["/webhooks/whatsapp/curto", `/webhooks/whatsapp/${token}x`]) {
+      const response = await gate(request(path, { method: "POST", body: "{}" }));
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe("");
+    }
+    expect((await gate(request(`/webhooks/whatsapp/${token}`))).status).toBe(405);
+    expect((await gate(request("/webhooks/whatsapp", { method: "POST", body: "{}" }))).status).toBe(404);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test("corpo acima de 256 KB: 413", async () => {
+    const body = "x".repeat(WHATSAPP_MAX_BODY_BYTES + 1);
+    expect((await gate(request(`/webhooks/whatsapp/${token}`, { method: "POST", body }))).status).toBe(413);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
