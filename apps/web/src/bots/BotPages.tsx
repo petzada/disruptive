@@ -114,7 +114,8 @@ export function BotDmPage(): JSX.Element {
   const roster = useBotRoster();
   const botId = createMemo(() => decodeURIComponent(params.botId ?? ""));
   const bot = createMemo(() => roster?.byId(botId()));
-  const [query] = useSearchParams<{ project?: string }>();
+  // `?draft=` (⌘K "Pedir a <bot> sobre…"): only fills the composer, never sends.
+  const [query] = useSearchParams<{ project?: string; draft?: string }>();
   const [retrying, setRetrying] = createSignal(false);
   const botProjects = useBotProjects();
   // Each (bot, project) pair has its own DM: the header says which project this one belongs to.
@@ -190,7 +191,7 @@ export function BotDmPage(): JSX.Element {
 
             <ReviewActionContext value={(card) => <OpenReview card={card} navigate={navigate} />}>
               <OpenDecisionsContext value={() => navigate("/decisions")}>
-                <DmPage bot={current()} projectId={query.project} />
+                <DmPage bot={current()} projectId={query.project} draft={query.draft} />
               </OpenDecisionsContext>
             </ReviewActionContext>
           </div>

@@ -60,6 +60,7 @@ import { type DecisionApi, decisionApi } from "./decisions.ts";
 import { toBotsError } from "./errors.ts";
 import { type ProjectApi, projectApi } from "./projects.ts";
 import { routineApi } from "./routines.ts";
+import { type BotSearch, searchApi } from "./search.ts";
 
 export type {
   Bot,
@@ -97,6 +98,8 @@ export interface BotsApi {
   readonly botProjects?: ProjectApi;
   /** Task board of a bot project and the GitHub issue picker (spec M3-06). */
   readonly board?: BoardApi;
+  /** Global text search of the ⌘K palette (spec M3-08). */
+  readonly search?: BotSearch;
   readonly projects: () => Promise<BotProject[]>;
   readonly suggestions: (id: string) => Promise<AdeSuggestion[]>;
   readonly markOpened: (id: string) => Promise<void>;
@@ -223,6 +226,7 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
     decisions: decisionApi(call),
     botProjects: projectApi(call, generateIdempotencyKey),
     board: boardApi(call, generateIdempotencyKey),
+    search: searchApi(call),
     projects: async () => {
       const projects: BotProject[] = [];
       let after: string | null = null;

@@ -22,7 +22,13 @@ import { BotApprovalCardView } from "./BotApprovalCard.tsx";
 import { RoutineProposalCard } from "./RoutineProposalCard.tsx";
 import { KeyCard } from "./Vault.tsx";
 
-export function DmPage(props: { bot: Bot; pwa?: boolean; projectId?: string | undefined }): JSX.Element {
+export function DmPage(props: {
+  bot: Bot;
+  pwa?: boolean;
+  projectId?: string | undefined;
+  /** Text for the composer (⌘K "Pedir a <bot> sobre…"). Fills an empty draft once; never sends by itself. */
+  draft?: string | undefined;
+}): JSX.Element {
   const inbox = useContext(InboxContext);
   const [chat, setChat] = createSignal<Conversation>();
   createEffect(
@@ -30,6 +36,13 @@ export function DmPage(props: { bot: Bot; pwa?: boolean; projectId?: string | un
     ({ id, projectId }) => {
       setChat(inbox?.open(id, projectId));
       return () => inbox?.close();
+    },
+  );
+  createEffect(
+    () => ({ current: chat(), draft: props.draft }),
+    ({ current, draft }) => {
+      if (current === undefined || draft === undefined || draft.trim() === "") return;
+      if (current.state.draft === "") current.edit(draft.slice(0, MESSAGE_TEXT_MAX_LENGTH));
     },
   );
   return (

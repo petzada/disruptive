@@ -25,7 +25,7 @@ const RELATIVE_TS = /(["'])(\.\/[^"']+\.ts)\1/g;
 /** Query that gives browser-only modules a second instance isolated from Bun's server-build cache. */
 const DOM_QUERY = "?dom";
 const WEB_REACTIVE =
-  /[\\/]apps[\\/]web[\\/]src[\\/](lib[\\/](ade[\\/]context|prefs[\\/]context|updater[\\/]index|onboarding[\\/]store|projects[\\/](actions|store)|bots[\\/](store|roster|index|conversation|approvals|projects|decisions|board)|thread[\\/]pending)|settings[\\/][^\\/]+)\.ts(\?dom)?$/;
+  /[\\/]apps[\\/]web[\\/]src[\\/](lib[\\/](ade[\\/]context|prefs[\\/]context|updater[\\/]index|onboarding[\\/]store|projects[\\/](actions|store)|bots[\\/](store|roster|index|conversation|approvals|projects|decisions|board|search)|thread[\\/]pending)|settings[\\/][^\\/]+|shell[\\/]palette[\\/][^\\/]+)\.ts(\?dom)?$/;
 
 function rewrite(code: string, targets: Record<string, string>): string {
   return code.replace(SPECIFIER, (match, lead: string, quote: string, name: string) => {

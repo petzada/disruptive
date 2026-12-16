@@ -1,8 +1,9 @@
 /**
  * Center pages the sidebar opens: `/new/:projectId` ("Nova thread", `Ctrl+N`: the first message
  * creates the thread with `thread.create` and opens it; with `?issue=<n>` the composer starts with
- * the message of that issue and the thread is made from it, spec m1/07 §Issue vira thread) and `/thread/:threadId` (the conversation,
- * spec m1/03).
+ * the message of that issue and the thread is made from it, spec m1/07 §Issue vira thread; with `?prompt=<text>`
+ * the composer starts with that text, never sent by itself, from "Nova sessão sobre…" of the ⌘K palette, spec M3-08)
+ * and `/thread/:threadId` (the conversation, spec m1/03).
  */
 import type { Part } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
@@ -25,6 +26,8 @@ import { Composer } from "../thread/Composer.tsx";
 import { ThreadView } from "../thread/ThreadView.tsx";
 
 const FOLDER_OPTION = "folder";
+/** Longest `?prompt=` taken into the composer (the palette caps its box well below this). */
+const PROMPT_PARAM_MAX = 4000;
 
 export function NewThreadPage(): JSX.Element {
   const i18n = useI18n();
@@ -59,6 +62,11 @@ export function NewThreadPage(): JSX.Element {
   };
   const location = useLocation();
   const issueNumber = createMemo(() => issueParam(new URLSearchParams(location.search).get("issue") ?? undefined));
+  /** `?prompt=` (⌘K "Nova sessão sobre…"): only seeds the composer. */
+  const prompt = createMemo(() => {
+    const value = new URLSearchParams(location.search).get("prompt");
+    return value === null || value.trim() === "" ? undefined : value.slice(0, PROMPT_PARAM_MAX);
+  });
   const draft = createIssueDraft({
     projectId: () => project()?.id,
     number: issueNumber,
@@ -140,7 +148,7 @@ export function NewThreadPage(): JSX.Element {
             disabled={noServer() || project() === undefined}
             autofocus
             onSend={create}
-            initialText={linked()?.message}
+            initialText={linked()?.message ?? prompt()}
             header={
               <>
                 <Show when={draft.status === "loading"}>

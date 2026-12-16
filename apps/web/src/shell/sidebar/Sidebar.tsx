@@ -1,6 +1,6 @@
 /**
- * Sidebar of screen 01 (spec m1/01 §Sidebar): "Nova thread" (`Ctrl+N`), "Buscar" (`Ctrl+K`, only
- * threads and projects in M1), the project sections and Ajustes at the bottom.
+ * Sidebar of screen 01 (spec m1/01 §Sidebar): "Nova thread" (`Ctrl+N`), "Buscar" (opens the `Ctrl+K` palette,
+ * spec M3-08), the project sections and Ajustes at the bottom.
  */
 import type { Project } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
@@ -12,21 +12,15 @@ import { IssuePicker } from "../../issues/IssuePicker.tsx";
 import { newThreadPath } from "../../issues/route.ts";
 import { useAde } from "../../lib/ade/context.ts";
 import { useDecisions } from "../../lib/bots/decisions.ts";
-import { usePrefs } from "../../lib/prefs/context.ts";
 import { useProjectActions } from "../../lib/projects/actions.ts";
 import { addProjectApi } from "../../lib/projects/add.ts";
 import { hasNativeFolderPicker, pickFolder } from "../../lib/projects/native.ts";
-import {
-  normalizeQuery,
-  runningCount,
-  searchProjects,
-  threadsView,
-  VISIBLE_THREADS,
-} from "../../lib/projects/state.ts";
+import { runningCount, threadsView, VISIBLE_THREADS } from "../../lib/projects/state.ts";
 import { useProjects } from "../../lib/projects/store.ts";
 import { useAdePending } from "../../lib/thread/pending.ts";
 import { SetupStrip } from "../../onboarding/SetupStrip.tsx";
 import { settingsPath } from "../../settings/sections.ts";
+import { usePalette } from "../palette/CommandPalette.tsx";
 import { PANEL_IDS } from "../TitleBar.tsx";
 import { AddProjectDialogs, AddProjectNotice, createAddProject, DropOverlay } from "./add/AddProjectDialogs.tsx";
 import { BotsSection, botIdFromPath, botProjectDmPath, botProjectIdFromPath } from "./BotsSection.tsx";
@@ -47,7 +41,6 @@ export function Sidebar(): JSX.Element {
   const i18n = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
-  const prefs = usePrefs();
   const projects = useProjects();
   const actions = useProjectActions();
   const decisions = useDecisions();
@@ -61,33 +54,15 @@ export function Sidebar(): JSX.Element {
     return value === null || value === "" ? undefined : value;
   };
 
-  const [query, setQuery] = createSignal<string | undefined>(undefined);
   const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>(undefined);
   const [removing, setRemoving] = createSignal<Project | undefined>(undefined);
   const [removeBusy, setRemoveBusy] = createSignal(false);
-  let searchInput: HTMLInputElement | undefined;
-  let searchButton: HTMLButtonElement | undefined;
-  let tree: HTMLElement | undefined;
 
   const selectedThreadId = createMemo(() => threadIdFromPath(location.pathname));
-  const searching = createMemo(() => normalizeQuery(query() ?? "") !== "");
+  const palette = usePalette();
 
   const nodes = createMemo((): ProjectNode[] => {
     const ordered = projects.ordered();
-    if (searching()) {
-      return searchProjects(ordered, projects.state.threads, query() ?? "").map((result) => {
-        const all = projects.threadsOf(result.project.id);
-        return {
-          project: result.project,
-          threads: result.threads,
-          hidden: 0,
-          showingAll: false,
-          running: runningCount(all),
-          expanded: true,
-          hasThreads: all.length > 0,
-        };
-      });
-    }
     return ordered.map((project) => {
       const all = projects.threadsOf(project.id);
       const showAll = projects.showsAll(project.id);
@@ -152,28 +127,11 @@ export function Sidebar(): JSX.Element {
     );
   };
 
-  const openSearch = () => {
-    prefs.setPanel("sidebar", true);
-    if (query() === undefined) setQuery("");
-    queueMicrotask(() => {
-      searchInput?.focus();
-      searchInput?.select();
-    });
-  };
-
-  const closeSearch = () => {
-    setQuery(undefined);
-    queueMicrotask(() => searchButton?.focus());
-  };
-
   const onWindowKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented) return;
     if (isShortcut(event, "n")) {
       event.preventDefault();
       newThread();
-    } else if (isShortcut(event, "k")) {
-      event.preventDefault();
-      openSearch();
     }
   };
   window.addEventListener("keydown", onWindowKeyDown);
@@ -276,42 +234,13 @@ export function Sidebar(): JSX.Element {
             <Icon name="list-check" />
             {i18n.t("board.nav")}
           </button>
-          <Show
-            when={query() !== undefined}
-            fallback={
-              <button type="button" class="nav-item" ref={(element) => (searchButton = element)} onClick={openSearch}>
-                <Icon name="search" />
-                {i18n.t("sidebar.search")}
-                <span class="count">
-                  <Kbd>Ctrl K</Kbd>
-                </span>
-              </button>
-            }
-          >
-            <div class="sb-search">
-              <Icon name="search" />
-              <input
-                ref={(element) => (searchInput = element)}
-                type="search"
-                class="sb-search-input"
-                value={query() ?? ""}
-                placeholder={i18n.t("sidebar.searchLabel")}
-                aria-label={i18n.t("sidebar.searchLabel")}
-                aria-controls={PROJECTS_TITLE_ID}
-                onInput={(event) => setQuery(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    event.preventDefault();
-                    closeSearch();
-                  } else if (event.key === "ArrowDown") {
-                    event.preventDefault();
-                    tree?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
-                  }
-                }}
-              />
-              <IconButton size="sm" icon="x" label={i18n.t("sidebar.clearSearch")} onClick={closeSearch} />
-            </div>
-          </Show>
+          <button type="button" class="nav-item" onClick={() => palette?.open()}>
+            <Icon name="search" />
+            {i18n.t("sidebar.search")}
+            <span class="count">
+              <Kbd>Ctrl K</Kbd>
+            </span>
+          </button>
         </div>
 
         <section class="sb-section" aria-labelledby={PROJECTS_TITLE_ID}>
@@ -385,21 +314,12 @@ export function Sidebar(): JSX.Element {
             <Match when={projects.ordered().length === 0}>
               <p class="sb-empty">{i18n.t("shell.noProjects")}</p>
             </Match>
-            <Match when={searching() && nodes().length === 0}>
-              <div class="sb-empty" role="status">
-                <p>{i18n.t("sidebar.noResults", { query: (query() ?? "").trim() })}</p>
-                <Button size="sm" variant="ghost" onClick={closeSearch}>
-                  {i18n.t("sidebar.clearSearch")}
-                </Button>
-              </div>
-            </Match>
             <Match when={true}>
               <ProjectTree
                 nodes={nodes()}
                 selectedThreadId={selectedThreadId()}
                 labelledBy={PROJECTS_TITLE_ID}
                 t={i18n.t}
-                ref={(element) => (tree = element)}
                 handlers={{
                   openThread: (threadId) => navigate(`/thread/${encodeURIComponent(threadId)}`),
                   setCollapsed: (projectId, collapsed) => void projects.update(projectId, { collapsed }),

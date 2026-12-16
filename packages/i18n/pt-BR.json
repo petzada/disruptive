@@ -573,9 +573,6 @@
   "sidebar": {
     "newThread": "Nova thread",
     "search": "Buscar",
-    "searchLabel": "Buscar threads e projetos",
-    "clearSearch": "Limpar busca",
-    "noResults": "Nada encontrado para “{query}”.",
     "projects": "Projetos",
     "addProject": "Adicionar projeto",
     "add": {
@@ -2705,6 +2702,82 @@
     "dm": {
       "open": "Abrir em Decisões",
       "waiting": "Esperando sua decisão em Decisões"
+    }
+  },
+  "palette": {
+    "title": "Procurar ou pedir",
+    "placeholder": "Buscar sessões, bots, projetos, rotinas, tarefas, mensagens e ações",
+    "filtersLabel": "Filtrar resultados",
+    "results": "Resultados e ações",
+    "filter": {
+      "all": "Tudo",
+      "sessions": "Sessões",
+      "bots": "Bots",
+      "projects": "Projetos",
+      "routines": "Rotinas",
+      "tasks": "Tarefas",
+      "messages": "Mensagens",
+      "files": "Arquivos"
+    },
+    "group": {
+      "recent": "Recentes",
+      "sessions": "Sessões",
+      "projects": "Projetos",
+      "bots": "Bots",
+      "routines": "Rotinas",
+      "tasks": "Tarefas",
+      "messages": "Mensagens",
+      "files": "Arquivos",
+      "actions": "Ações"
+    },
+    "searching": "Procurando…",
+    "empty": {
+      "title": "Nada com “{query}”",
+      "text": "Procurei em sessões, projetos, bots, rotinas, tarefas, mensagens e arquivos.",
+      "actions": "Nenhuma ação com “{query}”."
+    },
+    "status": {
+      "one": "{count} resultado",
+      "other": "{count} resultados"
+    },
+    "foot": {
+      "move": "anda",
+      "open": "abre",
+      "filter": "filtra",
+      "actionsOnly": "só ações",
+      "do": "faz",
+      "actionsMode": "só ações, porque a busca começa com",
+      "scope": "em todos os projetos"
+    },
+    "vpsOffline": "VPS fora · mostrando resultados locais",
+    "vpsUnpaired": "Sem VPS pareada · mostrando resultados locais",
+    "adeFailed": "A busca local não respondeu",
+    "action": {
+      "newSession": "Nova sessão",
+      "newBot": "Criar bot",
+      "newBotProject": "Novo projeto de bots",
+      "decisions": "Abrir Decisões",
+      "routines": "Abrir Rotinas",
+      "board": "Abrir Tarefas",
+      "vault": "Abrir Cofre de chaves",
+      "usage": "Abrir Uso e custo",
+      "audit": "Abrir Auditoria",
+      "settings": "Ajustes",
+      "themeDark": "Usar tema escuro",
+      "themeLight": "Usar tema claro"
+    },
+    "free": {
+      "newSession": "Nova sessão sobre “{text}”",
+      "inProject": "em {project}",
+      "askBot": "Pedir a {bot} sobre “{text}”",
+      "askBotHint": "abre a conversa com o texto, sem enviar"
+    },
+    "end": {
+      "adeProject": "projeto",
+      "bot": "bot",
+      "botProject": "projeto de bots",
+      "routine": "rotina",
+      "task": "tarefa"
     }
   }
 }
