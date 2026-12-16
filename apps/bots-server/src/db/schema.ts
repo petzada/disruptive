@@ -943,6 +943,110 @@ export const projectMemory = pgTable(
   ],
 );
 
+// 0025 (#304): skills dos bots, versões imutáveis e ligação global ao bot.
+export const skill = pgTable(
+  "skill",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    sourceKind: text("source_kind", { enum: ["editor", "zip", "github"] }).notNull(),
+    sourceRef: text("source_ref"),
+    currentVersionId: uuid("current_version_id"),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("skill_workspace_id_id_key").on(t.workspaceId, t.id),
+    uniqueIndex("skill_workspace_name_active_idx").on(t.workspaceId, t.name).where(sql`archived_at IS NULL`),
+  ],
+);
+
+export const skillVersion = pgTable(
+  "skill_version",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    skillId: uuid("skill_id").notNull(),
+    number: integer("number").notNull(),
+    state: text("state", { enum: ["staged", "published", "discarded"] })
+      .notNull()
+      .default("staged"),
+    frontmatter: jsonb("frontmatter").$type<Record<string, unknown>>().notNull(),
+    body: text("body").notNull(),
+    sha256: bytea("sha256").notNull(),
+    fileCount: integer("file_count").notNull(),
+    totalBytes: integer("total_bytes").notNull(),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("skill_version_workspace_id_id_key").on(t.workspaceId, t.id),
+    unique("skill_version_workspace_skill_id_key").on(t.workspaceId, t.skillId, t.id),
+    unique("skill_version_workspace_skill_number_key").on(t.workspaceId, t.skillId, t.number),
+    foreignKey({
+      name: "skill_version_skill_fkey",
+      columns: [t.workspaceId, t.skillId],
+      foreignColumns: [skill.workspaceId, skill.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const skillFile = pgTable(
+  "skill_file",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    versionId: uuid("version_id").notNull(),
+    path: text("path").notNull(),
+    mime: text("mime").notNull(),
+    content: bytea("content").notNull(),
+    sha256: bytea("sha256").notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "skill_file_pkey", columns: [t.workspaceId, t.versionId, t.path] }),
+    foreignKey({
+      name: "skill_file_version_fkey",
+      columns: [t.workspaceId, t.versionId],
+      foreignColumns: [skillVersion.workspaceId, skillVersion.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const botSkill = pgTable(
+  "bot_skill",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    skillId: uuid("skill_id").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    pinnedVersionId: uuid("pinned_version_id"),
+    version: integer("version").notNull().default(1),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "bot_skill_pkey", columns: [t.workspaceId, t.botId, t.skillId] }),
+    foreignKey({
+      name: "bot_skill_bot_fkey",
+      columns: [t.workspaceId, t.botId],
+      foreignColumns: [bot.workspaceId, bot.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "bot_skill_skill_fkey",
+      columns: [t.workspaceId, t.skillId],
+      foreignColumns: [skill.workspaceId, skill.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "bot_skill_pinned_version_fkey",
+      columns: [t.workspaceId, t.skillId, t.pinnedVersionId],
+      foreignColumns: [skillVersion.workspaceId, skillVersion.skillId, skillVersion.id],
+    }),
+    index("bot_skill_skill_idx").on(t.workspaceId, t.skillId),
+  ],
+);
+
 export const tables = {
   pushSubscription,
   pushDelivery,
@@ -976,4 +1080,8 @@ export const tables = {
   conversation,
   message,
   idempotencyKey,
+  skill,
+  skillVersion,
+  skillFile,
+  botSkill,
 };
