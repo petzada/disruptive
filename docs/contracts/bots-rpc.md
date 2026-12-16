@@ -111,7 +111,7 @@ O cofre fica em Ajustes › Chaves (tela 06). A PWA da M2-10 mostra o aviso do p
 
 ## Quadro de tarefas · M3 (M3-06)
 
-- `GET /projects/:projectId/board` retorna `{columns, tasks}` (cria as 4 colunas padrão `todo`, `in_progress`, `in_review`, `done` sob demanda). `POST /projects/:projectId/board/columns`, `PATCH /projects/:projectId/board/columns/:columnId`, `DELETE /projects/:projectId/board/columns/:columnId` (409 se houver tarefas).
+- `GET /projects/:projectId/board?limit=&after=` retorna `{columns, tasks, nextCursor}` (cria as 4 colunas padrão `todo`, `in_progress`, `in_review`, `done` sob demanda). `columns` vem sempre completo; `tasks` é paginado em ordem estável `(columnId, position, id)`, com `limit` de 1 a 100 (padrão 50) e `after` igual ao `nextCursor` da página anterior (base64url opaco, válido só para o mesmo projeto; cursor inválido ou de outro projeto retorna 400). `nextCursor` é `null` na última página; a UI deve seguir o cursor até `null` para montar o quadro inteiro. `POST /projects/:projectId/board/columns`, `PATCH /projects/:projectId/board/columns/:columnId`, `DELETE /projects/:projectId/board/columns/:columnId` (409 se houver tarefas).
 - `POST /projects/:projectId/tasks` (`{title?, description?, columnId?, assignedBotId?, githubIssue?:{repo, number}, startBot?}`), `PATCH /projects/:projectId/tasks/:taskId` (com `version`, 409 em conflito), `DELETE /projects/:projectId/tasks/:taskId`.
 - `GET /projects/:projectId/github-issues?repo=&query=&page=` lista issues abertas de um repositório de `project_repo` via `resolveForProxy(..., "github_master")`.
 - Ferramentas `issues.list` e `issues.update` no gateway operam estritamente dentro do `projectId` do turno ativo.
