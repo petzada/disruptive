@@ -177,6 +177,30 @@ describe("quadros do runner", () => {
     expect(results[0]?.payload).toEqual({ callId: "call-1", outcome: "denied" });
   });
 
+  test("decideTool assíncrono: undefined retém a chamada até toolResult; rejeição falha fechada com denied", async () => {
+    const sent: ServerSessionFrame[] = [];
+    const channel = new MachineChannel({
+      decideTool: async (call) => {
+        if (call.callId === "call-pending") return undefined;
+        if (call.callId === "call-boom") throw new Error("db_down");
+        return { outcome: "allowed", result: { ok: true } };
+      },
+    });
+    channel.attach(BOT, INSTANCE, 0, (f) => void sent.push(f));
+    channel.startRun(BOT, start());
+    channel.runnerFrame(INSTANCE, runner("tool.request", { callId: "call-pending", name: "billing.charge", args: {} }));
+    channel.runnerFrame(INSTANCE, runner("tool.request", { callId: "call-boom", name: "memory.search", args: {} }));
+    await Bun.sleep(10);
+    expect(sent.filter((f) => f.type === "tool.result").map((f) => f.payload)).toEqual([
+      { callId: "call-boom", outcome: "denied" },
+    ]);
+    expect(channel.toolResult(BOT, RUN, SESSION, "call-pending", "denied")).toEqual({ ok: true, duplicate: false });
+    expect(sent.filter((f) => f.type === "tool.result").map((f) => f.payload)).toEqual([
+      { callId: "call-boom", outcome: "denied" },
+      { callId: "call-pending", outcome: "denied" },
+    ]);
+  });
+
   test("quadro de run que o servidor não iniciou nunca é repassado", () => {
     const { channel, events, send } = setup();
     channel.attach(BOT, INSTANCE, 0, send);

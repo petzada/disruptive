@@ -1,0 +1,174 @@
+/**
+ * Política de execução de ferramentas do gateway (spec M2-07; issue #174).
+ *
+ * Portado e adaptado de `agentes.chat` (`packages/engine/src/tools/run-policy.ts`), aplicando as regras
+ * invariantes do disruptive:
+ * - Negativa explícita sempre prevalece sobre qualquer regra permissiva.
+ * - Merge e deploy ficam sempre desligados.
+ * - Internet fica negada (internet emprestada por tarefa chega apenas no M4).
+ * - Conteúdo externo (web, e-mail, WhatsApp) ou marcado como não confiável (`untrusted`) nunca eleva permissão
+ *   nem autoriza escritas/envios automáticos.
+ * - Gastos, envios externos fora do escopo permitido e ações sensíveis exigem decisão do dono (ficam retidos
+ *   sem executar até que a aprovação seja decidida).
+ */
+import { effectiveToolClass, type ToolCatalogEntry, type ToolClass } from "./catalog.ts";
+import { accessWithNeeds, isAllowedAccess } from "./scopes.ts";
+
+export type CallOriginKind = "owner" | "routine" | "web" | "email" | "whatsapp";
+
+/** Origem da chamada no contexto do servidor (nunca derivada dos argumentos do runner). */
+export interface CallOrigin {
+  readonly kind: CallOriginKind;
+  /** Verdadeiro para qualquer conteúdo externo/não confiável. */
+  readonly untrusted: boolean;
+}
+
+export const OWNER_ORIGIN: CallOrigin = { kind: "owner", untrusted: false };
+
+const EXTERNAL_ORIGINS: ReadonlySet<CallOriginKind> = new Set(["web", "email", "whatsapp"]);
+
+/** Verdadeiro quando a chamada vem de conteúdo externo (web, e-mail, WhatsApp) ou marcada como não confiável. */
+export function isExternalOrigin(origin: CallOrigin): boolean {
+  return origin.untrusted || EXTERNAL_ORIGINS.has(origin.kind);
+}
+
+/** Normaliza uma origem textual vinda do banco (`message.source`) para `CallOrigin`. */
+export function originFromMessage(source: string | null, untrusted: boolean): CallOrigin {
+  const normalized = source?.trim().toLowerCase() ?? "";
+  if (normalized === "web" || normalized === "email" || normalized === "whatsapp") {
+    return { kind: normalized, untrusted: true };
+  }
+  if (normalized === "routine") {
+    return { kind: "routine", untrusted };
+  }
+  if (normalized.length > 0) {
+    // Qualquer outra fonte externa desconhecida é tratada como não confiável.
+    return { kind: "web", untrusted: true };
+  }
+  return { kind: "owner", untrusted };
+}
+
+/** Combina a origem derivada do banco com a origem informada no contexto, sempre de forma conservadora. */
+export function mergeOrigins(fromDb: CallOrigin, fromContext?: CallOrigin): CallOrigin {
+  if (!fromContext) return fromDb;
+  if (isExternalOrigin(fromDb)) return fromDb;
+  if (isExternalOrigin(fromContext)) return { kind: fromContext.kind, untrusted: true };
+  if (fromDb.kind === "routine" || fromContext.kind === "routine") {
+    return { kind: "routine", untrusted: false };
+  }
+  return OWNER_ORIGIN;
+}
+
+/** Perfil de concessões de um bot para avaliação de política no servidor. */
+export interface BotToolPolicy {
+  /** Conjunto de escopos/regras (`memory:read`, `tool:foo`, `deny:bar`, `deny_scope:x`, `deny_class:y`, `*`). */
+  readonly grants: ReadonlySet<string>;
+  /**
+   * Destinos já permitidos para envios externos por nome de ferramenta (ex.: `email.send` -> Set(["time@empresa.com"])).
+   * Tudo fora deste conjunto exige decisão do dono.
+   */
+  readonly allowedExternalTargets?: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+export const EMPTY_BOT_POLICY: BotToolPolicy = { grants: new Set() };
+
+export type PolicyDenyReason =
+  | "explicit_deny"
+  | "merge_disabled"
+  | "deploy_disabled"
+  | "internet_disabled"
+  | "missing_scope"
+  | "external_untrusted";
+
+export type ApprovalRequiredReason = "spend_requires_decision" | "external_send_outside_scope" | "sensitive_action";
+
+export type PolicyVerdict =
+  | { readonly action: "allow"; readonly toolClass: ToolClass }
+  | { readonly action: "require_decision"; readonly toolClass: ToolClass; readonly reason: ApprovalRequiredReason }
+  | { readonly action: "deny"; readonly toolClass: ToolClass; readonly reason: PolicyDenyReason };
+
+function isExternalTargetAllowed(
+  policy: BotToolPolicy,
+  tool: ToolCatalogEntry,
+  args: Readonly<Record<string, unknown>>,
+): boolean {
+  const allowed = policy.allowedExternalTargets?.get(tool.name);
+  if (!allowed || allowed.size === 0) return false;
+  const target = tool.extractTarget?.(args);
+  if (!target) return false;
+  return allowed.has(target);
+}
+
+/**
+ * Avalia a política para uma chamada já validada no catálogo e no escopo de sessão/projeto.
+ *
+ * Ordem de precedência:
+ * 1. Negativa explícita (ferramenta, escopo ou classe) -> `deny` (`explicit_deny`).
+ * 2. Classes permanentemente desligadas/negadas (`merge`, `deploy`, `internet`) -> `deny`.
+ * 3. Conferência de escopo concedido ao bot -> `deny` (`missing_scope`) se não concedido.
+ * 4. Conteúdo externo/não confiável (`web`, `email`, `whatsapp` ou `untrusted`) -> nunca eleva permissão:
+ *    - bloqueia `scoped_write` e `permission.request` (`external_untrusted`);
+ *    - impede envio externo automático mesmo para destinos na lista permitida (exige decisão do dono).
+ * 5. Classes que exigem decisão (`spend`, `sensitive`, `external_send` fora do escopo permitido) -> `require_decision`.
+ * 6. Leitura, escrita no escopo (origem confiável) e envio externo dentro do escopo permitido (origem confiável) -> `allow`.
+ */
+export function evaluateToolPolicy(input: {
+  readonly tool: ToolCatalogEntry;
+  readonly args: Readonly<Record<string, unknown>>;
+  readonly policy: BotToolPolicy;
+  readonly origin: CallOrigin;
+}): PolicyVerdict {
+  const toolClass = effectiveToolClass(input.tool);
+  const access = accessWithNeeds(input.policy.grants, { ...input.tool, toolClass });
+
+  // 1. Negativa explícita prevalece sobre qualquer outra regra.
+  if (access.state === "denied") {
+    return { action: "deny", toolClass, reason: "explicit_deny" };
+  }
+
+  // 2. Merge e deploy desligados; internet negada até o M4.
+  if (toolClass === "merge") return { action: "deny", toolClass, reason: "merge_disabled" };
+  if (toolClass === "deploy") return { action: "deny", toolClass, reason: "deploy_disabled" };
+  if (toolClass === "internet") return { action: "deny", toolClass, reason: "internet_disabled" };
+
+  // 3. Sem concessão de escopo -> negado por padrão (e entrada externa nunca eleva).
+  if (!isAllowedAccess(access.state)) {
+    return { action: "deny", toolClass, reason: "missing_scope" };
+  }
+
+  const external = isExternalOrigin(input.origin);
+
+  // 4. Conteúdo externo nunca eleva permissão nem dispara escritas/pedidos de permissão por conta própria.
+  if (external) {
+    if (toolClass === "scoped_write" || input.tool.name === "permission.request") {
+      return { action: "deny", toolClass, reason: "external_untrusted" };
+    }
+    if (toolClass === "spend") {
+      return { action: "require_decision", toolClass, reason: "spend_requires_decision" };
+    }
+    if (toolClass === "external_send") {
+      return { action: "require_decision", toolClass, reason: "external_send_outside_scope" };
+    }
+    if (toolClass === "sensitive") {
+      return { action: "require_decision", toolClass, reason: "sensitive_action" };
+    }
+    return { action: "allow", toolClass };
+  }
+
+  // 5. Classes que exigem decisão do dono (nada executa enquanto faltar decisão).
+  if (toolClass === "spend") {
+    return { action: "require_decision", toolClass, reason: "spend_requires_decision" };
+  }
+  if (toolClass === "sensitive") {
+    return { action: "require_decision", toolClass, reason: "sensitive_action" };
+  }
+  if (toolClass === "external_send") {
+    if (!isExternalTargetAllowed(input.policy, input.tool, input.args)) {
+      return { action: "require_decision", toolClass, reason: "external_send_outside_scope" };
+    }
+    return { action: "allow", toolClass };
+  }
+
+  // 6. Leitura ou escrita no escopo, com concessão válida e origem confiável.
+  return { action: "allow", toolClass };
+}

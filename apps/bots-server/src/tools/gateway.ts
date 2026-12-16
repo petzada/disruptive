@@ -1,0 +1,581 @@
+/**
+ * Gateway central de autorização de ferramentas no servidor (spec M2-07; issue #174).
+ *
+ * Portado e reduzido de `agentes.chat` (`packages/engine/src/tools/gateway.ts`), sem ganchos do Composio,
+ * telemetria nem marcas.
+ *
+ * Garantias:
+ * - Toda chamada `tool.request` vinda de qualquer cérebro (CLI, API ou ACP) passa por aqui.
+ * - O `botId` vem exclusivamente da conexão autenticada no canal de máquina (nunca dos argumentos).
+ * - Ferramentas desconhecidas, comandos de host, argumentos inválidos, escopo divergente (`bot_turn`,
+ *   `bot_session`, `bot_project`), negativas explícitas, merge, deploy e internet são negados no servidor.
+ * - Gastos, envios externos fora do escopo permitido e ações sensíveis ficam retidos sem executar
+ *   (`status: "pending"` -> `ToolDecider` retorna `undefined`, deixando o `callId` pendente no `MachineChannel`).
+ *   A persistência de aprovações (#175, migração 0007) se acopla pelo gancho `approvalHook.onPending(tx, pending)`.
+ * - Toda decisão é gravada na cadeia de auditoria (`appendAudit(tx, ...)`) sem argumentos nem conteúdo.
+ *   Se a auditoria falhar, a chamada falha fechada (`denied`, `audit_failed`) e nada executa.
+ */
+import { createHash } from "node:crypto";
+import { type AuditAppendInput, type AuditRecord, appendAudit, auditCanonicalJson } from "../audit/chain.ts";
+import type { SqlClient, SqlExecutor } from "../db/client.ts";
+import type { ToolDecider, ToolDeciderResult } from "../machine/channel.ts";
+import type { MachineLogger } from "../machine/supervisor.ts";
+import {
+  DEFAULT_MAX_ARGS_CHARS,
+  DEFAULT_TOOL_CATALOG,
+  effectiveToolClass,
+  isHostCommand,
+  isPlainJsonObject,
+  isValidToolName,
+  type ToolCatalog,
+  type ToolCatalogEntry,
+  type ToolClass,
+} from "./catalog.ts";
+import {
+  type ApprovalRequiredReason,
+  type BotToolPolicy,
+  type CallOrigin,
+  EMPTY_BOT_POLICY,
+  evaluateToolPolicy,
+  mergeOrigins,
+  originFromMessage,
+  type PolicyDenyReason,
+} from "./policy.ts";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type ScopeDenyReason =
+  | "invalid_scope"
+  | "unknown_run"
+  | "run_bot_mismatch"
+  | "turn_inactive"
+  | "session_mismatch"
+  | "bot_not_in_project";
+
+export type GatewayDenyReason =
+  | "invalid_name"
+  | "host_command"
+  | "unknown_tool"
+  | "invalid_args"
+  | "args_too_large"
+  | "audit_failed"
+  | ScopeDenyReason
+  | PolicyDenyReason;
+
+export interface ToolGatewayRequest {
+  /** Inferido exclusivamente da conexão autenticada no canal de máquina, nunca dos argumentos. */
+  readonly botId: string;
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly callId: string;
+  readonly name: string;
+  readonly args: unknown;
+  /**
+   * Origem adicional no contexto da chamada (ex.: entrada externa de web, e-mail ou WhatsApp).
+   * Combinada de forma conservadora com a origem da mensagem do turno no banco; nunca lida de `args`.
+   */
+  readonly origin?: CallOrigin;
+}
+
+export interface VerifiedRunScope {
+  readonly workspaceId: string;
+  readonly botId: string;
+  readonly projectId: string;
+  readonly conversationId: string;
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly origin: CallOrigin;
+}
+
+/**
+ * Chamada retida aguardando decisão do dono.
+ * Ponto de extensão da issue #175 (migração 0007): carrega os identificadores de escopo e o resumo
+ * criptográfico (`argsHash`) dos parâmetros sem expor conteúdo sensível na auditoria.
+ */
+export interface PendingToolCall {
+  readonly id: string;
+  readonly workspaceId: string;
+  readonly botId: string;
+  readonly projectId: string;
+  readonly conversationId: string;
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly callId: string;
+  readonly tool: string;
+  readonly toolClass: ToolClass;
+  /** SHA-256 (hex minúsculo) da serialização canônica dos parâmetros. */
+  readonly argsHash: string;
+  readonly reason: ApprovalRequiredReason;
+  readonly origin: CallOrigin;
+  readonly createdAt: string;
+  readonly state: "pending";
+}
+
+/**
+ * Gancho para a persistência de aprovações (#175).
+ * Executado dentro da mesma transação em que a auditoria de retenção é gravada: se falhar, a transação
+ * inteira é revertida e o gateway nega a chamada.
+ */
+export interface ApprovalDecisionHook {
+  onPending(tx: SqlExecutor, pending: PendingToolCall): Promise<void>;
+}
+
+export type ToolPolicyResolver = (scope: VerifiedRunScope) => Promise<BotToolPolicy> | BotToolPolicy;
+
+export type ToolExecutor = (call: {
+  readonly scope: VerifiedRunScope;
+  readonly tool: ToolCatalogEntry;
+  readonly callId: string;
+  readonly args: Readonly<Record<string, unknown>>;
+}) => Promise<unknown> | unknown;
+
+export type GatewayDecision =
+  | {
+      readonly status: "allowed";
+      readonly outcome: "allowed";
+      readonly toolClass: ToolClass;
+      readonly result?: unknown;
+      readonly audit: AuditRecord;
+    }
+  | {
+      readonly status: "pending";
+      readonly toolClass: ToolClass;
+      readonly pending: PendingToolCall;
+      readonly audit: AuditRecord;
+    }
+  | {
+      readonly status: "denied";
+      readonly outcome: "denied";
+      readonly reason: GatewayDenyReason;
+      readonly toolClass?: ToolClass;
+      readonly audit?: AuditRecord;
+    }
+  | {
+      readonly status: "failed";
+      readonly outcome: "failed";
+      readonly toolClass: ToolClass;
+      readonly audit: AuditRecord;
+    };
+
+export interface ToolGatewayOptions {
+  readonly sql: SqlClient;
+  readonly catalog?: ToolCatalog;
+  /** Resolve as permissões efetivas do bot no escopo verificado. Padrão: nenhuma permissão concedida. */
+  readonly resolvePolicy?: ToolPolicyResolver;
+  /** Gancho de persistência de aprovações (#175). */
+  readonly approvalHook?: ApprovalDecisionHook;
+  /** Executor opcional chamado apenas depois que política, escopo e auditoria foram aprovados. */
+  readonly executeTool?: ToolExecutor;
+  /** Substituição da gravação de auditoria (para testes de falha de auditoria). */
+  readonly recordAudit?: (tx: SqlExecutor, input: AuditAppendInput) => Promise<AuditRecord>;
+  readonly log?: MachineLogger;
+  readonly now?: () => Date;
+  readonly newId?: () => string;
+}
+
+export interface ToolGateway {
+  /** Avalia uma chamada de ferramenta ponta a ponta (catálogo, escopo, política, auditoria e retenção). */
+  evaluate(request: ToolGatewayRequest): Promise<GatewayDecision>;
+  /**
+   * Adapta o gateway para `ToolDecider` do `MachineChannel`:
+   * - `allowed` / `denied` / `failed` -> retorna `{ outcome, result? }` (o canal envia `tool.result`);
+   * - `pending` -> retorna `undefined` (nada é respondido nem executado enquanto faltar decisão).
+   */
+  asToolDecider(): ToolDecider;
+  /** Consulta uma chamada retida aguardando decisão pelo par `(runId, callId)`. */
+  getPending(runId: string, callId: string): PendingToolCall | undefined;
+  /** Lista as chamadas atualmente retidas em memória aguardando decisão. */
+  listPending(): readonly PendingToolCall[];
+  /** Remove uma chamada retida (usado quando a decisão for resolvida ou o turno encerrado). */
+  clearPending(runId: string, callId: string): boolean;
+}
+
+interface RunScopeRow extends Record<string, unknown> {
+  workspace_id: string;
+  bot_id: string;
+  project_id: string;
+  conversation_id: string;
+  session_id: string;
+  state: string;
+  linked_to_project: boolean;
+  session_matches: boolean;
+  message_source: string | null;
+  message_untrusted: boolean | null;
+}
+
+type ScopeCheckResult =
+  | { readonly ok: true; readonly scope: VerifiedRunScope }
+  | { readonly ok: false; readonly reason: ScopeDenyReason; readonly workspaceId?: string };
+
+/** Resumo criptográfico determinístico dos argumentos para vincular aprovações (#175). */
+export function hashToolArgs(args: Readonly<Record<string, unknown>>): string {
+  return createHash("sha256").update(auditCanonicalJson(args), "utf8").digest("hex");
+}
+
+function pendingKey(runId: string, callId: string): string {
+  return `${runId.toLowerCase()}:${callId}`;
+}
+
+function safeAuditTarget(name: string): string {
+  return isValidToolName(name) ? `tool:${name}` : "tool:invalid";
+}
+
+function validateArgs(
+  entry: ToolCatalogEntry,
+  args: unknown,
+):
+  | { readonly ok: true; readonly args: Record<string, unknown> }
+  | { readonly ok: false; readonly reason: "invalid_args" | "args_too_large" } {
+  if (!isPlainJsonObject(args)) return { ok: false, reason: "invalid_args" };
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(args);
+  } catch {
+    return { ok: false, reason: "invalid_args" };
+  }
+  if (serialized.length > (entry.maxArgsChars ?? DEFAULT_MAX_ARGS_CHARS)) {
+    return { ok: false, reason: "args_too_large" };
+  }
+  if (entry.validateArgs) {
+    let valid = false;
+    try {
+      valid = entry.validateArgs(args);
+    } catch {
+      valid = false;
+    }
+    if (!valid) return { ok: false, reason: "invalid_args" };
+  }
+  return { ok: true, args };
+}
+
+async function lookupBotWorkspace(sql: SqlExecutor, botId: string): Promise<string | undefined> {
+  if (!UUID_RE.test(botId)) return undefined;
+  const [row] = await sql.query<{ workspace_id: string }>("SELECT workspace_id FROM bot WHERE id = $1", [botId]);
+  return row?.workspace_id;
+}
+
+async function verifyRunScope(sql: SqlExecutor, request: ToolGatewayRequest): Promise<ScopeCheckResult> {
+  if (!UUID_RE.test(request.botId)) {
+    return { ok: false, reason: "invalid_scope" };
+  }
+  if (!UUID_RE.test(request.runId) || !UUID_RE.test(request.sessionId)) {
+    const workspaceId = await lookupBotWorkspace(sql, request.botId);
+    return { ok: false, reason: "invalid_scope", ...(workspaceId !== undefined ? { workspaceId } : {}) };
+  }
+
+  const [row] = await sql.query<RunScopeRow>(
+    `SELECT t.workspace_id,
+            t.bot_id,
+            t.project_id,
+            t.conversation_id,
+            t.session_id,
+            t.state,
+            EXISTS (
+              SELECT 1
+                FROM bot_project bp
+               WHERE bp.workspace_id = t.workspace_id
+                 AND bp.bot_id = $2
+                 AND bp.project_id = t.project_id
+            ) AS linked_to_project,
+            EXISTS (
+              SELECT 1
+                FROM bot_session s
+               WHERE s.workspace_id = t.workspace_id
+                 AND s.id = $3
+                 AND s.bot_id = $2
+                 AND s.project_id = t.project_id
+            ) AS session_matches,
+            m.source AS message_source,
+            m.untrusted AS message_untrusted
+       FROM bot_turn t
+       LEFT JOIN message m
+         ON m.workspace_id = t.workspace_id
+        AND m.conversation_id = t.conversation_id
+        AND m.id = t.message_id
+      WHERE t.run_id = $1`,
+    [request.runId, request.botId, request.sessionId],
+  );
+
+  if (!row) {
+    const workspaceId = await lookupBotWorkspace(sql, request.botId);
+    return { ok: false, reason: "unknown_run", ...(workspaceId !== undefined ? { workspaceId } : {}) };
+  }
+
+  const botId = request.botId.toLowerCase();
+  if (row.bot_id.toLowerCase() !== botId) {
+    const callerWorkspace = (await lookupBotWorkspace(sql, botId)) ?? row.workspace_id;
+    return { ok: false, reason: "run_bot_mismatch", workspaceId: callerWorkspace };
+  }
+
+  if (!row.linked_to_project) {
+    return { ok: false, reason: "bot_not_in_project", workspaceId: row.workspace_id };
+  }
+
+  if (row.state !== "running") {
+    return { ok: false, reason: "turn_inactive", workspaceId: row.workspace_id };
+  }
+
+  if (row.session_id.toLowerCase() !== request.sessionId.toLowerCase() || !row.session_matches) {
+    return { ok: false, reason: "session_mismatch", workspaceId: row.workspace_id };
+  }
+
+  const dbOrigin = originFromMessage(row.message_source, Boolean(row.message_untrusted));
+  return {
+    ok: true,
+    scope: {
+      workspaceId: row.workspace_id.toLowerCase(),
+      botId,
+      projectId: row.project_id.toLowerCase(),
+      conversationId: row.conversation_id.toLowerCase(),
+      runId: request.runId.toLowerCase(),
+      sessionId: row.session_id.toLowerCase(),
+      origin: mergeOrigins(dbOrigin, request.origin),
+    },
+  };
+}
+
+function isHardBlockReason(reason: GatewayDenyReason): boolean {
+  return (
+    reason === "host_command" ||
+    reason === "merge_disabled" ||
+    reason === "deploy_disabled" ||
+    reason === "internet_disabled"
+  );
+}
+
+/** Cria o gateway central de autorização de ferramentas do servidor. */
+export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
+  const catalog = opts.catalog ?? DEFAULT_TOOL_CATALOG;
+  const resolvePolicy = opts.resolvePolicy ?? (() => EMPTY_BOT_POLICY);
+  const recordAudit = opts.recordAudit ?? appendAudit;
+  const log = opts.log ?? (() => {});
+  const now = opts.now ?? (() => new Date());
+  const newId = opts.newId ?? (() => crypto.randomUUID());
+  const pendingCalls = new Map<string, PendingToolCall>();
+
+  async function writeAudit(input: {
+    readonly workspaceId: string | undefined;
+    readonly botId: string;
+    readonly name: string;
+    readonly action: "tool.denied" | "tool.blocked" | "tool.approval_required" | "tool.allowed";
+    readonly purpose: string;
+    readonly result: "denied" | "blocked" | "allowed";
+    readonly onTx?: (tx: SqlExecutor) => Promise<void>;
+  }): Promise<{ readonly ok: true; readonly record?: AuditRecord } | { readonly ok: false }> {
+    if (!input.workspaceId) return { ok: true };
+    const botUuid = UUID_RE.test(input.botId) ? input.botId.toLowerCase() : null;
+    try {
+      const record = await opts.sql.transaction(async (tx) => {
+        const rec = await recordAudit(tx, {
+          workspaceId: input.workspaceId as string,
+          actor: botUuid ? { type: "bot", id: botUuid } : { type: "system", id: "tool-gateway" },
+          botId: botUuid,
+          action: input.action,
+          target: safeAuditTarget(input.name),
+          purpose: input.purpose,
+          result: input.result,
+          createdAt: now(),
+        });
+        if (input.onTx) await input.onTx(tx);
+        return rec;
+      });
+      return { ok: true, record };
+    } catch {
+      log("error", "falha ao auditar decisão do gateway de ferramentas", {
+        action: input.action,
+        purpose: input.purpose,
+      });
+      return { ok: false };
+    }
+  }
+
+  async function deny(
+    request: ToolGatewayRequest,
+    workspaceId: string | undefined,
+    reason: GatewayDenyReason,
+    toolClass?: ToolClass,
+  ): Promise<GatewayDecision> {
+    const blocked = isHardBlockReason(reason);
+    const written = await writeAudit({
+      workspaceId,
+      botId: request.botId,
+      name: request.name,
+      action: blocked ? "tool.blocked" : "tool.denied",
+      purpose: reason,
+      result: blocked ? "blocked" : "denied",
+    });
+    if (!written.ok) {
+      return { status: "denied", outcome: "denied", reason: "audit_failed", ...(toolClass ? { toolClass } : {}) };
+    }
+    return {
+      status: "denied",
+      outcome: "denied",
+      reason,
+      ...(toolClass ? { toolClass } : {}),
+      ...(written.record ? { audit: written.record } : {}),
+    };
+  }
+
+  async function evaluate(request: ToolGatewayRequest): Promise<GatewayDecision> {
+    // 1. Validar escopo no servidor primeiro (para obter workspaceId real e conferir turno/sessão/projeto).
+    let scopeCheck: ScopeCheckResult;
+    try {
+      scopeCheck = await verifyRunScope(opts.sql, request);
+    } catch {
+      log("error", "falha ao verificar escopo de ferramenta no banco");
+      return { status: "denied", outcome: "denied", reason: "audit_failed" };
+    }
+    const workspaceId = scopeCheck.ok ? scopeCheck.scope.workspaceId : scopeCheck.workspaceId;
+
+    // 2. Conferir nome, bloqueio de comando de host e catálogo (nunca confiar no runner).
+    if (!isValidToolName(request.name)) {
+      return deny(request, workspaceId, "invalid_name");
+    }
+    if (isHostCommand(request.name)) {
+      return deny(request, workspaceId, "host_command");
+    }
+    const entry = catalog.tools.get(request.name);
+    if (!entry) {
+      return deny(request, workspaceId, "unknown_tool");
+    }
+    const toolClass = effectiveToolClass(entry);
+
+    // 3. Validar argumentos antes de avaliar política.
+    const checkedArgs = validateArgs(entry, request.args);
+    if (!checkedArgs.ok) {
+      return deny(request, workspaceId, checkedArgs.reason, toolClass);
+    }
+
+    // 4. Escopo de run/bot/projeto/sessão precisa estar íntegro e ativo.
+    if (!scopeCheck.ok) {
+      return deny(request, workspaceId, scopeCheck.reason, toolClass);
+    }
+    const { scope } = scopeCheck;
+
+    // Argumento tentando apontar para outro projeto fora do escopo do turno é negado.
+    if (
+      typeof checkedArgs.args.projectId === "string" &&
+      checkedArgs.args.projectId.trim().toLowerCase() !== scope.projectId
+    ) {
+      return deny(request, scope.workspaceId, "bot_not_in_project", toolClass);
+    }
+
+    // 5. Avaliar política de permissões, negativas explícitas, classes bloqueadas e origem externa.
+    let policy: BotToolPolicy;
+    try {
+      policy = await resolvePolicy(scope);
+    } catch {
+      return deny(request, scope.workspaceId, "missing_scope", toolClass);
+    }
+
+    const verdict = evaluateToolPolicy({
+      tool: entry,
+      args: checkedArgs.args,
+      policy,
+      origin: scope.origin,
+    });
+
+    if (verdict.action === "deny") {
+      return deny(request, scope.workspaceId, verdict.reason, verdict.toolClass);
+    }
+
+    // 6. Gastos, envios fora do escopo permitido e ações sensíveis ficam retidos sem executar.
+    if (verdict.action === "require_decision") {
+      const pending: PendingToolCall = {
+        id: newId(),
+        workspaceId: scope.workspaceId,
+        botId: scope.botId,
+        projectId: scope.projectId,
+        conversationId: scope.conversationId,
+        runId: scope.runId,
+        sessionId: scope.sessionId,
+        callId: request.callId,
+        tool: entry.name,
+        toolClass: verdict.toolClass,
+        argsHash: hashToolArgs(checkedArgs.args),
+        reason: verdict.reason,
+        origin: scope.origin,
+        createdAt: now().toISOString(),
+        state: "pending",
+      };
+
+      const written = await writeAudit({
+        workspaceId: scope.workspaceId,
+        botId: scope.botId,
+        name: entry.name,
+        action: "tool.approval_required",
+        purpose: verdict.reason,
+        result: "blocked",
+        ...(opts.approvalHook ? { onTx: (tx) => opts.approvalHook?.onPending(tx, pending) ?? Promise.resolve() } : {}),
+      });
+      if (!written.ok || !written.record) {
+        return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass: verdict.toolClass };
+      }
+
+      pendingCalls.set(pendingKey(scope.runId, request.callId), pending);
+      return { status: "pending", toolClass: verdict.toolClass, pending, audit: written.record };
+    }
+
+    // 7. Permitido: gravar auditoria antes de qualquer efeito; se a auditoria falhar, nada executa.
+    const written = await writeAudit({
+      workspaceId: scope.workspaceId,
+      botId: scope.botId,
+      name: entry.name,
+      action: "tool.allowed",
+      purpose: "policy_allowed",
+      result: "allowed",
+    });
+    if (!written.ok || !written.record) {
+      return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass: verdict.toolClass };
+    }
+
+    if (!opts.executeTool) {
+      return { status: "allowed", outcome: "allowed", toolClass: verdict.toolClass, audit: written.record };
+    }
+
+    try {
+      const result = await opts.executeTool({
+        scope,
+        tool: entry,
+        callId: request.callId,
+        args: checkedArgs.args,
+      });
+      return {
+        status: "allowed",
+        outcome: "allowed",
+        toolClass: verdict.toolClass,
+        ...(result !== undefined ? { result } : {}),
+        audit: written.record,
+      };
+    } catch {
+      return { status: "failed", outcome: "failed", toolClass: verdict.toolClass, audit: written.record };
+    }
+  }
+
+  function asToolDecider(): ToolDecider {
+    return async (call): Promise<ToolDeciderResult | undefined> => {
+      const decision = await evaluate({
+        botId: call.botId,
+        runId: call.runId,
+        sessionId: call.sessionId,
+        callId: call.callId,
+        name: call.name,
+        args: call.args,
+      });
+      // Retido aguardando decisão do dono: retorna `undefined` para o canal não responder nada ainda.
+      if (decision.status === "pending") return undefined;
+      if (decision.status === "allowed") {
+        return decision.result !== undefined ? { outcome: "allowed", result: decision.result } : { outcome: "allowed" };
+      }
+      return { outcome: decision.outcome };
+    };
+  }
+
+  return {
+    evaluate,
+    asToolDecider,
+    getPending: (runId, callId) => pendingCalls.get(pendingKey(runId, callId)),
+    listPending: () => [...pendingCalls.values()],
+    clearPending: (runId, callId) => pendingCalls.delete(pendingKey(runId, callId)),
+  };
+}
