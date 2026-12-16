@@ -1,71 +1,15 @@
 import type { AdeSuggestion } from "@disruptive/contracts";
 import { useI18n } from "@disruptive/i18n";
-import { Button, Icon } from "@disruptive/ui";
-import { createSignal, Show, useContext } from "solid-js";
-import { useAde } from "../lib/ade/context.ts";
-import { InboxContext } from "../lib/bots/conversation.ts";
-import { githubLink, openSuggestion, rememberOrigin } from "../lib/diff/prReview.ts";
-import { addProjectApi } from "../lib/projects/add.ts";
-import { useProjects } from "../lib/projects/store.ts";
-import { settingsPath } from "../settings/sections.ts";
-import { CloneDialog } from "../shell/sidebar/add/CloneDialog.tsx";
+import { Icon } from "@disruptive/ui";
+import type { JSX } from "@solidjs/web";
+import { createContext, Show, useContext } from "solid-js";
+import { githubLink } from "../lib/diff/prReview.ts";
 
-function OpenReview(props: { card: AdeSuggestion }) {
-  const { t } = useI18n();
-  const navigate = (path: string) => {
-    window.location.hash = path;
-  };
-  const inbox = useContext(InboxContext);
-  const client = useAde().client;
-  const projects = useProjects();
-  const [busy, setBusy] = createSignal(false);
-  const [failed, setFailed] = createSignal(false);
-  const [clone, setClone] = createSignal(false);
-  async function open() {
-    if (!client || busy()) return;
-    setBusy(true);
-    setFailed(false);
-    try {
-      const card = props.card;
-      const threadId = await openSuggestion(client, card);
-      if (!threadId) {
-        setClone(true);
-        return;
-      }
-      rememberOrigin(threadId, card);
-      void inbox?.api.markOpened(card.id).catch(() => undefined);
-      navigate(`/thread/${encodeURIComponent(threadId)}?review=1&pr=1`);
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <>
-      <Button disabled={!client} loading={busy()} onClick={() => void open()}>
-        {t("prReview.open")}
-      </Button>
-      <Show when={failed()}>
-        <p role="alert">{t("prReview.failed")}</p>
-      </Show>
-      <Show when={clone() && client}>
-        {(current) => (
-          <CloneDialog
-            open
-            initialRepo={props.card.repo}
-            api={addProjectApi(current(), projects.onCloneProgress)}
-            onClose={() => setClone(false)}
-            onConnect={() => navigate(settingsPath("github"))}
-            onCloned={() => void open()}
-          />
-        )}
-      </Show>
-    </>
-  );
-}
+// Só a rota desktop fornece a ação, mantendo o cliente nativo fora do pacote do PWA.
+export const ReviewActionContext = createContext<((card: AdeSuggestion) => JSX.Element) | null>(null);
 
 export function AdeSuggestionCard(props: { card: AdeSuggestion; pwa: boolean }) {
+  const action = useContext(ReviewActionContext);
   const { t } = useI18n();
   return (
     <article class="card" style={{ "overflow-wrap": "anywhere" }}>
@@ -88,9 +32,7 @@ export function AdeSuggestionCard(props: { card: AdeSuggestion; pwa: boolean }) 
         <Show when={props.pwa}>
           <p>{t("prReview.desktop")}</p>
         </Show>
-        <Show when={!props.pwa && props.card.kind === "pr" && props.card.prNumber}>
-          <OpenReview card={props.card} />
-        </Show>
+        <Show when={!props.pwa && props.card.kind === "pr" && props.card.prNumber}>{action?.(props.card)}</Show>
       </div>
     </article>
   );

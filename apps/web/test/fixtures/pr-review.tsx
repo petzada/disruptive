@@ -3,7 +3,8 @@ import { I18nProvider } from "@disruptive/i18n";
 import * as Effect from "effect/Effect";
 import { Show } from "solid-js";
 import { mount } from "../../../../packages/ui/test/fixtures/mount.tsx";
-import { AdeSuggestionCard } from "../../src/bots/AdeSuggestionCard.tsx";
+import { AdeSuggestionCard, ReviewActionContext } from "../../src/bots/AdeSuggestionCard.tsx";
+import { OpenReview } from "../../src/bots/OpenReview.tsx";
 import { DiffView } from "../../src/diff/DiffView.tsx";
 import { PrReviewBar } from "../../src/diff/PrReviewBar.tsx";
 import { type Ade, AdeContext } from "../../src/lib/ade/context.ts";
@@ -116,14 +117,25 @@ export function screen(mode: "desktop" | "pwa" | "bar" | "diff", allowed = true,
       <AdeContext value={{ client } as unknown as Ade}>
         <ProjectsContext value={{ state: { threads: {} }, onCloneProgress: () => () => {} } as unknown as Projects}>
           <InboxContext value={inbox}>
-            <Show
-              when={mode !== "diff"}
-              fallback={<DiffView threadId="t" onBack={() => calls.push({ method: "back", payload: null })} />}
+            <ReviewActionContext
+              value={(item) => (
+                <OpenReview
+                  card={item}
+                  navigate={(path) => {
+                    window.location.hash = path;
+                  }}
+                />
+              )}
             >
-              <Show when={mode === "bar"} fallback={<AdeSuggestionCard pwa={mode === "pwa"} card={card} />}>
-                <PrReviewBar review={review} controller={controller} threadId="t" />
+              <Show
+                when={mode !== "diff"}
+                fallback={<DiffView threadId="t" onBack={() => calls.push({ method: "back", payload: null })} />}
+              >
+                <Show when={mode === "bar"} fallback={<AdeSuggestionCard pwa={mode === "pwa"} card={card} />}>
+                  <PrReviewBar review={review} controller={controller} threadId="t" />
+                </Show>
               </Show>
-            </Show>
+            </ReviewActionContext>
           </InboxContext>
         </ProjectsContext>
       </AdeContext>

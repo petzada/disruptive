@@ -8,10 +8,12 @@ import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import { botPresence, useBotRoster } from "../lib/bots/index.ts";
+import { ReviewActionContext } from "./AdeSuggestionCard.tsx";
 import { ApprovalsPage } from "./ApprovalsPage.tsx";
 import { BotForm } from "./BotForm.tsx";
 import { DmPage } from "./Conversation.tsx";
 import { formatBrainLabel } from "./catalog.ts";
+import { OpenReview } from "./OpenReview.tsx";
 
 export function DesktopApprovalsPage(): JSX.Element {
   const navigate = useNavigate();
@@ -170,7 +172,9 @@ export function BotDmPage(): JSX.Element {
               </div>
             </Show>
 
-            <DmPage bot={current()} projectId={query.project} />
+            <ReviewActionContext value={(card) => <OpenReview card={card} navigate={navigate} />}>
+              <DmPage bot={current()} projectId={query.project} />
+            </ReviewActionContext>
           </div>
         )}
       </Match>
