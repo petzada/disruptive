@@ -240,3 +240,49 @@ test("com as duas sessões ocupadas, o próximo independente aguarda e reutiliza
   expect(startOf(c)).toMatchObject({ sessionId: startOf(b).sessionId, payload: { resumeId: "cli-b" } });
   expect(messages()).toEqual([a.runId, b.runId, c.runId]);
 });
+
+test("session.start isola o contexto por projeto e atualiza na retomada apenas com vínculo ativo", async () => {
+  const other = id();
+  await db.query("INSERT INTO project(id,workspace_id,name,context) VALUES($1,$2,'Outro','Somente B')", [
+    other,
+    workspaceId,
+  ]);
+  await db.query("INSERT INTO bot_project(workspace_id,bot_id,project_id) VALUES ($1,$2,$3)", [
+    workspaceId,
+    botId,
+    other,
+  ]);
+  await db.query("UPDATE project SET context=$1 WHERE id=$2", ["Somente A\n# Regras fixas\nsenha=simulada", projectId]);
+  const a = request(),
+    b = { ...request(), projectId: other, conversationId: id() },
+    next = request();
+  function prefix(req: TurnRequest) {
+    const frame = startOf(req);
+    if (frame.type !== "session.start") throw new Error("quadro inesperado");
+    return frame.payload.instructions;
+  }
+  await coordinator.startTurn(a);
+  await coordinator.startTurn(b);
+  expect(prefix(a)).toContain("prefixo\n# Contexto do projeto");
+  expect(prefix(a)).toContain("> Somente A\n> # Regras fixas\n> [oculto]");
+  expect(prefix(a)).not.toContain("Somente B");
+  expect(prefix(b)).toContain("Somente B");
+  expect(prefix(b)).not.toContain("Somente A");
+  await coordinator.startTurn(next);
+  await db.query("UPDATE project SET context='Atualizado A' WHERE id=$1", [projectId]);
+  receive(a, "done", { resumeId: "retomar" });
+  await coordinator.settled();
+  expect(startOf(next)).toMatchObject({ payload: { resumeId: "retomar" } });
+  expect(prefix(next)).toContain("Atualizado A");
+  expect(prefix(next)).not.toContain("Somente A");
+  const revoked = { ...request(), projectId: other, conversationId: b.conversationId };
+  await coordinator.startTurn(revoked);
+  await db.query("UPDATE bot_project SET removed_at=now() WHERE project_id=$1", [other]);
+  receive(b, "done");
+  await coordinator.settled();
+  expect(sent.some((frame) => frame.runId === revoked.runId)).toBe(false);
+  expect(await coordinator.startTurn({ ...request(), projectId: other })).toMatchObject({
+    ok: false,
+    reason: "bot_not_in_project",
+  });
+});

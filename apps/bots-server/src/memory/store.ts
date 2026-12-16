@@ -4,8 +4,8 @@ import { type Embeddings, type MemoryScope, redact, vectorFor } from "./embeddin
 type MemoryInput = { kind: "fact" | "technique"; content: string; external: boolean };
 type Hit = { id: string; content: string; external: boolean; score: number };
 
-const scopeFilter = `workspace_id=$1 AND bot_id=$2 AND (project_id=$3 OR project_id IS NULL)
- AND EXISTS (SELECT 1 FROM bot_project WHERE workspace_id=$1 AND bot_id=$2 AND project_id=$3 AND removed_at IS NULL)`;
+const activeLink = `EXISTS (SELECT 1 FROM bot_project WHERE workspace_id=$1 AND bot_id=$2 AND project_id=$3 AND removed_at IS NULL)`;
+const scopeFilter = `workspace_id=$1 AND bot_id=$2 AND (project_id=$3 OR project_id IS NULL) AND ${activeLink}`;
 const params = ({ workspaceId, botId, projectId }: MemoryScope) => [workspaceId, botId, projectId];
 
 export class MemoryStore {
@@ -59,18 +59,21 @@ export class MemoryStore {
     return this.sql.query<Hit>(
       `
        WITH scoped AS MATERIALIZED (
-       SELECT id,content,external,document,embedding FROM bot_memory WHERE ${scopeFilter}
+       SELECT false AS shared,id,content,external,document,embedding FROM bot_memory WHERE ${scopeFilter}
+       UNION ALL
+       SELECT true AS shared,id,content,external,document,embedding FROM project_memory
+       WHERE workspace_id=$1 AND project_id=$3 AND ${activeLink}
        ), ranks AS (
-       SELECT id,row_number() OVER (ORDER BY ts_rank_cd(document,q) DESC,id) AS pos
+       SELECT shared,id,row_number() OVER (ORDER BY ts_rank_cd(document,q) DESC,id,shared) AS pos
        FROM scoped,websearch_to_tsquery('simple',$4) q WHERE document @@ q
        UNION ALL
-       SELECT id,row_number() OVER (ORDER BY embedding <=> $5::vector,id) AS pos
+       SELECT shared,id,row_number() OVER (ORDER BY embedding <=> $5::vector,id,shared) AS pos
        FROM scoped WHERE $5::vector IS NOT NULL AND embedding IS NOT NULL
        ), fused AS (
-       SELECT id,sum(1.0::float8/(60+pos)) AS score FROM ranks GROUP BY id
+       SELECT shared,id,sum(1.0::float8/(60+pos)) AS score FROM ranks GROUP BY shared,id
        )
-       SELECT id,content,external,score FROM fused JOIN scoped USING(id)
-       ORDER BY score DESC,id LIMIT 8`,
+       SELECT id,content,external,score FROM fused JOIN scoped USING(shared,id)
+       ORDER BY score DESC,id,shared LIMIT 8`,
       [...params(scope), text, vector],
     );
   }

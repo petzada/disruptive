@@ -39,7 +39,7 @@ beforeAll(async () => {
   }
 }, 60000);
 beforeEach(async () => {
-  await sql.exec("DELETE FROM bot_memory");
+  await sql.exec("DELETE FROM bot_memory; DELETE FROM project_memory; UPDATE bot_project SET removed_at=NULL");
 });
 afterAll(async () => {
   await sql.close();
@@ -130,4 +130,55 @@ test("filtra credenciais em instruções, URLs e blocos de chave", () => {
     "ghp_confidencial",
   ])
     expect(redact(text)).not.toContain("confidencial");
+});
+
+test("o mesmo bot vê técnica global, fatos próprios e compartilhados só do projeto ativo", async () => {
+  const store = new MemoryStore(sql);
+  await store.index(scope, { ...fact("cor global"), kind: "technique" });
+  for (const [project, label] of [
+    [scope, "A"],
+    [otherProject, "B"],
+  ] as const) {
+    const local = await store.index(project, fact(`cor privada ${label}`));
+    // As duas tabelas podem ter o mesmo UUID.
+    await sql.query(
+      "INSERT INTO project_memory(id,workspace_id,project_id,content,external) VALUES($1,$2,$3,$4,true)",
+      [local, project.workspaceId, project.projectId, `cor compartilhada ${label}`],
+    );
+  }
+  const contents = async (project: typeof scope) =>
+    (await store.search(project, "cor")).map((hit) => hit.content).sort();
+  expect(await contents(scope)).toEqual(["cor compartilhada A", "cor global", "cor privada A"]);
+  expect(await contents(otherProject)).toEqual(["cor compartilhada B", "cor global", "cor privada B"]);
+  expect(await contents(otherBot)).toEqual(["cor compartilhada A"]);
+  expect(await store.context(scope, "cor")).toContain(
+    '"source":"externa não confiável","content":"cor compartilhada A"',
+  );
+  await sql.query("UPDATE bot_project SET removed_at=now() WHERE bot_id=$1 AND project_id=$2", [
+    scope.botId,
+    scope.projectId,
+  ]);
+  expect(await contents(scope)).toEqual([]);
+  expect(await store.context(scope, "cor")).toBe("cor");
+  expect(await contents(otherProject)).toContain("cor global");
+});
+
+test("fato compartilhado de outro projeto não desloca nem a posição textual nem a vetorial no RRF", async () => {
+  const store = new MemoryStore(sql, {
+    async embed() {
+      return vector(1, 0);
+    },
+  });
+  for (const [project, content, y] of [
+    [scope, "azul", 1],
+    [otherProject, "azul azul azul", 0],
+  ] as const) {
+    await sql.query(
+      "INSERT INTO project_memory(workspace_id,project_id,content,embedding) VALUES($1,$2,$3,$4::vector)",
+      [project.workspaceId, project.projectId, content, JSON.stringify(vector(1, y))],
+    );
+  }
+  const hits = await store.search(scope, "azul");
+  expect(hits.map((hit) => hit.content)).toEqual(["azul"]);
+  expect(hits[0]?.score).toBeCloseTo(2 / 61, 12);
 });
