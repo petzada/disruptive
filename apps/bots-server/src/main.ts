@@ -9,6 +9,7 @@ import { connectPostgres, createPostgresClient } from "./db/client.ts";
 import { latestMigrationId, loadMigrations, MigrationError, migrate } from "./db/migrate.ts";
 import { RealtimeHub } from "./events/hub.ts";
 import { createEventSocket } from "./events/socket.ts";
+import { createFirecrawlHealth } from "./firecrawl/health.ts";
 import { pushLimit } from "./git/body.ts";
 import { gitBackend } from "./git/proxy.ts";
 import { isDatabaseReady } from "./health.ts";
@@ -154,6 +155,8 @@ const app = createApp({
   push: { client, push, webOrigin: config.webOrigin },
   usage: { client, webOrigin: config.webOrigin },
   audit: { client, webOrigin: config.webOrigin },
+  // Só a checagem de saúde: o servidor segue de pé com o Firecrawl fora do ar (spec M4-04).
+  firecrawl: createFirecrawlHealth({ baseUrl: config.firecrawlUrl }),
   ...(web === undefined ? {} : { web }),
 });
 // O diretório de controle é privado aos dois processos. Nunca montar essas rotas no app HTTP.

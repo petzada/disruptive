@@ -166,6 +166,7 @@ O cofre fica em Ajustes › Chaves (tela 06). A PWA da M2-10 mostra o aviso do p
 ## M4 · Firecrawl (M4-04)
 
 - `GET /integrations/firecrawl` → `{state:"ok"|"unavailable", checkedAt}`.
+- Detalhes de [4.4.1] (#293): a rota exige dispositivo pareado (`Authorization: Bearer`; sem ele, 401; navegador de outra origem, 403) e não tem escrita. `checkedAt` é o momento da última checagem (`GET /` do Firecrawl com prazo de 2 s, guardada por 15 s). Sem `FIRECRAWL_URL`, `unavailable`. Formas e limites em `packages/contracts/src/bots/firecrawl.ts`.
 - Ferramentas (classe `read`, escopo `web:read`): `web.read {url}` → `{url, title?, markdown, truncated}` e `web.crawl {url, limit?:1..20, includePaths?}` → `{pages:[{url, title?, markdown, truncated}], truncated}`. Resultado com `untrusted: true` e `source: "web"`. Falhas: `blocked_target`, `firecrawl_unavailable`, `timeout`, `rate_limited`.
 
 ## M4 · Browser do bot (M4-05)

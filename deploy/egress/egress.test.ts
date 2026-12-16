@@ -22,7 +22,10 @@ type Service = {
   pid?: string;
   ipc?: string;
 };
-type Compose = { services: Record<string, Service>; networks: Record<string, { internal?: boolean } | null> };
+type Compose = {
+  services: Record<string, Service>;
+  networks: Record<string, { internal?: boolean; name?: string } | null>;
+};
 
 const compose = Bun.YAML.parse(await Bun.file(join(import.meta.dir, "compose.egress.yaml")).text()) as Compose;
 const dockerfile = await Bun.file(join(import.meta.dir, "..", "..", "apps", "egress-proxy", "Dockerfile")).text();
@@ -35,10 +38,15 @@ describe("compose.egress.yaml", () => {
     expect(proxy.network_mode).toBeUndefined();
   });
 
-  test("uma rede própria de saída, que não é interna", () => {
-    expect(proxy.networks).toEqual(["egress-out"]);
-    expect(Object.keys(compose.networks)).toEqual(["egress-out"]);
+  test("uma rede própria de saída, que não é interna, e a rede interna do Firecrawl (alias egress)", async () => {
+    expect(proxy.networks).toEqual({ "egress-out": {}, "crawl-proxy": { aliases: ["egress"] } });
+    expect(Object.keys(compose.networks)).toEqual(["egress-out", "crawl-proxy"]);
     expect(compose.networks["egress-out"]?.internal).not.toBe(true);
+    // Spec M4-04: o Firecrawl só sai pelo proxy. A rede é interna e tem o mesmo nome fixo do deploy/compose.yaml.
+    expect(compose.networks["crawl-proxy"]?.internal).toBe(true);
+    const main = Bun.YAML.parse(await Bun.file(join(import.meta.dir, "..", "compose.yaml")).text()) as Compose;
+    expect(compose.networks["crawl-proxy"]?.name).toBe("${DISRUPTIVE_SCOPE:-disruptive}-crawl-proxy");
+    expect(main.networks["crawl-proxy"]).toEqual(compose.networks["crawl-proxy"]);
   });
 
   test("sem root, raiz só leitura, sem capacidades nem privilégios, sem encaminhamento", () => {

@@ -4,6 +4,8 @@
 # Não toca no compose de produção: usa um projeto próprio, volumes e redes próprios e apaga tudo no fim.
 # Não imprime segredos nem endereços do host ou das redes, nem em sucesso nem em falha.
 # Os testes de isolamento só miram alvos criados aqui (nenhum endereço de terceiros).
+# O proxy de saída (deploy/egress/compose.egress.yaml, imagem construída de apps/egress-proxy) sobe no mesmo projeto:
+# o Firecrawl só sai por ele (rede crawl-proxy, alias "egress", spec M4-04).
 #
 #   bash deploy/compose/test/integration.sh
 #
@@ -15,11 +17,13 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 deploy_dir="$(cd "$here/../.." && pwd)"
+repo_dir="$(cd "$deploy_dir/.." && pwd)"
 project="dsr-compose-it-$$"
 export DISRUPTIVE_SCOPE="$project"
 outside_net="dsr-compose-it-outside-$$"
 target="dsr-compose-it-target-$$"
 client_image="disruptive-it/stub:it"
+proxy_image="disruptive-it/egress-proxy:it"
 port="${DISRUPTIVE_HTTP_PORT:-3900}"
 
 fail() {
@@ -35,7 +39,7 @@ docker compose version >/dev/null || fail "Docker Compose v2 não encontrado"
 secrets_dir="$(mktemp -d)"
 chmod 0700 "$secrets_dir"
 
-files=(-f "$deploy_dir/compose.yaml" -f "$here/compose.test.yaml")
+files=(-f "$deploy_dir/compose.yaml" -f "$deploy_dir/egress/compose.egress.yaml" -f "$here/compose.test.yaml")
 if [[ "${FIRECRAWL_REAL:-0}" != "1" ]]; then
   files+=(-f "$here/compose.firecrawl-stub.yaml")
 fi
@@ -74,6 +78,7 @@ unset pg_password
 export DISRUPTIVE_VERSION=it
 export DISRUPTIVE_SECRETS_DIR="$secrets_dir"
 export DISRUPTIVE_HTTP_PORT="$port"
+export EGRESS_PROXY_IMAGE="$proxy_image"
 FIRECRAWL_INTERNAL_PASSWORD="$(random_hex)"
 export FIRECRAWL_INTERNAL_PASSWORD
 
@@ -84,6 +89,8 @@ ok "compose valida"
 # 2. Imagens de teste. A genérica também é o cliente TCP dos testes de isolamento.
 compose --profile runner build --quiet >/dev/null || fail "build das imagens de teste"
 docker build --quiet -t "$client_image" "$here/images/stub" >/dev/null || fail "build da imagem do cliente de teste"
+docker build --quiet -f "$repo_dir/apps/egress-proxy/Dockerfile" -t "$proxy_image" "$repo_dir" >/dev/null ||
+  fail "build do proxy de saída"
 ok "imagens de teste construídas"
 
 # 3. Sobe e espera os healthchecks.
@@ -216,6 +223,15 @@ expect_blocked "crawl-deps → Postgres por endereço" "$(net crawl-deps)" "$pg_
 expect_blocked "crawl-deps → bots-server" "$(net crawl-deps)" bots-server 3000
 expect_blocked "crawl-deps → fora (sem saída)" "$(net crawl-deps)" "$target_ip" 8080
 
+# Rede crawl-proxy (Firecrawl ↔ proxy de saída, spec M4-04): o proxy sim; Postgres, bots-server e saída direta não.
+crawl_proxy_net="$project-crawl-proxy"
+expect_reach "crawl-proxy → proxy de saída" "$crawl_proxy_net" egress 3128
+expect_blocked "crawl-proxy → fora (sem saída direta)" "$crawl_proxy_net" "$target_ip" 8080
+expect_blocked "crawl-proxy → Postgres por nome" "$crawl_proxy_net" postgres 5432
+expect_blocked "crawl-proxy → Postgres por endereço" "$crawl_proxy_net" "$pg_ip" 5432
+expect_blocked "crawl-proxy → bots-server" "$crawl_proxy_net" bots-server 3000
+expect_blocked "crawl-proxy → Redis do Firecrawl" "$crawl_proxy_net" firecrawl-redis 6379
+
 # Rede machines (futuros containers dos bots): bots-server sim; Postgres, Firecrawl e saída não.
 expect_reach "machines → bots-server" "$(net machines)" bots-server 3000
 expect_blocked "machines → Postgres por nome" "$(net machines)" postgres 5432
@@ -223,6 +239,44 @@ expect_blocked "machines → Postgres por endereço" "$(net machines)" "$pg_ip" 
 expect_blocked "machines → Firecrawl" "$(net machines)" firecrawl-api 3002
 expect_blocked "machines → fora (sem saída)" "$(net machines)" "$target_ip" 8080
 ok "redes isoladas (controles positivos e negativos com o mesmo cliente)"
+
+# 8b. Firecrawl e Playwright só em redes internas: nenhuma rota direta para fora, a saída é o proxy.
+for service in firecrawl-api firecrawl-playwright; do
+  cid="$(compose ps -q "$service")"
+  [[ -n "$cid" ]] || fail "container de $service não encontrado"
+  nets="$(docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' "$cid")"
+  [[ " $nets " == *" $crawl_proxy_net "* ]] || fail "$service fora da rede do proxy"
+  for n in $nets; do
+    [[ "$(docker network inspect -f '{{.Internal}}' "$n")" == "true" ]] || fail "$service numa rede com saída"
+  done
+  env_proxy="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$cid" | grep -c '^HTTPS_PROXY=http://egress:3128$' || true)"
+  [[ "$env_proxy" == "1" ]] || fail "$service sem HTTPS_PROXY apontando para o proxy"
+done
+ok "Firecrawl e Playwright só em redes internas, com o proxy de saída configurado"
+
+# 8c. Pelo proxy, a partir da rede do Firecrawl, destinos internos são recusados (403) e o próprio proxy não vira
+#     ponte para o Postgres. proxyget.ts: 0 = 2xx, 11 = recusado pelo proxy, 10 = sem conexão; o resto é erro do teste.
+proxyget() {
+  local rc=0
+  docker run --rm --pull never --network "$crawl_proxy_net" "$client_image" bun proxyget.ts \
+    "http://egress:3128" "$1" >/dev/null 2>&1 || rc=$?
+  return "$rc"
+}
+expect_refused_by_proxy() {
+  local label="$1" rc=0
+  proxyget "$2" || rc=$?
+  case "$rc" in
+    11) ;;
+    0) fail "proxy deixou passar: $label" ;;
+    *) fail "erro do teste ao checar $label pelo proxy (código $rc)" ;;
+  esac
+}
+# Porta 80 (aceita pelo proxy): a recusa vem do endereço, não da porta.
+expect_refused_by_proxy "rede do Docker (alvo de teste)" "http://$target_ip/"
+expect_refused_by_proxy "Postgres por endereço" "http://$pg_ip/"
+expect_refused_by_proxy "nome de serviço do compose" "http://bots-server/healthz"
+expect_refused_by_proxy "loopback" "http://127.0.0.1/"
+ok "proxy recusa destinos internos vindos da rede do Firecrawl"
 
 # 9. Nas interfaces do host só o loopback responde, com o mesmo cliente na rede do host.
 expect_reach "host → bots-server pelo loopback" host 127.0.0.1 "$port"

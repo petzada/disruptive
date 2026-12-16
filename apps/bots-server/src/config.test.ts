@@ -57,6 +57,21 @@ describe("configuração", () => {
     }
   });
 
+  test("FIRECRAWL_URL opcional: serviço interno http(s)://host:porta, sem credenciais", () => {
+    expect(loadConfig({ DATABASE_URL: URL }).firecrawlUrl).toBeUndefined();
+    expect(loadConfig({ DATABASE_URL: URL, FIRECRAWL_URL: "http://firecrawl-api:3002" }).firecrawlUrl).toBe(
+      "http://firecrawl-api:3002",
+    );
+    for (const bad of ["firecrawl-api:3002", "http://u:segredo@firecrawl-api:3002", "http://firecrawl-api:3002/v2"]) {
+      expect(() => loadConfig({ DATABASE_URL: URL, FIRECRAWL_URL: bad })).toThrow(ConfigError);
+      try {
+        loadConfig({ DATABASE_URL: URL, FIRECRAWL_URL: bad });
+      } catch (error) {
+        expect((error as Error).message).not.toContain("segredo");
+      }
+    }
+  });
+
   test("só repete a migração em erro de conexão", () => {
     expect(isTransient(Object.assign(new Error("x"), { code: "ECONNREFUSED" }))).toBe(true);
     expect(isTransient(Object.assign(new Error("x"), { code: "57P03" }))).toBe(true);
