@@ -17,7 +17,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { createSuggestion, parseSuggestion } from "../ade-suggestions/suggestions.ts";
+import { parseSuggestion } from "../ade-suggestions/suggestions.ts";
 import {
   type AuditAppendInput,
   type AuditRecord,
@@ -25,17 +25,13 @@ import {
   auditCanonicalJson,
   lockAuditChain,
 } from "../audit/chain.ts";
-import { BoardError } from "../board/store.ts";
-import { activeBoard, boardTool, prepareTaskPr, taskForTurn } from "../board/tools.ts";
 import type { SqlClient, SqlExecutor } from "../db/client.ts";
-import { createPending, DecisionError } from "../decisions/store.ts";
 import type { RealtimeHub } from "../events/hub.ts";
 import { getGitPermissions } from "../git/permissions-store.ts";
 import type { ToolDecider, ToolDeciderResult } from "../machine/channel.ts";
+import { MAX_SESSION_TOOLS, MAX_SESSION_TOOLS_JSON_CHARS, type ToolSpec } from "../machine/contracts.ts";
 import type { MachineLogger } from "../machine/supervisor.ts";
 import { coveringRule, fixedTarget } from "../routines/preapprovals.ts";
-import { propose } from "../routines/proposals.ts";
-import { RoutineError } from "../routines/store.ts";
 import {
   DEFAULT_MAX_ARGS_CHARS,
   DEFAULT_TOOL_CATALOG,
@@ -47,6 +43,14 @@ import {
   type ToolCatalogEntry,
   type ToolClass,
 } from "./catalog.ts";
+import {
+  BUILTIN_EXECUTORS,
+  type ExecutorContext,
+  ExecutorDenied,
+  type ExecutorOutput,
+  type ExecutorRegistry,
+  linkedPrRun,
+} from "./executors.ts";
 import {
   type ApprovalRequiredReason,
   type BotToolPolicy,
@@ -195,6 +199,11 @@ export type GatewayDecision =
       readonly outcome: "allowed";
       readonly toolClass: ToolClass;
       readonly result?: unknown;
+      /** Resultado com conteúdo externo: o cérebro recebe como dado (`tool.result.untrusted`). */
+      readonly untrusted?: true;
+      readonly source?: string;
+      /** Autorizada para o runner executar (`tool.result.executeLocally`). */
+      readonly executeLocally?: true;
       readonly audit: AuditRecord;
     }
   | {
@@ -227,7 +236,15 @@ export interface ToolGatewayOptions {
   readonly approvalHook?: ApprovalDecisionHook;
   /** Gancho de pedidos de chave para `secret.use` (#224). */
   readonly keyRequestHook?: KeyRequestHook;
-  /** Executor opcional chamado apenas depois que política, escopo e auditoria foram aprovados. */
+  /**
+   * Registro de executores por nome e prefixo (`executors.ts`). Padrão: os executores do próprio servidor sem
+   * credencial (propostas, quadro e sugestões). Só ferramentas com executor entram em `session.start.tools`.
+   */
+  readonly executors?: ExecutorRegistry;
+  /**
+   * Executor genérico de reserva, chamado apenas depois que política, escopo e auditoria foram aprovados, para
+   * ferramentas sem executor no registro (compatibilidade com os testes do M2/M3).
+   */
   readonly executeTool?: ToolExecutor;
   /** Substituição da gravação de auditoria (para testes de falha de auditoria). */
   readonly recordAudit?: (tx: SqlExecutor, input: AuditAppendInput) => Promise<AuditRecord>;
@@ -265,6 +282,15 @@ export interface ToolGateway {
    * - `pending` -> retorna `undefined` (nada é respondido nem executado enquanto faltar decisão).
    */
   asToolDecider(): ToolDecider;
+  /**
+   * As ferramentas que o cérebro do turno pode pedir (`session.start.tools`): as do catálogo com executor no registro
+   * que a política do bot no projeto do turno não nega, até 128 e 256 KB. Escopo inválido ou erro: nenhuma.
+   */
+  offeredTools(run: {
+    readonly botId: string;
+    readonly runId: string;
+    readonly sessionId: string;
+  }): Promise<ToolSpec[]>;
   /** Consulta uma chamada retida aguardando decisão pelo par `(runId, callId)`. */
   getPending(runId: string, callId: string): PendingToolCall | undefined;
   /** Consulta os argumentos efêmeros em memória de uma chamada retida (nunca persistidos). */
@@ -470,6 +496,9 @@ function parseSecretUseArgs(
 /** Cria o gateway central de autorização de ferramentas do servidor. */
 export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
   const catalog = opts.catalog ?? DEFAULT_TOOL_CATALOG;
+  const executors = opts.executors ?? BUILTIN_EXECUTORS;
+  const legacyExecute = opts.executeTool;
+  const legacyLinkedPr = legacyExecute ? linkedPrRun(legacyExecute) : undefined;
   async function resolvePolicy(
     scope: VerifiedRunScope,
     toolClass: ToolClass,
@@ -616,23 +645,6 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
 
     if (verdict.action === "deny") {
       return deny(request, scope.workspaceId, verdict.reason, verdict.toolClass);
-    }
-
-    const name = entry.name;
-    if (name === "routine.propose" || name === "memory.propose" || name === "draft.create") {
-      try {
-        const created = await opts.sql.transaction((tx) =>
-          name === "routine.propose"
-            ? propose(tx, scope, request.callId, checkedArgs.args, recordAudit)
-            : createPending(tx, scope, request.callId, name, checkedArgs.args, recordAudit),
-        );
-        opts.hub?.notify(scope.workspaceId);
-        return { status: "allowed", outcome: "allowed", toolClass, result: { id: created.id }, audit: created.audit };
-      } catch (error) {
-        if (error instanceof RoutineError || error instanceof DecisionError)
-          return deny(request, scope.workspaceId, "invalid_args", toolClass);
-        return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass };
-      }
     }
 
     let preapprovalAudit: AuditRecord | undefined;
@@ -804,51 +816,40 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
       return { status: "pending", toolClass: verdict.toolClass, pending, audit: written.record };
     }
 
-    if (name === "issues.list" || name === "issues.update") {
+    const executor = executors.find(entry.name);
+    const context: ExecutorContext = {
+      scope,
+      tool: entry,
+      callId: request.callId,
+      args: checkedArgs.args,
+      sql: opts.sql,
+      recordAudit,
+      notify: () => opts.hub?.notify(scope.workspaceId),
+      followUp: (name, args) => evaluate({ ...request, name, args }),
+    };
+    const allowed = (out: ExecutorOutput, audit: AuditRecord): GatewayDecision => ({
+      status: "allowed",
+      outcome: "allowed",
+      toolClass: verdict.toolClass,
+      ...(out.result !== undefined ? { result: out.result } : {}),
+      ...(out.untrusted ? { untrusted: true as const } : {}),
+      ...(out.untrusted && out.source !== undefined ? { source: out.source } : {}),
+      audit,
+    });
+
+    // 7a. Executores que gravam a própria auditoria na transação do efeito (propostas, quadro, sugestões).
+    if (executor?.audit === "self" && executor.run) {
       try {
-        const decision = await opts.sql.transaction(async (tx) => {
-          const board = await activeBoard(tx, scope);
-          const audit = await recordAudit(tx, {
-            workspaceId: scope.workspaceId,
-            actor: { type: "bot", id: scope.botId },
-            botId: scope.botId,
-            action: "tool.allowed",
-            target: safeAuditTarget(name),
-            purpose: "policy_allowed",
-            result: "allowed",
-          });
-          const result = await boardTool(board, name, checkedArgs.args);
-          return { audit, result };
-        });
-        if (name === "issues.update") opts.hub?.notify(scope.workspaceId);
-        return { status: "allowed", outcome: "allowed", toolClass, ...decision };
+        const out = await executor.run(context);
+        if (!out.audit) throw new Error("executor_audit_missing");
+        return allowed(out, out.audit);
       } catch (error) {
-        if (error instanceof BoardError)
-          return deny(
-            request,
-            scope.workspaceId,
-            error.code === "forbidden" ? "bot_not_in_project" : "invalid_args",
-            toolClass,
-          );
+        if (error instanceof ExecutorDenied) return deny(request, scope.workspaceId, error.reason, toolClass);
         return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass };
       }
     }
 
-    if (entry.name === "ade.suggest_open") {
-      const input = parseSuggestion(checkedArgs.args);
-      if (!input) return deny(request, scope.workspaceId, "invalid_args", toolClass);
-      let created: Awaited<ReturnType<typeof createSuggestion>>;
-      try {
-        created = await opts.sql.transaction((tx) => createSuggestion(tx, scope, input, recordAudit));
-      } catch {
-        return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass };
-      }
-      if (!created) return deny(request, scope.workspaceId, "repo_not_in_project", toolClass);
-      opts.hub?.notify(scope.workspaceId);
-      return { status: "allowed", outcome: "allowed", toolClass, result: { id: created.id }, audit: created.audit };
-    }
-
-    // 7. Permitido: gravar auditoria antes de qualquer efeito; se a auditoria falhar, nada executa.
+    // 7b. Permitido: gravar auditoria antes de qualquer efeito; se a auditoria falhar, nada executa.
     const written = preapprovalAudit
       ? { ok: true, record: preapprovalAudit }
       : await writeAudit({
@@ -863,70 +864,38 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
       return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass: verdict.toolClass };
     }
 
-    if (!opts.executeTool) {
-      return { status: "allowed", outcome: "allowed", toolClass: verdict.toolClass, audit: written.record };
-    }
-
-    try {
-      const linked =
-        entry.name === "git.open_pr"
-          ? await opts.sql.transaction(async (tx) => {
-              const taskId = checkedArgs.args.taskId ?? (await taskForTurn(tx, scope));
-              if (taskId === undefined) return;
-              return prepareTaskPr(await activeBoard(tx, scope), { ...checkedArgs.args, taskId });
-            })
-          : undefined;
-      const result = await opts.executeTool({
-        scope,
-        tool: entry,
-        callId: request.callId,
-        args: linked?.args ?? checkedArgs.args,
-      });
-      if (linked && isPlainJsonObject(result) && typeof result.number === "number" && typeof result.url === "string") {
-        const { number, url } = result;
-        // A PR já existe: falhar aqui não pode transformar a chamada em falha. Uma edição concorrente
-        // do dono prevalece sobre a coluna; o vínculo da PR é anexado na versão atual.
-        try {
-          await opts.sql.transaction(async (tx) => {
-            const board = await activeBoard(tx, scope);
-            const current = await board.task(linked.taskId);
-            return board.update(linked.taskId, {
-              version: current.version,
-              githubPrNumber: number,
-              githubPrUrl: url,
-              ...(current.version === linked.version ? { columnId: linked.columnId } : {}),
-            });
-          });
-          opts.hub?.notify(scope.workspaceId);
-        } catch {
-          /* O bot ou o dono ligam a PR depois por issues.update ou PATCH da tarefa. */
-        }
-      }
-      // A PR já existe. Uma sugestão opcional passa novamente por escopo, origem e política.
-      if (entry.name === "git.open_pr" && isPlainJsonObject(result) && checkedArgs.args.suggestOpen !== false) {
-        const { repo, title, body } = checkedArgs.args;
-        await evaluate({
-          ...request,
-          name: "ade.suggest_open",
-          args: {
-            kind: "pr",
-            repo,
-            title,
-            summary: typeof body === "string" ? body.slice(0, 2000) : "",
-            branch: result.headBranch,
-            baseBranch: result.baseBranch,
-            prNumber: result.number,
-            url: result.url,
-          },
-        });
-      }
+    // O runner executa a ferramenta já autorizada (ex.: `browser.*`).
+    if (executor?.executeLocally) {
       return {
         status: "allowed",
         outcome: "allowed",
         toolClass: verdict.toolClass,
-        ...(result !== undefined ? { result } : {}),
+        executeLocally: true,
         audit: written.record,
       };
+    }
+
+    const run =
+      executor?.run ??
+      (entry.name === "git.open_pr"
+        ? legacyLinkedPr
+        : legacyExecute
+          ? async (ctx: ExecutorContext): Promise<ExecutorOutput> => {
+              const result = await legacyExecute({
+                scope: ctx.scope,
+                tool: ctx.tool,
+                callId: ctx.callId,
+                args: ctx.args,
+              });
+              return result !== undefined ? { result } : {};
+            }
+          : undefined);
+    if (!run) {
+      return { status: "allowed", outcome: "allowed", toolClass: verdict.toolClass, audit: written.record };
+    }
+
+    try {
+      return allowed(await run(context), written.record);
     } catch {
       return { status: "failed", outcome: "failed", toolClass: verdict.toolClass, audit: written.record };
     }
@@ -1012,16 +981,65 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
       // Retido aguardando decisão do dono: retorna `undefined` para o canal não responder nada ainda.
       if (decision.status === "pending") return undefined;
       if (decision.status === "allowed") {
-        return decision.result !== undefined ? { outcome: "allowed", result: decision.result } : { outcome: "allowed" };
+        return {
+          outcome: "allowed",
+          ...(decision.result !== undefined ? { result: decision.result } : {}),
+          ...(decision.untrusted ? { untrusted: true as const } : {}),
+          ...(decision.source !== undefined ? { source: decision.source } : {}),
+          ...(decision.executeLocally ? { executeLocally: true as const } : {}),
+        };
       }
       return { outcome: decision.outcome };
     };
+  }
+
+  async function offeredTools(run: {
+    readonly botId: string;
+    readonly runId: string;
+    readonly sessionId: string;
+  }): Promise<ToolSpec[]> {
+    try {
+      const check = await verifyRunScope(opts.sql, { ...run, callId: "offer", name: "offer", args: {} });
+      if (!check.ok) return [];
+      const { scope } = check;
+      const base = opts.resolvePolicy ? await opts.resolvePolicy(scope) : EMPTY_BOT_POLICY;
+      const git = await getGitPermissions(opts.sql, scope.workspaceId, scope.botId);
+      const policy: BotToolPolicy = {
+        ...base,
+        allowMerge: git?.allowMerge ?? false,
+        allowDeploy: git?.allowDeploy ?? false,
+      };
+      const offered: ToolSpec[] = [];
+      let size = 2;
+      for (const entry of catalog.tools.values()) {
+        if (offered.length >= MAX_SESSION_TOOLS) break;
+        if (isHostCommand(entry.name)) continue;
+        const executor = executors.find(entry.name);
+        if (!executor) continue;
+        const verdict = evaluateToolPolicy({ tool: entry, args: {}, policy, origin: scope.origin });
+        if (verdict.action === "deny") continue;
+        const spec: ToolSpec = {
+          name: entry.name,
+          description: executor.description,
+          inputSchema: { ...executor.inputSchema },
+        };
+        const cost = JSON.stringify(spec).length + 1;
+        if (size + cost > MAX_SESSION_TOOLS_JSON_CHARS) continue;
+        size += cost;
+        offered.push(spec);
+      }
+      return offered;
+    } catch {
+      log("warn", "falha ao calcular as ferramentas do turno; nenhuma oferecida");
+      return [];
+    }
   }
 
   return {
     evaluate,
     revalidate,
     asToolDecider,
+    offeredTools,
     getPending: (runId, callId) => pendingCalls.get(pendingKey(runId, callId)),
     getPendingArgs: (runId, callId) => pendingArgs.get(pendingKey(runId, callId)),
     listPending: () => [...pendingCalls.values()],

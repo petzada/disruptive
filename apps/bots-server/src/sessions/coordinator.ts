@@ -1,5 +1,6 @@
 import type { SqlClient } from "../db/client.ts";
 import type { Admission, ChannelEvent, MachineChannel } from "../machine/channel.ts";
+import type { ToolSpec } from "../machine/contracts.ts";
 import type { MachineLogger } from "../machine/supervisor.ts";
 import { maintenance } from "../maintenance.ts";
 import { claim, closeTurn, enqueue, queuedScopes } from "./queue.ts";
@@ -87,6 +88,11 @@ export class SessionCoordinator {
       maxSessions?: number;
       deferRecover?: boolean;
       onRunStarted?: (run: RunStartedInfo) => void;
+      /**
+       * As ferramentas do turno (`session.start.tools`), calculadas pelo gateway para o bot e o projeto do turno.
+       * Ausente, ou se falhar: o turno começa sem ferramenta alguma (falha fechada).
+       */
+      toolsFor?: (run: { botId: string; runId: string; sessionId: string }) => Promise<readonly ToolSpec[]>;
     } = {},
   ) {
     this.limit = opts.maxSessions ?? 2;
@@ -209,6 +215,12 @@ export class SessionCoordinator {
         break;
       }
       this.waiting.delete(runId);
+      let tools: readonly ToolSpec[] = [];
+      try {
+        tools = (await this.opts.toolsFor?.({ botId, runId, sessionId })) ?? [];
+      } catch {
+        this.opts.log?.("warn", "falha ao calcular ferramentas do turno; turno sem ferramentas");
+      }
       const started = this.channel.startRun(botId, {
         runId,
         sessionId,
@@ -217,6 +229,7 @@ export class SessionCoordinator {
         ...(fallback !== undefined ? { fallback } : {}),
         instructions,
         ...(resumeId !== undefined ? { resumeId } : {}),
+        ...(tools.length > 0 ? { tools } : {}),
       });
       const resumed = resumeId !== undefined;
       const run = { ...scope, sessionId, messageId, startedAt: this.now(), resumed };

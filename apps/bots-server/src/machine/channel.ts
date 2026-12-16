@@ -25,6 +25,7 @@ import {
   type RunnerSessionFrame,
   type ServerSessionFrame,
   type ToolOutcome,
+  type ToolSpec,
 } from "./contracts.ts";
 import type { MachineLogger } from "./supervisor.ts";
 
@@ -44,6 +45,8 @@ export interface StartRun {
   readonly brain: Brain;
   readonly fallback?: Fallback;
   readonly resumeId?: string;
+  /** Ferramentas oferecidas ao cérebro do turno (calculadas pelo gateway). Ausente ou vazia: nenhuma. */
+  readonly tools?: readonly ToolSpec[];
 }
 
 export type Admission =
@@ -93,7 +96,15 @@ export type ChannelEvent =
 export interface ToolDeciderResult {
   readonly outcome: ToolOutcome;
   readonly result?: unknown;
+  /** Só com `allowed`: conteúdo externo, entregue ao cérebro como dado. */
+  readonly untrusted?: true;
+  readonly source?: string;
+  /** Só com `allowed`: o runner executa a ferramenta já autorizada. */
+  readonly executeLocally?: true;
 }
+
+/** Marcações extras de um `tool.result` permitido (todas opcionais e aditivas no protocolo). */
+export type ToolResultFlags = Pick<ToolDeciderResult, "untrusted" | "source" | "executeLocally">;
 
 /**
  * How the server settles a runner's `tool.request`.
@@ -203,6 +214,8 @@ export class MachineChannel {
       brain: run.brain,
       ...(run.fallback !== undefined ? { fallback: run.fallback } : {}),
       ...(run.resumeId !== undefined ? { resumeId: run.resumeId } : {}),
+      // Só com ferramentas: um runner sem a ponte continua recebendo exatamente o quadro de antes.
+      ...(run.tools !== undefined && run.tools.length > 0 ? { tools: [...run.tools] } : {}),
     });
     if (!admitted.ok) return admitted;
     bot.runs.set(run.runId, {
@@ -246,6 +259,7 @@ export class MachineChannel {
     callId: string,
     outcome: ToolOutcome,
     result?: unknown,
+    flags: ToolResultFlags = {},
   ): Admission {
     const found = this.run(botId, runId, sessionId);
     if (!found.ok) return found;
@@ -255,6 +269,9 @@ export class MachineChannel {
       callId,
       outcome,
       ...(outcome === "allowed" && result !== undefined ? { result } : {}),
+      ...(outcome === "allowed" && flags.untrusted ? { untrusted: true as const } : {}),
+      ...(outcome === "allowed" && flags.untrusted && flags.source !== undefined ? { source: flags.source } : {}),
+      ...(outcome === "allowed" && flags.executeLocally ? { executeLocally: true as const } : {}),
     });
     if (!admitted.ok) return admitted;
     state.calls.delete(callId);
@@ -370,7 +387,15 @@ export class MachineChannel {
           void decision.then(
             (settled) => {
               if (settled) {
-                this.toolResult(bot.botId, frame.runId, frame.sessionId, callId, settled.outcome, settled.result);
+                this.toolResult(
+                  bot.botId,
+                  frame.runId,
+                  frame.sessionId,
+                  callId,
+                  settled.outcome,
+                  settled.result,
+                  settled,
+                );
               }
             },
             () => {
@@ -381,7 +406,7 @@ export class MachineChannel {
           return;
         }
         if (decision)
-          this.toolResult(bot.botId, frame.runId, frame.sessionId, callId, decision.outcome, decision.result);
+          this.toolResult(bot.botId, frame.runId, frame.sessionId, callId, decision.outcome, decision.result, decision);
         return;
       }
       case "done":
