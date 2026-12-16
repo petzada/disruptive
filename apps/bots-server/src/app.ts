@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { createSuggestionRoutes } from "./ade-suggestions/routes.ts";
 import { type ApprovalRoutesDeps, createApprovalRoutes } from "./approvals/routes.ts";
 import { type AuditRoutesDeps, createAuditRoutes } from "./audit/routes.ts";
 import { type AuthDeps, type AuthEnv, createAuthRoutes } from "./auth/routes.ts";
@@ -61,6 +62,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   if (deps.auth !== undefined) app.route("/api/v1", createAuthRoutes(deps.auth));
   if (deps.devices !== undefined) app.route("/api/v1", createDeviceRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createGitRoutes(deps.devices));
+  if (deps.devices) app.route("/api/v1", createSuggestionRoutes(deps.devices));
   if (deps.projects !== undefined) {
     app.route("/api/v1", createProjectsRoutes(deps.projects));
   } else if (deps.devices !== undefined) {

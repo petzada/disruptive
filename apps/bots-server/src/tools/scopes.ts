@@ -28,6 +28,7 @@ export const BUILTIN_SCOPES: Readonly<Record<string, BuiltinScopeInfo>> = {
   "memory:write": { label: "Gravar memória", description: "Registrar lembranças no escopo do projeto." },
   "files:read": { label: "Ler arquivos", description: "Ler arquivos do projeto." },
   "files:write": { label: "Editar arquivos", description: "Criar e alterar arquivos do projeto." },
+  "ade:suggest": { label: "Sugerir abertura na ADE", description: "Criar cartões para repositórios do projeto." },
   "git:read": { label: "Ler git", description: "Consultar estado de repositórios do projeto." },
   "git:write": { label: "Escrever git", description: "Enviar branch e abrir PR nos repositórios do projeto." },
   "issues:read": { label: "Ler tarefas", description: "Listar tarefas do projeto." },

@@ -99,10 +99,14 @@ const keyRequests = createKeyRequestService({
 });
 const git = { sql: client, vault: resolver, github: fetch, maxPushBytes: pushLimit(process.env.GIT_MAX_PUSH_BYTES) };
 const toolGateway = createToolGateway({
+  hub,
   executeTool: createPrExecutor(git),
   resolvePolicy: async (scope) => {
     const permissions = await getGitPermissions(client, scope.workspaceId, scope.botId);
-    return { grants: new Set(permissions?.gitWrite && permissions.gitRead ? ["tool:git.open_pr"] : []) };
+    const grants = new Set<string>();
+    if (permissions?.gitRead) grants.add("ade:suggest");
+    if (permissions?.gitWrite && permissions.gitRead) grants.add("tool:git.open_pr");
+    return { grants };
   },
   sql: client,
   log: machineLog,
