@@ -1,49 +1,51 @@
 # M4 · Integrações
 
-Cada linha aponta para uma spec. As issues de uma linha seguem a ordem das seções de implementação. Cada issue corresponde a uma PR pequena. Os números das issues no GitHub são criados depois; aqui elas aparecem pelo código `[4.x.y]`. Contratos compartilhados: [bots-rpc](../../contracts/bots-rpc.md) e [ade-rpc](../../contracts/ade-rpc.md).
+Cada linha aponta para uma spec. As issues de uma linha seguem a ordem das seções de implementação. Cada issue corresponde a uma PR pequena. Cada issue aparece com o número no GitHub e o código `[4.x.y]` da spec. Contratos compartilhados: [bots-rpc](../../contracts/bots-rpc.md) e [ade-rpc](../../contracts/ade-rpc.md).
 
 | Épico | Spec | Issues | Migrações Postgres |
 |---|---|---|---|
-| #79 | [MCP por URL com OAuth (e Executor.sh)](01-mcp-oauth.md) | [4.1.1], [4.1.2], [4.1.3], [4.1.4] | 0018, 0019 |
-| #80 | [E-mail (IMAP e envio)](02-email.md) | [4.2.1], [4.2.2], [4.2.3] | 0020 |
-| #81 | [WhatsApp](03-whatsapp.md) | [4.3.1], [4.3.2], [4.3.3], [4.3.4] | 0021 |
-| #82 | [Firecrawl self-host](04-firecrawl.md) | [4.4.1], [4.4.2] | — |
-| #83 | [Browser do bot](05-browser-bot.md) | [4.5.1], [4.5.2], [4.5.3] | 0022 |
-| #84 | [Internet emprestada](06-internet-emprestada.md) | [4.6.1], [4.6.2], [4.6.3] | 0023 |
-| #85 | [Roteador Jev e canais](07-roteador-canais.md) | [4.7.1], [4.7.2], [4.7.3] | 0024 |
-| #86 | [Skills](08-skills.md) | [4.8.1], [4.8.2], [4.8.3] | 0025 |
+| #79 | [MCP por URL com OAuth (e Executor.sh)](01-mcp-oauth.md) | #282, #283, #284, #285 | 0018, 0019 |
+| #80 | [E-mail (IMAP e envio)](02-email.md) | #286, #287, #288 | 0020 |
+| #81 | [WhatsApp](03-whatsapp.md) | #289, #290, #291, #292 | 0021 |
+| #82 | [Firecrawl self-host](04-firecrawl.md) | #293, #294 | — |
+| #83 | [Browser do bot](05-browser-bot.md) | #295, #296, #297 | 0022 |
+| #84 | [Internet emprestada](06-internet-emprestada.md) | #298, #299, #300 | 0023 |
+| #85 | [Roteador Jev e canais](07-roteador-canais.md) | #301, #302, #303 | 0024 |
+| #86 | [Skills](08-skills.md) | #304, #305, #306 | 0025 |
 
 ## Issues propostas
 
-| Código | Título | Dependências |
+| Issue | Título | Dependências |
 |---|---|---|
-| [4.1.1] | Base de ferramentas: ponte do runner, concessões por bot e projeto, executores e saída protegida do servidor | M3 fechado |
-| [4.1.2] | Conectores MCP: schema, OAuth (descoberta, CIMD, DCR, PKCE) e tokens no Vault | [4.1.1] |
-| [4.1.3] | Cliente MCP, ferramentas `mcp.*` fixadas por hash e executor no gateway | [4.1.2] |
-| [4.1.4] | UI de Conectores (tela 16) e regras por ferramenta (tela 17) | [4.1.2], [4.1.3] |
-| [4.2.1] | Contas de e-mail IMAP/SMTP: schema, adaptador, Vault e teste de conexão | [4.1.1] |
-| [4.2.2] | Ferramentas de e-mail, destinatários permitidos, envio de rascunho aprovado e gatilho de rotina `email` | [4.2.1] |
-| [4.2.3] | UI de e-mail: cartão em Conectores, destinatários, gatilho em Rotinas e rascunho em Decisões | [4.2.2], [4.1.4] |
-| [4.3.1] | WhatsApp: schema e resolução de nível (bot × conversa × padrão) | [4.1.1] |
-| [4.3.2] | `WhatsAppGateway`, implementação WhatsMiau com simulador, pareamento e webhook | [4.3.1] |
-| [4.3.3] | Motor do WhatsApp: falar com bots, leitura em segundo plano, ferramentas, fila de envio e aprovação por texto | [4.3.2] |
-| [4.3.4] | Tile WhatsApp em Ferramentas | [4.3.1], [4.3.2] |
-| [4.4.1] | Firecrawl atrás do proxy de saída e cliente no servidor | [4.1.1] |
-| [4.4.2] | Ferramentas `web.read` e `web.crawl` com conteúdo não confiável | [4.4.1] |
-| [4.5.1] | Browser do bot no servidor: sessões, fila de 4 Chromes, quadros e visão ao vivo | [4.1.1] |
-| [4.5.2] | Browser do bot no runner: agent-browser, perfil persistente e ferramentas `browser.*` | [4.5.1] |
-| [4.5.3] | UI do browser: card ao vivo, assumir e devolver com nota | [4.5.1] |
-| [4.6.1] | Internet emprestada no servidor: empréstimos, cartão por tarefa, relay e canal do emprestador | [4.5.2] |
-| [4.6.2] | Internet emprestada no ade-server: emprestador com guarda de rede local | [4.6.1] |
-| [4.6.3] | UI da internet emprestada: cartão, indicador e Ajustes | [4.6.1], [4.6.2] |
-| [4.7.1] | Canais com vários bots: schema, mensagens, turnos por membro e freio de trocas | M3 fechado |
-| [4.7.2] | Roteador: Jev, Haiku 5.5 de reserva e regras | [4.7.1], [4.1.1] |
-| [4.7.3] | UI de canais (tela 07) e seção de canais na sidebar | [4.7.1] |
-| [4.8.1] | Skills: schema, versões, validação de `SKILL.md` e editor no servidor | M3 fechado |
-| [4.8.2] | Importação de skills (zip e GitHub) e entrega ao bot | [4.8.1], [4.1.1] |
-| [4.8.3] | Tile Skills: lista, editor, versões, importação e atribuição | [4.8.1] |
+| #282 [4.1.1] | Base de ferramentas: ponte do runner, concessões por bot e projeto, executores e saída protegida do servidor | M3 fechado |
+| #283 [4.1.2] | Conectores MCP: schema, OAuth (descoberta, CIMD, DCR, PKCE) e tokens no Vault | [4.1.1] |
+| #284 [4.1.3] | Cliente MCP, ferramentas `mcp.*` fixadas por hash e executor no gateway | [4.1.2] |
+| #285 [4.1.4] | UI de Conectores (tela 16) e regras por ferramenta (tela 17) | [4.1.2], [4.1.3] |
+| #286 [4.2.1] | Contas de e-mail IMAP/SMTP: schema, adaptador, Vault e teste de conexão | [4.1.1] |
+| #287 [4.2.2] | Ferramentas de e-mail, destinatários permitidos, envio de rascunho aprovado e gatilho de rotina `email` | [4.2.1] |
+| #288 [4.2.3] | UI de e-mail: cartão em Conectores, destinatários, gatilho em Rotinas e rascunho em Decisões | [4.2.2], [4.1.4] |
+| #289 [4.3.1] | WhatsApp: schema e resolução de nível (bot × conversa × padrão) | [4.1.1] |
+| #290 [4.3.2] | `WhatsAppGateway`, implementação WhatsMiau com simulador, pareamento e webhook | [4.3.1] |
+| #291 [4.3.3] | Motor do WhatsApp: falar com bots, leitura em segundo plano, ferramentas, fila de envio e aprovação por texto | [4.3.2] |
+| #292 [4.3.4] | Tile WhatsApp em Ferramentas | [4.3.1], [4.3.2] |
+| #293 [4.4.1] | Firecrawl atrás do proxy de saída e cliente no servidor | [4.1.1] |
+| #294 [4.4.2] | Ferramentas `web.read` e `web.crawl` com conteúdo não confiável | [4.4.1] |
+| #295 [4.5.1] | Browser do bot no servidor: sessões, fila de 4 Chromes, quadros e visão ao vivo | [4.1.1] |
+| #296 [4.5.2] | Browser do bot no runner: agent-browser, perfil persistente e ferramentas `browser.*` | [4.5.1] |
+| #297 [4.5.3] | UI do browser: card ao vivo, assumir e devolver com nota | [4.5.1] |
+| #298 [4.6.1] | Internet emprestada no servidor: empréstimos, cartão por tarefa, relay e canal do emprestador | [4.5.2] |
+| #299 [4.6.2] | Internet emprestada no ade-server: emprestador com guarda de rede local | [4.6.1] |
+| #300 [4.6.3] | UI da internet emprestada: cartão, indicador e Ajustes | [4.6.1], [4.6.2] |
+| #301 [4.7.1] | Canais com vários bots: schema, mensagens, turnos por membro e freio de trocas | M3 fechado |
+| #302 [4.7.2] | Roteador: Jev, Haiku 5.5 de reserva e regras | [4.7.1], [4.1.1] |
+| #303 [4.7.3] | UI de canais (tela 07) e seção de canais na sidebar | [4.7.1] |
+| #304 [4.8.1] | Skills: schema, versões, validação de `SKILL.md` e editor no servidor | M3 fechado |
+| #305 [4.8.2] | Importação de skills (zip e GitHub) e entrega ao bot | [4.8.1], [4.1.1] |
+| #306 [4.8.3] | Tile Skills: lista, editor, versões, importação e atribuição | [4.8.1] |
 
 ## Ordem e dependências
+
+- **Pendências do M3** (#309 a #316, ver [m3/pendencias.md](../m3/pendencias.md)) também estão no milestone M4. São pequenas e entram entre as trilhas, respeitando os arquivos serializados abaixo.
 
 - **Começar por [4.1.1].** Hoje nenhum cérebro recebe ferramentas: o runner sobe o Claude Code com `--tools ""` e `--strict-mcp-config` sem servidor, a API não recebe definições e o ACP abre sessão com `mcpServers: []`. As ferramentas do M3 existem só no gateway. A [4.1.1] cria a ponte do runner (`session.start.tools`), o registro de executores do servidor (`tools/executors.ts`), a tabela de concessões por bot e projeto (`bot_tool_grant`, migração 0018), a finalidade `connector` do Vault e a saída protegida do servidor (`net/guarded-fetch.ts`). Todas as integrações dependem dela.
 - **Depois de [4.1.1], quatro trilhas em paralelo:** MCP ([4.1.2] → [4.1.3] → [4.1.4]), e-mail ([4.2.1] → [4.2.2] → [4.2.3]), WhatsApp ([4.3.1] → [4.3.2] → [4.3.3], com [4.3.4] após [4.3.2]) e Firecrawl ([4.4.1] → [4.4.2]).

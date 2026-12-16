@@ -31,3 +31,7 @@ Cada linha aponta para uma spec. As issues de uma linha seguem a ordem das seç�
 - **Limite de push e de trechos de handoff:** teto inicial de 50 MB por push no proxy de git, 10 arquivos / 32 KB por arquivo / 128 KB no total em trechos de handoff, e intervalo mínimo de 5 minutos para rotinas `cron`. Todos configuráveis no servidor.
 - **Modo simples como padrão (E3.8):** `uiMode` inicia em `"simple"`, armazenado localmente nos ajustes da ADE/dispositivo, controlando apenas densidade visual e nunca permissões de segurança.
 - **Qualidade de UI:** toda tela nova ou atualizada segue ADR 0009 — SolidJS (sem desestruturar props, com `<Show>`/`<For>`/`<Switch>`), apenas tokens de `packages/tokens`, ícones Tabler outline, navegação completa por teclado, contraste WCAG AA, temas claro e escuro e traduções `pt-BR` e `en`.
+
+## Fechamento
+
+Pendências avaliadas no fim do marco e a decisão de cada uma: [pendencias.md](pendencias.md).
