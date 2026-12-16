@@ -121,8 +121,11 @@ test("processo do host recusa operação desconhecida sem ecoar a entrada", () =
 });
 
 const bash = process.platform === "win32" ? "C:\\Program Files\\Git\\bin\\bash.exe" : Bun.which("bash");
-test.skipIf(!bash || !existsSync(bash))("instala o runtime uma vez e resolve o grupo do socket", () => {
-  if (!bash) throw new Error("bash indisponível");
-  const result = Bun.spawnSync([bash, "test-install.sh"], { cwd: import.meta.dir, stderr: "inherit" });
-  expect(result.exitCode).toBe(0);
-});
+test.skipIf(!bash || !existsSync(bash))(
+  "fixa a imagem por digest, verifica o runtime antes de reutilizar e resolve o grupo do socket",
+  () => {
+    if (!bash) throw new Error("bash indisponível");
+    const result = Bun.spawnSync([bash, "test-install.sh"], { cwd: import.meta.dir, stderr: "inherit" });
+    expect(result.exitCode).toBe(0);
+  },
+);

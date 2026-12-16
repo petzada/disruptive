@@ -159,7 +159,7 @@ bs_state_dirs() {
 }
 bs_state_files() {
   printf '%s\n' "$MASTER_KEY" "$MASTER_CONFIRMED" "$PG_FILE" "$URL_FILE" "$FIRECRAWL_ENV" "$ENV_FILE" \
-    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh" "$DEPLOY_DIR/update/update.sh" "$DEPLOY_DIR/update/trigger.py" "$DEPLOY_DIR/vault/host.ts" "$DEPLOY_DIR/vault/bun"
+    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh" "$DEPLOY_DIR/update/update.sh" "$DEPLOY_DIR/update/trigger.py" "$DEPLOY_DIR/vault/host.ts" "$DEPLOY_DIR/vault/bun" "$DEPLOY_DIR/vault/bun.sha256"
 }
 
 # Na aplicação, qualquer problema para tudo antes de ler, gravar ou mudar permissões.
@@ -650,16 +650,30 @@ bs_deploy_files() {
   bs_ok "arquivos do deploy em /opt/disruptive"
 }
 
-# O runtime vem da mesma imagem base do bots-server, sem montar arquivos do host no container.
+bs_vault_checksum() (
+  cd "$DEPLOY_DIR/vault" || exit 1
+  sha256sum bun && printf '# %s\n' "$1"
+)
+
+# Índice OCI do Docker Hub (linux/amd64 e linux/arm64). Ao atualizar o Bun, confira
+# o digest do índice da nova tag. A troca invalida também o cache do binário no host.
 bs_vault() {
   [ -z "$ROOT" ] || return 0
-  local runtime="$DEPLOY_DIR/vault/bun"
-  if [ ! -x "$runtime" ] || [ "$("$runtime" --version)" != 1.4.5 ]; then
+  local -r image='oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643'
+  local runtime="$DEPLOY_DIR/vault/bun" checksum="$DEPLOY_DIR/vault/bun.sha256"
+  # Não execute o binário existente para validar a versão. A segunda linha vincula o hash à imagem.
+  if [ ! -x "$runtime" ] || [ ! -f "$checksum" ] ||
+    ! bs_vault_checksum "$image" | cmp -s - "$checksum"; then
+    docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image" >/dev/null
     BS_TMP=$(mktemp "$DEPLOY_DIR/vault/.bun.XXXXXXXX")
-    docker run --rm --network none --entrypoint /bin/cat oven/bun:1.4.5-slim /usr/local/bin/bun >"$BS_TMP"
+    docker run --pull=never --rm --network none --entrypoint /bin/cat "$image" /usr/local/bin/bun >"$BS_TMP"
     chmod 755 "$BS_TMP"
     [ "$("$BS_TMP" --version)" = 1.4.5 ] || return 1
     mv -T -- "$BS_TMP" "$runtime"
+    BS_TMP=$(mktemp "$DEPLOY_DIR/vault/.sha256.XXXXXXXX")
+    bs_vault_checksum "$image" >"$BS_TMP"
+    chmod 644 "$BS_TMP"
+    mv -T -- "$BS_TMP" "$checksum"
     BS_TMP=""
   fi
   getent group disruptive-vault >/dev/null || groupadd --system disruptive-vault
