@@ -110,7 +110,9 @@ export function loadVapidKeyPair(rawPrivateKey: string): VapidKeyPair {
 export function generateVapidKeyPair(): { privateKeyBase64Url: string; keyPair: VapidKeyPair } {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();
-  const privateBytes = ecdh.getPrivateKey();
+  // `getPrivateKey` omite zeros à esquerda (~1 em 256 chaves), e o formato exige 32 bytes.
+  const raw = ecdh.getPrivateKey();
+  const privateBytes = Buffer.concat([Buffer.alloc(32 - raw.length), raw]);
   const privateKeyBase64Url = encodeBase64Url(privateBytes);
   return { privateKeyBase64Url, keyPair: loadVapidKeyPair(privateKeyBase64Url) };
 }
