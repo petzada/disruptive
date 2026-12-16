@@ -322,6 +322,12 @@ pub fn validate_api_request(
         (ApiMethod::Post, ["key-requests", id, "resolve"])
             if valid_uuid(id) && idempotency_key.is_some() =>
             (format!("/key-requests/{}/resolve", id.to_ascii_lowercase()), QueryKind::None),
+        // Decisões (#252): feed unificado e as rotas de decisão que a tela usa. Toda decisão leva
+        // Idempotency-Key; os ids vão normalizados em minúsculas.
+        (ApiMethod::Get, ["decisions"]) => ("/decisions".to_string(), QueryKind::Decisions),
+        (ApiMethod::Post, [kind @ ("proposals" | "memory-proposals" | "drafts"), id, "decision"])
+            if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/{kind}/{}/decision", id.to_ascii_lowercase()), QueryKind::None),
         (ApiMethod::Get, ["approvals"]) => ("/approvals".to_string(), QueryKind::ApprovalsList),
         (ApiMethod::Get, ["approvals", id]) if valid_uuid(id) => (
             format!("/approvals/{}", id.to_ascii_lowercase()),
@@ -368,6 +374,15 @@ enum QueryKind {
     Proposals,
     MessagesList,
     ApprovalsList,
+    /// `GET /decisions`: `state`, `kind`, `botId`, `projectId`, `after` e `limit`.
+    Decisions,
+}
+
+fn valid_decision_kind(value: &str) -> bool {
+    matches!(
+        value,
+        "approval" | "key_request" | "instruction_proposal" | "routine_proposal" | "memory_proposal" | "draft"
+    )
 }
 
 fn valid_approval_state(value: &str) -> bool {
@@ -465,9 +480,22 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
     let mut seen_project_id = false;
     let mut seen_run_id = false;
     let mut seen_archived = false;
+    let mut seen_kind = false;
     for part in raw.split('&') {
         let (key, value) = part.split_once('=')?;
         match (kind, key) {
+            (QueryKind::Decisions, "state") if !seen_state && matches!(value, "pending" | "resolved") => {
+                seen_state = true;
+                pairs.push(("state".into(), value.into()));
+            }
+            (QueryKind::Decisions, "kind") if !seen_kind && valid_decision_kind(value) => {
+                seen_kind = true;
+                pairs.push(("kind".into(), value.into()));
+            }
+            (QueryKind::Decisions, "after") if !seen_after && valid_opaque(value, 1, 160) => {
+                seen_after = true;
+                pairs.push(("after".into(), value.into()));
+            }
             (QueryKind::Proposals, "state") if !seen_state && value == "pending" => {
                 seen_state = true;
                 pairs.push(("state".into(), value.into()));
@@ -493,7 +521,11 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
                 pairs.push(("after".to_string(), value.to_string()));
             }
             (
-                QueryKind::BotsList | QueryKind::Projects | QueryKind::MessagesList | QueryKind::ApprovalsList,
+                QueryKind::BotsList
+                | QueryKind::Projects
+                | QueryKind::MessagesList
+                | QueryKind::ApprovalsList
+                | QueryKind::Decisions,
                 "limit",
             )
                 if !seen_limit && valid_limit(value) =>
@@ -509,11 +541,15 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
                 seen_state = true;
                 pairs.push(("state".to_string(), value.to_string()));
             }
-            (QueryKind::ApprovalsList | QueryKind::Proposals, "botId") if !seen_bot_id && valid_uuid(value) => {
+            (QueryKind::ApprovalsList | QueryKind::Proposals | QueryKind::Decisions, "botId")
+                if !seen_bot_id && valid_uuid(value) =>
+            {
                 seen_bot_id = true;
                 pairs.push(("botId".to_string(), value.to_ascii_lowercase()));
             }
-            (QueryKind::ApprovalsList, "projectId") if !seen_project_id && valid_uuid(value) => {
+            (QueryKind::ApprovalsList | QueryKind::Decisions, "projectId")
+                if !seen_project_id && valid_uuid(value) =>
+            {
                 seen_project_id = true;
                 pairs.push(("projectId".to_string(), value.to_ascii_lowercase()));
             }
@@ -801,6 +837,63 @@ mod tests {
         assert!(validate_api_request("GET","/routines/bad/runs",None).is_none());
         assert!(validate_api_request("POST",&format!("/routines/{id}/decision"),Some(id)).is_none());
         assert!(validate_api_request("POST","/routine-proposals/bad/decision",Some(id)).is_none());
+    }
+
+    #[test]
+    fn decision_routes_are_scoped() {
+        let id = "0b6f1c1e-6c2b-4d1a-9a7e-2f1d3c4b5a69";
+        let idem = "1c7a2d2f-7d3c-4e2b-8b8f-3a2e4d5c6b7a";
+        let get = |path: &str| validate_api_request("GET", path, None);
+
+        // Feed: só leitura, com a query fechada do contrato.
+        assert!(get("/decisions").is_some());
+        let req = get(&format!(
+            "/decisions?state=resolved&kind=memory_proposal&botId={}&projectId={id}&after=MjAyNi0xMi0xNg&limit=100",
+            id.to_ascii_uppercase()
+        ))
+        .unwrap();
+        assert_eq!(req.path, "/decisions");
+        assert!(req.query.contains(&("botId".to_string(), id.to_string())));
+        for kind in ["approval", "key_request", "instruction_proposal", "routine_proposal", "memory_proposal", "draft"] {
+            assert!(get(&format!("/decisions?state=pending&kind={kind}&limit=50")).is_some(), "{kind}");
+        }
+        for query in [
+            "state=all",
+            "state=pending&state=resolved",
+            "kind=secret",
+            "kind=approval&kind=draft",
+            "botId=bad",
+            "projectId=bad",
+            "limit=0",
+            "limit=101",
+            "after=a!",
+            "runId=0b6f1c1e-6c2b-4d1a-9a7e-2f1d3c4b5a69",
+            "q=x",
+        ] {
+            assert!(get(&format!("/decisions?{query}")).is_none(), "{query}");
+        }
+        assert!(get(&format!("/decisions?after={}", "a".repeat(161))).is_none());
+        assert!(validate_api_request("GET", "/decisions", Some(idem)).is_none());
+        for method in ["POST", "PATCH", "DELETE"] {
+            assert!(validate_api_request(method, "/decisions", Some(idem)).is_none());
+        }
+
+        // Decisões: UUID normalizado, Idempotency-Key obrigatória e sem query.
+        for kind in ["proposals", "memory-proposals", "drafts"] {
+            let path = format!("/{kind}/{}/decision", id.to_ascii_uppercase());
+            let req = validate_api_request("POST", &path, Some(idem)).unwrap();
+            assert_eq!(req.path, format!("/{kind}/{id}/decision"));
+            assert_eq!(req.idempotency_key.as_deref(), Some(idem));
+            assert!(validate_api_request("POST", &path, None).is_none(), "{kind} sem chave");
+            assert!(validate_api_request("POST", &path, Some("bad")).is_none(), "{kind} chave inválida");
+            assert!(validate_api_request("POST", &format!("{path}?state=pending"), Some(idem)).is_none());
+            assert!(validate_api_request("POST", &format!("/{kind}/bad/decision"), Some(idem)).is_none());
+            assert!(validate_api_request("POST", &format!("/{kind}/../decision"), Some(idem)).is_none());
+            assert!(validate_api_request("GET", &format!("/{kind}/{id}/decision"), None).is_none());
+            assert!(validate_api_request("PATCH", &format!("/{kind}/{id}/decision"), Some(idem)).is_none());
+            assert!(validate_api_request("POST", &format!("/{kind}/{id}"), Some(idem)).is_none());
+        }
+        assert!(validate_api_request("POST", &format!("/decisions/{id}/decision"), Some(idem)).is_none());
     }
 
     #[test]
