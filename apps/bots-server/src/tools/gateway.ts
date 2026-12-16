@@ -882,17 +882,25 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
         callId: request.callId,
         args: linked?.args ?? checkedArgs.args,
       });
-      if (linked) {
-        if (!isPlainJsonObject(result) || typeof result.number !== "number" || typeof result.url !== "string")
-          throw new BoardError("invalid_input");
-        const patch = {
-          version: linked.version,
-          columnId: linked.columnId,
-          githubPrNumber: result.number,
-          githubPrUrl: result.url,
-        };
-        await opts.sql.transaction(async (tx) => (await activeBoard(tx, scope)).update(linked.taskId, patch));
-        opts.hub?.notify(scope.workspaceId);
+      if (linked && isPlainJsonObject(result) && typeof result.number === "number" && typeof result.url === "string") {
+        const { number, url } = result;
+        // A PR já existe: falhar aqui não pode transformar a chamada em falha. Uma edição concorrente
+        // do dono prevalece sobre a coluna; o vínculo da PR é anexado na versão atual.
+        try {
+          await opts.sql.transaction(async (tx) => {
+            const board = await activeBoard(tx, scope);
+            const current = await board.task(linked.taskId);
+            return board.update(linked.taskId, {
+              version: current.version,
+              githubPrNumber: number,
+              githubPrUrl: url,
+              ...(current.version === linked.version ? { columnId: linked.columnId } : {}),
+            });
+          });
+          opts.hub?.notify(scope.workspaceId);
+        } catch {
+          /* O bot ou o dono ligam a PR depois por issues.update ou PATCH da tarefa. */
+        }
       }
       // A PR já existe. Uma sugestão opcional passa novamente por escopo, origem e política.
       if (entry.name === "git.open_pr" && isPlainJsonObject(result) && checkedArgs.args.suggestOpen !== false) {

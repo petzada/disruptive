@@ -34,8 +34,9 @@ CREATE TABLE board_task (
   FOREIGN KEY (workspace_id, project_id) REFERENCES project(workspace_id, id) ON DELETE CASCADE,
   FOREIGN KEY (workspace_id, project_id, column_id)
     REFERENCES board_column(workspace_id, project_id, id) ON DELETE RESTRICT,
+  -- Remover o bot (ou o vínculo) desatribui a tarefa, sem apagar o histórico do quadro.
   FOREIGN KEY (workspace_id, assigned_bot_id, project_id)
-    REFERENCES bot_project(workspace_id, bot_id, project_id),
+    REFERENCES bot_project(workspace_id, bot_id, project_id) ON DELETE SET NULL (assigned_bot_id),
   UNIQUE (workspace_id, id),
   CHECK ((github_repo IS NULL AND github_issue_number IS NULL AND github_issue_url IS NULL)
       OR (github_repo IS NOT NULL AND github_issue_number IS NOT NULL))

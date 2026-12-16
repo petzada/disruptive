@@ -59,6 +59,7 @@ const other = crypto.randomUUID(),
   secret = "credencial-sintetica";
 let prBody = "",
   merged = false,
+  bump = false,
   reads = 0;
 beforeAll(async () => {
   ({ client } = await setupDatabase());
@@ -112,6 +113,9 @@ beforeAll(async () => {
       if (url.includes("/pulls?")) return Response.json([]);
       if (url.endsWith("/pulls")) {
         prBody = String(init.body);
+        // Edição concorrente do dono enquanto a PR é aberta.
+        if (bump) await client.query("UPDATE board_task SET version=version+1 WHERE github_issue_number=7");
+        bump = false;
         return Response.json({ number: 9 });
       }
       if (url.endsWith("/pulls/9")) return Response.json({ number: 9, merged });
@@ -276,17 +280,11 @@ test("GitHub, DM, política por turno, PR, reconciliação e remoção do víncu
   });
   expect((await call("issues.update", patch)).status).toBe("denied");
   grants.add("git:write");
-  expect(
-    (
-      await call("git.open_pr", {
-        repo,
-        title: "Entrega",
-        headBranch: "feat/teste",
-        baseBranch: "main",
-        suggestOpen: false,
-      })
-    ).status,
-  ).toBe("allowed");
+  const pr = { repo, title: "Entrega", headBranch: "feat/teste", baseBranch: "main", suggestOpen: false };
+  bump = true;
+  expect((await call("git.open_pr", pr)).status).toBe("allowed");
+  expect((await board()).tasks[0]).toMatchObject({ githubPrNumber: 9, columnId: patch.columnId });
+  expect((await call("git.open_pr", pr)).status).toBe("allowed");
   expect(prBody).toContain("Closes #7");
   const review = await board();
   expect(review.tasks[0]).toMatchObject({
@@ -300,4 +298,6 @@ test("GitHub, DM, política por turno, PR, reconciliação e remoção do víncu
   expect((await call("issues.update", { ...patch, version: 4 })).status).toBe("denied");
   expect((await request("tasks", "POST", { title: "Sem acesso", assignedBotId: botId })).status).toBe(403);
   expect((await verifyAuditChain(client, workspaceId)).ok).toBe(true);
+  await client.query("DELETE FROM bot WHERE id=$1", [botId]);
+  expect((await board()).tasks[0]).toMatchObject({ id: task.id, assignedBotId: null });
 }, 30000);
