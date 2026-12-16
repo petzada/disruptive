@@ -10,6 +10,8 @@
  *   emprestada por tarefa chega apenas no M4).
  */
 
+import { parseSuggestion } from "../ade-suggestions/suggestions.ts";
+
 /** Classe de risco e autorização de cada ferramenta no catálogo. */
 export type ToolClass =
   | "read"
@@ -129,6 +131,12 @@ export const DEFAULT_TOOL_CATALOG: ToolCatalog = createToolCatalog([
   { name: "issues.list", toolClass: "read", scope: "issues:read" },
 
   // Escrita no escopo do projeto/bot
+  {
+    name: "ade.suggest_open",
+    toolClass: "scoped_write",
+    scope: "ade:suggest",
+    validateArgs: (args) => !!parseSuggestion(args),
+  },
   { name: "memory.write", toolClass: "scoped_write", scope: "memory:write" },
   { name: "files.write", toolClass: "scoped_write", scope: "files:write" },
   { name: "git.branch_push", toolClass: "scoped_write", scope: "git:write" },

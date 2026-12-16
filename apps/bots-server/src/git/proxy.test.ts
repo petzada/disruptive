@@ -286,11 +286,11 @@ test("401 uniforme, auditoria indisponível, isolamento de projeto e sentinela",
 
 test("gateway cria e atualiza PR sem repassar dados do provedor nem erros", async () => {
   const logs: unknown[] = [];
-  const run = (upstream: GitDeps["github"]) => {
+  const run = (upstream: GitDeps["github"], suggestOpen?: boolean) => {
     const gateway = createToolGateway({
       sql,
       log: (...args) => logs.push(args),
-      resolvePolicy: () => ({ grants: new Set(["tool:git.open_pr"]) }),
+      resolvePolicy: () => ({ grants: new Set(["tool:git.open_pr", "ade:suggest"]) }),
       executeTool: createPrExecutor({ ...deps, github: upstream }),
     });
     return machinePr(gitBackend(deps, gateway.asToolDecider()))({
@@ -299,7 +299,7 @@ test("gateway cria e atualiza PR sem repassar dados do provedor nem erros", asyn
       sessionId,
       callId: crypto.randomUUID(),
       name: "git.open_pr",
-      args: { repo: "org/repo", title: "Mudança", headBranch: "bot/work", baseBranch: "main" },
+      args: { repo: "org/repo", title: "Mudança", headBranch: "bot/work", baseBranch: "main", suggestOpen },
     });
   };
   const created = await run(github);
@@ -311,15 +311,20 @@ test("gateway cria e atualiza PR sem repassar dados do provedor nem erros", asyn
     headBranch: "bot/work",
     baseBranch: "main",
   });
+  expect(await sql.query("SELECT repo, branch, pr_number, url FROM ade_suggestion WHERE run_id=$1", [runId])).toEqual([
+    { repo: "org/repo", branch: "bot/work", pr_number: 7, url: "https://github.com/org/repo/pull/7" },
+  ]);
   const updated = await run(async (url, init) =>
     init.method === "GET" ? Response.json([{ number: 7 }]) : github(url, init),
   );
   expect(updated?.outcome).toBe("allowed");
   expect(calls.at(-1)).toBe("PATCH https://api.github.com/repos/org/repo/pulls/7");
+  expect((await run(github, false))?.outcome).toBe("allowed");
   const failure = await run(async () => {
     throw new Error(sentinel);
   });
   expect(failure?.outcome).toBe("failed");
+  expect(await sql.query("SELECT id FROM ade_suggestion WHERE run_id=$1", [runId])).toHaveLength(2);
   expect(JSON.stringify([created, updated, failure, logs, await sql.query("SELECT * FROM audit_log")])).not.toContain(
     sentinel,
   );

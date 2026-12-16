@@ -1,6 +1,7 @@
 /** Schemas and RPC shared by the UI and the servers. The framework-agnostic client is in `./client`. */
 export const packageName = "@disruptive/contracts";
 
+export * from "./bots/ade-suggestions.ts";
 export {
   APPROVAL_REASON_MAX_LENGTH,
   BOT_DESCRIPTION_MAX_LENGTH,

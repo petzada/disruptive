@@ -15,9 +15,12 @@
  * - Toda decisão é gravada na cadeia de auditoria (`appendAudit(tx, ...)`) sem argumentos nem conteúdo.
  *   Se a auditoria falhar, a chamada falha fechada (`denied`, `audit_failed`) e nada executa.
  */
+
 import { createHash } from "node:crypto";
+import { createSuggestion, parseSuggestion } from "../ade-suggestions/suggestions.ts";
 import { type AuditAppendInput, type AuditRecord, appendAudit, auditCanonicalJson } from "../audit/chain.ts";
 import type { SqlClient, SqlExecutor } from "../db/client.ts";
+import type { RealtimeHub } from "../events/hub.ts";
 import { getGitPermissions } from "../git/permissions-store.ts";
 import type { ToolDecider, ToolDeciderResult } from "../machine/channel.ts";
 import type { MachineLogger } from "../machine/supervisor.ts";
@@ -59,6 +62,7 @@ export type ScopeDenyReason =
 export type GatewayDenyReason =
   | "invalid_name"
   | "host_command"
+  | "repo_not_in_project"
   | "unknown_tool"
   | "invalid_args"
   | "args_too_large"
@@ -204,6 +208,7 @@ export type GatewayDecision =
 export interface ToolGatewayOptions {
   readonly sql: SqlClient;
   readonly catalog?: ToolCatalog;
+  readonly hub?: Pick<RealtimeHub, "notify">;
   /** Resolve as permissões efetivas do bot no escopo verificado. Padrão: nenhuma permissão concedida. */
   readonly resolvePolicy?: ToolPolicyResolver;
   /** Gancho de persistência de aprovações (#175). */
@@ -738,6 +743,20 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
       return { status: "pending", toolClass: verdict.toolClass, pending, audit: written.record };
     }
 
+    if (entry.name === "ade.suggest_open") {
+      const input = parseSuggestion(checkedArgs.args);
+      if (!input) return deny(request, scope.workspaceId, "invalid_args", toolClass);
+      let created: Awaited<ReturnType<typeof createSuggestion>>;
+      try {
+        created = await opts.sql.transaction((tx) => createSuggestion(tx, scope, input, recordAudit));
+      } catch {
+        return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass };
+      }
+      if (!created) return deny(request, scope.workspaceId, "repo_not_in_project", toolClass);
+      opts.hub?.notify(scope.workspaceId);
+      return { status: "allowed", outcome: "allowed", toolClass, result: { id: created.id }, audit: created.audit };
+    }
+
     // 7. Permitido: gravar auditoria antes de qualquer efeito; se a auditoria falhar, nada executa.
     const written = await writeAudit({
       workspaceId: scope.workspaceId,
@@ -762,6 +781,24 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
         callId: request.callId,
         args: checkedArgs.args,
       });
+      // A PR já existe. Uma sugestão opcional passa novamente por escopo, origem e política.
+      if (entry.name === "git.open_pr" && isPlainJsonObject(result) && checkedArgs.args.suggestOpen !== false) {
+        const { repo, title, body } = checkedArgs.args;
+        await evaluate({
+          ...request,
+          name: "ade.suggest_open",
+          args: {
+            kind: "pr",
+            repo,
+            title,
+            summary: typeof body === "string" ? body.slice(0, 2000) : "",
+            branch: result.headBranch,
+            baseBranch: result.baseBranch,
+            prNumber: result.number,
+            url: result.url,
+          },
+        });
+      }
       return {
         status: "allowed",
         outcome: "allowed",
@@ -821,6 +858,15 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
       return { ok: false, reason: verdict.reason, toolClass: verdict.toolClass };
     }
 
+    if (entry.name === "ade.suggest_open") {
+      const input = parseSuggestion(checkedArgs.args);
+      if (!input) return { ok: false, reason: "invalid_args", toolClass };
+      const [repo] = await executor.query(
+        "SELECT id FROM project_repo WHERE workspace_id=$1 AND project_id=$2 AND repo=$3",
+        [scope.workspaceId, scope.projectId, input.repo],
+      );
+      if (!repo) return { ok: false, reason: "repo_not_in_project", toolClass };
+    }
     return {
       ok: true,
       scope,
