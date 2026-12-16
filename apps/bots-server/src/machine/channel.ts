@@ -14,7 +14,9 @@
  * - A new instance of the bot (container replaced, runner restarted: its state is gone) or a retired one (stopped,
  *   revoked) never gets the old frames: its runs end with a `lost` event, so the caller fails them instead of running
  *   them twice. Reconciling first, resuming after (contract: "Após perda de estado reconciliar com o servidor").
- * - Tools stay off until the M2-07 gateway: every `tool.request` is answered `denied` by default.
+ * - Tools go through `decideTool` (M2-07 gateway, `apps/bots-server/src/tools/gateway.ts`). Without a gateway,
+ *   `denyAllTools` denies every `tool.request`. Returning `undefined` (synchronously or from a promise) holds the
+ *   call in `state.calls` without sending `tool.result`, which is the hook for "aguarda decisão" (#174/#175).
  */
 import {
   decodeServerFrame,
@@ -86,7 +88,19 @@ export type ChannelEvent =
     }
   | { readonly type: "lost"; readonly botId: string; readonly runId: string; readonly sessionId: string };
 
-/** How the server settles a runner's tool request. Until M2-07 every request is denied. */
+export interface ToolDeciderResult {
+  readonly outcome: ToolOutcome;
+  readonly result?: unknown;
+}
+
+/**
+ * How the server settles a runner's `tool.request`.
+ *
+ * Returning `undefined` (directly or via a resolved Promise) leaves the call held in `state.calls` without sending
+ * `tool.result` yet — this is the hook for "aguarda decisão" used by the M2-07 tool gateway (#174) and settled later
+ * via `MachineChannel.toolResult(...)` when the owner decides (#175). If an async decider rejects, the channel fails
+ * closed and replies with `outcome: "denied"`.
+ */
 export type ToolDecider = (call: {
   botId: string;
   runId: string;
@@ -94,7 +108,7 @@ export type ToolDecider = (call: {
   callId: string;
   name: string;
   args: Record<string, unknown>;
-}) => { outcome: ToolOutcome; result?: unknown } | undefined;
+}) => ToolDeciderResult | undefined | Promise<ToolDeciderResult | undefined>;
 
 export const denyAllTools: ToolDecider = () => ({ outcome: "denied" });
 
@@ -342,7 +356,28 @@ export class MachineChannel {
         if (state.requested.has(callId)) return;
         state.requested.add(callId);
         state.calls.add(callId);
-        const decision = this.decideTool({ ...base, callId, name, args });
+        let decision: ToolDeciderResult | undefined | Promise<ToolDeciderResult | undefined>;
+        try {
+          decision = this.decideTool({ ...base, callId, name, args });
+        } catch {
+          this.log("warn", "tool decider threw synchronously; failing closed", { botId: bot.botId });
+          this.toolResult(bot.botId, frame.runId, frame.sessionId, callId, "denied");
+          return;
+        }
+        if (decision instanceof Promise) {
+          void decision.then(
+            (settled) => {
+              if (settled) {
+                this.toolResult(bot.botId, frame.runId, frame.sessionId, callId, settled.outcome, settled.result);
+              }
+            },
+            () => {
+              this.log("warn", "tool decider rejected; failing closed", { botId: bot.botId });
+              this.toolResult(bot.botId, frame.runId, frame.sessionId, callId, "denied");
+            },
+          );
+          return;
+        }
         if (decision)
           this.toolResult(bot.botId, frame.runId, frame.sessionId, callId, decision.outcome, decision.result);
         return;

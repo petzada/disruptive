@@ -15,6 +15,7 @@ import { startMaintenance } from "./maintenance.ts";
 import { startServer } from "./server.ts";
 import { SessionCoordinator } from "./sessions/coordinator.ts";
 import { TurnJudges } from "./sessions/judges/supervisor.ts";
+import { createToolGateway } from "./tools/gateway.ts";
 import { loadWebAssets } from "./web/assets.ts";
 
 const MIGRATE_ATTEMPTS = 30;
@@ -58,7 +59,8 @@ const machineLog: MachineLogger = (level, msg, fields) => {
 };
 
 const hub = new RealtimeHub();
-const channel = new MachineChannel({ log: machineLog });
+const toolGateway = createToolGateway({ sql: client, log: machineLog });
+const channel = new MachineChannel({ log: machineLog, decideTool: toolGateway.asToolDecider() });
 const bridge = new TurnBridge(client, hub);
 const coordinator = new SessionCoordinator(client, channel, {
   log: machineLog,

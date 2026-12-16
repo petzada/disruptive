@@ -39,7 +39,7 @@ try {
 const store = new CredentialStore(Date.now, config.credentialTtlMs);
 // Until the first reconcile, unknown credentials are told to try again (see `reconciled` in socket.ts).
 const gate = { reconciled: () => false };
-// Typed session commands to the runners (M2-04). Tools stay denied until the M2-07 gateway.
+// Typed session commands to the runners (M2-04). Sem banco nesta entrada isolada, o canal falha fechado (`denyAllTools`).
 const channel = new MachineChannel({ log });
 const socket = createMachineSocket({
   store,
