@@ -56,7 +56,7 @@ async function identify(
    JOIN bot_project bp USING (workspace_id,bot_id,project_id)
    JOIN bot_session s ON s.workspace_id=t.workspace_id AND s.id=t.session_id
      AND s.bot_id=t.bot_id AND s.project_id=t.project_id AND s.conversation_id=t.conversation_id
-   WHERE t.bot_id=$1 AND t.run_id=$2 AND t.session_id=$3 AND t.state='running' FOR SHARE`,
+   WHERE t.bot_id=$1 AND t.run_id=$2 AND t.session_id=$3 AND t.state='running' AND bp.removed_at IS NULL FOR SHARE`,
     [botId, caller.runId, caller.sessionId],
   );
   return scope

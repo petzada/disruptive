@@ -9,13 +9,20 @@ import {
 import { createApp } from "../app.ts";
 import { verifyAuditChain } from "../audit/chain.ts";
 import { AttemptLimiter } from "../auth/limiter.ts";
+import { openBotDm } from "../bots/store.ts";
 import type { SqlClient } from "../db/client.ts";
 import { loadMigrations, migrate } from "../db/migrate.ts";
 import { PairingCodeHasher } from "../devices/pairing.ts";
 import { RealtimeHub } from "../events/hub.ts";
 import { authorizedProjectRepo } from "../git/repos-store.ts";
+import { CredentialStore } from "../machine/credentials.ts";
+import { MemoryStore } from "../memory/store.ts";
+import { enqueue } from "../sessions/queue.ts";
+import { resolveSession, SessionError } from "../sessions/store.ts";
 import { call, EVIL_ORIGIN, login, ORIGIN, pairDevice, setupDatabase, type TestApp } from "../testing/devices.ts";
 import { testHasher } from "../testing/hasher.ts";
+import { createToolGateway } from "../tools/gateway.ts";
+import { vaultResolver } from "../vault/resolve.ts";
 
 let client: SqlClient;
 let app: TestApp;
@@ -290,7 +297,7 @@ test("proteção do projeto Pessoal contra arquivamento, renomeação e remoçã
   expect((await request("DELETE", `/api/v1/projects/${personalId}/bots/${botB}`)).status).toBe(403);
 });
 
-test("vínculo de bots, permanência automática em Pessoal e revogação imediata de acesso", async () => {
+test("desvínculo lógico preserva histórico, bloqueia todos os acessos e revincular restaura", async () => {
   const projRes = await request("POST", "/api/v1/projects", {
     name: "Revogação",
     repos: ["org/seguro"],
@@ -306,11 +313,58 @@ test("vínculo de bots, permanência automática em Pessoal e revogação imedia
   expect((await request("POST", `/api/v1/projects/${proj.id}/bots`, { botId: botB }, linkKey)).status).toBe(201);
   expect((await request("POST", `/api/v1/projects/${proj.id}/bots`, { botId: botB })).status).toBe(409);
 
-  // Habilita leitura git e cria conversa, sessão e turno ativo para botB nesse projeto.
+  // Habilita leitura git, cria segredo concedido ao projeto, memória do projeto, DM com mensagem, sessão e turnos.
   await client.query("INSERT INTO bot_git_permission (workspace_id, bot_id, git_read) VALUES ($1, $2, true)", [
     workspaceId,
     botB,
   ]);
+  const secretId = crypto.randomUUID();
+  await client.query(
+    `INSERT INTO vault_secret (id, workspace_id, name, type, ciphertext, purpose)
+     VALUES ($1, $2, 'PROJ_KEY', 'api_key', 'cipher', 'environment')`,
+    [secretId, workspaceId],
+  );
+  await client.query(
+    `INSERT INTO vault_grant (workspace_id, secret_id, purpose, project_id)
+     VALUES ($1, $2, 'environment', $3)`,
+    [workspaceId, secretId, proj.id],
+  );
+
+  const memory = new MemoryStore(client);
+  const memScope = { workspaceId, botId: botB, projectId: proj.id };
+  await memory.index(memScope, { kind: "fact", content: "fato secreto do projeto revogacao", external: false });
+  expect((await memory.search(memScope, "revogacao")).length).toBe(1);
+
+  const dm = await openBotDm(client, workspaceId, botB, proj.id);
+  expect(dm.ok).toBe(true);
+  if (!dm.ok) throw new Error("dm");
+  const convId = dm.conversationId;
+  const msgRunningId = crypto.randomUUID();
+  const msgQueuedId = crypto.randomUUID();
+  await client.query(
+    `INSERT INTO message (id, workspace_id, conversation_id, role, text)
+     VALUES ($1, $2, $3, 'owner', 'Mensagem preservada 1'), ($4, $2, $3, 'owner', 'Mensagem preservada 2')`,
+    [msgRunningId, workspaceId, convId, msgQueuedId],
+  );
+
+  const session = await resolveSession(
+    client,
+    { workspaceId, botId: botB, projectId: proj.id, conversationId: convId },
+    "claude",
+  );
+  const runRunning = crypto.randomUUID();
+  const runQueued = crypto.randomUUID();
+  await client.query(
+    `INSERT INTO bot_turn (workspace_id, bot_id, project_id, conversation_id, run_id, message_id, slot, session_id, state)
+     VALUES ($1, $2, $3, $4, $5, $6, 0, $7, 'running'),
+            ($1, $2, $3, $4, $8, $9, 0, $7, 'queued')`,
+    [workspaceId, botB, proj.id, convId, runRunning, msgRunningId, session.sessionId, runQueued, msgQueuedId],
+  );
+
+  const gateway = createToolGateway({ sql: client });
+  const resolver = vaultResolver(client, async () => "valor-secreto", new CredentialStore());
+
+  // Antes de desvincular: git, Vault e gateway funcionam.
   expect(
     await authorizedProjectRepo(client, {
       workspaceId,
@@ -320,37 +374,39 @@ test("vínculo de bots, permanência automática em Pessoal e revogação imedia
       access: "read",
     }),
   ).toBeDefined();
-
-  const convId = crypto.randomUUID();
-  const sessionId = crypto.randomUUID();
-  const runId = crypto.randomUUID();
-  const msgId = crypto.randomUUID();
-  await client.query(
-    "INSERT INTO conversation (id, workspace_id, kind, bot_id, project_id) VALUES ($1, $2, 'dm', $3, $4)",
-    [convId, workspaceId, botB, proj.id],
-  );
-  await client.query(
-    `INSERT INTO bot_session (id, workspace_id, bot_id, project_id, conversation_id, slot, brain_kind)
-     VALUES ($1, $2, $3, $4, $5, 0, 'claude')`,
-    [sessionId, workspaceId, botB, proj.id, convId],
-  );
-  await client.query(
-    `INSERT INTO bot_turn (workspace_id, bot_id, project_id, conversation_id, run_id, message_id, slot, session_id, state)
-     VALUES ($1, $2, $3, $4, $5, $6, 0, $7, 'running')`,
-    [workspaceId, botB, proj.id, convId, runId, msgId, sessionId],
-  );
+  expect(
+    await resolver.resolveForInjection(
+      { kind: "bot_run", botId: botB, runId: runRunning, sessionId: session.sessionId },
+      secretId,
+      "environment",
+    ),
+  ).toMatchObject({ value: "valor-secreto" });
 
   // Remove botB de Pessoal enquanto ainda está no projeto Revogação (permitido pois não é o único).
   expect((await request("DELETE", `/api/v1/projects/${personalId}/bots/${botB}`)).status).toBe(204);
 
   // Agora Revogação é o único projeto de botB. Ao desvincular:
-  // 1) interrompe o turno ativo; 2) revoga acesso git e sessões; 3) restaura vínculo em Pessoal.
+  // 1) interrompe turnos ativos/enfileirados sem apagar; 2) revoga todos os acessos; 3) restaura vínculo em Pessoal.
   interruptedRuns.length = 0;
   const unlinkKey = crypto.randomUUID();
   expect((await request("DELETE", `/api/v1/projects/${proj.id}/bots/${botB}`, undefined, unlinkKey)).status).toBe(204);
   expect((await request("DELETE", `/api/v1/projects/${proj.id}/bots/${botB}`, undefined, unlinkKey)).status).toBe(204);
-  expect(interruptedRuns).toEqual([runId]);
+  expect(new Set(interruptedRuns)).toEqual(new Set([runRunning, runQueued]));
 
+  // Histórico preservado: conversa, mensagens e turnos continuam no banco; turno queued foi marcado interrupted.
+  expect(await client.query("SELECT id FROM conversation WHERE id = $1", [convId])).toHaveLength(1);
+  expect(await client.query("SELECT id FROM message WHERE conversation_id = $1 ORDER BY id", [convId])).toHaveLength(2);
+  const [queuedRow] = await client.query<{ state: string }>("SELECT state FROM bot_turn WHERE run_id = $1", [
+    runQueued,
+  ]);
+  expect(queuedRow?.state).toBe("interrupted");
+
+  // Listagem de bots do projeto não inclui o bot removido.
+  const projAfterUnlink = decodeBotProject(await (await request("GET", `/api/v1/projects/${proj.id}`)).json());
+  expect(projAfterUnlink.botIds).not.toContain(botB);
+
+  // Todos os caminhos de acesso recusam após desvínculo:
+  // 1) Git
   expect(
     await authorizedProjectRepo(client, {
       workspaceId,
@@ -360,23 +416,83 @@ test("vínculo de bots, permanência automática em Pessoal e revogação imedia
       access: "read",
     }),
   ).toBeUndefined();
+  // 2) Nova sessão
+  await expect(
+    resolveSession(client, { workspaceId, botId: botB, projectId: proj.id, conversationId: convId }, "claude"),
+  ).rejects.toThrow(SessionError);
+  // 3) Fila de turnos
+  expect(
+    await enqueue(
+      client,
+      {
+        workspaceId,
+        botId: botB,
+        projectId: proj.id,
+        conversationId: convId,
+        runId: crypto.randomUUID(),
+        messageId: crypto.randomUUID(),
+        text: "oi",
+        brain: { kind: "claude", model: "test" },
+        instructions: "inst",
+      },
+      2,
+      () => false,
+    ),
+  ).toEqual({ error: "bot_not_in_project" });
+  // 4) Abrir DM
+  expect(await openBotDm(client, workspaceId, botB, proj.id)).toEqual({ ok: false, reason: "bot_not_in_project" });
+  // 5) Gateway de ferramentas
+  const gwDenied = await gateway.evaluate({
+    botId: botB,
+    runId: runRunning,
+    sessionId: session.sessionId,
+    callId: "call-revoked",
+    name: "memory.search",
+    args: { query: "revogacao" },
+  });
+  expect(gwDenied.status).toBe("denied");
+  if (gwDenied.status === "denied") expect(gwDenied.reason).toBe("bot_not_in_project");
+  // 6) Vault por projeto
+  expect(
+    await resolver.resolveForInjection(
+      { kind: "bot_run", botId: botB, runId: runRunning, sessionId: session.sessionId },
+      secretId,
+      "environment",
+    ),
+  ).toBeNull();
+  // 7) Memória do projeto
+  expect(await memory.search(memScope, "revogacao")).toEqual([]);
+  await expect(memory.index(memScope, { kind: "fact", content: "bloqueado", external: false })).rejects.toThrow(
+    "bot_not_in_project",
+  );
 
-  // Nova sessão nesse projeto falha pela FK composta com bot_project.
-  let fkFailed = false;
-  try {
-    await client.query(
-      `INSERT INTO bot_session (workspace_id, bot_id, project_id, conversation_id, slot, brain_kind)
-       VALUES ($1, $2, $3, $4, 0, 'claude')`,
-      [workspaceId, botB, proj.id, crypto.randomUUID()],
-    );
-  } catch (err) {
-    fkFailed = (err as { code?: string }).code === "23503";
-  }
-  expect(fkFailed).toBe(true);
-
-  // botB permanece automaticamente vinculado ao projeto Pessoal.
+  // botB permanece automaticamente vinculado ao projeto Pessoal (removed_at limpo).
   const personalAfter = decodeBotProject(await (await request("GET", `/api/v1/projects/${personalId}`)).json());
   expect(personalAfter.botIds).toContain(botB);
+
+  // Revincular limpa removed_at e restaura acesso e histórico intacto.
+  expect((await request("POST", `/api/v1/projects/${proj.id}/bots`, { botId: botB })).status).toBe(201);
+  const projRestored = decodeBotProject(await (await request("GET", `/api/v1/projects/${proj.id}`)).json());
+  expect(projRestored.botIds).toContain(botB);
+  const dmRestored = await openBotDm(client, workspaceId, botB, proj.id);
+  expect(dmRestored).toEqual({ ok: true, conversationId: convId, projectId: proj.id, created: false });
+  expect(
+    await authorizedProjectRepo(client, {
+      workspaceId,
+      projectId: proj.id,
+      botId: botB,
+      repo: "org/seguro",
+      access: "read",
+    }),
+  ).toBeDefined();
+  expect((await memory.search(memScope, "revogacao")).length).toBe(1);
+  expect(
+    await resolver.resolveForInjection(
+      { kind: "bot_run", botId: botB, runId: runRunning, sessionId: session.sessionId },
+      secretId,
+      "environment",
+    ),
+  ).toMatchObject({ value: "valor-secreto" });
 });
 
 test("memória compartilhada do projeto: criar sem embedding, listar com cursor, apagar e isolar", async () => {
@@ -452,6 +568,7 @@ test("auditoria encadeada e falha fechada quando auditoria falha", async () => {
     "project.unarchived",
     "project.bot.added",
     "project.bot.removed",
+    "project.bot.turn_interrupted",
     "project.memory.created",
     "project.memory.deleted",
   ]) {

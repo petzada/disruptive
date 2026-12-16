@@ -53,6 +53,13 @@ interface Row extends Record<string, unknown> {
 export async function resolveSession(sql: SqlExecutor, scope: SessionScope, brainKind: BrainKind): Promise<SessionRef> {
   const slot = scope.slot ?? 0;
   if (!Number.isInteger(slot) || slot < 0 || slot > 7) throw new SessionError("invalid_slot");
+  const [activeLink] = await sql.query(
+    `SELECT 1 FROM bot_project
+      WHERE workspace_id = $1 AND bot_id = $2 AND project_id = $3 AND removed_at IS NULL
+      FOR SHARE`,
+    [scope.workspaceId, scope.botId, scope.projectId],
+  );
+  if (!activeLink) throw new SessionError("bot_not_in_project");
   const params = [scope.workspaceId, scope.botId, scope.projectId, scope.conversationId, slot, brainKind];
   let rows: Row[];
   try {

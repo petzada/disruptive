@@ -344,6 +344,7 @@ async function verifyRunScope(sql: SqlExecutor, request: ToolGatewayRequest): Pr
                WHERE bp.workspace_id = t.workspace_id
                  AND bp.bot_id = $2
                  AND bp.project_id = t.project_id
+                 AND bp.removed_at IS NULL
             ) AS linked_to_project,
             EXISTS (
               SELECT 1

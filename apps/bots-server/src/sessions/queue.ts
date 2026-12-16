@@ -16,6 +16,13 @@ export async function enqueue(sql: SqlClient, req: TurnRequest, limit: number, c
     const scope = keys(req);
     // Serializa a atribuição de posição e a escolha de alvo na conversa.
     await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [req.conversationId]);
+    const [activeLink] = await tx.query(
+      `SELECT 1 FROM bot_project
+        WHERE workspace_id=$1 AND bot_id=$2 AND project_id=$3 AND removed_at IS NULL
+        FOR SHARE`,
+      [req.workspaceId, req.botId, req.projectId],
+    );
+    if (!activeLink) return { error: "bot_not_in_project" as const };
     const [existing] = await tx.query<Entry>(
       `SELECT run_id,state,session_id FROM bot_turn WHERE ${scopeWhere}
        AND (run_id=$5 OR message_id=$6) ORDER BY position LIMIT 1`,
@@ -119,6 +126,18 @@ export async function claim(sql: SqlClient, scope: SessionScope, limit: number, 
     if (busy.length >= limit || busy.some((row) => row.slot === slot)) return;
     // A execução longa pode ter terminado enquanto o pedido aguardava, inclusive em um reinício.
     if (!head.payload.directed && busy.length && !busy.some((row) => canFork(row.run_id))) return;
+    const [activeLink] = await tx.query(
+      `SELECT 1 FROM bot_project
+        WHERE workspace_id=$1 AND bot_id=$2 AND project_id=$3 AND removed_at IS NULL
+        FOR SHARE`,
+      [scope.workspaceId, scope.botId, scope.projectId],
+    );
+    if (!activeLink) {
+      await tx.query("UPDATE bot_turn SET state='interrupted',payload=NULL WHERE run_id=$1 AND state='queued'", [
+        head.run_id,
+      ]);
+      return;
+    }
     const session = await resolveSession(tx, { ...scope, slot }, head.payload.brain.kind);
     // Confirmar antes de enviar. Após queda, um turno já entregue nunca é repetido.
     await tx.query("UPDATE bot_turn SET state='running' WHERE run_id=$1", [head.run_id]);

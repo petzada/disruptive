@@ -81,7 +81,7 @@ async function hydrateProjects(sql: SqlExecutor, workspaceId: string, rows: Proj
   const [botRows, repoRows] = await Promise.all([
     sql.query<BotLinkRow>(
       `SELECT project_id, bot_id FROM bot_project
-        WHERE workspace_id = $1 AND project_id = ANY($2::uuid[])
+        WHERE workspace_id = $1 AND project_id = ANY($2::uuid[]) AND removed_at IS NULL
         ORDER BY created_at ASC, bot_id ASC`,
       [workspaceId, ids],
     ),
@@ -191,7 +191,9 @@ export async function createProject(
 
   for (const botId of botIds) {
     await tx.query(
-      "INSERT INTO bot_project (workspace_id, bot_id, project_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+      `INSERT INTO bot_project (workspace_id, bot_id, project_id, removed_at)
+       VALUES ($1, $2, $3, NULL)
+       ON CONFLICT (workspace_id, bot_id, project_id) DO UPDATE SET removed_at = NULL`,
       [workspaceId, botId, row.id],
     );
   }
@@ -325,9 +327,11 @@ export async function linkBotToProject(
   if (!botRow) return "not_found";
 
   const [inserted] = await tx.query<{ bot_id: string }>(
-    `INSERT INTO bot_project (workspace_id, bot_id, project_id)
-     VALUES ($1, $2, $3)
-     ON CONFLICT DO NOTHING
+    `INSERT INTO bot_project (workspace_id, bot_id, project_id, removed_at)
+     VALUES ($1, $2, $3, NULL)
+     ON CONFLICT (workspace_id, bot_id, project_id) DO UPDATE
+       SET removed_at = NULL
+      WHERE bot_project.removed_at IS NOT NULL
      RETURNING bot_id`,
     [workspaceId, botId, projectId],
   );
@@ -355,7 +359,7 @@ export async function unlinkBotFromProject(
   if (!botRow) return "not_found";
 
   const links = await tx.query<{ project_id: string }>(
-    "SELECT project_id FROM bot_project WHERE workspace_id = $1 AND bot_id = $2",
+    "SELECT project_id FROM bot_project WHERE workspace_id = $1 AND bot_id = $2 AND removed_at IS NULL",
     [workspaceId, botId],
   );
   if (!links.some((l) => l.project_id === projectId)) return "not_found";
@@ -365,25 +369,36 @@ export async function unlinkBotFromProject(
   // Um bot removido do seu único projeto nomeado permanece automaticamente em Pessoal.
   if (!proj.personal && links.length <= 1) {
     await tx.query(
-      `INSERT INTO bot_project (workspace_id, bot_id, project_id)
-       SELECT $1, $2, id FROM project WHERE workspace_id = $1 AND personal = true
-       ON CONFLICT DO NOTHING`,
+      `INSERT INTO bot_project (workspace_id, bot_id, project_id, removed_at)
+       SELECT $1, $2, id, NULL FROM project WHERE workspace_id = $1 AND personal = true
+       ON CONFLICT (workspace_id, bot_id, project_id) DO UPDATE SET removed_at = NULL`,
       [workspaceId, botId],
     );
   }
 
-  const activeTurns = await tx.query<{ run_id: string }>(
-    `SELECT run_id FROM bot_turn
+  const activeTurns = await tx.query<{ run_id: string; state: string }>(
+    `SELECT run_id, state FROM bot_turn
       WHERE workspace_id = $1 AND bot_id = $2 AND project_id = $3
-        AND state IN ('queued', 'running')`,
+        AND state IN ('queued', 'running')
+      FOR UPDATE`,
     [workspaceId, botId, projectId],
   );
 
-  await tx.query("DELETE FROM bot_project WHERE workspace_id = $1 AND bot_id = $2 AND project_id = $3", [
-    workspaceId,
-    botId,
-    projectId,
-  ]);
+  // Cancela turnos na fila sem apagar o histórico; turnos em execução são interrompidos pelo coordenador após o commit.
+  await tx.query(
+    `UPDATE bot_turn
+        SET state = 'interrupted', payload = NULL
+      WHERE workspace_id = $1 AND bot_id = $2 AND project_id = $3
+        AND state = 'queued'`,
+    [workspaceId, botId, projectId],
+  );
+
+  await tx.query(
+    `UPDATE bot_project
+        SET removed_at = now()
+      WHERE workspace_id = $1 AND bot_id = $2 AND project_id = $3 AND removed_at IS NULL`,
+    [workspaceId, botId, projectId],
+  );
 
   return { interruptedRunIds: activeTurns.map((t) => t.run_id) };
 }

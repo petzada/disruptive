@@ -130,6 +130,17 @@ export function createProjectsRoutes(deps: ProjectsDeps) {
         purpose: "project",
         result: "succeeded",
       });
+      for (const runId of result.interruptRunIds ?? []) {
+        await appendAudit(tx, {
+          workspaceId,
+          actor: { type: "device", id: deviceId },
+          botId: botId ?? null,
+          action: "project.bot.turn_interrupted",
+          target: `run:${runId}`,
+          purpose: "project",
+          result: "succeeded",
+        });
+      }
       if (event) {
         await appendEvent(tx, workspaceId, event.type, event.data);
         notify = true;

@@ -77,7 +77,7 @@ export async function authorizedProjectRepo(
     `SELECT r.id, r.repo, r.default_branch, r.created_at FROM project_repo r
        JOIN bot_project bp USING (workspace_id, project_id)
        JOIN bot_git_permission p USING (workspace_id, bot_id)
-       WHERE r.workspace_id = $1 AND r.project_id = $2 AND bp.bot_id = $3 AND r.repo = $4
+       WHERE r.workspace_id = $1 AND r.project_id = $2 AND bp.bot_id = $3 AND bp.removed_at IS NULL AND r.repo = $4
        AND p.git_read AND ($5 = 'read' OR p.git_write)`,
     [input.workspaceId, input.projectId, input.botId, repo, input.access],
   );

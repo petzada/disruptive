@@ -382,12 +382,14 @@ export async function openBotDm(
 
     if (projRow.personal) {
       await tx.query(
-        "INSERT INTO bot_project (workspace_id, bot_id, project_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        `INSERT INTO bot_project (workspace_id, bot_id, project_id, removed_at)
+         VALUES ($1, $2, $3, NULL)
+         ON CONFLICT (workspace_id, bot_id, project_id) DO UPDATE SET removed_at = NULL`,
         [workspaceId, botId, projRow.id],
       );
     } else {
       const [link] = await tx.query<{ bot_id: string }>(
-        "SELECT bot_id FROM bot_project WHERE workspace_id = $1 AND bot_id = $2 AND project_id = $3",
+        "SELECT bot_id FROM bot_project WHERE workspace_id = $1 AND bot_id = $2 AND project_id = $3 AND removed_at IS NULL",
         [workspaceId, botId, projRow.id],
       );
       if (link === undefined) return { ok: false, reason: "bot_not_in_project" };

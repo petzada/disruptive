@@ -5,7 +5,7 @@ type MemoryInput = { kind: "fact" | "technique"; content: string; external: bool
 type Hit = { id: string; content: string; external: boolean; score: number };
 
 const scopeFilter = `workspace_id=$1 AND bot_id=$2 AND (project_id=$3 OR project_id IS NULL)
- AND EXISTS (SELECT 1 FROM bot_project WHERE workspace_id=$1 AND bot_id=$2 AND project_id=$3)`;
+ AND EXISTS (SELECT 1 FROM bot_project WHERE workspace_id=$1 AND bot_id=$2 AND project_id=$3 AND removed_at IS NULL)`;
 const params = ({ workspaceId, botId, projectId }: MemoryScope) => [workspaceId, botId, projectId];
 
 export class MemoryStore {
@@ -20,7 +20,7 @@ export class MemoryStore {
       `
        INSERT INTO bot_memory(workspace_id,bot_id,project_id,content,external)
        SELECT workspace_id,bot_id,CASE WHEN $4 THEN NULL ELSE project_id END,$5,$6
-       FROM bot_project WHERE workspace_id=$1 AND bot_id=$2 AND project_id=$3 RETURNING id`,
+       FROM bot_project WHERE workspace_id=$1 AND bot_id=$2 AND project_id=$3 AND removed_at IS NULL RETURNING id`,
       [...params(scope), item.kind === "technique", content, item.external],
     );
     if (!row) throw new Error("bot_not_in_project");

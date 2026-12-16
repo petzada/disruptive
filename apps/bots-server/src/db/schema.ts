@@ -115,6 +115,7 @@ export const botProject = pgTable(
     botId: uuid("bot_id").notNull(),
     projectId: uuid("project_id").notNull(),
     createdAt: createdAt(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (t) => [
     primaryKey({ name: "bot_project_pkey", columns: [t.workspaceId, t.botId, t.projectId] }),
@@ -129,6 +130,7 @@ export const botProject = pgTable(
       foreignColumns: [project.workspaceId, project.id],
     }).onDelete("cascade"),
     index("bot_project_project_idx").on(t.workspaceId, t.projectId),
+    index("bot_project_active_project_idx").on(t.workspaceId, t.projectId).where(sql`removed_at IS NULL`),
   ],
 );
 

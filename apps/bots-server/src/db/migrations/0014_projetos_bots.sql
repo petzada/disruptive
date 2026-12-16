@@ -1,5 +1,5 @@
--- 0014: projetos de bots e memória compartilhada do projeto (spec M3-04, issue #243).
--- Aditiva: colunas novas em project com defaults e nova tabela project_memory; compatível com rollback.
+-- 0014: projetos de bots, desvínculo lógico de bot_project e memória compartilhada do projeto (spec M3-04, issue #243).
+-- Aditiva: colunas novas com defaults/nullable e nova tabela project_memory; compatível com rollback.
 
 ALTER TABLE project
   ADD COLUMN description text NOT NULL DEFAULT '' CHECK (char_length(description) <= 500),
@@ -7,6 +7,13 @@ ALTER TABLE project
   ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now(),
   ADD COLUMN archived_at timestamptz,
   ADD CONSTRAINT project_personal_not_archived_check CHECK (NOT (personal AND archived_at IS NOT NULL));
+
+ALTER TABLE bot_project
+  ADD COLUMN removed_at timestamptz;
+
+CREATE INDEX bot_project_active_project_idx
+  ON bot_project (workspace_id, project_id)
+  WHERE removed_at IS NULL;
 
 CREATE TABLE project_memory (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
