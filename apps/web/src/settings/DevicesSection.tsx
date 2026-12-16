@@ -75,7 +75,7 @@ export function DevicesSection(): JSX.Element {
 type FieldErrors = Partial<Record<"origin" | "code" | "label" | "qr", string>>;
 
 /** Address, code (or the QR content) and this computer's name; then the explicit origin confirmation. */
-function ConnectForm(props: { readonly controller: BotsController }): JSX.Element {
+export function ConnectForm(props: { readonly controller: BotsController }): JSX.Element {
   const i18n = useI18n();
   const ids = createUniqueId();
   const [origin, setOrigin] = createSignal("");

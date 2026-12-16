@@ -3,6 +3,7 @@ import { createI18n, I18nProvider } from "@disruptive/i18n";
 import { createRoot, createSignal } from "solid-js";
 
 import { mount } from "../../../../packages/ui/test/fixtures/mount.tsx";
+import { BotsContext, type BotsController, createBotsController } from "../../src/lib/bots/store.ts";
 import { createOnboarding, type OnboardingApi, OnboardingProvider } from "../../src/lib/onboarding/store.ts";
 import { createPrefs, PrefsProvider } from "../../src/lib/prefs/context.ts";
 import { memoryStore } from "../../src/lib/prefs/storage.ts";
@@ -69,23 +70,28 @@ export function fakeServer(
 export function onboardingStore(server: ReturnType<typeof fakeServer> | undefined, start: { pathname?: string } = {}) {
   return createRoot((dispose) => {
     const [projects, setProjects] = createSignal<ReadonlyArray<Project>>([]);
+    const [paired, setPaired] = createSignal(false);
     const [loaded, setLoaded] = createSignal(true);
     const [pathname, setPathname] = createSignal(start.pathname ?? "/");
     const settings = createSettingsController(server?.settings);
     const onboarding = createOnboarding({
       settings,
       api: server?.onboarding,
+      paired,
       projectsLoaded: loaded,
       projectCount: () => projects().length,
       pathname,
       now: () => new Date("2026-12-12T10:00:00.000Z"),
     });
-    return { onboarding, settings, setProjects, setLoaded, setPathname, dispose };
+    return { onboarding, settings, setProjects, setLoaded, setPaired, setPathname, dispose };
   });
 }
 
 /** Mounts the first run screen over fakes. */
-export function mountFirstRun(server: ReturnType<typeof fakeServer>, start: { pathname?: string } = {}) {
+export function mountFirstRun(
+  server: ReturnType<typeof fakeServer>,
+  start: { pathname?: string; bots?: BotsController } = {},
+) {
   const store = memoryStore();
   const i18n = createI18n({ locale: "pt-BR" });
   const prefs = createPrefs(i18n, store);
@@ -95,6 +101,7 @@ export function mountFirstRun(server: ReturnType<typeof fakeServer>, start: { pa
   const onboarding = createOnboarding({
     settings,
     api: server.onboarding,
+    paired: () => start.bots?.state.status === "paired",
     projectsLoaded: () => true,
     projectCount: () => projects().length,
     pathname: () => start.pathname ?? "/",
@@ -104,7 +111,9 @@ export function mountFirstRun(server: ReturnType<typeof fakeServer>, start: { pa
     <I18nProvider i18n={i18n}>
       <PrefsProvider prefs={prefs} i18n={i18n}>
         <OnboardingProvider onboarding={onboarding}>
-          <FirstRunView projects={projects()} onFinish={(added) => finished.push(added)} />
+          <BotsContext value={start.bots ?? createBotsController(undefined)}>
+            <FirstRunView projects={projects()} onFinish={(added) => finished.push(added)} />
+          </BotsContext>
         </OnboardingProvider>
       </PrefsProvider>
     </I18nProvider>

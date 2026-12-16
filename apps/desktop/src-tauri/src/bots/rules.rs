@@ -244,6 +244,9 @@ pub fn validate_api_request(
             format!("/runs/{}/interrupt", id.to_ascii_lowercase()),
             QueryKind::None,
         ),
+        (ApiMethod::Get, ["connections"]) => ("/connections".to_string(), QueryKind::None),
+        (ApiMethod::Post, ["connections", provider @ ("github" | "cloudflare" | "anthropic" | "claude"), "check"]) =>
+            (format!("/connections/{provider}/check"), QueryKind::None),
         (ApiMethod::Get, ["secrets"]) => ("/secrets".to_string(), QueryKind::BotsList),
         (ApiMethod::Post, ["secrets"]) if idempotency_key.is_some() =>
             ("/secrets".to_string(), QueryKind::None),

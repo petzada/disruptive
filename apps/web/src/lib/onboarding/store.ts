@@ -1,6 +1,6 @@
 /**
  * The first run and the "Deixe tudo pronto" strip in Solid (issue 1.8.1): when the first run shows,
- * the state of git, Claude Code and GitHub, and marking it done (`onboardingCompletedAt`, saved on
+ * the state of Claude Code and VPS pairing, and marking it done (`onboardingCompletedAt`, saved on
  * the server through `settings.update`). One instance per shell, shared with `<OnboardingProvider>`
  * by the first run (over the shell body) and the strip (sidebar foot).
  */
@@ -19,8 +19,6 @@ import {
 import type { SettingsController } from "../../settings/store.ts";
 import {
   claudeToolState,
-  githubState,
-  gitState,
   isOnboardingPath,
   type OnboardingStep,
   type ReadyItem,
@@ -45,9 +43,7 @@ export function adeOnboardingApi(client: Pick<AdeClient, "run">): OnboardingApi 
 }
 
 export interface ToolStates {
-  readonly git: ToolState;
   readonly claude: ToolState;
-  readonly github: ToolState;
 }
 
 export interface Onboarding {
@@ -57,13 +53,13 @@ export interface Onboarding {
   readonly api: OnboardingApi | undefined;
   /** The first run is on screen: its route (`/welcome`), or opened by itself on a first start. */
   readonly open: Accessor<boolean>;
-  /** Step to start on: the one in the route, else Boas-vindas. */
+  /** Step to start on: the one in the route, else Claude and VPS pairing. */
   readonly initialStep: Accessor<OnboardingStep>;
   readonly tools: Accessor<ToolStates>;
   readonly ready: Accessor<ReadonlyArray<ReadyItem>>;
-  /** "Deixe tudo pronto (n de 4)" stays in the sidebar until git, Claude and GitHub are green. */
+  /** "Deixe tudo pronto (n de 2)" stays in the sidebar until Claude and the VPS are green. */
   readonly showStrip: Accessor<boolean>;
-  /** Checks git, Claude Code (`refresh`, not the cached answer) and GitHub again. */
+  /** Refreshes local provider status. */
   readonly recheck: () => Promise<void>;
   /** Finished or skipped: saves `onboardingCompletedAt` and closes. Resolves false if it was not saved. */
   readonly complete: () => Promise<boolean>;
@@ -72,6 +68,7 @@ export interface Onboarding {
 export interface OnboardingOptions {
   readonly settings: SettingsController;
   readonly api: OnboardingApi | undefined;
+  readonly paired?: Accessor<boolean>;
   readonly projectsLoaded: Accessor<boolean>;
   readonly projectCount: Accessor<number>;
   readonly pathname: Accessor<string>;
@@ -104,25 +101,23 @@ export function createOnboarding(options: OnboardingOptions): Onboarding {
 
   const tools = createMemo(
     (): ToolStates => ({
-      git: gitState(state.providers, state.providersStatus === "loading", state.providersStatus === "failed"),
       claude: claudeToolState(
         state.providers?.claude,
         state.providersStatus === "loading",
         state.providersStatus === "failed",
       ),
-      github: githubState(state.github, state.githubStatus === "loading", state.githubStatus === "failed"),
     }),
   );
-  const ready = createMemo(() => readyItems(tools()));
+  const ready = createMemo(() => readyItems(tools().claude, options.paired?.() ?? false));
   // Hidden while a first answer is missing; a later re-check keeps the strip as it was.
   const showStrip = createMemo(() => {
     if (settings.api === undefined) return false;
-    const unknown = state.providers === undefined || state.github === undefined;
+    const unknown = state.providers === undefined;
     return stripVisible(ready(), unknown);
   });
 
   const recheck = async () => {
-    await Promise.all([settings.loadProviders(true), settings.loadGitHub()]);
+    await settings.loadProviders(true);
   };
 
   const complete = async () => {
@@ -135,7 +130,7 @@ export function createOnboarding(options: OnboardingOptions): Onboarding {
     settings,
     api: options.api,
     open,
-    initialStep: () => stepOfPath(options.pathname()) ?? "welcome",
+    initialStep: () => stepOfPath(options.pathname()) ?? "tools",
     tools,
     ready,
     showStrip,

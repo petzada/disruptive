@@ -624,3 +624,20 @@ fieldset.theme-pick {
 .dev-label {
   font-weight: var(--weight-medium);
 }
+
+.connection-steps {
+  padding-inline-start: var(--space-5);
+  margin-block: var(--space-3);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.connection-steps li + li {
+  margin-top: var(--space-2);
+}
+
+.connection-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

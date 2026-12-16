@@ -3,6 +3,7 @@ import { useI18n } from "@disruptive/i18n";
 import { Button, Icon, Spinner } from "@disruptive/ui";
 import {
   createContext,
+  createEffect,
   createMemo,
   createSignal,
   For,
@@ -552,6 +553,22 @@ export function KeyCard(props: {
 }) {
   const i = useI18n();
   const pending = () => props.card.state === "pending";
+  const [missing, setMissing] = createSignal<Awaited<ReturnType<Vault["missing"]>>>([]);
+  // A request names a run, not a provider. Never select or grant a secret from a suggestion.
+  createEffect(
+    () => (pending() && !props.offline && props.vault ? { vault: props.vault, id: props.bot.id } : undefined),
+    (target) => {
+      let current = true;
+      setMissing([]);
+      if (target)
+        void target.vault.missing(target.id).then((items) => {
+          if (current) setMissing(items);
+        });
+      return () => {
+        current = false;
+      };
+    },
+  );
   return (
     <section class={["card", "approval", { resolved: !pending() }]}>
       <div class="card-head">
@@ -559,6 +576,9 @@ export function KeyCard(props: {
         <b>{i.t("vault.request", { bot: props.bot.name })}</b>
       </div>
       <div class="card-body">
+        <Show when={pending()}>
+          <For each={missing()}>{(provider) => <p>{i.t(`connections.suggest.${provider}`)}</p>}</For>
+        </Show>
         <Switch>
           <Match when={!pending()}>
             <span role="status">{i.t(props.card.state === "resolved" ? "vault.done" : "vault.closed")}</span>

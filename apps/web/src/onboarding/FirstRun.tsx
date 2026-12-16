@@ -1,12 +1,3 @@
-/**
- * First run (issue 1.8.1, spec m1/08 §Primeira abertura; screen 05): three skippable steps —
- * Boas-vindas (language and theme), Ferramentas (git, Claude Code and GitHub) and Primeiro projeto
- * (open, clone or detect) — then the main screen. Nothing is installed by the app: "Instalar" opens
- * the official page, "Entrar" opens a terminal with the command, "Verificar de novo" checks again.
- *
- * Esc never closes it: the way out is "Pular por agora", which counts as done (the sidebar strip
- * keeps what is missing) so it does not come back on every start.
- */
 import type { DetectedProject, Project } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
 import { Button, Icon, type IconName, Input, Select } from "@disruptive/ui";
@@ -25,12 +16,12 @@ import {
   Switch,
 } from "solid-js";
 import { useAde } from "../lib/ade/context.ts";
+import { useBots } from "../lib/bots/store.ts";
 import {
   INSTALL_URLS,
   type LoginTool,
   nextStep,
   type OnboardingStep,
-  onboardingPath,
   onboardingSteps,
   stepMark,
   type ToolState,
@@ -44,6 +35,7 @@ import { addProjectApi } from "../lib/projects/add.ts";
 import { hasNativeFolderPicker, pickFolder } from "../lib/projects/native.ts";
 import { failureOf, useProjects } from "../lib/projects/store.ts";
 import { openExternal } from "../lib/terminal/open.ts";
+import { ConnectForm } from "../settings/DevicesSection.tsx";
 import { type AddProject, AddProjectDialogs, createAddProject } from "../shell/sidebar/add/AddProjectDialogs.tsx";
 import { LoginTerminal } from "./LoginTerminal.tsx";
 
@@ -68,6 +60,7 @@ export interface FirstRunViewProps {
 export function FirstRunView(props: FirstRunViewProps): JSX.Element {
   const i18n = useI18n();
   const onboarding = useOnboarding();
+  const compact = () => onboarding.initialStep() === "tools";
   const [step, setStep] = createSignal<OnboardingStep>(onboarding.initialStep());
   const [skipped, setSkipped] = createSignal<ReadonlySet<OnboardingStep>>(new Set());
   const [finishing, setFinishing] = createSignal(false);
@@ -76,16 +69,16 @@ export function FirstRunView(props: FirstRunViewProps): JSX.Element {
   ) as Record<OnboardingStep, string>;
   const done = createMemo((): ReadonlySet<OnboardingStep> => {
     const set = new Set<OnboardingStep>();
-    const tools = onboarding.tools();
-    if (tools.git === "ok" && tools.claude === "ok") set.add("tools");
+
+    if (onboarding.ready().every((item) => item.done)) set.add("tools");
     if (props.projects.length > 0) set.add("project");
     return set;
   });
 
   onSettled(() => {
     const settings = onboarding.settings;
-    if (settings.state.providersStatus === "idle") void settings.loadProviders(false);
-    if (settings.state.githubStatus === "idle") void settings.loadGitHub();
+    if (settings.state.providersStatus !== "loading") void settings.loadProviders(true);
+    if (compact()) document.getElementById(headingIds.tools)?.focus();
   });
 
   /** Moves to `next` and puts the focus on its title, so keyboard and screen readers follow. */
@@ -114,7 +107,7 @@ export function FirstRunView(props: FirstRunViewProps): JSX.Element {
   };
 
   const advance = (from: OnboardingStep) => {
-    const next = nextStep(from);
+    const next = compact() ? undefined : nextStep(from);
     if (next === undefined) void finish(undefined);
     else goTo(next);
   };
@@ -134,7 +127,7 @@ export function FirstRunView(props: FirstRunViewProps): JSX.Element {
     },
   );
 
-  // Ferramentas left with git or Claude Code missing reads as skipped, not as done.
+  // Ferramentas left without pairing or Claude Code reads as skipped, not as done.
   const unfinished = createMemo((): ReadonlySet<OnboardingStep> => {
     const set = new Set(skipped());
     if (!done().has("tools")) set.add("tools");
@@ -147,7 +140,9 @@ export function FirstRunView(props: FirstRunViewProps): JSX.Element {
     <div class="first" role="dialog" aria-modal="true" aria-labelledby="ob-title">
       <div class="first-top">
         <span class="cap" aria-live="polite">
-          {i18n.t("onboarding.progress", { step: stepNumber(), total: onboardingSteps.length })}
+          <Show when={!compact()}>
+            {i18n.t("onboarding.progress", { step: stepNumber(), total: onboardingSteps.length })}
+          </Show>
         </span>
         <span class="ob-spacer" />
         <Button size="sm" variant="ghost" disabled={finishing()} onClick={() => void finish(undefined)}>
@@ -159,9 +154,9 @@ export function FirstRunView(props: FirstRunViewProps): JSX.Element {
           <h1 id="ob-title" class="empty-title">
             {i18n.t("onboarding.title")}
           </h1>
-          <p class="empty-text">{i18n.t("onboarding.lead")}</p>
+          <p class="empty-text">{i18n.t(compact() ? "connections.intro" : "onboarding.lead")}</p>
           <ol class="ob-steps">
-            <For each={onboardingSteps}>
+            <For each={compact() ? (["tools"] as const) : onboardingSteps}>
               {(id, index) => (
                 <li class={["check", mark(id)]} aria-current={mark(id) === "now" ? "step" : undefined}>
                   <Switch>
@@ -184,14 +179,20 @@ export function FirstRunView(props: FirstRunViewProps): JSX.Element {
                     </h2>
                     <Show
                       when={mark(id) === "now"}
-                      fallback={<p class="cap">{i18n.t(`onboarding.${id}.summary` as TranslationKey)}</p>}
+                      fallback={
+                        <p class="cap">
+                          {i18n.t(
+                            id === "tools" ? "connections.intro" : (`onboarding.${id}.summary` as TranslationKey),
+                          )}
+                        </p>
+                      }
                     >
                       <Switch>
                         <Match when={id === "welcome"}>
                           <WelcomeStep onNext={() => advance("welcome")} onSkip={() => skip("welcome")} />
                         </Match>
                         <Match when={id === "tools"}>
-                          <ToolsStep onNext={() => advance("tools")} onSkip={() => skip("tools")} />
+                          <ToolsStep onNext={() => advance("tools")} />
                         </Match>
                         <Match when={id === "project"}>
                           <ProjectStep
@@ -342,18 +343,13 @@ function ToolRow(props: {
   );
 }
 
-/** Step 2: git, Claude Code (installed and signed in) and GitHub (`gh` or a pasted token). */
-function ToolsStep(props: { readonly onNext: () => void; readonly onSkip: () => void }): JSX.Element {
+function ToolsStep(props: { readonly onNext: () => void }): JSX.Element {
   const i18n = useI18n();
   const onboarding = useOnboarding();
   const settings = onboarding.settings;
   const tools = () => onboarding.tools();
   const [login, setLogin] = createSignal<LoginTool | undefined>(undefined);
-  const [pasting, setPasting] = createSignal(false);
-  const [token, setToken] = createSignal("");
-  const [tokenBusy, setTokenBusy] = createSignal(false);
-  const tokenId = `ob-gh-token-${createUniqueId()}`;
-  const checking = () => settings.state.providersStatus === "loading" || settings.state.githubStatus === "loading";
+  const checking = () => settings.state.providersStatus === "loading";
 
   // Back from the browser or another window (an install, a sign-in): check again by itself.
   const onFocus = () => {
@@ -364,23 +360,14 @@ function ToolsStep(props: { readonly onNext: () => void; readonly onSkip: () => 
 
   // A sign-in that went through closes its terminal.
   createEffect(
-    () => ({ which: login(), claude: tools().claude, github: tools().github }),
+    () => ({ which: login(), claude: tools().claude }),
     (current) => {
       if (current.which === "claude" && current.claude === "ok") setLogin(undefined);
-      if (current.which === "github" && current.github === "ok") setLogin(undefined);
     },
   );
 
   const stateLabel = (state: ToolState) => i18n.t(`onboarding.tools.state.${state}` as TranslationKey);
   const claude = () => settings.state.providers?.claude;
-  const git = () => settings.state.providers?.git;
-
-  const gitCaption = () => {
-    const status = git();
-    if (tools().git === "missing") return i18n.t("onboarding.tools.git.missing");
-    if (status?.version !== undefined) return i18n.t("onboarding.tools.version", { version: status.version });
-    return i18n.t("onboarding.tools.git.what");
-  };
   const claudeCaption = () => {
     const status = claude();
     switch (tools().claude) {
@@ -402,41 +389,13 @@ function ToolsStep(props: { readonly onNext: () => void; readonly onSkip: () => 
       }
     }
   };
-  const githubCaption = () => {
-    const status = settings.state.github;
-    if (tools().github === "ok" && status?.login !== undefined) {
-      return i18n.t("onboarding.tools.github.as", {
-        login: status.login,
-        source: i18n.t(`onboarding.tools.github.source.${status.source ?? "keyring"}` as TranslationKey),
-      });
-    }
-    if (status?.source !== null && status?.source !== undefined) return i18n.t("onboarding.tools.github.refused");
-    return i18n.t("onboarding.tools.github.optional");
-  };
-  const tokenFailure = () => {
-    const failure = settings.state.githubFailure;
-    if (failure === undefined || !pasting()) return undefined;
-    if (failure.key === "errors.GitHubError" && failure.vars.status === 401)
-      return i18n.t("settings.github.refusedToken");
-    return i18n.t(failure.key as TranslationKey, failure.vars);
-  };
-
-  const connect = async () => {
-    const value = token().trim();
-    if (value === "") return;
-    setTokenBusy(true);
-    const connected = await settings.connectGitHub(value);
-    // The token leaves the page's memory either way.
-    setToken("");
-    setTokenBusy(false);
-    if (connected !== undefined) setPasting(false);
-  };
-
-  const ready = () => tools().git === "ok" && tools().claude === "ok";
+  const bots = useBots();
+  const [pairing, setPairing] = createSignal(false);
+  const paired = () => bots?.state.status === "paired";
+  const ready = () => tools().claude === "ok" && paired();
 
   return (
     <>
-      <p class="cap">{i18n.t("onboarding.tools.text")}</p>
       <Show when={settings.api === undefined}>
         <div class="notice ob-notice">
           <Icon name="plug-x" />
@@ -444,21 +403,6 @@ function ToolsStep(props: { readonly onNext: () => void; readonly onSkip: () => 
         </div>
       </Show>
       <ul class="arows" aria-busy={checking() ? "true" : "false"}>
-        <li>
-          <ToolRow
-            icon="git-branch"
-            name={i18n.t("onboarding.tools.git.name")}
-            caption={gitCaption()}
-            state={tools().git}
-            stateLabel={stateLabel(tools().git)}
-          >
-            <Show when={tools().git === "missing"}>
-              <Button size="sm" variant="secondary" icon="external-link" onClick={() => openExternal(INSTALL_URLS.git)}>
-                {i18n.t("onboarding.tools.install")}
-              </Button>
-            </Show>
-          </ToolRow>
-        </li>
         <li>
           <ToolRow
             icon="sparkles"
@@ -493,76 +437,31 @@ function ToolsStep(props: { readonly onNext: () => void; readonly onSkip: () => 
         </li>
         <li>
           <ToolRow
-            icon="brand-github"
-            name={i18n.t("onboarding.tools.github.name")}
-            caption={githubCaption()}
-            state={tools().github}
-            stateLabel={stateLabel(tools().github)}
+            icon="server"
+            name={i18n.t("connections.vps")}
+            caption={i18n.t("connections.pair")}
+            state={paired() ? "ok" : "signedOut"}
+            stateLabel={i18n.t(
+              paired()
+                ? "connections.state.ok"
+                : bots?.state.status === "unpaired"
+                  ? "connections.state.absent"
+                  : "connections.state.unavailable",
+            )}
           >
-            <Show when={tools().github === "signedOut" && login() !== "github" && !pasting()}>
-              <Button size="sm" variant="secondary" icon="terminal-2" onClick={() => setLogin("github")}>
-                {i18n.t("onboarding.tools.signIn")}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => setPasting(true)}>
-                {i18n.t("onboarding.tools.github.paste")}
+            <Show when={bots?.state.status === "unpaired"}>
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-expanded={pairing() ? "true" : "false"}
+                onClick={() => setPairing(!pairing())}
+              >
+                {i18n.t("connections.action.connect")}
               </Button>
             </Show>
           </ToolRow>
-          <Show when={login() === "github"}>
-            <p class="cap ob-hint">
-              {i18n.t("onboarding.tools.github.noGh")}{" "}
-              <button type="button" class="link" onClick={() => openExternal(INSTALL_URLS.gh)}>
-                {i18n.t("onboarding.tools.github.installGh")}
-              </button>
-            </p>
-            <LoginTerminal tool="github" onClose={() => setLogin(undefined)} />
-          </Show>
-          <Show when={pasting() && tools().github !== "ok"}>
-            <form
-              class="ob-token"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void connect();
-              }}
-            >
-              <label class="ob-label" for={tokenId}>
-                {i18n.t("settings.github.token.label")}
-              </label>
-              <div class="ob-token-row">
-                <Input
-                  id={tokenId}
-                  mono
-                  type="password"
-                  autocomplete="off"
-                  spellcheck={false}
-                  placeholder={i18n.t("settings.github.token.placeholder")}
-                  value={token()}
-                  maxlength={512}
-                  error={tokenFailure()}
-                  onInput={(event) => setToken(event.currentTarget.value)}
-                />
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant="primary"
-                  loading={tokenBusy()}
-                  disabled={token().trim() === ""}
-                >
-                  {i18n.t("settings.github.connect")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setToken("");
-                    setPasting(false);
-                  }}
-                >
-                  {i18n.t("settings.cancel")}
-                </Button>
-              </div>
-              <p class="cap ob-token-help">{i18n.t("settings.github.token.help")}</p>
-            </form>
+          <Show when={pairing() && bots?.state.status === "unpaired" && bots}>
+            {(controller) => <ConnectForm controller={controller()} />}
           </Show>
         </li>
       </ul>
@@ -852,7 +751,7 @@ export function FirstRunHost(props: FirstRunViewProps): JSX.Element {
         onAdded={projects.added}
         onConnectGitHub={() => {
           add.close();
-          navigate(onboardingPath("tools"));
+          navigate("/settings/github");
         }}
         pickFolder={native ? pickFolder : undefined}
       />

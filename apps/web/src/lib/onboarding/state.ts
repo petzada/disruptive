@@ -87,34 +87,20 @@ export function githubState(status: GitHubAuthStatus | undefined, loading: boole
   return status.source !== null && status.login !== undefined ? "ok" : "signedOut";
 }
 
-/** One line of the "Deixe tudo pronto" strip. `soon`: listed, never counted as done (VPS in M1). */
 export interface ReadyItem {
-  readonly id: "git" | "claude" | "github" | "vps";
+  readonly id: "claude" | "vps";
   readonly done: boolean;
-  readonly soon: boolean;
 }
 
-/** The strip's items, in the spec's order: git, Claude, GitHub and "VPS (em breve)". */
-export function readyItems(states: {
-  readonly git: ToolState;
-  readonly claude: ToolState;
-  readonly github: ToolState;
-}): ReadonlyArray<ReadyItem> {
+export function readyItems(claude: ToolState, paired: boolean): readonly ReadyItem[] {
   return [
-    { id: "git", done: states.git === "ok", soon: false },
-    { id: "claude", done: states.claude === "ok", soon: false },
-    { id: "github", done: states.github === "ok", soon: false },
-    { id: "vps", done: false, soon: true },
+    { id: "claude", done: claude === "ok" },
+    { id: "vps", done: paired },
   ];
 }
 
-/**
- * Whether the strip shows: until everything available is green ("em breve" items do not hold it).
- * While a check is still running it stays hidden, so it never flashes at start.
- */
-export function stripVisible(items: ReadonlyArray<ReadyItem>, checking: boolean): boolean {
-  if (checking) return false;
-  return items.some((item) => !item.soon && !item.done);
+export function stripVisible(items: readonly ReadyItem[], checking: boolean): boolean {
+  return !checking && items.some((item) => !item.done);
 }
 
 /** Official pages for "Instalar" (opened outside the app; the app never installs anything). */

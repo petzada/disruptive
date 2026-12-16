@@ -118,7 +118,12 @@ export function GeneralSection(): JSX.Element {
           caption={i18n.t("settings.general.firstRun.help")}
         >
           {/* The hash route (works without a router in tests): the first run opens over this screen. */}
-          <Button size="sm" variant="secondary" icon="list-check" onClick={() => (location.hash = onboardingPath())}>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="list-check"
+            onClick={() => (location.hash = onboardingPath("welcome"))}
+          >
             {i18n.t("settings.general.firstRun.open")}
           </Button>
         </SetRow>

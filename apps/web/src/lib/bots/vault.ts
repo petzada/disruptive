@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import { type BotsApiTransport, generateIdempotencyKey } from "./api.ts";
+import { checkBot } from "./connections.ts";
 
 export const kinds = ["api_key", "github_token", "oauth", "env_bundle", "custom"] as const;
 const Metadata = Schema.Struct({
@@ -28,6 +29,13 @@ export function createVault(send: BotsApiTransport) {
     (await send({ method, path, idempotencyKey: generateIdempotencyKey(), ...(body === undefined ? {} : { body }) }))
       .body;
   return {
+    async missing(botId: string) {
+      const providers = ["github", "cloudflare", "anthropic"] as const;
+      const states = await Promise.all(
+        providers.map((provider) => checkBot(send, provider, botId).catch(() => "unavailable")),
+      );
+      return providers.filter((_, index) => states[index] === "absent");
+    },
     async list() {
       const items: Secret[] = [];
       const seen = new Set<string>();

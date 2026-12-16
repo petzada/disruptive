@@ -1,4 +1,76 @@
 {
+  "connections": {
+    "container": "Claude Code em {bot}",
+    "chooseBot": "Escolher o container de um bot",
+    "title": "Deixe tudo pronto",
+    "intro": "Conecte o Claude Code e a VPS agora ou retome depois em Ajustes. A ADE funciona sem a VPS.",
+    "vps": "VPS",
+    "pair": "Pareie este computador para conversar com os bots.",
+    "state": {
+      "checking": "Verificando…",
+      "ok": "Conectado",
+      "absent": "Não conectado",
+      "invalid": "Credencial inválida",
+      "missing_scope": "Permissões insuficientes",
+      "unavailable": "Verificação indisponível"
+    },
+    "action": {
+      "manage": "Gerenciar",
+      "connect": "Conectar",
+      "review": "Revisar"
+    },
+    "labels": {
+      "pc_github": "GitHub na ADE",
+      "vps_github": "GitHub no Vault",
+      "pc_claude": "Claude Code neste PC",
+      "vps_claude": "Claude Code no primeiro container",
+      "vps_anthropic": "API da Anthropic na VPS (opcional)",
+      "vps_cloudflare": "Cloudflare no Vault",
+      "pc_pairing": "Pareamento com a VPS"
+    },
+    "github": {
+      "name": "GitHub",
+      "gain": "Abra PRs na ADE e permita que os bots clonem repositórios e abram PRs.",
+      "first": "Crie um token classic com repo, workflow e read:org.",
+      "second": "Em Chaves, salve o token master do GitHub no Vault e escolha quem pode usá-lo.",
+      "third": "Volte aqui e verifique a ADE e a VPS separadamente."
+    },
+    "claude": {
+      "name": "Claude Code e Anthropic",
+      "gain": "Converse com agentes e use o Haiku para compactar conversas.",
+      "first": "Entre no Claude Code neste PC. O app detecta o login.",
+      "second": "No terminal do container de cada bot, execute claude auth login e confirme o código de dispositivo.",
+      "third": "Se quiser usar a API, crie uma chave e salve-a como ANTHROPIC_API_KEY no Vault da VPS, no tipo Chave de API."
+    },
+    "cloudflare": {
+      "name": "Cloudflare",
+      "gain": "Os bots podem fazer deploy e gerenciar DNS, Workers e R2.",
+      "first": "Crie um token de conta com as permissões necessárias para DNS, Workers e R2.",
+      "second": "Em Chaves, salve-o no Vault com o tipo Token master do Cloudflare e defina o acesso.",
+      "third": "Volte aqui e teste o token em /user/tokens/verify."
+    },
+    "tailscale": {
+      "name": "Tailscale",
+      "gain": "Acesse a VPS pela rede privada e faça deploy pela GitHub Action.",
+      "first": "Instale o Tailscale no PC e declare tag:server e tag:ci em tagOwners.",
+      "second": "Host · Crie uma auth key reutilizável com tag:server. Use-a apenas no terminal do instalador da VPS.",
+      "third": "CI · Crie um cliente OAuth com escrita em devices e tag:ci. Grave TS_OAUTH_CLIENT_ID e TS_OAUTH_SECRET com gh secret set. Só o deploy confirma o OAuth."
+    },
+    "links": {
+      "github": "Criar token classic",
+      "anthropic": "Criar chave da API",
+      "cloudflare": "Criar token da conta",
+      "windows": "Instalar no Windows",
+      "tags": "Configurar tags",
+      "host": "Chaves do host",
+      "ci": "OAuth do CI"
+    },
+    "suggest": {
+      "github": "Falta o GitHub. Use um token master classic com repo, workflow e read:org.",
+      "cloudflare": "Falta a Cloudflare. Selecione Token master do Cloudflare.",
+      "anthropic": "Falta a API da Anthropic. Use a chave de API ANTHROPIC_API_KEY."
+    }
+  },
   "vault": {
     "title": "Cofre de chaves",
     "intro": "As chaves da VPS ficam cifradas. Depois de salvar, você só vê os dados de acesso.",

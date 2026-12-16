@@ -1,5 +1,14 @@
 /** Sections of Ajustes and their routes (`/settings/<section>`). */
-export const settingsSections = ["general", "shortcuts", "agents", "keys", "github", "devices", "about"] as const;
+export const settingsSections = [
+  "general",
+  "shortcuts",
+  "agents",
+  "connections",
+  "keys",
+  "github",
+  "devices",
+  "about",
+] as const;
 export type SettingsSection = (typeof settingsSections)[number];
 
 export function isSettingsSection(value: unknown): value is SettingsSection {

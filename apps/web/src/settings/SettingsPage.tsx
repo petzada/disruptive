@@ -14,6 +14,7 @@ import { useAde } from "../lib/ade/index.ts";
 import { AboutSection } from "./AboutSection.tsx";
 import { AgentsSection, claudeState } from "./AgentsSection.tsx";
 import { adeSettingsApi, desktopVault, type SettingsApi, type VaultApi } from "./api.ts";
+import { ConnectionsSection } from "./ConnectionsSection.tsx";
 import { DevicesSection } from "./DevicesSection.tsx";
 import { GeneralSection } from "./GeneralSection.tsx";
 import { GitHubSection } from "./GitHubSection.tsx";
@@ -48,6 +49,7 @@ const NAV: ReadonlyArray<NavGroup> = [
   {
     label: "settings.nav.connections",
     items: [
+      { id: "connections", icon: "list-check", label: "connections.title" },
       { id: "keys", icon: "lock", label: "settings.nav.keys" },
       { id: "github", icon: "brand-github", label: "settings.nav.github" },
       { id: "devices", icon: "devices", label: "settings.nav.devices" },
@@ -141,6 +143,9 @@ export function SettingsView(props: SettingsViewProps): JSX.Element {
             </Match>
             <Match when={props.section === "agents"}>
               <AgentsSection />
+            </Match>
+            <Match when={props.section === "connections"}>
+              <ConnectionsSection navigate={props.onNavigate} />
             </Match>
             <Match when={props.section === "keys"}>
               <KeysSection />
