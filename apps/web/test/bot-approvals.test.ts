@@ -8,9 +8,7 @@ const { flush, settle, waitFor } = await import("../../../packages/ui/test/fixtu
 const { createBotsApi } = await import("../src/lib/bots/api.ts");
 const { createBotApprovalsController } = await import("../src/lib/bots/approvals.ts");
 const { createConversation } = await import("../src/lib/bots/conversation.ts");
-const { BOT_DEPLOY, BOT_TESS, mountApprovalsPage, mountDmWithApprovals, sampleApproval } = await import(
-  "./fixtures/bot-approvals.tsx"
-);
+const { BOT_TESS, mountDmWithApprovals, sampleApproval } = await import("./fixtures/bot-approvals.tsx");
 
 const BASE_NOW = Date.parse("2026-12-15T22:50:00.000Z");
 
@@ -151,7 +149,7 @@ function findButton(root: HTMLElement, label: string): HTMLButtonElement {
   return found;
 }
 
-describe("Cartões de aprovação na DM e na tela de Aprovações (issue #176)", () => {
+describe("Cartões de aprovação na DM e na DM (issue #176)", () => {
   test("exibe ação, destino, risco, custo conhecido, origem e escopo sem segredos, e envia motivo opcional", async () => {
     const h = setupHarness();
     const view = mountDmWithApprovals(h.chat, h.approvals);
@@ -298,32 +296,9 @@ describe("Cartões de aprovação na DM e na tela de Aprovações (issue #176)",
     }
   });
 
-  test("foco por teclado: Ctrl+Enter aprova, preserva foco no cartão resolvido, e J/K navegam na lista", async () => {
-    const c1 = sampleApproval({ id: "11111111-1111-4111-8111-111111111111", action: "git.push" });
-    const c2 = sampleApproval({
-      id: "44444444-4444-4444-8444-444444444444",
-      botId: BOT_DEPLOY.id,
-      action: "deploy.staging",
-    });
-    const h = setupHarness([c1, c2]);
-    const page = mountApprovalsPage(h.approvals);
-    try {
-      const cards = Array.from(page.root.querySelectorAll<HTMLElement>("[data-bot-approval-id]"));
-      expect(cards).toHaveLength(2);
-
-      // J move o foco para o segundo cartão; K volta para o primeiro.
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true }));
-      flush();
-      expect(document.activeElement).toBe(cards[1] ?? null);
-      expect(cards[1]?.classList.contains("is-focus")).toBe(true);
-
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", bubbles: true }));
-      flush();
-      expect(document.activeElement).toBe(cards[0] ?? null);
-    } finally {
-      page.unmount();
-    }
-
+  test("foco por teclado: Ctrl+Enter aprova e preserva o foco no cartão resolvido da DM", async () => {
+    // J/K na lista agora são cobertos pela tela Decisões (decisions.test.ts).
+    const h = setupHarness([sampleApproval()]);
     // Na DM: foco dentro do cartão antes de aprovar por teclado -> foco preservado no cartão após resolver.
     const dm = mountDmWithApprovals(h.chat, h.approvals);
     try {
@@ -348,7 +323,7 @@ describe("Cartões de aprovação na DM e na tela de Aprovações (issue #176)",
     }
   });
 
-  test("cartão resolvido permanece no histórico da DM e na aba Resolvidas sem nenhuma ação", () => {
+  test("cartão resolvido permanece no histórico da DM sem nenhuma ação", () => {
     const resolved = sampleApproval({ state: "approved", version: 2 });
     const h = setupHarness([resolved]);
     const dm = mountDmWithApprovals(h.chat, h.approvals);
@@ -363,18 +338,7 @@ describe("Cartões de aprovação na DM e na tela de Aprovações (issue #176)",
       dm.unmount();
     }
 
-    const page = mountApprovalsPage(h.approvals);
-    try {
-      expect(page.root.textContent).toContain("Nada esperando você");
-      findButton(page.root, "Ver as resolvidas").click();
-      flush();
-      const cardEl = page.root.querySelector<HTMLElement>("[data-bot-approval-id]");
-      expect(cardEl).not.toBeNull();
-      expect(cardEl?.querySelectorAll("button")).toHaveLength(0);
-    } finally {
-      h.approvals.dispose();
-      page.unmount();
-    }
+    h.approvals.dispose();
   });
 
   test("sincronização em tempo real via evento approval.changed atualiza cartão existente e busca novo", async () => {
@@ -439,32 +403,24 @@ describe("Cartões de aprovação na DM e na tela de Aprovações (issue #176)",
 
   test("renderiza todos os textos traduzidos em pt-BR e em en", () => {
     const hPt = setupHarness();
-    const viewPt = mountApprovalsPage(hPt.approvals, { locale: "pt-BR", onOpenBot: () => {} });
+    const viewPt = mountDmWithApprovals(hPt.chat, hPt.approvals, { locale: "pt-BR" });
     try {
       const textPt = viewPt.root.textContent ?? "";
-      expect(textPt).toContain("Aprovações");
-      expect(textPt).toContain("Esperando você");
-      expect(textPt).toContain("Resolvidas");
       expect(textPt).toContain("Aprovar");
       expect(textPt).toContain("Negar");
       expect(textPt).toContain("Risco médio");
-      expect(textPt).toContain("Abrir conversa");
     } finally {
       hPt.approvals.dispose();
       viewPt.unmount();
     }
 
     const hEn = setupHarness();
-    const viewEn = mountApprovalsPage(hEn.approvals, { locale: "en", onOpenBot: () => {} });
+    const viewEn = mountDmWithApprovals(hEn.chat, hEn.approvals, { locale: "en" });
     try {
       const textEn = viewEn.root.textContent ?? "";
-      expect(textEn).toContain("Approvals");
-      expect(textEn).toContain("Waiting for you");
-      expect(textEn).toContain("Resolved");
       expect(textEn).toContain("Approve");
       expect(textEn).toContain("Deny");
       expect(textEn).toContain("Medium risk");
-      expect(textEn).toContain("Open conversation");
     } finally {
       hEn.approvals.dispose();
       viewEn.unmount();

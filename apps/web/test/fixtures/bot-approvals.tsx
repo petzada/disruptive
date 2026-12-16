@@ -1,7 +1,6 @@
 import type { Bot, BotApprovalCard } from "@disruptive/contracts";
 import { createI18n, I18nProvider, type Locale } from "@disruptive/i18n";
 import { mount } from "../../../../packages/ui/test/fixtures/mount.tsx";
-import { ApprovalsPage } from "../../src/bots/ApprovalsPage.tsx";
 import { ConversationView } from "../../src/bots/Conversation.tsx";
 import { type BotApprovalsController, BotApprovalsProvider } from "../../src/lib/bots/approvals.ts";
 import type { Conversation } from "../../src/lib/bots/conversation.ts";
@@ -37,27 +36,6 @@ export function mountDmWithApprovals(
     <I18nProvider i18n={i18n}>
       <BotApprovalsProvider controller={approvals}>
         <ConversationView bot={bot} chat={chat} />
-      </BotApprovalsProvider>
-    </I18nProvider>
-  ));
-}
-
-export function mountApprovalsPage(
-  approvals: BotApprovalsController,
-  options: {
-    readonly bots?: readonly Bot[];
-    readonly locale?: Locale;
-    readonly onOpenBot?: (botId: string) => void;
-  } = {},
-) {
-  const i18n = createI18n({ locale: options.locale ?? "pt-BR" });
-  return mount(() => (
-    <I18nProvider i18n={i18n}>
-      <BotApprovalsProvider controller={approvals}>
-        <ApprovalsPage
-          bots={options.bots ?? [BOT_TESS, BOT_DEPLOY]}
-          {...(options.onOpenBot === undefined ? {} : { onOpenBot: options.onOpenBot })}
-        />
       </BotApprovalsProvider>
     </I18nProvider>
   ));
