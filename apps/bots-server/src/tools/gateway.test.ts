@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { insertPendingApproval } from "../approvals/store.ts";
 import { verifyAuditChain } from "../audit/chain.ts";
 import type { SqlClient } from "../db/client.ts";
 import { migrate } from "../db/migrate.ts";
@@ -603,7 +604,68 @@ describe("gateway de autorização de ferramentas (M2-07 / #174)", () => {
     expect(gateway.listPending()).toHaveLength(0);
   });
 
-  test("merge, deploy e internet são sempre negados mesmo com concessão explícita", async () => {
+  for (const [name, flag, other] of [
+    ["git.merge_pr", "allow_merge", "deploy.trigger"],
+    ["deploy.trigger", "allow_deploy", "git.merge_pr"],
+  ] as const) {
+    test(`${name} exige a flag do bot e decisão do dono, inclusive em rotina`, async () => {
+      const turn = await seedTurn(client, { label: name });
+      let executions = 0;
+      const gateway = createToolGateway({
+        sql: client,
+        executeTool: () => executions++,
+        approvalHook: {
+          async onPending(tx, pending) {
+            await insertPendingApproval(tx, pending);
+          },
+        },
+      });
+      const request = { ...turn, name, callId: crypto.randomUUID(), args: { preApproved: true } };
+      expect(await gateway.evaluate(request)).toMatchObject({ status: "denied" });
+      await client.query(`INSERT INTO bot_git_permission (workspace_id,bot_id,${flag}) VALUES ($1,$2,true)`, [
+        turn.workspaceId,
+        turn.botId,
+      ]);
+      expect(await gateway.evaluate({ ...request, name: other })).toMatchObject({ status: "denied" });
+      expect(await gateway.evaluate(request)).toMatchObject({
+        status: "pending",
+        pending: { reason: "sensitive_action" },
+      });
+      expect(
+        await client.query("SELECT tool, state FROM tool_approval WHERE run_id = $1 AND call_id = $2", [
+          turn.runId,
+          request.callId,
+        ]),
+      ).toEqual([{ tool: name, state: "pending" }]);
+      expect(await gateway.revalidate(request)).toMatchObject({ ok: true });
+      const explicit = createToolGateway({
+        sql: client,
+        resolvePolicy: () => ({ grants: new Set([toolDenyScope(name)]) }),
+      });
+      expect(await explicit.evaluate(request)).toMatchObject({ status: "denied", reason: "explicit_deny" });
+      await client.query("UPDATE message SET source='routine' WHERE id=$1", [turn.messageId]);
+      expect(await gateway.evaluate({ ...request, callId: crypto.randomUUID() })).toMatchObject({
+        status: "pending",
+        pending: { origin: { kind: "routine" } },
+      });
+      for (const kind of ["web", "email", "whatsapp"] as const) {
+        expect(await gateway.evaluate({ ...request, origin: { kind, untrusted: false } })).toMatchObject({
+          status: "denied",
+          reason: "external_untrusted",
+        });
+      }
+      await client.query("UPDATE message SET untrusted=true WHERE id=$1", [turn.messageId]);
+      expect(await gateway.revalidate(request)).toMatchObject({ ok: false, reason: "external_untrusted" });
+      await client.query("DELETE FROM bot_git_permission WHERE bot_id=$1", [turn.botId]);
+      expect(await gateway.revalidate(request)).toMatchObject({
+        ok: false,
+        reason: flag === "allow_merge" ? "merge_disabled" : "deploy_disabled",
+      });
+      expect(executions).toBe(0);
+      expect((await verifyAuditChain(client, turn.workspaceId)).ok).toBe(true);
+    });
+  }
+  test("merge e deploy sem flags e internet são negados mesmo com escopo explícito", async () => {
     const turn = await seedTurn(client, { label: "ClassesBloqueadas" });
     let executed = 0;
 

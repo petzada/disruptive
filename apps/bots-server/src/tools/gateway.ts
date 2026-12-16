@@ -8,7 +8,7 @@
  * - Toda chamada `tool.request` vinda de qualquer cérebro (CLI, API ou ACP) passa por aqui.
  * - O `botId` vem exclusivamente da conexão autenticada no canal de máquina (nunca dos argumentos).
  * - Ferramentas desconhecidas, comandos de host, argumentos inválidos, escopo divergente (`bot_turn`,
- *   `bot_session`, `bot_project`), negativas explícitas, merge, deploy e internet são negados no servidor.
+ *   `bot_session`, `bot_project`), negativas explícitas, merge e deploy sem concessão e internet são negados no servidor.
  * - Gastos, envios externos fora do escopo permitido e ações sensíveis ficam retidos sem executar
  *   (`status: "pending"` -> `ToolDecider` retorna `undefined`, deixando o `callId` pendente no `MachineChannel`).
  *   A persistência de aprovações (#175, migração 0007) se acopla pelo gancho `approvalHook.onPending(tx, pending)`.
@@ -18,6 +18,7 @@
 import { createHash } from "node:crypto";
 import { type AuditAppendInput, type AuditRecord, appendAudit, auditCanonicalJson } from "../audit/chain.ts";
 import type { SqlClient, SqlExecutor } from "../db/client.ts";
+import { getGitPermissions } from "../git/permissions-store.ts";
 import type { ToolDecider, ToolDeciderResult } from "../machine/channel.ts";
 import type { MachineLogger } from "../machine/supervisor.ts";
 import {
@@ -451,7 +452,16 @@ function parseSecretUseArgs(
 /** Cria o gateway central de autorização de ferramentas do servidor. */
 export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
   const catalog = opts.catalog ?? DEFAULT_TOOL_CATALOG;
-  const resolvePolicy = opts.resolvePolicy ?? (() => EMPTY_BOT_POLICY);
+  async function resolvePolicy(
+    scope: VerifiedRunScope,
+    toolClass: ToolClass,
+    sql: SqlExecutor,
+  ): Promise<BotToolPolicy> {
+    const policy = opts.resolvePolicy ? await opts.resolvePolicy(scope) : EMPTY_BOT_POLICY;
+    if (toolClass !== "merge" && toolClass !== "deploy") return policy;
+    const permissions = await getGitPermissions(sql, scope.workspaceId, scope.botId);
+    return { ...policy, allowMerge: permissions?.allowMerge ?? false, allowDeploy: permissions?.allowDeploy ?? false };
+  }
   const recordAudit = opts.recordAudit ?? appendAudit;
   const log = opts.log ?? (() => {});
   const now = opts.now ?? (() => new Date());
@@ -574,7 +584,7 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
     // 5. Avaliar política de permissões, negativas explícitas, classes bloqueadas e origem externa.
     let policy: BotToolPolicy;
     try {
-      policy = await resolvePolicy(scope);
+      policy = await resolvePolicy(scope, toolClass, opts.sql);
     } catch {
       return deny(request, scope.workspaceId, "missing_scope", toolClass);
     }
@@ -795,7 +805,7 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
 
     let policy: BotToolPolicy;
     try {
-      policy = await resolvePolicy(scope);
+      policy = await resolvePolicy(scope, toolClass, executor);
     } catch {
       return { ok: false, reason: "missing_scope", toolClass };
     }

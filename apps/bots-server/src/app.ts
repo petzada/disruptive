@@ -4,6 +4,7 @@ import { type AuditRoutesDeps, createAuditRoutes } from "./audit/routes.ts";
 import { type AuthDeps, type AuthEnv, createAuthRoutes } from "./auth/routes.ts";
 import { type BotsDeps, createBotsRoutes } from "./bots/routes.ts";
 import { createDeviceRoutes, type DeviceDeps } from "./devices/routes.ts";
+import { createGitRoutes } from "./git/routes.ts";
 import { fail } from "./http.ts";
 import { createKeyRequestRoutes, type KeyRequestRoutesDeps } from "./key-requests/routes.ts";
 import { createPushRoutes, type PushRoutesDeps } from "./push/routes.ts";
@@ -55,6 +56,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
 
   if (deps.auth !== undefined) app.route("/api/v1", createAuthRoutes(deps.auth));
   if (deps.devices !== undefined) app.route("/api/v1", createDeviceRoutes(deps.devices));
+  if (deps.devices) app.route("/api/v1", createGitRoutes(deps.devices));
   if (deps.bots !== undefined) app.route("/api/v1", createBotsRoutes(deps.bots));
   if (deps.approvals !== undefined) app.route("/api/v1", createApprovalRoutes(deps.approvals));
   if (deps.keyRequests !== undefined) app.route("/api/v1", createKeyRequestRoutes(deps.keyRequests));

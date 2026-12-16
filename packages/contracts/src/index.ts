@@ -56,6 +56,18 @@ export {
   SecretPurpose,
 } from "./bots/bots.ts";
 export {
+  BotGitPermissions,
+  BotGitPermissionsPatch,
+  decodeBotGitPermissions,
+  decodeBotGitPermissionsPatch,
+  decodeProjectRepo,
+  decodeProjectRepoCreateRequest,
+  decodeProjectRepoList,
+  ProjectRepo,
+  ProjectRepoCreateRequest,
+  ProjectRepoList,
+} from "./bots/git.ts";
+export {
   decodePushKeyResponse,
   decodePushNotificationPayload,
   decodePushSubscriptionCreated,
