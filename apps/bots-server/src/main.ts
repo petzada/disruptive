@@ -22,6 +22,8 @@ import { CredentialStore } from "./machine/credentials.ts";
 import type { MachineLogger } from "./machine/supervisor.ts";
 import { startMaintenance } from "./maintenance.ts";
 import { createPushService } from "./push/service.ts";
+import { scheduler } from "./routines/scheduler.ts";
+import { MAX_BODY, webhookListener } from "./routines/webhooks.ts";
 import { startServer } from "./server.ts";
 import { SessionCoordinator } from "./sessions/coordinator.ts";
 import { TurnJudges } from "./sessions/judges/supervisor.ts";
@@ -165,6 +167,23 @@ const server = startServer({ app, events, port: config.port, hostname: config.ho
 log("info", "bots-server ouvindo", { port: config.port });
 if (config.webOrigin === undefined) log("warn", "BOTS_WEB_ORIGIN ausente: login web desativado");
 
+const receive = webhookListener(client, vaultSocket);
+const unix = process.env.WEBHOOK_SOCKET;
+if (unix) rmSync(unix, { force: true });
+const webhooks = Bun.serve({
+  ...(unix ? { unix } : { hostname: "127.0.0.1", port: 3101 }),
+  development: false,
+  maxRequestBodySize: MAX_BODY + 1,
+  fetch(request, server) {
+    if (!migrated) return new Response(null, { status: 503 });
+    return receive(
+      request,
+      (unix ? request.headers.get("x-gate-ip") : server.requestIP(request)?.address) ?? "unknown",
+    );
+  },
+  error: () => new Response(null, { status: 503 }),
+});
+let stopScheduler: (() => Promise<void>) | undefined;
 let stopApprovalSweep: (() => void) | undefined;
 let stopKeyRequestSweep: (() => void) | undefined;
 
@@ -172,6 +191,8 @@ async function shutdown(signal: string): Promise<never> {
   log("info", "encerrando", { signal });
   stopApprovalSweep?.();
   stopKeyRequestSweep?.();
+  await webhooks.stop();
+  await stopScheduler?.();
   judges.dispose();
   usageRecorder.dispose();
   bridge.dispose();
@@ -194,6 +215,9 @@ for (let attempt = 1; ; attempt++) {
     stopApprovalSweep = approvals.startExpirySweep();
     stopKeyRequestSweep = keyRequests.startExpirySweep();
     migrated = true;
+    stopScheduler = scheduler(client, coordinator, undefined, (error) =>
+      log("error", "falha no agendador", { code: errorCode(error) }),
+    ).start();
     break;
   } catch (err) {
     // Só falha de conexão melhora esperando; migração alterada ou SQL inválido, não.
