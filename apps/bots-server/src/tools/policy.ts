@@ -10,8 +10,11 @@
  *   nem autoriza escritas/envios automáticos.
  * - Gastos, envios externos fora do escopo permitido e ações sensíveis exigem decisão do dono (ficam retidos
  *   sem executar até que a aprovação seja decidida).
+ * - WhatsApp (spec M4-03 §Regras de segurança 4; #289): o nível do bot na conversa (`whatsappLevels`) decide o envio, e
+ *   `allowedExternalTargets` não vale para `whatsapp.send`.
  */
 import { fixedTarget } from "../routines/preapprovals.ts";
+import type { WhatsAppLevel } from "../whatsapp/scopes.ts";
 import { effectiveToolClass, type ToolCatalogEntry, type ToolClass } from "./catalog.ts";
 import { accessWithNeeds, isAllowedAccess } from "./scopes.ts";
 
@@ -71,6 +74,11 @@ export interface BotToolPolicy {
    * Tudo fora deste conjunto exige decisão do dono.
    */
   readonly allowedExternalTargets?: ReadonlyMap<string, ReadonlySet<string>>;
+  /**
+   * Nível efetivo do bot por conversa do WhatsApp no projeto do turno (`whatsapp/scopes.ts`). Conversa fora do mapa é
+   * `blocked`. Substitui `allowedExternalTargets` para `whatsapp.send`.
+   */
+  readonly whatsappLevels?: ReadonlyMap<string, WhatsAppLevel>;
 }
 
 export const EMPTY_BOT_POLICY: BotToolPolicy = { grants: new Set() };
@@ -81,7 +89,8 @@ export type PolicyDenyReason =
   | "deploy_disabled"
   | "internet_disabled"
   | "missing_scope"
-  | "external_untrusted";
+  | "external_untrusted"
+  | "whatsapp_blocked";
 
 export type ApprovalRequiredReason = "spend_requires_decision" | "external_send_outside_scope" | "sensitive_action";
 
@@ -100,6 +109,31 @@ function isExternalTargetAllowed(
   const target = tool.extractTarget?.(args);
   if (!target) return false;
   return allowed.has(target);
+}
+
+/**
+ * Envio pelo WhatsApp decidido pelo nível do bot na conversa de destino:
+ * - `blocked` (ou conversa desconhecida): negado, mesmo com pré-aprovação de rotina;
+ * - `draft`: decisão do dono, salvo pré-aprovação de rotina com alvo exato;
+ * - `auto`: envia sem pedir só a partir do dono (DM) ou com pré-aprovação de rotina; conteúdo externo pede decisão
+ *   (a fixação do alvo na própria conversa de origem chega com o motor, [4.3.3]).
+ * Sem alvo (por exemplo, ao oferecer as ferramentas da sessão), nada sai sem decisão.
+ */
+function whatsappSendDecision(
+  policy: BotToolPolicy,
+  tool: ToolCatalogEntry,
+  args: Readonly<Record<string, unknown>>,
+  origin: CallOrigin,
+  covered: boolean,
+): PolicyVerdict {
+  const toolClass = "external_send";
+  const target = tool.extractTarget?.(args) ?? null;
+  if (target === null) return { action: "require_decision", toolClass, reason: "external_send_outside_scope" };
+  const level = policy.whatsappLevels?.get(target) ?? "blocked";
+  if (level === "blocked") return { action: "deny", toolClass, reason: "whatsapp_blocked" };
+  if (covered) return { action: "allow", toolClass };
+  if (level === "auto" && origin.kind === "owner" && !isExternalOrigin(origin)) return { action: "allow", toolClass };
+  return { action: "require_decision", toolClass, reason: "external_send_outside_scope" };
 }
 
 function gitDecision(toolClass: "merge" | "deploy", origin: CallOrigin, covered: boolean): PolicyVerdict {
@@ -172,6 +206,10 @@ export function evaluateToolPolicy(input: {
   if (!isAllowedAccess(access.state)) {
     return { action: "deny", toolClass, reason: "missing_scope" };
   }
+
+  // WhatsApp: o nível na conversa substitui a lista de destinos permitidos.
+  if (input.tool.name === "whatsapp.send" && toolClass === "external_send")
+    return whatsappSendDecision(input.policy, input.tool, input.args, input.origin, covered);
 
   const external = isExternalOrigin(input.origin);
 

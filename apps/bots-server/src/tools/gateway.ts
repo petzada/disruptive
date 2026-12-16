@@ -32,6 +32,7 @@ import type { ToolDecider, ToolDeciderResult } from "../machine/channel.ts";
 import { MAX_SESSION_TOOLS, MAX_SESSION_TOOLS_JSON_CHARS, type ToolSpec } from "../machine/contracts.ts";
 import type { MachineLogger } from "../machine/supervisor.ts";
 import { coveringRule, fixedTarget } from "../routines/preapprovals.ts";
+import { resolveLevels } from "../whatsapp/scopes.ts";
 import {
   DEFAULT_MAX_ARGS_CHARS,
   DEFAULT_TOOL_CATALOG,
@@ -505,6 +506,9 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
     sql: SqlExecutor,
   ): Promise<BotToolPolicy> {
     const policy = opts.resolvePolicy ? await opts.resolvePolicy(scope) : EMPTY_BOT_POLICY;
+    // Envio pelo WhatsApp: níveis do bot por conversa no projeto do turno, relidos a cada chamada (#289).
+    if (toolClass === "external_send" && policy.whatsappLevels === undefined)
+      return { ...policy, whatsappLevels: await resolveLevels(sql, scope) };
     if (toolClass !== "merge" && toolClass !== "deploy") return policy;
     const permissions = await getGitPermissions(sql, scope.workspaceId, scope.botId);
     return { ...policy, allowMerge: permissions?.allowMerge ?? false, allowDeploy: permissions?.allowDeploy ?? false };

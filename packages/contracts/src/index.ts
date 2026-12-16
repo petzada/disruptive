@@ -179,6 +179,7 @@ export {
   UsageList,
   UsageTotals,
 } from "./bots/usage-audit.ts";
+export * from "./bots/whatsapp.ts";
 export * from "./connections.ts";
 export {
   AdeError,
