@@ -5,6 +5,7 @@ import { systemNotify } from "../context/notify.ts";
 import { type BotsApi, createBotsApi, vpsConnectionState } from "./api.ts";
 import { type BotApprovalsController, BotApprovalsProvider, createBotApprovalsController } from "./approvals.ts";
 import { createInbox, InboxContext } from "./conversation.ts";
+import { createDecisionsController, type DecisionsController, DecisionsProvider } from "./decisions.ts";
 import { type BotsNative, desktopBots } from "./native.ts";
 import { type BotProjectsController, BotProjectsProvider, createBotProjectsController } from "./projects.ts";
 import { type BotRosterController, BotRosterProvider, createBotRosterController } from "./roster.ts";
@@ -50,6 +51,12 @@ export {
   useBotApprovals,
 } from "./approvals.ts";
 export {
+  createDecisionsController,
+  type DecisionsController,
+  DecisionsProvider,
+  useDecisions,
+} from "./decisions.ts";
+export {
   type BotProjectGroup,
   BotProjectsContext,
   type BotProjectsController,
@@ -80,6 +87,7 @@ export interface BotsProviderProps {
   readonly roster?: BotRosterController;
   readonly approvals?: BotApprovalsController;
   readonly projects?: BotProjectsController;
+  readonly decisions?: DecisionsController;
   readonly children?: SolidElement;
 }
 
@@ -107,6 +115,8 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
     });
 
   const projects = props.projects ?? createBotProjectsController({ api: api?.botProjects, online });
+  const decisions =
+    props.decisions ?? createDecisionsController({ api: api?.decisions, routines: api?.routines, online });
 
   const i18n = useI18n();
   const inbox =
@@ -129,6 +139,7 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
         inbox?.clear();
         if (props.approvals === undefined) approvals.clear();
         if (props.projects === undefined) projects.clear();
+        if (props.decisions === undefined) decisions.clear();
       }
     },
   );
@@ -140,6 +151,7 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
         inbox?.reload();
         if (props.approvals === undefined) void approvals.load();
         if (props.projects === undefined) void projects.load();
+        if (props.decisions === undefined) void decisions.load();
       }
     },
   );
@@ -155,16 +167,21 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
     if (props.projects === undefined && api !== undefined && online()) {
       void projects.load();
     }
+    if (props.decisions === undefined && api !== undefined && online()) {
+      void decisions.load();
+    }
   });
   const unsubEvent = native?.onEvent((frame) => {
     roster.applyEvent(frame);
     approvals.applyEvent(frame);
     projects.applyEvent(frame);
+    decisions.applyEvent(frame);
     inbox?.receive(frame);
   });
   onCleanup(() => {
     unsubEvent?.();
     if (props.approvals === undefined) approvals.dispose();
+    if (props.decisions === undefined) decisions.dispose();
     controller.dispose();
   });
   return createComponent(BotsContext, {
@@ -179,14 +196,19 @@ export function BotsProvider(props: BotsProviderProps): SolidElement {
               return createComponent(BotProjectsProvider, {
                 controller: projects,
                 get children() {
-                  return inbox === undefined
-                    ? props.children
-                    : createComponent(InboxContext, {
-                        value: inbox,
-                        get children() {
-                          return props.children;
-                        },
-                      });
+                  return createComponent(DecisionsProvider, {
+                    controller: decisions,
+                    get children() {
+                      return inbox === undefined
+                        ? props.children
+                        : createComponent(InboxContext, {
+                            value: inbox,
+                            get children() {
+                              return props.children;
+                            },
+                          });
+                    },
+                  });
                 },
               });
             },
