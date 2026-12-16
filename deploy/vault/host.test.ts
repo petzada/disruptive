@@ -128,4 +128,6 @@ test.skipIf(!bash || !existsSync(bash))(
     const result = Bun.spawnSync([bash, "test-install.sh"], { cwd: import.meta.dir, stderr: "inherit" });
     expect(result.exitCode).toBe(0);
   },
+  // O script de shell leva ~1 s sozinho, mas passa de 5 s com o check completo em paralelo no Windows.
+  30_000,
 );
