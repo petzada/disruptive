@@ -1886,6 +1886,61 @@
       "sampleQuestion": "Quer que eu inclua os dois casos?",
       "editBot": "Editar bot",
       "newBot": "Novo bot"
+    },
+    "approvals": {
+      "title": "Aprovações",
+      "nav": "Aprovações",
+      "subtitle": "{count} esperando você",
+      "emptySubtitle": "nada esperando você",
+      "hint": "J e K navegam · Ctrl ↵ aprova",
+      "tabs": {
+        "pending": "Esperando você",
+        "resolved": "Resolvidas"
+      },
+      "emptyTitle": "Nada esperando você",
+      "emptyBody": "Quando um bot precisar da sua decisão para uma ação sensível ou fora do escopo, o pedido aparece aqui e na conversa.",
+      "emptyResolvedAction": "Ver as resolvidas",
+      "emptyResolvedTitle": "Nenhuma decisão registrada",
+      "emptyResolvedBody": "Aprovações decididas ou expiradas ficam aqui para consulta, sem ações.",
+      "openConversation": "Abrir conversa",
+      "offlineBanner": "Sem conexão com a VPS. Os pedidos continuam aqui e os botões voltam quando a conexão voltar.",
+      "retry": "Tentar agora",
+      "loading": "Carregando aprovações…",
+      "loadFailed": "Não foi possível carregar as aprovações.",
+      "card": {
+        "title": "{bot} pede aprovação",
+        "titleGeneric": "Pedido de aprovação",
+        "action": "Ação",
+        "target": "Destino",
+        "risk": "Risco",
+        "cost": "Custo",
+        "origin": "Origem",
+        "originRun": "{bot} · turno {run}",
+        "scope": "Escopo",
+        "expires": "Validade",
+        "expiresAt": "até {time}",
+        "reasonLabel": "Motivo (opcional)",
+        "reasonPlaceholder": "Adicione um motivo opcional para esta decisão",
+        "approve": "Aprovar",
+        "deny": "Negar",
+        "approveKeys": "Ctrl ↵",
+        "denyHint": "Ctrl ⌫",
+        "offline": "Sem conexão com a VPS. A decisão não pode ser enviada agora.",
+        "sendFailed": "Não foi possível registrar a decisão. Tente novamente.",
+        "conflictReloaded": "Decisão atualizada a partir de outro dispositivo.",
+        "riskLevel": {
+          "low": "Risco baixo",
+          "medium": "Risco médio",
+          "high": "Risco alto"
+        },
+        "state": {
+          "pending": "Aguardando você",
+          "approved": "Aprovado",
+          "denied": "Negado",
+          "expired": "Expirado · nenhuma ação disponível",
+          "cancelled": "Cancelado"
+        }
+      }
     }
   },
   "pwa": {

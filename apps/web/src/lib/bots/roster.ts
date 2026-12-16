@@ -47,7 +47,7 @@ export interface BotRosterController {
 }
 
 export interface BotRosterOptions {
-  readonly api: Omit<BotsApi, "messages" | "run" | "send" | "interrupt"> | undefined;
+  readonly api: Pick<BotsApi, "list" | "get" | "create" | "patch" | "start" | "stop" | "openDm"> | undefined;
   readonly initialConnection?: BotVpsConnectionState | undefined;
   readonly initialItems?: readonly Bot[] | undefined;
   readonly initialStatus?: BotRosterStatus | undefined;

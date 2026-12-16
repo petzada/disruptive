@@ -243,6 +243,39 @@ async fn serve(
                     )
                 }
             }
+            ("GET", p) if p == "/api/v1/approvals" || p.starts_with("/api/v1/approvals?") => {
+                if authed {
+                    (200, r#"{"items":[],"nextCursor":null}"#.to_string())
+                } else {
+                    unauth
+                }
+            }
+            ("GET", p) if p.starts_with("/api/v1/approvals/") && !p.ends_with("/decision") => {
+                if authed {
+                    (
+                        200,
+                        format!(
+                            r#"{{"id":"{OTHER}","botId":"{DEVICE}","projectId":"{DEVICE}","runId":"{DEVICE}","action":"git.push","target":"origin/feat","risk":"medium","expiresAt":"2026-12-16T10:00:00.000Z","state":"pending","version":1}}"#
+                        ),
+                    )
+                } else {
+                    unauth
+                }
+            }
+            ("POST", p) if p.starts_with("/api/v1/approvals/") && p.ends_with("/decision") => {
+                if !authed {
+                    unauth
+                } else if body.contains("\"version\":99") {
+                    (409, r#"{"error":{"code":"conflict","requestId":"r"}}"#.to_string())
+                } else {
+                    (
+                        200,
+                        format!(
+                            r#"{{"id":"{OTHER}","botId":"{DEVICE}","projectId":"{DEVICE}","runId":"{DEVICE}","action":"git.push","target":"origin/feat","risk":"medium","expiresAt":"2026-12-16T10:00:00.000Z","state":"approved","version":2}}"#
+                        ),
+                    )
+                }
+            }
             _ => (
                 404,
                 r#"{"error":{"code":"not_found","requestId":"r"}}"#.to_string(),
@@ -846,6 +879,48 @@ async fn bots_api_injects_token_forwards_json_and_blocks_outside_routes() {
         .await
         .unwrap_err();
     assert_eq!(conflict.code, ErrorCode::Conflict);
+
+    // Rotas de aprovação aceitas pela lista fechada (GET /approvals, GET /approvals/:id, POST /approvals/:id/decision).
+    let pending_approvals = h
+        .link
+        .api("GET", "/approvals?state=pending&limit=20", None, None)
+        .await
+        .unwrap();
+    assert_eq!(pending_approvals.status, 200);
+    assert_eq!(pending_approvals.body["items"], serde_json::json!([]));
+
+    let card = h
+        .link
+        .api("GET", &format!("/approvals/{OTHER}"), None, None)
+        .await
+        .unwrap();
+    assert_eq!(card.status, 200);
+    assert_eq!(card.body["state"], "pending");
+
+    let decided = h
+        .link
+        .api(
+            "POST",
+            &format!("/approvals/{OTHER}/decision"),
+            Some(serde_json::json!({ "version": 1, "decision": "approve" })),
+            Some(idem),
+        )
+        .await
+        .unwrap();
+    assert_eq!(decided.status, 200);
+    assert_eq!(decided.body["state"], "approved");
+
+    let decision_conflict = h
+        .link
+        .api(
+            "POST",
+            &format!("/approvals/{OTHER}/decision"),
+            Some(serde_json::json!({ "version": 99, "decision": "deny" })),
+            Some(idem),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(decision_conflict.code, ErrorCode::Conflict);
 
     // Rota fora da lista fechada e traversal são barrados antes de qualquer chamada HTTP.
     let before = fake.seen().len();

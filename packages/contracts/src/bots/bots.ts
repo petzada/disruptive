@@ -12,6 +12,16 @@ export const BOT_FACE_FIELD_MAX_LENGTH = 64;
 export const BOT_MODEL_MAX_LENGTH = 200;
 export const MESSAGE_TEXT_MAX_LENGTH = 100_000;
 export const FEEDBACK_TEXT_MAX_LENGTH = 8_000;
+export const APPROVAL_REASON_MAX_LENGTH = 1_000;
+
+export const BotApprovalState = Schema.Literals(["pending", "approved", "denied", "expired", "cancelled"]);
+export type BotApprovalState = typeof BotApprovalState.Type;
+
+export const BotApprovalDecisionKind = Schema.Literals(["approve", "deny"]);
+export type BotApprovalDecisionKind = typeof BotApprovalDecisionKind.Type;
+
+export const BotApprovalRisk = Schema.Literals(["low", "medium", "high"]);
+export type BotApprovalRisk = typeof BotApprovalRisk.Type;
 
 export const FeedbackKind = Schema.Literals(["correction", "refusal"]);
 export type FeedbackKind = typeof FeedbackKind.Type;
@@ -214,6 +224,34 @@ export const ProposalDecisionRequest = Schema.Struct({
 });
 export type ProposalDecisionRequest = typeof ProposalDecisionRequest.Type;
 
+export const BotApprovalCard = Schema.Struct({
+  id: Schema.String,
+  botId: Schema.String,
+  projectId: Schema.String,
+  runId: Schema.String,
+  action: Schema.String,
+  target: Schema.String,
+  risk: BotApprovalRisk,
+  cost: Schema.optionalKey(Schema.String),
+  expiresAt: Schema.String,
+  state: BotApprovalState,
+  version: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+});
+export type BotApprovalCard = typeof BotApprovalCard.Type;
+
+export const BotApprovalList = Schema.Struct({
+  items: Schema.Array(BotApprovalCard),
+  nextCursor: Schema.NullOr(Schema.String),
+});
+export type BotApprovalList = typeof BotApprovalList.Type;
+
+export const BotApprovalDecisionRequest = Schema.Struct({
+  version: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+  decision: BotApprovalDecisionKind,
+  reason: Schema.optionalKey(Schema.String),
+});
+export type BotApprovalDecisionRequest = typeof BotApprovalDecisionRequest.Type;
+
 export const decodeBot = Schema.decodeUnknownSync(Bot);
 export const decodeBotCreated = Schema.decodeUnknownSync(BotCreated);
 export const decodeBotList = Schema.decodeUnknownSync(BotList);
@@ -225,3 +263,5 @@ export const decodeRunInterruptAccepted = Schema.decodeUnknownSync(RunInterruptA
 export const decodeMessageFeedbackCreated = Schema.decodeUnknownSync(MessageFeedbackCreated);
 export const decodeInstructionProposal = Schema.decodeUnknownSync(InstructionProposal);
 export const decodeInstructionProposalList = Schema.decodeUnknownSync(InstructionProposalList);
+export const decodeBotApprovalCard = Schema.decodeUnknownSync(BotApprovalCard);
+export const decodeBotApprovalList = Schema.decodeUnknownSync(BotApprovalList);
