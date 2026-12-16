@@ -69,6 +69,13 @@ export const EventData = {
   "key-request.changed": Schema.Struct({ id: Id, runId: Id, state: Schema.String }),
   "connection.changed": Schema.Struct({ provider: Schema.String, state: Schema.String }),
   "device.revoked": Schema.Struct({ deviceId: Id }),
+  "handoff.created": Schema.Struct({
+    handoffId: Id,
+    botId: Id,
+    projectId: Id,
+    conversationId: Id,
+    messageId: Id,
+  }),
 } as const;
 export type EventType = keyof typeof EventData;
 export const EVENT_TYPES = Object.keys(EventData) as EventType[];
@@ -94,6 +101,7 @@ export const EventEnvelope = Schema.Union([
   envelope("key-request.changed"),
   envelope("connection.changed"),
   envelope("device.revoked"),
+  envelope("handoff.created"),
 ]);
 export type EventEnvelope = typeof EventEnvelope.Type;
 
