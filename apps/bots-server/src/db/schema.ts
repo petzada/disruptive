@@ -1273,6 +1273,142 @@ export const whatsappPrompt = pgTable(
   ],
 );
 
+// 0019 (#283): conectores MCP por URL com OAuth. Tokens e `client_secret` ficam no Vault (finalidade `connector`).
+export const mcpOauthClient = pgTable(
+  "mcp_oauth_client",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    issuer: text("issuer").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    clientId: text("client_id").notNull(),
+    clientSecretId: uuid("client_secret_id"),
+    registration: text("registration", { enum: ["cimd", "dcr", "manual"] }).notNull(),
+    tokenAuthMethod: text("token_auth_method", { enum: ["none", "client_secret_post", "client_secret_basic"] })
+      .notNull()
+      .default("none"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("mcp_oauth_client_workspace_id_id_key").on(t.workspaceId, t.id),
+    unique("mcp_oauth_client_issuer_redirect_key").on(t.workspaceId, t.issuer, t.redirectUri),
+  ],
+);
+
+export const mcpConnector = pgTable(
+  "mcp_connector",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    url: text("url").notNull(),
+    transport: text("transport", { enum: ["streamable_http", "sse"] })
+      .notNull()
+      .default("streamable_http"),
+    authKind: text("auth_kind", { enum: ["none", "oauth", "api_key"] }).notNull(),
+    secretId: uuid("secret_id"),
+    state: text("state", { enum: ["pending_auth", "ok", "expired", "error", "disabled"] })
+      .notNull()
+      .default("pending_auth"),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    toolsSyncedAt: timestamp("tools_synced_at", { withTimezone: true }),
+    errorCode: text("error_code"),
+    oauthIssuer: text("oauth_issuer"),
+    oauthScope: text("oauth_scope"),
+    oauthClientId: uuid("oauth_client_id"),
+    tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("mcp_connector_workspace_id_id_key").on(t.workspaceId, t.id),
+    foreignKey({
+      name: "mcp_connector_project_fkey",
+      columns: [t.workspaceId, t.projectId],
+      foreignColumns: [project.workspaceId, project.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "mcp_connector_oauth_client_fkey",
+      columns: [t.workspaceId, t.oauthClientId],
+      foreignColumns: [mcpOauthClient.workspaceId, mcpOauthClient.id],
+    }),
+    uniqueIndex("mcp_connector_slug_active_idx").on(t.workspaceId, t.projectId, t.slug).where(sql`removed_at IS NULL`),
+    index("mcp_connector_project_list_idx").on(t.workspaceId, t.projectId, t.createdAt, t.id),
+  ],
+);
+
+export const mcpOauthFlow = pgTable(
+  "mcp_oauth_flow",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    connectorId: uuid("connector_id").notNull(),
+    oauthClientId: uuid("oauth_client_id").notNull(),
+    stateHash: bytea("state_hash").notNull(),
+    verifierCiphertext: text("verifier_ciphertext").notNull(),
+    deviceId: uuid("device_id").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("mcp_oauth_flow_state_hash_key").on(t.stateHash),
+    foreignKey({
+      name: "mcp_oauth_flow_connector_fkey",
+      columns: [t.workspaceId, t.connectorId],
+      foreignColumns: [mcpConnector.workspaceId, mcpConnector.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "mcp_oauth_flow_client_fkey",
+      columns: [t.workspaceId, t.oauthClientId],
+      foreignColumns: [mcpOauthClient.workspaceId, mcpOauthClient.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "mcp_oauth_flow_device_fkey",
+      columns: [t.workspaceId, t.deviceId],
+      foreignColumns: [device.workspaceId, device.id],
+    }).onDelete("cascade"),
+    index("mcp_oauth_flow_connector_idx").on(t.workspaceId, t.connectorId).where(sql`used_at IS NULL`),
+  ],
+);
+
+export const mcpTool = pgTable(
+  "mcp_tool",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    connectorId: uuid("connector_id").notNull(),
+    remoteName: text("remote_name").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    inputSchema: jsonb("input_schema").$type<Record<string, unknown>>().notNull(),
+    schemaHash: bytea("schema_hash").notNull(),
+    hints: jsonb("hints").$type<Record<string, unknown>>().notNull().default({}),
+    decision: text("decision", { enum: ["ask", "allow", "deny"] })
+      .notNull()
+      .default("ask"),
+    approvedHash: bytea("approved_hash"),
+    version: integer("version").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("mcp_tool_workspace_id_id_key").on(t.workspaceId, t.id),
+    unique("mcp_tool_remote_name_key").on(t.workspaceId, t.connectorId, t.remoteName),
+    foreignKey({
+      name: "mcp_tool_connector_fkey",
+      columns: [t.workspaceId, t.connectorId],
+      foreignColumns: [mcpConnector.workspaceId, mcpConnector.id],
+    }).onDelete("cascade"),
+  ],
+);
+
 export const tables = {
   pushSubscription,
   pushDelivery,
@@ -1318,4 +1454,8 @@ export const tables = {
   skillVersion,
   skillFile,
   botSkill,
+  mcpOauthClient,
+  mcpConnector,
+  mcpOauthFlow,
+  mcpTool,
 };
