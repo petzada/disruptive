@@ -242,6 +242,15 @@ pub fn validate_api_request(
             format!("/runs/{}/interrupt", id.to_ascii_lowercase()),
             QueryKind::None,
         ),
+        (ApiMethod::Get, ["approvals"]) => ("/approvals".to_string(), QueryKind::ApprovalsList),
+        (ApiMethod::Get, ["approvals", id]) if valid_uuid(id) => (
+            format!("/approvals/{}", id.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        (ApiMethod::Post, ["approvals", id, "decision"]) if valid_uuid(id) => (
+            format!("/approvals/{}/decision", id.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
         _ => return None,
     };
 
@@ -270,6 +279,14 @@ enum QueryKind {
     None,
     BotsList,
     MessagesList,
+    ApprovalsList,
+}
+
+fn valid_approval_state(value: &str) -> bool {
+    matches!(
+        value,
+        "pending" | "approved" | "denied" | "expired" | "cancelled"
+    )
 }
 
 fn valid_limit(value: &str) -> bool {
@@ -290,6 +307,10 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
     let mut seen_after = false;
     let mut seen_limit = false;
     let mut seen_parent = false;
+    let mut seen_state = false;
+    let mut seen_bot_id = false;
+    let mut seen_project_id = false;
+    let mut seen_run_id = false;
     for part in raw.split('&') {
         let (key, value) = part.split_once('=')?;
         match (kind, key) {
@@ -301,7 +322,11 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
                 seen_after = true;
                 pairs.push(("after".to_string(), value.to_string()));
             }
-            (QueryKind::BotsList | QueryKind::MessagesList, "limit")
+            (QueryKind::ApprovalsList, "after") if !seen_after && valid_opaque(value, 1, 384) => {
+                seen_after = true;
+                pairs.push(("after".to_string(), value.to_string()));
+            }
+            (QueryKind::BotsList | QueryKind::MessagesList | QueryKind::ApprovalsList, "limit")
                 if !seen_limit && valid_limit(value) =>
             {
                 seen_limit = true;
@@ -310,6 +335,22 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
             (QueryKind::MessagesList, "parentId") if !seen_parent && valid_uuid(value) => {
                 seen_parent = true;
                 pairs.push(("parentId".to_string(), value.to_ascii_lowercase()));
+            }
+            (QueryKind::ApprovalsList, "state") if !seen_state && valid_approval_state(value) => {
+                seen_state = true;
+                pairs.push(("state".to_string(), value.to_string()));
+            }
+            (QueryKind::ApprovalsList, "botId") if !seen_bot_id && valid_uuid(value) => {
+                seen_bot_id = true;
+                pairs.push(("botId".to_string(), value.to_ascii_lowercase()));
+            }
+            (QueryKind::ApprovalsList, "projectId") if !seen_project_id && valid_uuid(value) => {
+                seen_project_id = true;
+                pairs.push(("projectId".to_string(), value.to_ascii_lowercase()));
+            }
+            (QueryKind::ApprovalsList, "runId") if !seen_run_id && valid_uuid(value) => {
+                seen_run_id = true;
+                pairs.push(("runId".to_string(), value.to_ascii_lowercase()));
             }
             _ => return None,
         }
@@ -556,6 +597,17 @@ mod tests {
         .is_some());
         assert!(validate_api_request("GET", &format!("/runs/{id}"), None).is_some());
         assert!(validate_api_request("POST", &format!("/runs/{id}/interrupt"), None).is_some());
+        assert!(validate_api_request("GET", "/approvals", None).is_some());
+        assert!(validate_api_request("GET", "/approvals?state=pending&limit=50", None).is_some());
+        assert!(validate_api_request(
+            "GET",
+            &format!("/approvals?state=approved&botId={id}&projectId={idem}&runId={id}&after=cur_1&limit=25"),
+            None
+        )
+        .is_some());
+        assert!(validate_api_request("GET", &format!("/approvals/{id}"), None).is_some());
+        assert!(validate_api_request("POST", &format!("/approvals/{id}/decision"), Some(idem)).is_some());
+        assert!(validate_api_request("POST", &format!("/approvals/{id}/decision"), None).is_some());
 
         // Recusa métodos, caminhos, traversal, host, query arbitrária e ids inválidos
         for (method, path, key) in [
@@ -580,6 +632,24 @@ mod tests {
                 &format!("/conversations/{id}/messages?parentId=bad"),
                 None,
             ),
+            ("GET", "/approvals?state=unknown", None),
+            ("GET", "/approvals?state=pending&state=denied", None),
+            ("GET", "/approvals?botId=bad", None),
+            ("GET", "/approvals?projectId=bad", None),
+            ("GET", "/approvals?runId=bad", None),
+            ("GET", "/approvals?foo=bar", None),
+            ("GET", "/approvals?limit=0", None),
+            ("GET", "/approvals?limit=101", None),
+            ("GET", "/approvals", Some(idem)),
+            ("POST", "/approvals", Some(idem)),
+            ("GET", "/approvals/not-a-uuid", None),
+            ("GET", &format!("/approvals/{id}?state=pending"), None),
+            ("POST", "/approvals/not-a-uuid/decision", Some(idem)),
+            ("POST", &format!("/approvals/{id}/decision?state=pending"), Some(idem)),
+            ("POST", &format!("/approvals/{id}/decision"), Some("not-a-uuid")),
+            ("PATCH", &format!("/approvals/{id}"), Some(idem)),
+            ("DELETE", &format!("/approvals/{id}"), None),
+            ("GET", "/approvals/../secrets", None),
         ] {
             assert!(
                 validate_api_request(method, path, key).is_none(),

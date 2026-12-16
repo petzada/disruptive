@@ -8,9 +8,15 @@ import { useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import { botPresence, useBotRoster } from "../lib/bots/index.ts";
+import { ApprovalsPage } from "./ApprovalsPage.tsx";
 import { BotForm } from "./BotForm.tsx";
 import { DmPage } from "./Conversation.tsx";
 import { formatBrainLabel } from "./catalog.ts";
+
+export function DesktopApprovalsPage(): JSX.Element {
+  const navigate = useNavigate();
+  return <ApprovalsPage onOpenBot={(botId) => navigate(botDmPath(botId))} />;
+}
 
 export function botDmPath(botId: string, conversationId?: string): string {
   const base = `/bots/${encodeURIComponent(botId)}`;

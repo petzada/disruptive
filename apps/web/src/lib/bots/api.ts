@@ -5,6 +5,12 @@
  */
 import {
   type Bot,
+  type BotApprovalCard,
+  type BotApprovalDecisionKind,
+  type BotApprovalDecisionRequest,
+  type BotApprovalList,
+  type BotApprovalRisk,
+  type BotApprovalState,
   type BotCreated,
   type BotCreateRequest,
   type BotList,
@@ -13,6 +19,8 @@ import {
   type ConversationMessageList,
   type DmOpened,
   decodeBot,
+  decodeBotApprovalCard,
+  decodeBotApprovalList,
   decodeBotCreated,
   decodeBotList,
   decodeConversationMessageList,
@@ -36,10 +44,33 @@ import type { Presence } from "@disruptive/ui";
 
 import { toBotsError } from "./errors.ts";
 
-export type { Bot, BotCreated, BotCreateRequest, BotList, BotPatchRequest, BotStatus, DmOpened };
+export type {
+  Bot,
+  BotApprovalCard,
+  BotApprovalDecisionKind,
+  BotApprovalDecisionRequest,
+  BotApprovalList,
+  BotApprovalRisk,
+  BotApprovalState,
+  BotCreated,
+  BotCreateRequest,
+  BotList,
+  BotPatchRequest,
+  BotStatus,
+  DmOpened,
+};
 
 /** Simplified VPS connection state shown in the sidebar (spec M2-05). */
 export type BotVpsConnectionState = "connected" | "reconnecting" | "offline";
+
+export interface ListBotApprovalsOptions {
+  readonly state?: BotApprovalState | undefined;
+  readonly botId?: string | undefined;
+  readonly projectId?: string | undefined;
+  readonly runId?: string | undefined;
+  readonly after?: string | undefined;
+  readonly limit?: number | undefined;
+}
 
 export interface BotsApi {
   readonly messages: (id: string, after?: string) => Promise<ConversationMessageList>;
@@ -53,6 +84,13 @@ export interface BotsApi {
   readonly start: (botId: string) => Promise<Bot>;
   readonly stop: (botId: string) => Promise<Bot>;
   readonly openDm: (botId: string, projectId?: string) => Promise<DmOpened>;
+  readonly approvals: (options?: ListBotApprovalsOptions) => Promise<BotApprovalList>;
+  readonly approval: (approvalId: string) => Promise<BotApprovalCard>;
+  readonly decideApproval: (
+    approvalId: string,
+    input: BotApprovalDecisionRequest,
+    idempotencyKey: string,
+  ) => Promise<BotApprovalCard>;
 }
 
 /** Maps the detailed native link state to the three sidebar states: connected, reconnecting, offline. */
@@ -187,6 +225,29 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
           body: projectId === undefined ? {} : { projectId },
         },
         decodeDmOpened,
+      ),
+    approvals: (options) => {
+      const params: string[] = [];
+      if (options?.state !== undefined) params.push(`state=${encodeURIComponent(options.state)}`);
+      if (options?.botId !== undefined) params.push(`botId=${encodeURIComponent(options.botId)}`);
+      if (options?.projectId !== undefined) params.push(`projectId=${encodeURIComponent(options.projectId)}`);
+      if (options?.runId !== undefined) params.push(`runId=${encodeURIComponent(options.runId)}`);
+      if (options?.after !== undefined) params.push(`after=${encodeURIComponent(options.after)}`);
+      if (options?.limit !== undefined) params.push(`limit=${encodeURIComponent(String(options.limit))}`);
+      const query = params.length > 0 ? `?${params.join("&")}` : "";
+      return call({ method: "GET", path: `/approvals${query}` }, decodeBotApprovalList);
+    },
+    approval: (approvalId) =>
+      call({ method: "GET", path: `/approvals/${encodeURIComponent(approvalId)}` }, decodeBotApprovalCard),
+    decideApproval: (approvalId, input, idempotencyKey) =>
+      call(
+        {
+          method: "POST",
+          path: `/approvals/${encodeURIComponent(approvalId)}/decision`,
+          body: input,
+          idempotencyKey,
+        },
+        decodeBotApprovalCard,
       ),
   };
 }

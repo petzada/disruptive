@@ -2,12 +2,19 @@
 export const packageName = "@disruptive/contracts";
 
 export {
+  APPROVAL_REASON_MAX_LENGTH,
   BOT_DESCRIPTION_MAX_LENGTH,
   BOT_FACE_FIELD_MAX_LENGTH,
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_MODEL_MAX_LENGTH,
   BOT_NAME_MAX_LENGTH,
   Bot,
+  BotApprovalCard,
+  BotApprovalDecisionKind,
+  BotApprovalDecisionRequest,
+  BotApprovalList,
+  BotApprovalRisk,
+  BotApprovalState,
   BotBrain,
   BotBrainKind,
   BotCreated,
@@ -23,6 +30,8 @@ export {
   DmOpened,
   DmOpenRequest,
   decodeBot,
+  decodeBotApprovalCard,
+  decodeBotApprovalList,
   decodeBotCreated,
   decodeBotList,
   decodeConversationMessageList,

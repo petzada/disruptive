@@ -9,11 +9,13 @@ import { useI18n } from "@disruptive/i18n";
 import { BotFace, Button, Icon, Spinner } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch, useContext } from "solid-js";
+import { useBotApprovals } from "../lib/bots/approvals.ts";
 import { type Card, type Conversation, InboxContext, type Target } from "../lib/bots/conversation.ts";
 import { buildTimeline, type TimelineItem } from "../lib/thread/timeline.ts";
 import { AgentMessage, MarkerLine, UserMessage } from "../thread/Messages.tsx";
 import { QueueList } from "../thread/QueueList.tsx";
 import { type TimelineControls, TimelineFrame } from "../thread/Timeline.tsx";
+import { BotApprovalCardView } from "./BotApprovalCard.tsx";
 
 export function DmPage(props: { bot: Bot }): JSX.Element {
   const inbox = useContext(InboxContext);
@@ -72,6 +74,7 @@ function ConversationCard(props: { card: Card }): JSX.Element {
 
 export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.Element {
   const i18n = useI18n();
+  const approvals = useBotApprovals();
   const state = () => props.chat.state;
   const offline = () => !props.chat.online();
   const messages = createMemo(() => new Map(state().messages.map((m) => [m.id, m])));
@@ -84,6 +87,16 @@ export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.E
           .map((m) => [m.runId, m]),
       ),
   );
+  const ownerRunIds = createMemo(
+    () =>
+      new Set(
+        state()
+          .messages.filter((m) => m.role === "owner" && m.runId)
+          .map((m) => m.runId as string),
+      ),
+  );
+  const botApprovals = createMemo(() => approvals?.forBot(props.bot.id) ?? []);
+  const standaloneApprovals = createMemo(() => botApprovals().filter((card) => !ownerRunIds().has(card.runId)));
   const active = createMemo(() => state().runs.filter((r) => r.state === "running" || r.state === "waiting"));
   const queue = createMemo((): QueuedMessage[] =>
     state().messages.flatMap((m) => {
@@ -98,8 +111,13 @@ export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.E
       return buildTimeline([asMessage(m, i18n.t("bots.dm.tool"))], live ? run.id : undefined);
     }),
   );
-  const standaloneCards = createMemo(() => state().cards.filter((card) => card.runId === undefined));
-  const count = () => rows().length + standaloneCards().length;
+  const standaloneCards = createMemo(() =>
+    state().cards.filter(
+      (card) =>
+        card.runId === undefined && (card.type !== "approval.changed" || approvals?.byId(card.id) === undefined),
+    ),
+  );
+  const count = () => rows().length + standaloneCards().length + standaloneApprovals().length;
   let input: HTMLTextAreaElement | undefined;
   let controls: TimelineControls | undefined;
   const direct = (target?: Target) => {
@@ -219,13 +237,61 @@ export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.E
                         <Show when={run()?.state === "failed"}>
                           <div class="notice danger">{i18n.t("bots.dm.failed")}</div>
                         </Show>
-                        <For each={state().cards.filter((c) => c.runId !== undefined && c.runId === message()?.runId)}>
+                        <For
+                          each={botApprovals().filter((card) => card.runId === message()?.runId)}
+                          keyed={(card) => card.id}
+                        >
+                          {(card) => (
+                            <BotApprovalCardView
+                              card={card()}
+                              botName={props.bot.name}
+                              nowMs={approvals?.state.nowMs ?? Date.now()}
+                              offline={offline()}
+                              submitting={approvals?.state.submitting[card().id]}
+                              error={approvals?.state.cardErrors[card().id]}
+                              conflictReloaded={approvals?.state.conflictReloaded[card().id]}
+                              onDecide={(decision, reason) =>
+                                approvals === undefined
+                                  ? Promise.resolve({ ok: false, error: { code: "unavailable" } })
+                                  : approvals.decide(card().id, decision, reason)
+                              }
+                            />
+                          )}
+                        </For>
+                        <For
+                          each={state().cards.filter(
+                            (c) =>
+                              c.runId !== undefined &&
+                              c.runId === message()?.runId &&
+                              (c.type !== "approval.changed" || approvals?.byId(c.id) === undefined),
+                          )}
+                        >
                           {(card) => <ConversationCard card={card} />}
                         </For>
                       </Show>
                     </li>
                   );
                 }}
+              </For>
+              <For each={standaloneApprovals()} keyed={(card) => card.id}>
+                {(card) => (
+                  <li class="tl-row">
+                    <BotApprovalCardView
+                      card={card()}
+                      botName={props.bot.name}
+                      nowMs={approvals?.state.nowMs ?? Date.now()}
+                      offline={offline()}
+                      submitting={approvals?.state.submitting[card().id]}
+                      error={approvals?.state.cardErrors[card().id]}
+                      conflictReloaded={approvals?.state.conflictReloaded[card().id]}
+                      onDecide={(decision, reason) =>
+                        approvals === undefined
+                          ? Promise.resolve({ ok: false, error: { code: "unavailable" } })
+                          : approvals.decide(card().id, decision, reason)
+                      }
+                    />
+                  </li>
+                )}
               </For>
               <For each={standaloneCards()}>
                 {(card) => (

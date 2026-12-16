@@ -1886,6 +1886,61 @@
       "sampleQuestion": "Should I include both cases?",
       "editBot": "Edit bot",
       "newBot": "New bot"
+    },
+    "approvals": {
+      "title": "Approvals",
+      "nav": "Approvals",
+      "subtitle": "{count} waiting for you",
+      "emptySubtitle": "nothing waiting for you",
+      "hint": "J and K navigate · Ctrl ↵ approves",
+      "tabs": {
+        "pending": "Waiting for you",
+        "resolved": "Resolved"
+      },
+      "emptyTitle": "Nothing waiting for you",
+      "emptyBody": "When a bot needs your decision for a sensitive or out-of-scope action, the request appears here and in the conversation.",
+      "emptyResolvedAction": "View resolved",
+      "emptyResolvedTitle": "No resolved decisions yet",
+      "emptyResolvedBody": "Decided or expired approvals stay here for reference, with no actions.",
+      "openConversation": "Open conversation",
+      "offlineBanner": "No connection to the VPS. Requests stay here and the buttons return when the connection comes back.",
+      "retry": "Try now",
+      "loading": "Loading approvals…",
+      "loadFailed": "Could not load approvals.",
+      "card": {
+        "title": "{bot} requests approval",
+        "titleGeneric": "Approval request",
+        "action": "Action",
+        "target": "Target",
+        "risk": "Risk",
+        "cost": "Cost",
+        "origin": "Origin",
+        "originRun": "{bot} · run {run}",
+        "scope": "Scope",
+        "expires": "Expires",
+        "expiresAt": "until {time}",
+        "reasonLabel": "Reason (optional)",
+        "reasonPlaceholder": "Add an optional reason for this decision",
+        "approve": "Approve",
+        "deny": "Deny",
+        "approveKeys": "Ctrl ↵",
+        "denyHint": "Ctrl ⌫",
+        "offline": "VPS offline. Decision cannot be sent right now.",
+        "sendFailed": "Could not record the decision. Try again.",
+        "conflictReloaded": "Decision updated from another device.",
+        "riskLevel": {
+          "low": "Low risk",
+          "medium": "Medium risk",
+          "high": "High risk"
+        },
+        "state": {
+          "pending": "Waiting for you",
+          "approved": "Approved",
+          "denied": "Denied",
+          "expired": "Expired · no actions available",
+          "cancelled": "Cancelled"
+        }
+      }
     }
   },
   "pwa": {

@@ -11,6 +11,7 @@ import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "s
 import { IssuePicker } from "../../issues/IssuePicker.tsx";
 import { newThreadPath } from "../../issues/route.ts";
 import { useAde } from "../../lib/ade/context.ts";
+import { useBotApprovals } from "../../lib/bots/approvals.ts";
 import { usePrefs } from "../../lib/prefs/context.ts";
 import { useProjectActions } from "../../lib/projects/actions.ts";
 import { addProjectApi } from "../../lib/projects/add.ts";
@@ -48,6 +49,8 @@ export function Sidebar(): JSX.Element {
   const prefs = usePrefs();
   const projects = useProjects();
   const actions = useProjectActions();
+  const approvals = useBotApprovals();
+  const pendingApprovals = () => approvals?.pendingCount() ?? 0;
 
   const [query, setQuery] = createSignal<string | undefined>(undefined);
   const [activeProjectId, setActiveProjectId] = createSignal<string | undefined>(undefined);
@@ -234,6 +237,18 @@ export function Sidebar(): JSX.Element {
               </MenuContent>
             </Menu>
           </div>
+          <button
+            type="button"
+            class={["nav-item", { selected: location.pathname === "/approvals" }]}
+            aria-current={location.pathname === "/approvals" ? "page" : undefined}
+            onClick={() => navigate("/approvals")}
+          >
+            <Icon name="hand-stop" />
+            {i18n.t("bots.approvals.nav")}
+            <Show when={pendingApprovals() > 0}>
+              <span class="count ap-count-warn">{pendingApprovals()}</span>
+            </Show>
+          </button>
           <Show
             when={query() !== undefined}
             fallback={
