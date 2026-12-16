@@ -79,6 +79,115 @@
     "secretOnce": "The webhook secret is shown only now. Copy and store it; it will not be shown again.",
     "proposedBy": "The bot proposed this routine. Nothing is scheduled until you accept."
   },
+  "botProjects": {
+    "personal": "Personal",
+    "sidebar": {
+      "create": "Create bot project",
+      "open": "Open project {name}",
+      "emptyProject": "No bots in this project.",
+      "row": "{name}, {status}, in {project}",
+      "actions": "Actions for {name} in {project}"
+    },
+    "dm": {
+      "in": "in project {name}"
+    },
+    "page": {
+      "newTitle": "New bot project",
+      "newLead": "A project groups bots, context, repositories, secrets and memory. What lives in one project never shows up in another.",
+      "personalBadge": "Personal",
+      "archivedBadge": "Archived",
+      "summary": {
+        "one": "{count} bot · {repos} repositories",
+        "other": "{count} bots · {repos} repositories"
+      },
+      "loading": "Loading project…",
+      "notFound": "Project not found.",
+      "loadFailed": "Could not load the bot projects.",
+      "retry": "Try again",
+      "offline": "The VPS is offline. You can see the project, but changes have to wait until it is back.",
+      "routines": "Routines",
+      "archive": "Archive project",
+      "archiveConfirm": "Confirm archive",
+      "unarchive": "Unarchive",
+      "archiveHint": "Archiving takes the project out of the sidebar. Bots, conversations and memory stay stored and come back when you unarchive.",
+      "archivedNote": "This project is archived and does not show in the sidebar.",
+      "personalHint": "The Personal project holds the bots that are in no other project. It cannot be renamed or archived.",
+      "back": "Back"
+    },
+    "about": {
+      "section": "About the project",
+      "name": "Name",
+      "description": "Description",
+      "context": "Context and instructions",
+      "contextHelp": "Bots get this text at the start of every session in this project.",
+      "contextWarning": "Do not paste keys, passwords or tokens here. Keep secrets in the vault and grant the project access.",
+      "openVault": "Open Settings › Keys",
+      "save": "Save",
+      "create": "Create project",
+      "cancel": "Cancel",
+      "saved": "Project saved.",
+      "nameRequired": "Give the project a name."
+    },
+    "bots": {
+      "section": "Bots in the project",
+      "lead": "Each bot carries its own technique to every project, but here it only sees this project's context, memory, repositories and secrets.",
+      "empty": "No linked bots.",
+      "choose": "Bot to link",
+      "add": "Link",
+      "allLinked": "Every bot is already in this project.",
+      "openDm": "Open conversation",
+      "openDmLabel": "Open conversation with {name} in this project",
+      "remove": "Remove",
+      "removeLabel": "Remove {name} from the project",
+      "removeHint": "Removing revokes the bot's access to this project's secrets, repositories and memory right away. The history stays stored."
+    },
+    "repos": {
+      "section": "Repositories",
+      "lead": "Bots only run git on the repositories in this list, through the VPS proxy.",
+      "empty": "No repositories.",
+      "field": "Repository (owner/name)",
+      "add": "Add",
+      "invalid": "Use the owner/name format, like company/site.",
+      "remove": "Remove",
+      "removeLabel": "Remove {repo} from the project"
+    },
+    "secrets": {
+      "section": "Secrets with project access",
+      "lead": "Names and types only. Values stay encrypted on the VPS and never show here.",
+      "empty": "No keys granted to this project.",
+      "manage": "Manage in the vault",
+      "unavailable": "The vault summary only shows in the desktop app.",
+      "loadFailed": "Could not load the vault."
+    },
+    "memory": {
+      "section": "Shared memory",
+      "lead": "Facts every bot in this project can look up. Bots in other projects never see them.",
+      "empty": "Nothing stored yet.",
+      "field": "New fact",
+      "add": "Store",
+      "remove": "Delete",
+      "removeLabel": "Delete the fact from {date}",
+      "confirm": "Confirm delete",
+      "external": "External source",
+      "pending": "Indexing",
+      "byBot": "By {name}",
+      "byOwner": "By you",
+      "loadFailed": "Could not load the memory.",
+      "loading": "Loading memory…"
+    },
+    "errors": {
+      "nameTaken": "A project with this name already exists. Pick another one.",
+      "linked": "This bot is already in this project.",
+      "repoTaken": "This repository is already in the project.",
+      "changed": "Something changed while you were editing. Refresh and try again.",
+      "forbidden": "The Personal project cannot be renamed or archived.",
+      "personalUnlink": "This bot is only in Personal. Link it to another project before taking it out of here.",
+      "notFound": "The project or item no longer exists. Refresh the page.",
+      "invalid": "Check the fields and try again.",
+      "offline": "The VPS is offline. Try again when it is back.",
+      "generic": "Could not finish. Try again."
+    }
+  },
   "prReview": {
     "open": "Open in ADE",
     "desktop": "To review the PR, open ADE on your desktop.",

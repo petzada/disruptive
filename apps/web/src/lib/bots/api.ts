@@ -56,6 +56,7 @@ import type {
 import type { Presence } from "@disruptive/ui";
 
 import { toBotsError } from "./errors.ts";
+import { type ProjectApi, projectApi } from "./projects.ts";
 import { routineApi } from "./routines.ts";
 
 export type {
@@ -88,6 +89,8 @@ export interface ListBotApprovalsOptions {
 
 export interface BotsApi {
   readonly routines?: ReturnType<typeof routineApi>;
+  /** Bot projects CRUD, links, repositories and shared memory (spec M3-04). */
+  readonly botProjects?: ProjectApi;
   readonly projects: () => Promise<BotProject[]>;
   readonly suggestions: (id: string) => Promise<AdeSuggestion[]>;
   readonly markOpened: (id: string) => Promise<void>;
@@ -211,6 +214,7 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
 
   return {
     routines: routineApi(call, generateIdempotencyKey),
+    botProjects: projectApi(call, generateIdempotencyKey),
     projects: async () => {
       const projects: BotProject[] = [];
       let after: string | null = null;

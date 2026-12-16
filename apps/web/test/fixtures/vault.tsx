@@ -3,23 +3,32 @@ import { mount } from "../../../../packages/ui/test/fixtures/mount.tsx";
 import { ConversationView } from "../../src/bots/Conversation.tsx";
 import { createBotsApi } from "../../src/lib/bots/api.ts";
 import { createInbox, InboxContext } from "../../src/lib/bots/conversation.ts";
+import { BotProjectsProvider, createBotProjectsController } from "../../src/lib/bots/projects.ts";
 import { BotRosterProvider, createBotRosterController } from "../../src/lib/bots/roster.ts";
 import type { Vault } from "../../src/lib/bots/vault.ts";
-import { createProjects, ProjectsProvider } from "../../src/lib/projects/store.ts";
 import { DesktopVault } from "../../src/settings/KeysSection.tsx";
-import { project } from "./add-project.tsx";
 import { BOT_DEPLOY, BOT_TESS } from "./bots-form.tsx";
 
-export const checkout = project("Loja Checkout", { id: "33333333-3333-4333-8333-333333333333" });
+/** A bot project of the VPS: the vault grants access to these, never to ADE projects (spec M3-04). */
+export const checkout = {
+  id: "33333333-3333-4333-8333-333333333333",
+  name: "Loja Checkout",
+  description: "",
+  context: "",
+  personal: false,
+  botIds: [BOT_TESS.id],
+  repos: [],
+  updatedAt: "2026-12-15T10:00:00.000Z",
+};
+export const personal = { ...checkout, id: "55555555-5555-4555-8555-555555555555", name: "Pessoal", personal: true };
 function VaultFixture(props: { vault: Vault }) {
   const roster = createBotRosterController({ api: undefined, initialItems: [BOT_TESS, BOT_DEPLOY] });
-  const projects = createProjects(undefined);
-  projects.added(checkout);
+  const projects = createBotProjectsController({ api: undefined, initialItems: [checkout, personal] });
   return (
     <BotRosterProvider controller={roster}>
-      <ProjectsProvider projects={projects}>
+      <BotProjectsProvider controller={projects}>
         <DesktopVault vault={props.vault} />
-      </ProjectsProvider>
+      </BotProjectsProvider>
     </BotRosterProvider>
   );
 }

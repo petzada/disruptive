@@ -12,17 +12,15 @@ import { InboxContext } from "../lib/bots/conversation.ts";
 import type { Vault } from "../lib/bots/vault.ts";
 import { clearKeyHint, keyHint, loadKeyHint, saveKeyHint } from "../lib/prefs/keyHints.ts";
 import { browserStore, type KeyValueStore } from "../lib/prefs/storage.ts";
-import { useProjects } from "../lib/projects/store.ts";
 import { ANTHROPIC_KEY_ACCOUNT } from "./api.ts";
 import { SetRow, SetSection } from "./parts.tsx";
 import { useSettings } from "./store.ts";
 
 type KeyState = "checking" | "absent" | "present" | "failed";
 
-// Only desktop settings own the ADE project list. Keep the shared DM bundle free of native dependencies.
+// Grants go to bot projects of the VPS (spec M3-04): VaultSection reads them from the bot projects store.
 export function DesktopVault(props: { vault: Vault }) {
-  const projects = useProjects();
-  return <VaultSection vault={props.vault} projects={projects.ordered()} />;
+  return <VaultSection vault={props.vault} />;
 }
 
 export function KeysSection(props: { readonly storage?: KeyValueStore | undefined }): JSX.Element {
