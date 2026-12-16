@@ -68,6 +68,8 @@ export type ChannelEvent =
       readonly botId: string;
       readonly runId: string;
       readonly sessionId: string;
+      readonly frameId: string;
+      readonly seq: number;
       readonly model: string;
       readonly inputTokens: number;
       readonly outputTokens: number;
@@ -349,7 +351,7 @@ export class MachineChannel {
         return;
       }
       case "usage":
-        this.emit({ type: "usage", ...base, ...frame.payload });
+        this.emit({ type: "usage", ...base, frameId: frame.id, seq: frame.seq, ...frame.payload });
         return;
       case "tool.request": {
         const { callId, name, args } = frame.payload;

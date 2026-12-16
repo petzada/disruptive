@@ -43,8 +43,8 @@ Cookie HttpOnly, Secure e SameSite=Strict. Validar Origin em operações web e u
 ## Push, uso e auditoria · M2-10 a M2-12
 
 - GET /push/key retorna {publicKey}. POST /push/subscriptions com {endpoint, keys:{p256dh, auth}} retorna {id}. DELETE /push/subscriptions/:id só atua no próprio dispositivo. Payload {kind, conversationId, eventId} sem dados da conversa.
-- GET /usage?from=&to=&botId= lista {botId, model, inputTokens, outputTokens, amount, currency}. Intervalo fechado no início e aberto no fim. Valor decimal em string e moeda ISO 4217, ambos null se desconhecidos.
-- GET /audit aceita from, to, botId, actorId, action e result. Item {id, seq, actorId, botId?, action, target, purpose, result, createdAt, previousHash, hash}. GET /audit/integrity retorna {verifiedThrough, firstInvalidSeq?}. Deploy e backup não têm rotas de dispositivo.
+- GET /usage?from=&to=&botId=&after=&limit=50 retorna `{items, totals:{byBot, byCurrency, hasUnknownCost}, nextCursor}`. Cada item é `{botId, model, inputTokens, outputTokens, amount, currency}` agrupado por `(botId, model, currency)`, em ordem estável por `botId`, `model` e `currency` (`null` por último). `totals.byBot` lista `{botId, inputTokens, outputTokens, costs:[{currency, amount}], hasUnknownCost}` e `totals.byCurrency` lista `{currency, amount}` sobre todo o período filtrado, sem somar moedas distintas. Intervalo fechado no início e aberto no fim (`[from, to)`). Valor decimal em string e moeda ISO 4217, ambos `null` se desconhecidos (distinto de `"0"`). Somente leitura, sem teto de gastos.
+- GET /audit aceita `from`, `to`, `botId`, `actorId`, `action`, `result`, `after` e `limit` (1–100) e retorna `{items, nextCursor}` em ordem decrescente estável por `createdAt` e `seq`. Item `{id, seq, actorType, actorId, botId?, action, target, purpose, result, createdAt, previousHash, hash}`. GET /audit/integrity retorna `{ok, checked, verifiedThrough, headSeq, firstInvalidSeq?, reason?}` via verificação da cadeia. Somente leitura: nenhum comando altera o histórico. Deploy e backup não têm rotas de dispositivo.
 
 ## Eventos e recuperação
 

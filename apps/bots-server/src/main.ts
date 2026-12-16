@@ -10,7 +10,7 @@ import { RealtimeHub } from "./events/hub.ts";
 import { createEventSocket } from "./events/socket.ts";
 import { isDatabaseReady } from "./health.ts";
 import { createKeyRequestService } from "./key-requests/service.ts";
-import { errorCode, isTransient, log } from "./log.ts";
+import { configureLogSink, errorCode, isTransient, log } from "./log.ts";
 import { MachineChannel } from "./machine/channel.ts";
 import { claudeStatus } from "./machine/claude.ts";
 import { CredentialStore } from "./machine/credentials.ts";
@@ -21,6 +21,7 @@ import { startServer } from "./server.ts";
 import { SessionCoordinator } from "./sessions/coordinator.ts";
 import { TurnJudges } from "./sessions/judges/supervisor.ts";
 import { createToolGateway } from "./tools/gateway.ts";
+import { UsageRecorder } from "./usage/recorder.ts";
 import { vaultClient } from "./vault/client.ts";
 import { vaultResolver } from "./vault/resolve.ts";
 import { loadWebAssets } from "./web/assets.ts";
@@ -43,6 +44,7 @@ try {
   log("error", err instanceof ConfigError ? err.message : "configuração inválida");
   process.exit(1);
 }
+if (config.logDir !== undefined) configureLogSink({ dir: config.logDir });
 
 let client: ReturnType<typeof createPostgresClient>;
 try {
@@ -105,6 +107,8 @@ const coordinator = new SessionCoordinator(client, channel, {
   onRunStarted: (run) => bridge.onRunStarted(run),
 });
 bridge.attach(coordinator);
+const usageRecorder = new UsageRecorder(client);
+usageRecorder.attach(coordinator);
 const judges = new TurnJudges(coordinator, passiveJudgeEvaluator, { log: machineLog });
 const provisioner =
   config.machineControlSocket !== undefined
@@ -129,6 +133,8 @@ const app = createApp({
   approvals: { client, approvals, webOrigin: config.webOrigin },
   keyRequests: { client, keyRequests, webOrigin: config.webOrigin },
   push: { client, push, webOrigin: config.webOrigin },
+  usage: { client, webOrigin: config.webOrigin },
+  audit: { client, webOrigin: config.webOrigin },
   ...(web === undefined ? {} : { web }),
 });
 const events = createEventSocket({ client, hub, webOrigin: config.webOrigin });
@@ -145,9 +151,10 @@ async function shutdown(signal: string): Promise<never> {
   stopApprovalSweep?.();
   stopKeyRequestSweep?.();
   judges.dispose();
+  usageRecorder.dispose();
   bridge.dispose();
   await server.stop();
-  await bridge.settled().catch(() => {});
+  await Promise.all([bridge.settled().catch(() => {}), usageRecorder.settled().catch(() => {})]);
   await client.close().catch(() => {});
   process.exit(0);
 }
