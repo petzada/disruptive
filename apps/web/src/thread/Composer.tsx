@@ -86,6 +86,7 @@ export interface SendOption {
 }
 
 export interface ComposerProps {
+  readonly onHandoff?: () => void;
   /** Whose draft this is (kept between threads and restarts). */
   readonly scope: DraftScope;
   /** Where drafts live. Default: `localStorage`. */
@@ -492,6 +493,23 @@ export function Composer(props: ComposerProps): JSX.Element {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (
+      props.onHandoff &&
+      input &&
+      !event.isComposing &&
+      !event.shiftKey &&
+      event.key === "Enter" &&
+      /(?:^|\s)@bot$/.test(input.value.slice(0, input.selectionStart)) &&
+      !/\S/.test(input.value.charAt(input.selectionStart))
+    ) {
+      event.preventDefault();
+      const caret = input.selectionStart - 4;
+      input.setRangeText("", caret, input.selectionStart, "start");
+      setDraft({ ...current, text: input.value });
+      closeList();
+      props.onHandoff();
+      return;
+    }
     if (listKey(event)) {
       event.preventDefault();
       return;

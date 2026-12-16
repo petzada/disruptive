@@ -18,17 +18,80 @@ import { type TimelineControls, TimelineFrame } from "../thread/Timeline.tsx";
 import { BotApprovalCardView } from "./BotApprovalCard.tsx";
 import { KeyCard } from "./Vault.tsx";
 
-export function DmPage(props: { bot: Bot }): JSX.Element {
+export function DmPage(props: { bot: Bot; projectId?: string | undefined }): JSX.Element {
   const inbox = useContext(InboxContext);
   const [chat, setChat] = createSignal<Conversation>();
   createEffect(
-    () => props.bot.id,
-    (id) => {
-      setChat(inbox?.open(id));
+    () => ({ id: props.bot.id, projectId: props.projectId }),
+    ({ id, projectId }) => {
+      setChat(inbox?.open(id, projectId));
       return () => inbox?.close();
     },
   );
   return <Show when={chat()}>{(current) => <ConversationView bot={props.bot} chat={current()} />}</Show>;
+}
+
+// O histórico de mensagens traz apenas o texto de formatHandoffMessageText, sem handoffId.
+function parseCase(message: ConversationMessage | undefined) {
+  if (message?.role !== "owner" || message.untrusted || !message.text.startsWith("[Passar caso]\n")) return;
+  const [body = "", ...excerpts] = message.text.split(/\n\n(?=--- [^\n]+ ---\n)/);
+  const [header = "", ...parts] = body.split(/\n\n(?=(?:Objetivo|Feito|Falta|Notas|Arquivos):\n)/);
+  if (!parts[0]?.startsWith("Objetivo:\n")) return;
+  const fields = {
+    Objetivo: "objective",
+    Feito: "done",
+    Falta: "remaining",
+    Notas: "notes",
+    Arquivos: "files",
+  } as const;
+  return {
+    repo: header.match(/^Repositório: (.+)$/m)?.[1],
+    branch: header.match(/^Branch: (.+)$/m)?.[1],
+    sha: header.match(/^Commit: (.+)$/m)?.[1],
+    sections: parts.map((part) => {
+      const index = part.indexOf(":\n");
+      return { name: fields[part.slice(0, index) as keyof typeof fields], value: part.slice(index + 2) };
+    }),
+    excerpts: excerpts.join("\n\n"),
+  };
+}
+export function HandoffCard(props: { data: NonNullable<ReturnType<typeof parseCase>> }): JSX.Element {
+  const { t } = useI18n();
+  return (
+    <article class="card" style={{ "overflow-wrap": "anywhere" }}>
+      <div class="card-head">
+        <Icon name="robot" />
+        <strong>{t("thread.handoff.received")}</strong>
+      </div>
+      <div class="card-body" style={{ display: "grid", gap: "var(--space-2)" }}>
+        <Show when={props.data.repo}>
+          <code>{props.data.repo}</code>
+        </Show>
+        <Show when={props.data.branch}>
+          <div>
+            <Icon name="git-branch" />{" "}
+            <code>
+              {props.data.branch} {props.data.sha?.slice(0, 8)}
+            </code>
+          </div>
+        </Show>
+        <For each={props.data.sections}>
+          {(section) => (
+            <div>
+              <strong>{t(`thread.handoff.${section.name}`)}</strong>
+              <div style={{ "white-space": "pre-wrap" }}>{section.value}</div>
+            </div>
+          )}
+        </For>
+        <Show when={props.data.excerpts}>
+          <details>
+            <summary>{t("thread.handoff.excerpts")}</summary>
+            <pre style={{ "white-space": "pre-wrap" }}>{props.data.excerpts}</pre>
+          </details>
+        </Show>
+      </div>
+    </article>
+  );
 }
 
 function asMessage(m: ConversationMessage, tool: string): Message {
@@ -160,6 +223,7 @@ export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.E
               <For each={rows()} keyed={(item) => item.key}>
                 {(item) => {
                   const message = () => messages().get(item().key);
+                  const handoff = createMemo(() => parseCase(message()));
                   const run = () => runs().get(message()?.runId ?? "");
                   const parent = () => messages().get(message()?.parentId ?? "");
                   const waiting = () => run()?.state === "waiting" && message()?.role === "bot";
@@ -185,6 +249,7 @@ export function ConversationView(props: { bot: Bot; chat: Conversation }): JSX.E
                         </div>
                       </Show>
                       <Switch>
+                        <Match when={handoff()}>{(data) => <HandoffCard data={data()} />}</Match>
                         <Match
                           when={
                             item().kind === "user" ? (item() as Extract<TimelineItem, { kind: "user" }>) : undefined

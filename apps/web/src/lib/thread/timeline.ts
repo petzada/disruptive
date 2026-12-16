@@ -56,6 +56,7 @@ export type TimelineItem =
       readonly kind: "marker";
       readonly key: string;
       readonly marker: MarkerKind;
+      readonly handoff?: MarkerPart;
       readonly at: string;
       /** `compacted`: the summary and the tokens (the line "Contexto compactado de X para Y tokens"). */
       readonly compaction?: Compaction | undefined;
@@ -164,7 +165,14 @@ export function buildTimeline(messages: ReadonlyArray<Message>, liveTurnId: stri
     message.parts.forEach((part, index) => {
       const key = `${message.id}:${index}`;
       if (part.type === "marker") {
-        items.push({ kind: "marker", key, marker: part.kind, at: message.createdAt, compaction: compactionOf(part) });
+        items.push({
+          kind: "marker",
+          key,
+          marker: part.kind,
+          ...(part.kind === "handed-off" ? { handoff: part } : {}),
+          at: message.createdAt,
+          compaction: compactionOf(part),
+        });
       } else if (part.type === "error") {
         lastError = items.length;
         items.push({ kind: "error", key, error: part, at: message.createdAt, latest: false });

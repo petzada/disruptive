@@ -221,6 +221,13 @@ pub fn validate_api_request(
         (ApiMethod::Get, ["usage"]) => ("/usage".to_string(), QueryKind::Usage),
         (ApiMethod::Get, ["audit"]) => ("/audit".to_string(), QueryKind::Audit),
         (ApiMethod::Get, ["audit", "integrity"]) => ("/audit/integrity".to_string(), QueryKind::None),
+        (ApiMethod::Get, ["projects"]) => ("/projects".to_string(), QueryKind::BotsList),
+        (ApiMethod::Post, ["handoffs"]) if idempotency_key.is_some() =>
+            ("/handoffs".to_string(), QueryKind::None),
+        (ApiMethod::Get, ["handoffs", id]) if valid_uuid(id) => (
+            format!("/handoffs/{}", id.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
         (ApiMethod::Get, ["bots"]) => ("/bots".to_string(), QueryKind::BotsList),
         (ApiMethod::Post, ["bots"]) => ("/bots".to_string(), QueryKind::None),
         (ApiMethod::Get, ["bots", id, "permissions"]) if valid_uuid(id) => (
@@ -716,6 +723,11 @@ mod tests {
         let idem = "1c7a2d2f-7d3c-4e2b-8b8f-3a2e4d5c6b7a";
 
         // Rotas aceitas
+        assert!(validate_api_request("GET", "/projects?after=cursor_1", None).is_some());
+        assert!(validate_api_request("POST", "/handoffs", Some(idem)).is_some());
+        assert!(validate_api_request("POST", "/handoffs", None).is_none());
+        assert!(validate_api_request("GET", &format!("/handoffs/{id}"), None).is_some());
+        assert!(validate_api_request("GET", "/handoffs/bad", None).is_none());
         let permissions = format!("/bots/{id}/permissions");
         assert!(validate_api_request("GET", &permissions, None).is_some());
         assert!(validate_api_request("PATCH", &permissions, Some(idem)).is_some());
