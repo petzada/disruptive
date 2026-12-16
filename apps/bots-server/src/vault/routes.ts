@@ -6,6 +6,7 @@ import type { SqlClient } from "../db/client.ts";
 import { LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT, readBearer } from "../devices/routes.ts";
 import { authenticateDevice, type DeviceAuth } from "../devices/store.ts";
 import { fail } from "../http.ts";
+import { createAdeVaultRoutes } from "./ade.ts";
 import { type Access, listSecretMetadata, type Secret, type VaultSocket } from "./client.ts";
 import { type Change, changeSecret, VaultError } from "./store.ts";
 
@@ -76,12 +77,14 @@ export interface VaultDeps {
   client: SqlClient;
   webOrigin: string | undefined;
   socket: VaultSocket;
+  now?: () => number;
 }
 
 type VaultEnv = AuthEnv & { Variables: { vaultDevice: DeviceAuth } };
 
-export function createVaultRoutes({ client, webOrigin, socket }: VaultDeps) {
+export function createVaultRoutes({ client, webOrigin, socket, now }: VaultDeps) {
   const app = new Hono<VaultEnv>();
+  app.route("/", createAdeVaultRoutes({ client, socket, ...(now ? { now } : {}) }));
   app.use("/secrets/*", async (c, next) => {
     if (!originAcceptable(c.req.raw.headers, webOrigin)) return fail(c, "forbidden");
     const device = await authenticateDevice(client, readBearer(c.req.header("authorization")) ?? undefined);
