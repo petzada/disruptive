@@ -17,6 +17,7 @@ import { createProjectsRoutes, type ProjectsDeps } from "./projects/routes.ts";
 import { createPushRoutes, type PushRoutesDeps } from "./push/routes.ts";
 import { createRoutineRoutes } from "./routines/routes.ts";
 import { createSearchRoutes } from "./search/routes.ts";
+import { createGrantRoutes } from "./tools/grants.ts";
 import { createUsageRoutes, type UsageRoutesDeps } from "./usage/routes.ts";
 import { vaultResolver } from "./vault/resolve.ts";
 import { createVaultRoutes, type VaultDeps } from "./vault/routes.ts";
@@ -72,6 +73,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   if (deps.devices) app.route("/api/v1", createRoutineRoutes(deps.devices, deps.vault?.socket));
   if (deps.devices) app.route("/api/v1", createDecisionRoutes(deps.devices, deps.bots?.embeddings));
   if (deps.devices) app.route("/api/v1", createGitRoutes(deps.devices));
+  if (deps.devices) app.route("/api/v1", createGrantRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createSuggestionRoutes(deps.devices));
   if (deps.devices) app.route("/api/v1", createSearchRoutes(deps.devices));
   const messages = deps.bots ? createBotsRoutes(deps.bots) : undefined;

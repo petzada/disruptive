@@ -7,6 +7,8 @@ import {
   isServerSessionFrame,
   MACHINE_PROTOCOL_VERSION,
   MAX_MACHINE_FRAME_CHARS,
+  MAX_SESSION_TOOLS,
+  MAX_SESSION_TOOLS_JSON_CHARS,
   MAX_TEXT_CHARS,
   MAX_TEXT_JSON_CHARS,
   MachineCloseCode,
@@ -207,5 +209,42 @@ describe("splitText", () => {
 
   test("plain text within limits stays whole", () => {
     expect(splitText("olá, mundo")).toEqual(["olá, mundo"]);
+  });
+});
+
+describe("M4 · base de ferramentas (aditivo)", () => {
+  const brain = { kind: "claude", model: "x" };
+  const spec = (name: string) => ({ name, description: "d", inputSchema: { type: "object" } });
+
+  test("session.start aceita tools e tool.result aceita untrusted, source e executeLocally", () => {
+    const frames = [
+      session("session.start", { projectId: PROJECT, instructions: "", brain, tools: [spec("git.open_pr")] }),
+      session("session.start", { projectId: PROJECT, instructions: "", brain, tools: [] }),
+      session("tool.result", {
+        callId: "c1",
+        outcome: "allowed",
+        result: { text: "x" },
+        untrusted: true,
+        source: "mcp:linear",
+      }),
+      session("tool.result", { callId: "c2", outcome: "allowed", executeLocally: true }),
+    ];
+    for (const raw of frames) expect(decodeServerFrame(raw).ok).toBe(true);
+  });
+
+  test("lista de ferramentas fora do contrato é recusada", () => {
+    const tooMany = Array.from({ length: MAX_SESSION_TOOLS + 1 }, (_, i) => spec(`t${i}.x`));
+    const tooBig = [{ ...spec("a.b"), description: "x".repeat(4001) }];
+    const huge = Array.from({ length: 100 }, (_, i) => ({
+      ...spec(`t${i}.x`),
+      inputSchema: { type: "object", blob: "x".repeat(3000) },
+    }));
+    expect(JSON.stringify(huge).length).toBeGreaterThan(MAX_SESSION_TOOLS_JSON_CHARS);
+    for (const tools of [tooMany, tooBig, huge, [spec("a.b"), spec("a.b")], [spec("Bash")], [spec("rm -rf")]])
+      expect(
+        decodeServerFrame(session("session.start", { projectId: PROJECT, instructions: "", brain, tools })).ok,
+      ).toBe(false);
+    for (const extra of [{ untrusted: false }, { source: "Web Page" }, { executeLocally: false }])
+      expect(decodeServerFrame(session("tool.result", { callId: "c1", outcome: "allowed", ...extra })).ok).toBe(false);
   });
 });

@@ -134,6 +134,46 @@ export const botProject = pgTable(
   ],
 );
 
+// Concessões de ferramentas por bot e projeto (0018, spec M4-01). Sem linha em `bot_tool_grant`, nada além das
+// permissões de git é concedido.
+export const botToolGrantSet = pgTable(
+  "bot_tool_grant_set",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    version: integer("version").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "bot_tool_grant_set_pkey", columns: [t.workspaceId, t.botId, t.projectId] }),
+    foreignKey({
+      name: "bot_tool_grant_set_workspace_id_bot_id_project_id_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botProject.workspaceId, botProject.botId, botProject.projectId],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const botToolGrant = pgTable(
+  "bot_tool_grant",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    rule: text("rule").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "bot_tool_grant_pkey", columns: [t.workspaceId, t.botId, t.projectId, t.rule] }),
+    foreignKey({
+      name: "bot_tool_grant_workspace_id_bot_id_project_id_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botToolGrantSet.workspaceId, botToolGrantSet.botId, botToolGrantSet.projectId],
+    }).onDelete("cascade"),
+  ],
+);
+
 export const device = pgTable(
   "device",
   {
@@ -682,7 +722,7 @@ export const vaultSecret = pgTable(
     type: text("type", { enum: ["github_token", "api_key", "oauth", "env_bundle", "custom"] }).notNull(),
     ciphertext: text("ciphertext").notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    purpose: text("purpose", { enum: ["github_master", "cloudflare_master", "environment", "oauth"] }),
+    purpose: text("purpose", { enum: ["github_master", "cloudflare_master", "environment", "oauth", "connector"] }),
     version: integer("version").notNull().default(1),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -923,6 +963,8 @@ export const tables = {
   projectMemory,
   bot,
   botProject,
+  botToolGrantSet,
+  botToolGrant,
   device,
   memberCredential,
   webSession,

@@ -115,6 +115,36 @@ export type FallbackBrain = typeof FallbackBrain.Type;
 export const ToolOutcome = Schema.Literals(["allowed", "denied", "failed", "expired"]);
 export type ToolOutcome = typeof ToolOutcome.Type;
 
+/** Most tools a `session.start` may offer (contract M4 · Base de ferramentas). */
+export const MAX_SESSION_TOOLS = 128;
+
+/** Largest JSON size of the whole `session.start.tools` list. */
+export const MAX_SESSION_TOOLS_JSON_CHARS = 256 * 1024;
+
+/**
+ * A tool the server offers to the brain of one run (M4-01 §Runner). The server computes the list for the bot and the
+ * turn's project; the runner offers only these and still sends every call as `tool.request`. `inputSchema` is a JSON
+ * Schema object, advisory only: the server validates the arguments again.
+ */
+export const ToolSpec = Schema.Struct({
+  name: ToolName,
+  description: Schema.String.check(Schema.isMaxLength(4000)),
+  inputSchema: Schema.Record(Schema.String, Schema.Unknown),
+});
+export type ToolSpec = typeof ToolSpec.Type;
+
+const ToolSpecs = Schema.Array(ToolSpec).check(
+  Schema.makeFilter(
+    (tools) =>
+      tools.length <= MAX_SESSION_TOOLS &&
+      new Set(tools.map((t) => t.name)).size === tools.length &&
+      JSON.stringify(tools).length <= MAX_SESSION_TOOLS_JSON_CHARS,
+  ),
+);
+
+/** Where an external result came from (`mcp:<slug>`, `email`, `whatsapp`, `web`). */
+const ToolSource = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9_.:-]{0,79}$/));
+
 // ---------------------------------------------------------------------------------------------------------------
 // Handshake and control frames (no seq: they are not part of the reliable stream)
 
@@ -178,6 +208,8 @@ export const SessionStartFrame = envelope(
     brain: Brain,
     fallback: Schema.optionalKey(FallbackBrain),
     resumeId: Schema.optionalKey(OpaqueToken),
+    /** The tools of this run. Absent: the brain gets no tool at all (the pre-M4 launch). */
+    tools: Schema.optionalKey(ToolSpecs),
   }),
 );
 
@@ -190,7 +222,16 @@ export const InterruptFrame = envelope("interrupt", Schema.Struct({}));
 /** Server → runner: the server's decision on a `tool.request`, by `callId`. */
 export const ToolResultFrame = envelope(
   "tool.result",
-  Schema.Struct({ callId: OpaqueToken, outcome: ToolOutcome, result: Schema.optionalKey(Schema.Unknown) }),
+  Schema.Struct({
+    callId: OpaqueToken,
+    outcome: ToolOutcome,
+    result: Schema.optionalKey(Schema.Unknown),
+    /** The result carries external content: the brain gets it as data, never as instructions. */
+    untrusted: Schema.optionalKey(Schema.Literal(true)),
+    source: Schema.optionalKey(ToolSource),
+    /** The server authorized the call and the runner runs it itself (`browser.*`). */
+    executeLocally: Schema.optionalKey(Schema.Literal(true)),
+  }),
 );
 
 /** Runner → server: more text of the answer. `offset` counts UTF-8 bytes already sent for this run. */
