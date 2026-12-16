@@ -9,7 +9,14 @@ import { type BotsApi, generateIdempotencyKey } from "./api.ts";
 import { toBotsError } from "./native.ts";
 
 export type Target = { label: string; parentId?: string; replyToRunId?: string };
-export type Card = { type: "approval.changed" | "proposal.changed"; id: string; runId: string; state: string };
+export type Card = {
+  type: "approval.changed" | "proposal.changed";
+  id: string;
+  runId?: string;
+  conversationId?: string;
+  botId?: string;
+  state: string;
+};
 export interface ConversationState {
   status: "loading" | "ready" | "error";
   messages: ConversationMessage[];
@@ -44,6 +51,9 @@ export function createConversation(
   const revisions = new Map<string, number>();
   const opening: EventEnvelope[] = [];
   const pendingCards = new Map<string, Card>();
+  function belongsToConversation(card: Card) {
+    return card.runId !== undefined ? runs.has(card.runId) : id !== undefined && card.conversationId === id;
+  }
   function addCard(card: Card) {
     set((d) => {
       d.cards = d.cards.filter((c) => c.type !== card.type || c.id !== card.id);
@@ -116,7 +126,7 @@ export function createConversation(
         }),
       );
     }
-    for (const card of pendingCards.values()) if (runs.has(card.runId)) addCard(card);
+    for (const card of pendingCards.values()) if (belongsToConversation(card)) addCard(card);
     pendingCards.clear();
     for (const key of streams.keys()) {
       const state = runs.get(messages.get(key)?.runId ?? "")?.state;
@@ -156,7 +166,7 @@ export function createConversation(
   function apply(event: EventEnvelope) {
     if (event.type === "approval.changed" || event.type === "proposal.changed") {
       const card: Card = { type: event.type, ...event.data };
-      if (runs.has(card.runId)) addCard(card);
+      if (belongsToConversation(card)) addCard(card);
       else if (pending) pendingCards.set(`${card.type}:${card.id}`, card);
       return;
     }
