@@ -13,6 +13,8 @@ import {
   type BotApprovalState,
   type BotCreated,
   type BotCreateRequest,
+  type BotGitPermissions,
+  type BotGitPermissionsPatch,
   type BotList,
   type BotPatchRequest,
   type BotStatus,
@@ -22,6 +24,7 @@ import {
   decodeBotApprovalCard,
   decodeBotApprovalList,
   decodeBotCreated,
+  decodeBotGitPermissions,
   decodeBotList,
   decodeConversationMessageList,
   decodeDmOpened,
@@ -78,6 +81,12 @@ export interface BotsApi {
   readonly run: (id: string) => Promise<RunView>;
   readonly interrupt: (id: string) => Promise<RunInterruptAccepted>;
   readonly list: (after?: string) => Promise<BotList>;
+  readonly permissions: (botId: string) => Promise<BotGitPermissions>;
+  readonly patchPermissions: (
+    botId: string,
+    patch: BotGitPermissionsPatch,
+    idempotencyKey: string,
+  ) => Promise<BotGitPermissions>;
   readonly get: (botId: string) => Promise<Bot>;
   readonly create: (input: BotCreateRequest, idempotencyKey: string) => Promise<BotCreated>;
   readonly patch: (botId: string, input: BotPatchRequest, idempotencyKey: string) => Promise<Bot>;
@@ -209,6 +218,13 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
       call(
         { method: "GET", path: after === undefined ? "/bots" : `/bots?after=${encodeURIComponent(after)}` },
         decodeBotList,
+      ),
+    permissions: (botId) =>
+      call({ method: "GET", path: `/bots/${encodeURIComponent(botId)}/permissions` }, decodeBotGitPermissions),
+    patchPermissions: (botId, body, idempotencyKey) =>
+      call(
+        { method: "PATCH", path: `/bots/${encodeURIComponent(botId)}/permissions`, body, idempotencyKey },
+        decodeBotGitPermissions,
       ),
     get: (botId) => call({ method: "GET", path: `/bots/${encodeURIComponent(botId)}` }, decodeBot),
     create: (input, idempotencyKey) =>

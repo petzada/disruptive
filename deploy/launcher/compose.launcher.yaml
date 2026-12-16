@@ -38,8 +38,6 @@ services:
       MACHINE_HEARTBEAT_MS: "${MACHINE_HEARTBEAT_MS:-25000}"
       MACHINE_RECONCILE_MS: "${MACHINE_RECONCILE_MS:-15000}"
       MACHINE_STATE_FILE: /var/lib/disruptive-machine/desired.json
-    tmpfs:
-      - /run/machine:mode=0700,uid=1000,gid=1000
     volumes:
       - type: bind
         source: "${LAUNCHER_API_DIR:-/run/disruptive-launcher/api}"
@@ -49,6 +47,9 @@ services:
       - type: volume
         source: machine-state
         target: /var/lib/disruptive-machine
+      - type: volume
+        source: machine-control
+        target: /run/machine
     labels:
       disruptive.role: bots-machine
       disruptive.scope: "${DISRUPTIVE_SCOPE:-disruptive}"
@@ -64,6 +65,13 @@ services:
 
 volumes:
   machine-state: {}
+  machine-control:
+    name: "${DISRUPTIVE_SCOPE:-disruptive}-machine-control"
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=1000,gid=1000,mode=0700,size=1m,nosuid,nodev,noexec"
 
 networks:
   # Rede própria e interna da entrada: sem saída e sem nenhum outro serviço. Os bots chegam pelas redes deles.

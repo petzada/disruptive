@@ -135,6 +135,7 @@ compose up -d --wait egress-proxy bots-machine >/dev/null 2>&1 || fail "proxy ou
 proxy_cid="$(compose ps -q egress-proxy)"
 machine_cid="$(compose ps -q bots-machine)"
 [[ -n "$proxy_cid" && -n "$machine_cid" ]] || fail "containers do compose não encontrados"
+compose exec -T bots-machine sh -ec 'test "$MACHINE_CONTROL_SOCKET" = /run/machine/control.sock && test "$(stat -c %u:%g:%a /run/machine)" = 1000:1000:700' || fail "diretório de controle da máquina sem isolamento"
 [[ "$(docker inspect -f '{{len .HostConfig.PortBindings}}' "$machine_cid")" == "0" ]] || fail "entrada publica porta"
 capture "$work/mounts" docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$machine_cid" "$proxy_cid"
 if grep -qF 'docker.sock' "$work/mounts"; then fail "serviço com o socket do Docker"; fi
