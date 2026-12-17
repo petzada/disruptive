@@ -27,7 +27,7 @@ export async function propose(
     [workspaceId, botId, projectId, conversationId, runId, sessionId],
   );
   if (!turn) throw new RoutineError();
-  await validateDraft(tx, workspaceId, projectId, draft);
+  await validateDraft(tx, workspaceId, projectId, draft, botId);
   const params = [workspaceId, botId, projectId, conversationId, runId, callId, JSON.stringify(draft)];
   const [row] = await tx.query<{ id: string }>(
     `INSERT INTO routine_proposal(workspace_id,bot_id,project_id,conversation_id,run_id,call_id,draft)

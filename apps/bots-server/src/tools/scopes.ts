@@ -37,6 +37,11 @@ export const BUILTIN_SCOPES: Readonly<Record<string, BuiltinScopeInfo>> = {
   },
   "issues:read": { label: "Ler tarefas", description: "Listar tarefas do projeto." },
   "issues:write": { label: "Atualizar tarefas", description: "Criar e atualizar tarefas do projeto." },
+  "email:read": {
+    label: "Ler e-mail",
+    description:
+      "Procurar e ler mensagens das contas de e-mail em que o bot tem leitura (concedido pelo acesso à conta).",
+  },
   "email:send": { label: "Enviar e-mail", description: "Enviar e-mail para destinatários externos.", sensitive: true },
   "whatsapp:read": {
     label: "Ler WhatsApp",

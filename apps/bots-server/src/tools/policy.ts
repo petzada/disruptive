@@ -12,7 +12,11 @@
  *   sem executar até que a aprovação seja decidida).
  * - WhatsApp (spec M4-03 §Regras de segurança 4; #289): o nível do bot na conversa (`whatsappLevels`) decide o envio, e
  *   `allowedExternalTargets` não vale para `whatsapp.send`.
+ * - E-mail (spec M4-02 §Regras de segurança 4, 5 e 7; #287): leitura e envio só nas contas em que o bot tem acesso no
+ *   projeto do turno (`mailAccounts`); `email.send` sai sem pedir só da origem do dono e com **todos** os destinatários
+ *   em `allowedExternalTargets` (chaves `<conta>:<padrão>`, vindas de `mail_recipient_scope`).
  */
+import { accountOf, recipientAllowed, recipientsOf } from "../mail/args.ts";
 import { fixedTarget } from "../routines/preapprovals.ts";
 import type { WhatsAppLevel } from "../whatsapp/scopes.ts";
 import { effectiveToolClass, type ToolCatalogEntry, type ToolClass } from "./catalog.ts";
@@ -101,6 +105,12 @@ export interface BotToolPolicy {
    * `blocked`. Substitui `allowedExternalTargets` para `whatsapp.send`.
    */
   readonly whatsappLevels?: ReadonlyMap<string, WhatsAppLevel>;
+  /**
+   * Contas de e-mail do projeto do turno em que o bot tem acesso (`mail_bot_access` com vínculo ativo; #287), por id.
+   * Conta fora do mapa: sem acesso. Para `email.send`, os destinatários permitidos ficam em
+   * `allowedExternalTargets.get("email.send")` com a chave `<conta>:<padrão>` (`mailTargetKey`).
+   */
+  readonly mailAccounts?: ReadonlyMap<string, { readonly canRead: boolean; readonly canSend: boolean }>;
 }
 
 export const EMPTY_BOT_POLICY: BotToolPolicy = { grants: new Set() };
@@ -181,6 +191,59 @@ function whatsappReadDecision(
   if (isExternalOrigin(origin) || origin.kind !== "owner")
     return { action: "deny", toolClass, reason: "whatsapp_blocked" };
   return { action: "require_decision", toolClass, reason: "sensitive_action" };
+}
+
+/**
+ * Leitura de e-mail (`email.search`, `email.read`): só na conta em que o bot tem `canRead`. Sem conta nos argumentos
+ * (ao oferecer as ferramentas da sessão), vale se o bot lê alguma conta do projeto; senão, a ferramenta nem aparece.
+ */
+function emailReadDecision(policy: BotToolPolicy, args: Readonly<Record<string, unknown>>): PolicyVerdict {
+  const toolClass = "read";
+  const accounts = policy.mailAccounts;
+  const accountId = accountOf(args);
+  const readable =
+    accountId === null
+      ? Object.keys(args).length === 0 && [...(accounts?.values() ?? [])].some((a) => a.canRead)
+      : accounts?.get(accountId)?.canRead === true;
+  return readable ? { action: "allow", toolClass } : { action: "deny", toolClass, reason: "missing_scope" };
+}
+
+/**
+ * Envio de e-mail (spec M4-02 §Regras de segurança 4 e 5):
+ * - sem `canSend` na conta: negado (sem conta nos argumentos, só aparece se o bot envia por alguma conta);
+ * - origem externa (turno disparado por e-mail, web ou WhatsApp): sempre decisão, mesmo para destinatário permitido;
+ * - rotina: só com pré-aprovação de alvo exato (`covered`); sem ela, decisão;
+ * - dono: sem pedir só se **todos** os destinatários casam com o escopo da conta; senão, decisão com o rascunho.
+ */
+function emailSendDecision(
+  policy: BotToolPolicy,
+  tool: ToolCatalogEntry,
+  args: Readonly<Record<string, unknown>>,
+  origin: CallOrigin,
+  covered: boolean,
+): PolicyVerdict {
+  const toolClass = "external_send";
+  const accounts = policy.mailAccounts;
+  const accountId = accountOf(args);
+  if (accountId === null) {
+    const sends = Object.keys(args).length === 0 && [...(accounts?.values() ?? [])].some((a) => a.canSend);
+    return sends
+      ? { action: "require_decision", toolClass, reason: "external_send_outside_scope" }
+      : { action: "deny", toolClass, reason: "missing_scope" };
+  }
+  if (accounts?.get(accountId)?.canSend !== true) return { action: "deny", toolClass, reason: "missing_scope" };
+  if (isExternalOrigin(origin)) return { action: "require_decision", toolClass, reason: "external_send_outside_scope" };
+  if (covered) return { action: "allow", toolClass };
+  const recipients = recipientsOf(args.to);
+  const allowed = policy.allowedExternalTargets?.get(tool.name);
+  if (
+    origin.kind === "owner" &&
+    recipients !== null &&
+    allowed !== undefined &&
+    recipients.every((address) => recipientAllowed(allowed, accountId, address))
+  )
+    return { action: "allow", toolClass };
+  return { action: "require_decision", toolClass, reason: "external_send_outside_scope" };
 }
 
 function gitDecision(toolClass: "merge" | "deploy", origin: CallOrigin, covered: boolean): PolicyVerdict {
@@ -264,6 +327,11 @@ export function evaluateToolPolicy(input: {
     return whatsappSendDecision(input.policy, input.tool, input.args, input.origin, covered);
   if (input.tool.name === "whatsapp.read" && toolClass === "read")
     return whatsappReadDecision(input.policy, input.tool, input.args, input.origin);
+  // E-mail: o acesso do bot à conta decide, e todos os destinatários precisam estar no escopo dela.
+  if (input.tool.name === "email.send" && toolClass === "external_send")
+    return emailSendDecision(input.policy, input.tool, input.args, input.origin, covered);
+  if ((input.tool.name === "email.search" || input.tool.name === "email.read") && toolClass === "read")
+    return emailReadDecision(input.policy, input.args);
 
   const external = isExternalOrigin(input.origin);
 

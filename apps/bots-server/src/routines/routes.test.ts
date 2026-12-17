@@ -102,7 +102,17 @@ test("cron usa fuso IANA e verifica inclusive o intervalo na virada da hora", ()
 test("CRUD autenticado, versão, idempotência, histórico, cursor e auditoria", async () => {
   expect((await app.request("/api/v1/routines")).status).toBe(401);
   expect((await request("POST", "routines", input(), "inválida")).status).toBe(400);
-  expect((await request("POST", "routines", { ...input(), triggerKind: "email", triggerConfig: {} })).status).toBe(503);
+  // Gatilho de e-mail (#287): forma inválida é 400; conta inexistente ou sem `canRead` do bot é 503.
+  expect((await request("POST", "routines", { ...input(), triggerKind: "email", triggerConfig: {} })).status).toBe(400);
+  expect(
+    (
+      await request("POST", "routines", {
+        ...input(),
+        triggerKind: "email",
+        triggerConfig: { accountId: crypto.randomUUID() },
+      })
+    ).status,
+  ).toBe(503);
   expect(
     (await request("POST", "routines", { ...input(), preapprovals: [{ tool: "git.merge_pr", targetPattern: "*" }] }))
       .status,

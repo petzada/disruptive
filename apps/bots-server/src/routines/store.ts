@@ -7,6 +7,8 @@ import type {
 } from "../../../../packages/contracts/src/bots/routines.ts";
 import type { SqlExecutor } from "../db/client.ts";
 import type { DeviceAuth } from "../devices/store.ts";
+import { normalizeAddress } from "../mail/args.ts";
+import { checkMailTrigger } from "../mail/trigger.ts";
 import type { VaultSocket } from "../vault/client.ts";
 import { changeSecret } from "../vault/store.ts";
 import { repoPattern, repoTools, sendTools } from "./preapprovals.ts";
@@ -79,9 +81,17 @@ export function nextCron(expression: string, timezone: string, now = new Date())
   throw new RoutineError();
 }
 
-export async function validateDraft(tx: SqlExecutor, ws: string, project: string, draft: RoutineDraft) {
+/**
+ * Confere uma rotina antes de gravar. `botId` é o bot da rotina: o gatilho `email` (#287) exige a conta do projeto
+ * `ok` e `canRead` desse bot nela (senão 503 `unavailable`).
+ */
+export async function validateDraft(tx: SqlExecutor, ws: string, project: string, draft: RoutineDraft, botId?: string) {
   const { triggerKind: kind, triggerConfig: c, preapprovals } = draft;
-  if (kind === "email") throw new RoutineError("unavailable");
+  if (kind === "email") {
+    const checked = await checkMailTrigger(tx, { workspaceId: ws, projectId: project, botId }, c);
+    if (checked === "invalid") throw new RoutineError();
+    if (checked === "unavailable") throw new RoutineError("unavailable");
+  }
   const repos = new Set<string>();
   const rules = new Set<string>();
   for (const { tool, targetPattern: target } of preapprovals) {
@@ -89,6 +99,8 @@ export async function validateDraft(tx: SqlExecutor, ws: string, project: string
     rules.add(`${tool} ${target}`);
     if (repoTools.has(tool) && repoPattern.test(target)) repos.add(target);
     else if (!sendTools.has(tool) || /[\s,;*]/.test(target)) throw new RoutineError();
+    // E-mail (#287): o alvo é um endereço exato, já normalizado (o mesmo que `fixedTarget` devolve).
+    else if (tool === "email.send" && normalizeAddress(target) !== target) throw new RoutineError();
   }
   const only = (...keys: string[]) => Object.keys(c).every((k) => keys.includes(k));
   if (kind === "github") {
@@ -232,7 +244,7 @@ export async function saveRoutine(
     [ws, botId, projectId, conversationId],
   );
   if (!dm) throw new RoutineError("not_found");
-  const next = await validateDraft(tx, ws, projectId, input);
+  const next = await validateDraft(tx, ws, projectId, input, botId);
   const id = previous?.id ?? crypto.randomUUID();
   let config = triggerConfig;
   let secret: string | undefined;
@@ -279,6 +291,21 @@ export async function saveRoutine(
         endpoint.hook_id,
         endpoint.secret_id,
       ]);
+  }
+  // Gatilho `email` (#287): a caixa vigiada. Trocar conta ou pasta recomeça a leitura do fim da pasta.
+  if (triggerKind === "email") {
+    const accountId = String(triggerConfig.accountId).toLowerCase();
+    const folder = typeof triggerConfig.folder === "string" ? triggerConfig.folder : "INBOX";
+    await tx.query(
+      `INSERT INTO mail_watch (workspace_id, routine_id, account_id, folder) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (routine_id) DO UPDATE SET account_id = EXCLUDED.account_id, folder = EXCLUDED.folder,
+         uid_validity = CASE WHEN mail_watch.account_id = EXCLUDED.account_id AND mail_watch.folder = EXCLUDED.folder
+                             THEN mail_watch.uid_validity END,
+         last_uid = CASE WHEN mail_watch.account_id = EXCLUDED.account_id AND mail_watch.folder = EXCLUDED.folder
+                         THEN mail_watch.last_uid END,
+         error_code = NULL`,
+      [ws, id, accountId, folder],
+    );
   }
   for (const rule of preapprovals)
     await tx.query("INSERT INTO routine_preapproval(workspace_id,routine_id,tool,target_pattern) VALUES($1,$2,$3,$4)", [

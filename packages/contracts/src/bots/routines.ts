@@ -61,7 +61,7 @@ export const RoutineRun = S.Struct({
   id: uuid,
   routineId: uuid,
   runId: S.optionalKey(uuid),
-  triggerSource: S.Literals(["cron", "github", "webhook", "manual"]),
+  triggerSource: S.Literals(["cron", "github", "webhook", "manual", "email"]),
   status: S.Literals(["queued", "running", "waiting", "succeeded", "failed", "cancelled"]),
   startedAt: S.String,
   finishedAt: S.optionalKey(S.String),

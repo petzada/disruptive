@@ -17,10 +17,12 @@
  *   (`auth_failed`, `tls_failed`, `unreachable`, `timeout`, `blocked`); nenhum texto do provedor sai daqui, e os
  *   clientes rodam com log desligado.
  */
+import { randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import type { ConnectionOptions } from "node:tls";
 import { ImapFlow, type SearchObject } from "imapflow";
 import nodemailer from "nodemailer";
+import MailComposer from "nodemailer/lib/mail-composer";
 import type { MailCheckErrorCode, MailSmtpPort } from "../../../../packages/contracts/src/bots/mail.ts";
 import { checkTarget, type DnsResolve, parsePublicUrl } from "../net/guarded-fetch.ts";
 import {
@@ -36,6 +38,8 @@ import {
   parseMessageId,
   pickNewest,
   queryToSearch,
+  replyHeaders,
+  replySubject,
   searchLimit,
   summaryFromMeta,
 } from "./parse.ts";
@@ -392,6 +396,15 @@ export interface MailReader {
 
 /** Resumos destes UIDs (peek), com trechos da primeira parte de texto de cada um. */
 async function summarize(session: ImapSession, status: ImapMailboxStatus, uids: number[]): Promise<MailSummary[]> {
+  return (await summarizeWithMeta(session, status, uids)).map((item) => item.summary);
+}
+
+/** Como {@link summarize}, mais novas primeiro, com o `Message-ID` do envelope de cada uma. */
+async function summarizeWithMeta(
+  session: ImapSession,
+  status: ImapMailboxStatus,
+  uids: number[],
+): Promise<{ uid: number; summary: MailSummary; messageIdHeader?: string }[]> {
   if (!uids.length) return [];
   const metas = await session.fetchMeta(uids);
   const byPart = new Map<string, number[]>();
@@ -414,7 +427,11 @@ async function summarize(session: ImapSession, status: ImapMailboxStatus, uids: 
   }
   return [...metas]
     .sort((a, b) => b.uid - a.uid)
-    .map((meta) => summaryFromMeta(meta, status.path, status.uidValidity, snippets.get(meta.uid) ?? ""));
+    .map((meta) => ({
+      uid: meta.uid,
+      summary: summaryFromMeta(meta, status.path, status.uidValidity, snippets.get(meta.uid) ?? ""),
+      ...(meta.envelope?.messageId ? { messageIdHeader: meta.envelope.messageId } : {}),
+    }));
 }
 
 /**
@@ -465,4 +482,206 @@ export async function openMailReader(account: MailCredentials, options: MailAdap
       await session.logout().catch(() => {});
     },
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Polling do gatilho de rotina `email` ([4.2.2]). Portado do agentes.chat (`packages/adapters/src/imap.ts`
+// `newMessages` e `imap-parse.ts` `planPoll`, desktop-v0.9.12), só com `EXAMINE` e peek.
+
+export interface MailPollState {
+  uidValidity: number;
+  lastUid: number;
+}
+
+export interface PolledMessage {
+  uid: number;
+  summary: MailSummary;
+  /** `Message-ID` do envelope, para deduplicar entre pastas e reenvios. */
+  messageIdHeader?: string;
+}
+
+export interface MailPollResult {
+  /** Mais antigas primeiro. */
+  messages: PolledMessage[];
+  state: MailPollState;
+  /** Primeira leitura ou `UIDVALIDITY` trocado: o marco recomeça do fim da pasta, sem disparar pelo que já existia. */
+  reset: boolean;
+}
+
+/**
+ * O que buscar a partir do estado salvo. Sem estado ou com `UIDVALIDITY` trocado, nada: o marco vai para o fim da
+ * pasta (só mensagens novas daqui em diante disparam a rotina).
+ */
+export function planPoll(
+  state: MailPollState | null,
+  mailbox: { uidValidity: number; uidNext: number },
+): { fetchFrom: number | null; state: MailPollState; reset: boolean } {
+  if (!state || state.uidValidity !== mailbox.uidValidity)
+    return {
+      fetchFrom: null,
+      state: { lastUid: Math.max(0, mailbox.uidNext - 1), uidValidity: mailbox.uidValidity },
+      reset: true,
+    };
+  if (mailbox.uidNext > 0 && mailbox.uidNext - 1 <= state.lastUid) return { fetchFrom: null, state, reset: false };
+  return { fetchFrom: state.lastUid + 1, state, reset: false };
+}
+
+/**
+ * Mensagens novas de uma pasta desde o estado salvo, as mais antigas primeiro, no máximo `limit` (padrão 50). O estado
+ * devolvido avança até a última buscada; o resto fica para a próxima leitura.
+ */
+export async function pollNewMessages(
+  account: MailCredentials,
+  folder: string,
+  state: MailPollState | null,
+  options: MailAdapterOptions & { limit?: number } = {},
+): Promise<MailPollResult> {
+  const opened = await openImap(options, account);
+  if (!opened.ok) throw new MailError(opened.code);
+  const session = opened.session;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_MAIL_TIMEOUT_MS;
+  const limit = Math.min(200, Math.max(1, options.limit ?? 50));
+  try {
+    const status = await withTimeout(session.examine(folder), timeoutMs);
+    const plan = planPoll(state, status);
+    if (plan.fetchFrom === null) return { messages: [], state: plan.state, reset: plan.reset };
+    const from = plan.fetchFrom;
+    const found = await withTimeout(session.search({ uid: `${from}:*` }), timeoutMs);
+    const uids = [...new Set(found)]
+      .filter((uid) => uid >= from)
+      .sort((a, b) => a - b)
+      .slice(0, limit);
+    if (!uids.length) return { messages: [], state: plan.state, reset: false };
+    const items = await withTimeout(summarizeWithMeta(session, status, uids), timeoutMs);
+    return {
+      messages: items.sort((a, b) => a.uid - b.uid),
+      state: { lastUid: uids[uids.length - 1] ?? plan.state.lastUid, uidValidity: status.uidValidity },
+      reset: false,
+    };
+  } catch (error) {
+    if (error instanceof MailError) throw error;
+    throw new MailError(classify(error));
+  } finally {
+    await session.logout().catch(() => {});
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Envio ([4.2.2]). A composição MIME vem do agentes.chat (`packages/adapters/src/imap.ts` `compose`, desktop-v0.9.12),
+// sem cópia, cópia oculta, encaminhamento, anexo nem cópia na pasta de enviados (a caixa só é aberta com `EXAMINE`).
+
+export interface OutgoingMail {
+  from: string;
+  to: string[];
+  subject: string;
+  text: string;
+  /** Id de `email.search` (`pasta:uidValidity:uid`) ou `Message-ID` (`<id@host>`) da mensagem respondida. */
+  inReplyTo?: string;
+}
+
+/**
+ * Falha de envio com o código curto e se o servidor, com certeza, não aceitou a mensagem. `sent: "no"`: pode voltar
+ * para a fila. `sent: "unknown"` (prazo ou conexão caída no meio da conversa SMTP): nunca é repetido sozinho.
+ */
+export class MailSendError extends Error {
+  constructor(
+    readonly code: MailCheckErrorCode | "rejected" | "deferred" | "uncertain",
+    readonly sent: "no" | "unknown",
+  ) {
+    super(code);
+    this.name = "MailSendError";
+  }
+}
+
+interface SmtpErrorLike {
+  code?: string;
+  command?: string;
+  responseCode?: number;
+}
+
+const NOT_CONNECTED = new Set(["ECONNECTION", "ECONNREFUSED", "ENOTFOUND", "EDNS", "EHOSTUNREACH", "ENETUNREACH"]);
+
+/** Classifica uma falha do SMTP: o servidor respondeu com erro (não aceitou) ou a conversa caiu (incerto). */
+export function classifySendError(error: unknown): MailSendError {
+  if (error instanceof MailSendError) return error;
+  if (error instanceof StepTimeout) return new MailSendError("uncertain", "unknown");
+  const e = (typeof error === "object" && error !== null ? error : {}) as SmtpErrorLike;
+  const code = classifyMailError(error);
+  if (code === "auth_failed" || code === "tls_failed" || code === "blocked") return new MailSendError(code, "no");
+  if (typeof e.responseCode === "number" && e.responseCode >= 400 && e.responseCode < 600)
+    return new MailSendError(e.responseCode >= 500 ? "rejected" : "deferred", "no");
+  if ((e.code && NOT_CONNECTED.has(e.code)) || e.command === "CONN") return new MailSendError("unreachable", "no");
+  return new MailSendError("uncertain", "unknown");
+}
+
+/** Monta a mensagem (MIME) sem cópia oculta. Responder põe `In-Reply-To`, `References` e `Re:` no assunto. */
+export async function composeMail(
+  mail: Omit<OutgoingMail, "inReplyTo">,
+  reply?: { inReplyTo?: string; references?: string[]; subject?: string },
+): Promise<Uint8Array> {
+  const domain = mail.from.slice(mail.from.lastIndexOf("@") + 1) || "localhost";
+  const node = new MailComposer({
+    from: mail.from,
+    to: mail.to,
+    subject: reply?.subject ?? mail.subject,
+    text: mail.text,
+    date: new Date(),
+    messageId: `<${randomUUID()}@${domain}>`,
+    ...(reply?.inReplyTo ? { inReplyTo: reply.inReplyTo } : {}),
+    ...(reply?.references?.length ? { references: reply.references } : {}),
+  }).compile();
+  node.keepBcc = false;
+  return new Uint8Array(await node.build());
+}
+
+/** Cabeçalhos de resposta: um `Message-ID` vale como está; um id de mensagem é lido (peek) para achar o original. */
+async function replyFor(
+  account: MailCredentials,
+  mail: OutgoingMail,
+  options: MailAdapterOptions,
+): Promise<{ inReplyTo?: string; references?: string[]; subject?: string } | undefined> {
+  if (!mail.inReplyTo) return undefined;
+  if (mail.inReplyTo.startsWith("<"))
+    return { inReplyTo: mail.inReplyTo, references: [mail.inReplyTo], subject: replySubject(mail.subject, "") };
+  // Sem o original (apagado, pasta recriada, IMAP fora), a resposta sai sem os cabeçalhos de conversa.
+  try {
+    const reader = await openMailReader(account, options);
+    try {
+      const original = await reader.read(mail.inReplyTo);
+      return { ...replyHeaders(original), subject: replySubject(mail.subject, original.subject) };
+    } finally {
+      await reader.close();
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Envia uma mensagem pela conta: confere e resolve o host SMTP (saída protegida), monta o MIME e entrega ao servidor
+ * dentro do prazo. Qualquer falha vira {@link MailSendError}; nada do provedor nem a senha sai daqui.
+ */
+export async function sendMail(
+  account: MailCredentials,
+  mail: OutgoingMail,
+  options: MailAdapterOptions = {},
+): Promise<void> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_MAIL_TIMEOUT_MS;
+  const target = await resolveMailHost(account.smtpHost, account.smtpPort, {
+    ...(options.resolve ? { resolve: options.resolve } : {}),
+    timeoutMs,
+  });
+  if (!target.ok) throw new MailSendError(target.code, "no");
+  const reply = await replyFor(account, mail, options);
+  const raw = await composeMail(mail, reply);
+  let smtp: SmtpClient | undefined;
+  try {
+    smtp = (options.createSmtp ?? createNodemailerSmtp)(connectConfig(options, target, account.smtpPort, account));
+    // O prazo do envio cobre a conversa inteira; estourado, o resultado é incerto.
+    await withTimeout(smtp.send({ from: mail.from, to: mail.to }, raw), timeoutMs * 4);
+  } catch (error) {
+    throw classifySendError(error);
+  } finally {
+    smtp?.close();
+  }
 }

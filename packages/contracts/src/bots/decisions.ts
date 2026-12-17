@@ -31,6 +31,9 @@ export const DraftInput = S.Struct({
   target: text(256),
   subject: S.optionalKey(text(256)),
   body: text(16000),
+  /** Só e-mail (#287): conta de onde sai e mensagem respondida (id de `email.search` ou `<Message-ID>`). */
+  accountId: S.optionalKey(id),
+  inReplyTo: S.optionalKey(text(998)),
 });
 export const MemoryDecisionRequest = S.Union([
   S.Struct({ version, decision: S.Literal("accept"), editedContent: S.optionalKey(text(8000)) }),
@@ -105,6 +108,8 @@ export const DecisionItem = S.Union([
     target: S.String,
     subject: S.optionalKey(S.String),
     body: S.String,
+    accountId: S.optionalKey(S.String),
+    inReplyTo: S.optionalKey(S.String),
   }),
 ]);
 export type DecisionItem = typeof DecisionItem.Type;

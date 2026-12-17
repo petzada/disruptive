@@ -123,14 +123,16 @@ describe("política de envio por nível", () => {
   });
 
   test("e-mail continua usando a lista de destinos", () => {
+    const MAIL_ACCOUNT = "11111111-1111-4111-8111-111111111111";
     const email = DEFAULT_TOOL_CATALOG.tools.get("email.send");
     if (!email) throw new Error("email.send");
     const verdict = evaluateToolPolicy({
       tool: email,
-      args: { to: "time@empresa.test" },
+      args: { accountId: MAIL_ACCOUNT, to: ["time@empresa.test"], subject: "Oi", body: "Corpo" },
       policy: {
         grants: new Set(["email:send"]),
-        allowedExternalTargets: new Map([["email.send", new Set(["time@empresa.test"])]]),
+        mailAccounts: new Map([[MAIL_ACCOUNT, { canRead: false, canSend: true }]]),
+        allowedExternalTargets: new Map([["email.send", new Set([`${MAIL_ACCOUNT}:time@empresa.test`])]]),
       },
       origin: OWNER_ORIGIN,
     });
