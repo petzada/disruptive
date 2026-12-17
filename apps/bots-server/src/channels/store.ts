@@ -10,7 +10,7 @@
 import type { BotChannel } from "../../../../packages/contracts/src/bots/channels.ts";
 import type { SqlClient, SqlExecutor } from "../db/client.ts";
 import { appendEvent } from "../events/log.ts";
-import type { ChannelCandidate, RoutingDecision } from "./mentions.ts";
+import type { ChannelCandidate, RouterHistoryLine, RoutingDecision } from "./mentions.ts";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -512,9 +512,27 @@ export async function getDecision(
   };
 }
 
-/** Grava a decisão da mensagem uma única vez; numa corrida, vale a primeira (devolvida). */
-export async function recordDecision(
+/** Decisão do roteador de uma mensagem de um canal (`GET /channels/:id/routing/:messageId`). */
+export async function getChannelDecision(
   sql: SqlExecutor,
+  workspaceId: string,
+  channelId: string,
+  messageId: string,
+): Promise<RoutingDecision | undefined> {
+  const [row] = await sql.query(
+    "SELECT 1 FROM router_decision WHERE workspace_id = $1 AND channel_id = $2 AND message_id = $3",
+    [workspaceId, channelId, messageId],
+  );
+  return row ? getDecision(sql, workspaceId, messageId) : undefined;
+}
+
+/**
+ * Grava a decisão da mensagem uma única vez, com latência, tokens e código de erro, e emite `router.decided` na
+ * transação de quem chama. Numa corrida, vale a primeira (devolvida) e só ela emite o evento. `created`: esta chamada
+ * gravou (quem chama avisa os assinantes depois do commit).
+ */
+export async function recordDecision(
+  tx: SqlExecutor,
   input: {
     workspaceId: string;
     channelId: string;
@@ -522,11 +540,13 @@ export async function recordDecision(
     messageId: string;
     decision: RoutingDecision;
   },
-): Promise<RoutingDecision> {
-  await sql.query(
-    `INSERT INTO router_decision (workspace_id, channel_id, conversation_id, message_id, strategy, bot_ids, latency_ms, error_code)
-     VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7, $8)
-     ON CONFLICT ON CONSTRAINT router_decision_message_key DO NOTHING`,
+): Promise<{ decision: RoutingDecision; created: boolean }> {
+  const [inserted] = await tx.query<{ id: string }>(
+    `INSERT INTO router_decision (workspace_id, channel_id, conversation_id, message_id, strategy, bot_ids, latency_ms,
+                                  input_tokens, output_tokens, error_code)
+     VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7, $8, $9, $10)
+     ON CONFLICT ON CONSTRAINT router_decision_message_key DO NOTHING
+     RETURNING id`,
     [
       input.workspaceId,
       input.channelId,
@@ -535,8 +555,48 @@ export async function recordDecision(
       input.decision.strategy,
       input.decision.botIds,
       input.decision.latencyMs ?? null,
+      input.decision.inputTokens ?? null,
+      input.decision.outputTokens ?? null,
       input.decision.errorCode ?? null,
     ],
   );
-  return (await getDecision(sql, input.workspaceId, input.messageId)) ?? input.decision;
+  if (inserted) {
+    await appendEvent(tx, input.workspaceId, "router.decided", {
+      channelId: input.channelId,
+      messageId: input.messageId,
+      strategy: input.decision.strategy,
+      botIds: [...input.decision.botIds],
+    });
+  }
+  const decision = (await getDecision(tx, input.workspaceId, input.messageId)) ?? input.decision;
+  return { decision, created: inserted !== undefined };
+}
+
+/** Mensagens anteriores que vão ao roteador (spec M4-07 §Regras de segurança 6). */
+export const ROUTER_HISTORY_LIMIT = 20;
+
+/**
+ * Mensagens anteriores do canal para o roteador: as {@link ROUTER_HISTORY_LIMIT} mais recentes antes de `messageId`,
+ * da mais antiga para a mais nova, com o autor (`dono` ou o nome do bot). Só texto: nada de memória nem instruções.
+ */
+export async function routerHistory(
+  sql: SqlExecutor,
+  workspaceId: string,
+  conversationId: string,
+  messageId: string,
+): Promise<RouterHistoryLine[]> {
+  const rows = await sql.query<{ role: string; text: string; author_name: string | null }>(
+    `SELECT m.role, m.text, b.name AS author_name
+       FROM message m
+       LEFT JOIN bot b ON b.workspace_id = m.workspace_id AND b.id = m.author_bot_id
+       JOIN message t ON t.workspace_id = m.workspace_id AND t.conversation_id = m.conversation_id AND t.id = $3
+      WHERE m.workspace_id = $1 AND m.conversation_id = $2 AND m.role IN ('owner', 'bot')
+        AND (m.created_at, m.id) < (t.created_at, t.id)
+      ORDER BY m.created_at DESC, m.id DESC LIMIT ${ROUTER_HISTORY_LIMIT}`,
+    [workspaceId, conversationId, messageId],
+  );
+  return rows.reverse().map((r) => ({
+    author: r.role === "owner" ? "dono" : (r.author_name ?? "bot"),
+    text: r.text,
+  }));
 }

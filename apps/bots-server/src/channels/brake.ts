@@ -88,7 +88,7 @@ export async function recordBotReply(
     members.filter((m) => m.botId !== reply.botId),
   );
   if (mentioned.length === 0) return { ...base, botIds: [], pausedNow };
-  const decision = await recordDecision(tx, {
+  const { decision } = await recordDecision(tx, {
     workspaceId: reply.workspaceId,
     channelId: channel.id,
     conversationId: reply.conversationId,

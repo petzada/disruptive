@@ -5,6 +5,7 @@
 import { createApp } from "../app.ts";
 import { AttemptLimiter } from "../auth/limiter.ts";
 import { passiveJudgeEvaluator, TurnBridge } from "../bots/bridge.ts";
+import type { BotsDeps } from "../bots/routes.ts";
 import type { SqlClient } from "../db/client.ts";
 import { PairingCodeHasher } from "../devices/pairing.ts";
 import { RealtimeHub } from "../events/hub.ts";
@@ -51,7 +52,10 @@ export interface ChannelEnv {
   close(): Promise<void>;
 }
 
-export async function createChannelEnv(): Promise<ChannelEnv> {
+/** `bots`: roteador e estado do roteador (#302), recebendo o cliente do banco de teste. */
+export async function createChannelEnv(
+  options: { bots?: (client: SqlClient) => Pick<BotsDeps, "channelRouter" | "routerStatus"> } = {},
+): Promise<ChannelEnv> {
   const { client } = await setupDatabase();
   const hub = new RealtimeHub();
   const machine = new MachineChannel();
@@ -64,7 +68,7 @@ export async function createChannelEnv(): Promise<ChannelEnv> {
     isReady: async () => true,
     auth: { client, hasher: testHasher, webOrigin: ORIGIN, limiter },
     devices: { client, hub, webOrigin: ORIGIN, limiter, codeHasher: new PairingCodeHasher() },
-    bots: { client, hub, webOrigin: ORIGIN, coordinator, judges, bridge },
+    bots: { client, hub, webOrigin: ORIGIN, coordinator, judges, bridge, ...options.bots?.(client) },
   });
   const { token } = await pairDevice(app, await login(app));
   const [personal] = await client.query<{ id: string; workspace_id: string }>(

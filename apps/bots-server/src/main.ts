@@ -26,6 +26,10 @@ import { startMaintenance } from "./maintenance.ts";
 import { MemoryStore } from "./memory/store.ts";
 import { createGuardedFetch } from "./net/guarded-fetch.ts";
 import { createPushService } from "./push/service.ts";
+import { createRouterChain, routerStatus, vaultServiceKeys } from "./router/chain.ts";
+import { createHaikuStep } from "./router/haiku.ts";
+import { createJevStep } from "./router/jev.ts";
+import { KeyHealth } from "./router/key.ts";
 import { scheduler } from "./routines/scheduler.ts";
 import { MAX_BODY, webhookListener } from "./routines/webhooks.ts";
 import { startServer } from "./server.ts";
@@ -105,6 +109,19 @@ const push = createPushService({
 });
 const vaultSocket = vaultClient();
 const resolver = vaultResolver(client, vaultSocket, new CredentialStore());
+// Roteador de canais (#302): Jev → Haiku 5.5 → regras, com as chaves do Vault do workspace (chamador `service`) e a
+// saída protegida, sem seguir redirecionamento (os pedidos levam a chave).
+const routerKeys = vaultServiceKeys(client, resolver);
+const routerHealth = new KeyHealth();
+const routerStep = {
+  keys: routerKeys,
+  health: routerHealth,
+  fetch: createGuardedFetch({
+    maxRedirects: 0,
+    ...(config.egressServerProxy !== undefined ? { proxy: config.egressServerProxy } : {}),
+  }),
+};
+const channelRouter = createRouterChain({ steps: [createJevStep(routerStep), createHaikuStep(routerStep)] });
 let approvals: ReturnType<typeof createApprovalService>;
 const channel = new MachineChannel({
   log: machineLog,
@@ -223,7 +240,17 @@ const app = createApp({
     socket: vaultSocket,
     claudeStatus: claudeStatus(config.machineControlSocket),
   },
-  bots: { client, hub, webOrigin: config.webOrigin, coordinator, judges, bridge, provisioner },
+  bots: {
+    client,
+    hub,
+    webOrigin: config.webOrigin,
+    coordinator,
+    judges,
+    bridge,
+    provisioner,
+    channelRouter,
+    routerStatus: routerStatus(routerKeys, routerHealth),
+  },
   approvals: { client, approvals, webOrigin: config.webOrigin },
   keyRequests: { client, keyRequests, webOrigin: config.webOrigin },
   push: { client, push, webOrigin: config.webOrigin },

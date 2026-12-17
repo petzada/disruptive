@@ -79,7 +79,10 @@ export type BotChannelPatchRequest = typeof BotChannelPatchRequest.Type;
 export const BotChannelMemberPut = Schema.Struct({ readsAll: Schema.Boolean });
 export type BotChannelMemberPut = typeof BotChannelMemberPut.Type;
 
-/** `mention`: menção explícita (pula o roteador). `rules`: regras sem modelo. `jev` e `haiku` chegam na #302. */
+/**
+ * `mention`: menção explícita (pula o roteador). Sem menção, o roteador tenta `jev` (TypeSafe), depois `haiku`
+ * (Claude Haiku 5.5) e por fim `rules` (regras sem modelo).
+ */
 export const ChannelRoutingStrategy = Schema.Literals(["mention", "jev", "haiku", "rules"]);
 export type ChannelRoutingStrategy = typeof ChannelRoutingStrategy.Type;
 
@@ -106,6 +109,31 @@ export const ChannelChanged = Schema.Struct({
 });
 export type ChannelChanged = typeof ChannelChanged.Type;
 
+/** `GET /channels/:id/routing/:messageId`: por que cada bot foi chamado. `errorCode`: o passo que falhou antes. */
+export const ChannelRoutingDetail = Schema.Struct({
+  strategy: ChannelRoutingStrategy,
+  botIds: Schema.Array(Uuid),
+  latencyMs: Schema.optionalKey(Schema.Number),
+  errorCode: Schema.optionalKey(Schema.String),
+});
+export type ChannelRoutingDetail = typeof ChannelRoutingDetail.Type;
+
+/** `GET /router/status`: estado das chaves do roteador no workspace. Nunca traz a chave nem parte dela. */
+export const RouterStatus = Schema.Struct({
+  jev: Schema.Literals(["off", "ok", "invalid", "no_credit"]),
+  haiku: Schema.Literals(["off", "ok", "invalid"]),
+});
+export type RouterStatus = typeof RouterStatus.Type;
+
+/** `data` do evento `router.decided`. */
+export const RouterDecided = Schema.Struct({
+  channelId: Uuid,
+  messageId: Uuid,
+  strategy: ChannelRoutingStrategy,
+  botIds: Schema.Array(Uuid),
+});
+export type RouterDecided = typeof RouterDecided.Type;
+
 export const decodeBotChannel = Schema.decodeUnknownSync(BotChannel);
 export const decodeBotChannelList = Schema.decodeUnknownSync(BotChannelList);
 /** Pedidos recusam chaves desconhecidas antes de qualquer efeito. */
@@ -114,3 +142,6 @@ export const decodeBotChannelCreateRequest = Schema.decodeUnknownSync(BotChannel
 export const decodeBotChannelPatchRequest = Schema.decodeUnknownSync(BotChannelPatchRequest, strict);
 export const decodeBotChannelMemberPut = Schema.decodeUnknownSync(BotChannelMemberPut, strict);
 export const decodeChannelMessageAccepted = Schema.decodeUnknownSync(ChannelMessageAccepted);
+export const decodeChannelRoutingDetail = Schema.decodeUnknownSync(ChannelRoutingDetail);
+export const decodeRouterStatus = Schema.decodeUnknownSync(RouterStatus);
+export const decodeRouterDecided = Schema.decodeUnknownSync(RouterDecided);
