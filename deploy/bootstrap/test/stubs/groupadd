@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# groupadd simulado (bootstrap.test.ts): cria o grupo do último argumento com um gid fixo.
+S=$STUB_STATE
+printf 'groupadd %s\n' "$*" >>"$S/log"
+name=""; for a in "$@"; do name=$a; done
+mkdir -p "$S/groups"
+[ ! -f "$S/groups/$name" ] || exit 9
+echo 990 >"$S/groups/$name"

@@ -14,6 +14,19 @@ a criação, alteração e exclusão dessas tags com um [ruleset](https://github
 Use versões inéditas no formato do [release Windows](../../.github/README.md).
 O instalador, as assinaturas do updater e o `latest.json` seguem no workflow separado.
 As imagens são construídas para Linux x86_64, a arquitetura do runner de publicação.
+São três, sempre nesta ordem (issue #344):
+
+| Pacote | Dockerfile | O que é |
+|---|---|---|
+| `ghcr.io/petzada/disruptive-bots-server` | `apps/bots-server/Dockerfile` | API e gate |
+| `ghcr.io/petzada/disruptive-runner` | `apps/runner/Dockerfile` | Imagem dos containers dos bots, usada pelo launcher |
+| `ghcr.io/petzada/disruptive-bots-machine` | `deploy/launcher/Dockerfile` | Entrada de máquina. Leva também o binário do launcher do host, em `/opt/disruptive-launcher/disruptive-launcher` |
+
+Os três pacotes são públicos (decisão do dono): a VPS baixa sem login. Um pacote novo
+nasce privado no GHCR. Depois da primeira publicação de cada um, abra o pacote em
+[Packages](https://github.com/petzada?tab=packages), entre em **Package settings** e
+use **Change visibility** › **Public**. Faça isso com o `disruptive-bots-machine` na
+primeira tag depois da #344, antes de repetir o job de deploy.
 
 ### Configuração do dono
 
@@ -39,7 +52,7 @@ As imagens são construídas para Linux x86_64, a arquitetura do runner de publi
    Responde apenas `ok` após sucesso. Não aceita shell, arquivos ou digests.
    Para desabilitar o acesso, use `sudo systemctl disable --now disruptive-trigger.socket`
    e remova a permissão na tailnet. O bootstrap reativa o socket na próxima instalação.
-4. Para pacotes privados, autorize a leitura das duas imagens na VPS. Como root,
+4. Só para pacotes privados (o padrão é público), autorize a leitura das três imagens na VPS. Como root,
    crie `/etc/disruptive/registry` com modo 0700 e use
    `docker --config /etc/disruptive/registry login ghcr.io -u USUARIO --password-stdin`
    com um token de leitura de pacotes fornecido pela entrada padrão. Proteja
@@ -48,13 +61,13 @@ As imagens são construídas para Linux x86_64, a arquitetura do runner de publi
 ### Da proposta à aprovação
 
 Baixe o artefato `approval-<tag>` da execução correspondente no Actions. O arquivo
-interno tem o nome da tag. Confira o commit, os dois digests no resumo e o SQL
+interno tem o nome da tag. Confira o commit, os três digests no resumo e o SQL
 de cada acréscimo. O gerador compara os arquivos com a tag anterior `v[0-9]*` na
 linha principal. Para o primeiro deploy, usa o commit `9158f28` da #186, que contém
 o primeiro atualizador. Recusa remoções, edições e inserções fora de ordem.
 O prefixo `additive` é uma proposta para revisão humana. Se a versão instalada
 não for a base indicada, refaça a comparação no checkout da tag com
-`bash deploy/update/manifest.sh COMMIT_INSTALADO sha256:DIGEST_SERVIDOR sha256:DIGEST_RUNNER`
+`bash deploy/update/manifest.sh COMMIT_INSTALADO sha256:DIGEST_SERVIDOR sha256:DIGEST_RUNNER sha256:DIGEST_ENTRADA`
 e revise todo o intervalo. O host sempre compara com as imagens efetivas.
 
 Transfira o arquivo revisado pela sua sessão administrativa segura. Como root,
@@ -74,7 +87,7 @@ Sem aprovação a primeira tentativa é recusada. Depois da revisão, repita **s
 o job de deploy na mesma execução. Repetir a publicação pode gerar novos digests.
 Confira o estado ativo no host antes de tentar de novo se a conexão cair.
 Retire aprovações antigas para impedir que outra chamada selecione uma versão
-anterior. Na tag do marco confira também os dois pacotes no GHCR, a saúde da
+anterior. Na tag do marco confira também os três pacotes no GHCR, a saúde da
 VPS, os instaladores Windows, as assinaturas `.sig` e o `latest.json` do Release.
 
 ## Aprovar e executar
@@ -82,15 +95,22 @@ VPS, os instaladores Windows, as assinaturas `.sig` e o `latest.json` do Release
 O administrador cria `/etc/disruptive/approved` como root (0700). Para cada versão,
 publique atomicamente ali um arquivo regular com o nome da versão, por exemplo
 `v2.0.0`, root 0600, com finais de linha LF. A primeira linha identifica o servidor,
-a segunda o runner. Substitua cada marcador por 64 caracteres hexadecimais minúsculos.
+a segunda o runner e a terceira a entrada de máquina. Substitua cada marcador por
+64 caracteres hexadecimais minúsculos.
 
 ```text
 ghcr.io/petzada/disruptive-bots-server@sha256:<digest>
 ghcr.io/petzada/disruptive-runner@sha256:<digest>
+ghcr.io/petzada/disruptive-bots-machine@sha256:<digest>
 additive <sha256 do SQL>  0012_exemplo.sql
 ```
 
-Omita a terceira linha se não houver migrações. Para cada arquivo novo, em ordem
+Este é o formato 2 (issue #344). O formato 1, só com servidor e runner, nunca chegou
+a ser usado na VPS e agora é recusado ("Imagens sem digest aprovado."), sem nenhum
+efeito. Se houver um arquivo antigo em `/etc/disruptive/approved`, apague-o e gere a
+proposta de novo pelo workflow ou pelo `manifest.sh` com os três digests.
+
+Omita as linhas `additive` se não houver migrações. Para cada arquivo novo, em ordem
 lexicográfica, inclua `additive ` seguido da saída de `sha256sum` no diretório
 `/app/migrations` da imagem (dois espaços antes do nome). Antes de assinar essa
 aprovação local, revise a procedência dos digests e o SQL exato. Só aprove acréscimos
@@ -105,24 +125,45 @@ operação, sem escrita nas aprovações, acesso ao Docker ou shell privilegiado
 A unidade usa o Docker local como root, com sistema
 de arquivos restrito. O socket do Docker continua equivalendo a acesso privilegiado.
 
-O script obtém a trava e, antes de qualquer troca, confere o proxy de saída (issue #325):
-`/opt/disruptive/egress/compose.egress.yaml` e `EGRESS_PROXY_IMAGE` no `compose.env`
-precisam existir, e o `egress-proxy` sobe (ou continua) saudável no projeto
-`disruptive-egress`, sem baixar imagem. Sem isso, a atualização para sem trocar
-nada: rode o `install.sh` de novo. Depois, baixa as imagens, verifica o histórico e pausa admissões
-pelo socket Unix interno do servidor. O marcador `.paused` no volume de logs
-sobrevive à recriação. Turnos aceitos antes da pausa podem terminar. Após 15 minutos
-ocupado, mantém os bots e tenta reabrir a fila. Com a fila vazia executa o
-[backup](../backup/README.md). Só então troca a configuração do Compose e, quando
-instalado, do launcher. Recria apenas servidor e gate, com prazo de 120 segundos.
-O runner é uma imagem preparada para o launcher. A reversão reutiliza as imagens
-locais e os volumes existentes. Nunca restaura o dump automaticamente.
+O script obtém a trava e, antes de qualquer troca, confere o proxy de saída (issue #325)
+e o launcher (issue #344):
+
+- `/opt/disruptive/egress/compose.egress.yaml` e `EGRESS_PROXY_IMAGE` no `compose.env`;
+- `/opt/disruptive/launcher/compose.launcher.yaml`, `BOTS_MACHINE_IMAGE` e
+  `LAUNCHER_SOCKET_GID` no `compose.env`, `/etc/disruptive/launcher.env` com uma linha
+  `LAUNCHER_RUNNER_IMAGE` e o binário `/usr/local/lib/disruptive/disruptive-launcher`.
+
+Sem algum deles, a atualização para sem trocar nada: rode o `install.sh` de novo.
+O `egress-proxy` sobe (ou continua) saudável no projeto `disruptive-egress`, sem baixar
+imagem. A saúde inicial exige o launcher ativo e o servidor, o gate e a entrada de
+máquina (`bots-machine`, no projeto `disruptive-egress`) saudáveis com as imagens do
+`compose.env`.
+
+Depois, baixa as três imagens e extrai o binário do launcher da imagem aprovada da
+entrada (`docker run --pull never --network none`, só leitura). Verifica o histórico e
+pausa admissões pelo socket Unix interno do servidor. O marcador `.paused` no volume
+de logs sobrevive à recriação. Turnos aceitos antes da pausa podem terminar. Após 15
+minutos ocupado, mantém os bots e tenta reabrir a fila. Com a fila vazia executa o
+[backup](../backup/README.md). Só então troca, guardando as cópias anteriores:
+
+- no `compose.env`, `BOTS_SERVER_IMAGE`, `RUNNER_IMAGE`, `BOTS_MACHINE_IMAGE` e `DISRUPTIVE_VERSION`;
+- no `launcher.env`, `LAUNCHER_RUNNER_IMAGE`;
+- o binário do launcher.
+
+Reinicia o launcher, recria servidor e gate e por fim a entrada de máquina, cada um
+com prazo de 120 segundos. Os containers dos bots não dependem do launcher: a entrada
+nova os reconcilia com credenciais novas. O runner é uma imagem preparada para o
+launcher. Se algo falhar, a reversão restaura os três arquivos e sobe o launcher, o
+servidor, o gate e a entrada anteriores, com as imagens locais e os volumes existentes.
+Nunca restaura o dump automaticamente.
 
 ## Diagnóstico e recuperação
 
 Consulte `systemctl status disruptive-update@v2.0.0`. Em
 `/var/lib/disruptive-update`, `active` registra a última versão saudável e os IDs
-locais do servidor e runner, um por linha. Se existir `pending`, o estado real pode
+locais do servidor, do runner e da entrada de máquina, um por linha. `previous`,
+`previous-launcher` e `previous-launcher-bin` guardam o `compose.env`, o `launcher.env`
+e o binário do launcher de antes da troca. Se existir `pending`, o estado real pode
 divergir. Outra tentativa será recusada até a recuperação.
 
 - Código 1 indica recusa, falha antes da troca ou reversão concluída. Confira o journal.
@@ -138,19 +179,23 @@ Para voltar à configuração anterior, execute no host padrão do bootstrap:
 set -e
 cd /var/lib/disruptive-update
 install -m 600 previous /etc/disruptive/compose.env
-if test -f /etc/disruptive/launcher.env; then
-  install -m 600 previous-launcher /etc/disruptive/launcher.env
-  systemctl restart disruptive-launcher
-  systemctl is-active --quiet disruptive-launcher
-fi
+install -m 600 previous-launcher /etc/disruptive/launcher.env
+install -m 755 previous-launcher-bin /usr/local/lib/disruptive/disruptive-launcher
+systemctl restart disruptive-launcher
+systemctl is-active --quiet disruptive-launcher
 compose=(docker compose -p disruptive --project-directory /opt/disruptive
   --env-file /etc/disruptive/compose.env --env-file /etc/disruptive/secrets/firecrawl.env
   -f /opt/disruptive/compose.yaml -f /opt/disruptive/compose/gate.yaml)
+machine=(docker compose -p disruptive-egress --project-directory /opt/disruptive
+  --env-file /etc/disruptive/compose.env -f /opt/disruptive/egress/compose.egress.yaml
+  -f /opt/disruptive/launcher/compose.launcher.yaml)
 "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 120 bots-server ingress-gate
+"${machine[@]}" up -d --no-deps --pull never --wait --wait-timeout 120 bots-machine
 "${compose[@]}" ps bots-server ingress-gate
+"${machine[@]}" ps bots-machine
 ```
 
-Só prossiga se ambos estiverem saudáveis e os IDs corresponderem à configuração
+Só prossiga se os três estiverem saudáveis e os IDs corresponderem à configuração
 restaurada. Na mesma sessão, libere a fila e confirme o retorno `open`:
 
 ```bash
@@ -160,6 +205,6 @@ restaurada. Na mesma sessão, libere a fila e confirme o retorno `open`:
   console.log(await call("status"))'
 ```
 
-Atualize `active` com a versão de `previous` e os dois IDs conferidos caso estejam
+Atualize `active` com a versão de `previous` e os três IDs conferidos caso estejam
 desatualizados. Remova apenas `pending` depois da confirmação. Se houver falha,
 preserve os arquivos para diagnóstico. Não use `down -v` nem sobrescreva o banco.

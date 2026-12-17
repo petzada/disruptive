@@ -1,13 +1,11 @@
 # Launcher restrito dos containers dos bots (ADR 0004, spec M2-03, issue #163). Roda no host, como root, porque é o
 # único processo com acesso ao Docker; aceita só as quatro operações do contrato, pelo socket Unix abaixo.
 #
-#   install -m 0755 out/disruptive-launcher /usr/local/lib/disruptive/disruptive-launcher
-#   install -m 0644 deploy/launcher/disruptive-launcher.service /etc/systemd/system/
-#   install -m 0600 deploy/launcher/launcher.env.example /etc/disruptive/launcher.env   # e ajuste
-#   systemctl daemon-reload && systemctl enable --now disruptive-launcher
+# O install.sh instala e atualiza esta unidade, o binário (extraído da imagem disruptive-bots-machine) e o
+# /etc/disruptive/launcher.env (issue #344). O instalador só a inicia depois do Vault e do proxy de saída saudável.
 [Unit]
 Description=disruptive: launcher restrito dos bots
-After=docker.service
+After=docker.service disruptive-vault.socket
 Requires=docker.service
 
 [Service]

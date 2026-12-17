@@ -64,7 +64,7 @@ cleanup() {
   fi
   if [[ "${KEEP_IMAGES:-0}" != "1" ]]; then
     docker image rm "disruptive-bots-server:$version" "disruptive-runner:$version" \
-      "disruptive-egress-proxy:$version" >/dev/null 2>&1 || true
+      "disruptive-egress-proxy:$version" "disruptive-bots-machine:$version" >/dev/null 2>&1 || true
   fi
   rm -rf "$work"
   exit "$code"
@@ -99,7 +99,7 @@ bootstrap() {
     export DISRUPTIVE_SKIP_INGRESS=1
     export DISRUPTIVE_TEST_WEB_ORIGIN="$origin"
     export DISRUPTIVE_VERSION="$version"
-    unset BOTS_SERVER_IMAGE RUNNER_IMAGE
+    unset BOTS_SERVER_IMAGE RUNNER_IMAGE EGRESS_PROXY_IMAGE BOTS_MACHINE_IMAGE DISRUPTIVE_TEST_SYSTEMD
     # shellcheck source=../bootstrap.sh
     . "$repo/deploy/bootstrap/bootstrap.sh"
     bootstrap_main apply "$repo"

@@ -50,25 +50,25 @@ docker exec <bots-machine> bun /app/ctl.js start <botId>
 
 ## Instalação na VPS
 
+O `install.sh` instala e atualiza tudo (issue #344), de forma idempotente. Não há passo manual:
+
+1. constrói `disruptive-bots-machine:<versão>` a partir de `deploy/launcher/Dockerfile` (ou usa `BOTS_MACHINE_IMAGE`). A imagem leva o binário do launcher em `/opt/disruptive-launcher/disruptive-launcher`;
+2. cria o grupo de sistema `disruptive-launcher` e grava o gid em `LAUNCHER_SOCKET_GID`, no `compose.env`;
+3. ativa o Vault (`disruptive-vault.socket`) e sobe o proxy de saída saudável no projeto `disruptive-egress`;
+4. extrai o binário da imagem (`docker run --pull=never --network none --entrypoint /bin/cat`) para `/usr/local/lib/disruptive/disruptive-launcher` (0755). Também grava `/etc/disruptive/launcher.env` (0600, sem segredos: `LAUNCHER_RUNNER_IMAGE` e `LAUNCHER_SOCKET_GID`) e instala a unidade `disruptive-launcher.service`. Depois habilita o launcher e espera ele ficar ativo, com o socket criado. O launcher só é reiniciado quando o binário, o `launcher.env` ou a unidade mudam;
+5. sobe o compose principal (o `bots-server` monta o volume `<escopo>-machine-control`);
+6. sobe o `bots-machine` no mesmo projeto do proxy (`disruptive-egress`, com `compose.egress.yaml` e `compose.launcher.yaml`), com o mesmo volume `machine-control` e a rede `machine-home`.
+
+Assim o binário do launcher e a entrada de máquina são sempre da mesma versão. O [atualizador](../update/README.md) troca os dois juntos, a partir da imagem aprovada por digest, com reversão.
+
+Um `egress-proxy` em outro projeto do Compose deixa o launcher com dois proxies no escopo. Por isso o instalador recusa seguir até ele ser removido.
+
+Para construir à mão, fora da VPS:
+
 ```sh
-# 1. grupo do socket e binário do launcher (a arquitetura é a de quem constrói)
-sudo groupadd --system disruptive-launcher
+docker build -f deploy/launcher/Dockerfile -t disruptive-bots-machine:dev .
 docker build -f deploy/launcher/Dockerfile --target launcher-bin --output type=local,dest=./out .
-sudo install -D -m 0755 out/disruptive-launcher /usr/local/lib/disruptive/disruptive-launcher
-# 2. configuração (sem segredos) e serviço
-sudo install -D -m 0600 deploy/launcher/launcher.env.example /etc/disruptive/launcher.env
-#    ajuste LAUNCHER_RUNNER_IMAGE e LAUNCHER_SOCKET_GID (getent group disruptive-launcher)
-sudo install -m 0644 deploy/launcher/disruptive-launcher.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now disruptive-launcher
-# 3. entrada de máquina, no mesmo projeto do proxy que o install.sh já subiu (disruptive-egress)
-sudo LAUNCHER_SOCKET_GID=<gid> docker compose -p disruptive-egress --project-directory /opt/disruptive \
-  --env-file /etc/disruptive/compose.env \
-  -f /opt/disruptive/egress/compose.egress.yaml -f deploy/launcher/compose.launcher.yaml up -d
 ```
-
-O `install.sh` sobe o proxy de saída no projeto `disruptive-egress` (issue #325). Use esse mesmo projeto aqui: um `egress-proxy` em outro projeto deixa o launcher com dois proxies no escopo, e o instalador recusa seguir até ele ser removido.
-
-Por ora o binário e a imagem `disruptive-bots-machine` são construídos localmente. A publicação no release e o passo no `install.sh` ficam para a issue de deploy.
 
 ## Configuração
 

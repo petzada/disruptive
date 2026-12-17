@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# systemctl simulado (bootstrap.test.ts): registra cada chamada e guarda as unidades ativas em $STUB_STATE/active.
+# fail_launcher simula um launcher que nunca fica ativo. Nunca fala com o systemd real.
+S=$STUB_STATE
+printf 'systemctl %s\n' "$*" >>"$S/log"
+mkdir -p "$S/active"
+args=()
+for a in "$@"; do case $a in --*) ;; *) args+=("$a") ;; esac; done
+case ${args[0]:-} in
+  is-active) [ -f "$S/active/${args[1]}" ] ;;
+  start | restart)
+    [ "${args[1]}" = disruptive-launcher ] && [ -f "$S/fail_launcher" ] && exit 0
+    touch "$S/active/${args[1]}"
+    ;;
+  enable) case " $* " in *" --now "*) touch "$S/active/${args[1]}" ;; esac ;;
+esac
+exit $?
