@@ -25,6 +25,12 @@ case $1 in
     mkdir -p "$S/images"; touch "$S/images/$(key "$img")"
     exit 0
     ;;
+  ps)
+    # docker ps -a --filter label=disruptive.role=egress-proxy: projetos com um proxy (foreign_proxy simula outro).
+    [ -f "$S/egress_up" ] && echo "${STUB_EGRESS_PROJECT:-disruptive-egress}"
+    [ -f "$S/foreign_proxy" ] && cat "$S/foreign_proxy"
+    exit 0
+    ;;
   compose) ;;
   *) exit 0 ;;
 esac
@@ -43,13 +49,24 @@ while [ $i -lt ${#args[@]} ]; do
   esac
 done
 rest=("${args[@]:$i}")
+project=""; prev=""
+for a in "$@"; do [ "$prev" = -p ] && project=$a; prev=$a; done
+# Projeto do proxy de saída (<projeto>-egress): só o egress-proxy, sem volumes de dados.
+case $project in
+  *-egress)
+    case $sub in
+      config) fail_on egress_config ;;
+      up) fail_on egress_up; touch "$S/egress_up" ;;
+      ps) [ -f "$S/egress_up" ] && printf 'egress-proxy running healthy\n' ;;
+    esac
+    exit 0
+    ;;
+esac
 case $sub in
   version) echo 2.29.1 ;;
   config) fail_on config ;;
   up)
     fail_on up
-    project=""; prev=""
-    for a in "$@"; do [ "$prev" = -p ] && project=$a; prev=$a; done
     mkdir -p "$S/volumes"
     for v in pgdata logs firecrawl-nuq; do touch "$S/volumes/${project}_$v"; done
     touch "$S/up"

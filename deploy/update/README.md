@@ -105,7 +105,11 @@ operação, sem escrita nas aprovações, acesso ao Docker ou shell privilegiado
 A unidade usa o Docker local como root, com sistema
 de arquivos restrito. O socket do Docker continua equivalendo a acesso privilegiado.
 
-O script obtém a trava, baixa as imagens, verifica o histórico e pausa admissões
+O script obtém a trava e, antes de qualquer troca, confere o proxy de saída (issue #325):
+`/opt/disruptive/egress/compose.egress.yaml` e `EGRESS_PROXY_IMAGE` no `compose.env`
+precisam existir, e o `egress-proxy` sobe (ou continua) saudável no projeto
+`disruptive-egress`, sem baixar imagem. Sem isso, a atualização para sem trocar
+nada: rode o `install.sh` de novo. Depois, baixa as imagens, verifica o histórico e pausa admissões
 pelo socket Unix interno do servidor. O marcador `.paused` no volume de logs
 sobrevive à recriação. Turnos aceitos antes da pausa podem terminar. Após 15 minutos
 ocupado, mantém os bots e tenta reabrir a fila. Com a fila vazia executa o

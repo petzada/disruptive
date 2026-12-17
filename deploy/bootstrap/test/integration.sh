@@ -57,8 +57,14 @@ cleanup() {
   if [[ -f "$conf/compose.env" && -f "$conf/secrets/firecrawl.env" ]]; then
     compose --profile runner down -v --remove-orphans >/dev/null 2>&1 || true
   fi
+  # O proxy de saída (#325) sobe no projeto próprio <projeto>-egress.
+  if [[ -f "$conf/compose.env" ]]; then
+    docker compose -p "$project-egress" --project-directory "$root/opt/disruptive" --env-file "$conf/compose.env" \
+      -f "$root/opt/disruptive/egress/compose.egress.yaml" down -v --remove-orphans >/dev/null 2>&1 || true
+  fi
   if [[ "${KEEP_IMAGES:-0}" != "1" ]]; then
-    docker image rm "disruptive-bots-server:$version" "disruptive-runner:$version" >/dev/null 2>&1 || true
+    docker image rm "disruptive-bots-server:$version" "disruptive-runner:$version" \
+      "disruptive-egress-proxy:$version" >/dev/null 2>&1 || true
   fi
   rm -rf "$work"
   exit "$code"

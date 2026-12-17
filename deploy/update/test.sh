@@ -36,6 +36,8 @@ docker() {
         idle) if [[ $scenario == busy ]]; then echo busy; else echo idle; fi ;;
         resume) rm "$root/paused"; echo open ;;
       esac ;;
+    *"-p disruptive-egress "*" up -d --pull never --wait --wait-timeout 120 egress-proxy")
+      [[ ! -f $root/paused && $scenario != egressSick ]] || return 1 ;;
     *" up -d --no-deps --pull never --wait --wait-timeout 120 bots-server ingress-gate")
       [[ -f $root/paused && -f $root/dumped ]] || return 9
       sed -n 's/^BOTS_SERVER_IMAGE=//p' "$conf/compose.env" >"$root/live"
@@ -52,7 +54,13 @@ run_case() {
   conf="$root/etc/disruptive"
   state="$root/var/lib/disruptive-update"
   mkdir -p "$conf/approved" "$root/opt/disruptive/backup"
-  printf 'DISRUPTIVE_VERSION=v1\nBOTS_SERVER_IMAGE=old\nRUNNER_IMAGE=runner\n' >"$conf/compose.env"
+  printf 'DISRUPTIVE_VERSION=v1\nBOTS_SERVER_IMAGE=old\nRUNNER_IMAGE=runner\nEGRESS_PROXY_IMAGE=egress\n' >"$conf/compose.env"
+  mkdir -p "$root/opt/disruptive/egress"
+  echo 'services: {}' >"$root/opt/disruptive/egress/compose.egress.yaml"
+  case $scenario in
+    noEgress) rm "$root/opt/disruptive/egress/compose.egress.yaml" ;;
+    oldEnv) sed -i '/^EGRESS_PROXY_IMAGE=/d' "$conf/compose.env" ;;
+  esac
   echo LAUNCHER_RUNNER_IMAGE=runner >"$conf/launcher.env"
   echo old >"$root/live"
   printf '%s\n' "$target" "$target_runner" >"$conf/approved/v2"
@@ -70,18 +78,25 @@ run_case() {
   if [[ $code != "$expected" ]]; then cat "$root/output"; exit 1; fi
   if grep -q segredo-sintetico "$root/output"; then exit 1; fi
   case $scenario in
-    locked|tag|unapproved) [[ ! -f $root/events ]]; return ;;
+    locked|tag|unapproved|noEgress|oldEnv) [[ ! -f $root/events ]]; return ;;
+    egressSick)
+      [[ ! -f $root/dumped && ! -f $root/paused && ! -f $state/pending ]]
+      ! grep -q 'bots-server' "$root/events" || exit 1
+      return ;;
     migration) [[ ! -f $root/dumped && ! -f $root/paused ]]; return ;;
     broken|lost)
       [[ -f $state/pending && -f $root/paused ]]
       ! grep -q ' resume$' "$root/events" || exit 1
       return ;;
     busy|dump)
-      ! grep -q ' up -d ' "$root/events" || exit 1
+      ! grep -q ' up -d .*bots-server' "$root/events" || exit 1
       if [[ $scenario == busy ]]; then [[ ! -f $root/dumped ]]; fi ;;
     sick) [[ $(grep -c 'prazo 120 ingress-gate' "$root/events") == 2 ]] ;;
   esac
   [[ ! -f $root/paused && ! -f $state/pending ]]
+  # O proxy de saída sobe antes da pausa e da troca do bots-server.
+  [[ $(grep -n 'egress-proxy$' "$root/events" | head -1 | cut -d: -f1) -lt \
+     $(grep -n ' exec -T bots-server .* pause$' "$root/events" | head -1 | cut -d: -f1) ]]
   if [[ $code == 0 ]]; then
     [[ $(cat "$state/active") == "$(printf '%s\n' v2 "$target" "$target_runner")" ]]
     grep -Fxq "LAUNCHER_RUNNER_IMAGE=$target_runner" "$conf/launcher.env"
@@ -102,3 +117,6 @@ run_case tag 1
 run_case unapproved 1
 run_case migration 1
 run_case migrationApproved 0
+run_case noEgress 1
+run_case oldEnv 1
+run_case egressSick 1
