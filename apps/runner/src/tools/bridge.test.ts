@@ -46,7 +46,7 @@ import {
   ToolBridge,
   toolsKey,
 } from "./bridge.ts";
-import { handleMcpLine, httpBackend, type McpBackend } from "./mcp-server.ts";
+import { BridgeUnavailableError, handleMcpLine, httpBackend, type McpBackend } from "./mcp-server.ts";
 
 /** Um valor que nunca pode aparecer num log: argumento ou resultado de ferramenta. */
 const SENTINEL = "sentinela-nunca-em-log-7f3a";
@@ -240,7 +240,74 @@ describe("ponte HTTP e servidor MCP local", () => {
     expect(calls).toEqual([["git.open_pr", { repo: SENTINEL }]]);
     expect((await fetch(`${handle.url}/tools`, { headers: { authorization: "Bearer errado" } })).status).toBe(401);
     handle.close();
-    expect(await httpBackend(handle.url, handle.token).list()).toEqual([]);
+    // Token esquecido: a lista é um erro, nunca uma lista vazia (issue #347).
+    await expect(httpBackend(handle.url, handle.token).list()).rejects.toThrow(BridgeUnavailableError);
+    expect(handle.listed()).toBe(true);
+  });
+
+  test("proxy no ambiente não desvia a ponte em loopback, mesmo mudando depois do início (issue #347)", async () => {
+    const b = bridge();
+    const handle = b.register(TOOLS, async () => ({ outcome: "allowed", result: "ok" }));
+    let proxied = 0;
+    const proxy = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => {
+        proxied++;
+        return new Response("negado pelo proxy", { status: 403 });
+      },
+    });
+    cleanups.push(() => void proxy.stop(true));
+    const keys = ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"] as const;
+    const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    cleanups.push(() => {
+      for (const k of keys) {
+        const v = saved[k];
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    });
+    for (const k of keys.slice(0, 4)) process.env[k] = `http://127.0.0.1:${proxy.port}`;
+    process.env.NO_PROXY = "machine";
+    process.env.no_proxy = "machine";
+    // O `fetch` do Bun segue o ambiente: é exatamente o 403 visto na VPS.
+    expect((await fetch(`${handle.url}/tools`, { headers: { authorization: `Bearer ${handle.token}` } })).status).toBe(
+      403,
+    );
+    expect(proxied).toBe(1);
+    const backend = httpBackend(handle.url, handle.token);
+    expect((await backend.list()).map((t) => t.name)).toEqual(["git_open_pr", "issues_list"]);
+    expect((await backend.call("issues_list", {})).isError).toBe(false);
+    expect(proxied).toBe(1);
+  });
+
+  test("tools/list com a ponte fora do ar é erro JSON-RPC, sem token, e nunca lista vazia", async () => {
+    const token = "a".repeat(64);
+    const answers = [
+      { status: 403, text: "Forbidden" },
+      { status: 200, text: "não é json" },
+      { status: 200, text: JSON.stringify({ outra: [] }) },
+    ];
+    for (const answer of answers) {
+      const backend = httpBackend("http://127.0.0.1:1", token, async () => answer);
+      const out = JSON.parse(
+        (await handleMcpLine(JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/list" }), backend)) ?? "",
+      );
+      expect(out.result).toBeUndefined();
+      expect(out.error.code).toBe(-32603);
+      expect(out.error.message).toStartWith("tools_unavailable");
+      expect(JSON.stringify(out)).not.toContain(token);
+    }
+    const offline = httpBackend("http://127.0.0.1:1", token, async () => {
+      throw new Error(`ECONNREFUSED ${token}`);
+    });
+    const out = JSON.parse(
+      (await handleMcpLine(JSON.stringify({ jsonrpc: "2.0", id: 10, method: "tools/list" }), offline)) ?? "",
+    );
+    expect(out.error.message).toBe("tools_unavailable: unreachable");
+    expect(JSON.stringify(out)).not.toContain(token);
+    // Uma chamada com a ponte fora do ar continua um resultado de erro para o modelo.
+    expect(await offline.call("x", {})).toEqual({ text: "Ferramenta não executada (failed).", isError: true });
   });
 
   test("handler MCP: initialize, tools/list, tools/call, notificação e método desconhecido", async () => {
@@ -290,8 +357,19 @@ describe("ponte HTTP e servidor MCP local", () => {
     const b = bridge();
     const handle = b.register(TOOLS, async (name) => ({ outcome: "allowed", result: { tool: name } }));
     const launch = handle.mcpServer(process.execPath, [join(import.meta.dir, "mcp-server.ts")]);
+    // O ambiente do container de bot: proxy de saída para tudo (aqui, um endereço morto). A ponte não passa por ele.
+    const dead = "http://127.0.0.1:9";
     const proc = Bun.spawn([launch.command, ...launch.args], {
-      env: { ...process.env, ...launch.env },
+      env: {
+        ...process.env,
+        HTTP_PROXY: dead,
+        http_proxy: dead,
+        HTTPS_PROXY: dead,
+        https_proxy: dead,
+        NO_PROXY: "machine",
+        no_proxy: "machine",
+        ...launch.env,
+      },
       stdin: "pipe",
       stdout: "pipe",
       stderr: "ignore",
@@ -462,6 +540,106 @@ describe("Claude Code", () => {
     driver.start(next, recordingIo().io);
     expect(claude.spawned).toHaveLength(2);
     expect(cli.killed).toBe(true);
+  });
+});
+
+describe("Claude Code: ferramentas que não chegaram (issue #347)", () => {
+  function setup() {
+    const home = tempHome(true);
+    cleanups.push(home.cleanup);
+    const claude = new FakeClaude();
+    const scheduler = new FakeScheduler();
+    const driver = new ClaudeCodeDriver({
+      paths: home.paths,
+      journal: SessionJournal.inMemory(scheduler.now.bind(scheduler)),
+      spawn: claude.spawn,
+      env: { PATH: "/usr/bin" },
+      scheduler,
+      silenceMs: 30_000,
+      log: spyLog,
+      tools: { bridge: bridge(), command: "/usr/local/bin/bun", args: ["/opt/mcp-server.js"] },
+    });
+    return { claude, driver };
+  }
+
+  test("init sem as ferramentas do turno: falha tools_unavailable, processo parado e log sem token", () => {
+    const { claude, driver } = setup();
+    const rec = recordingIo();
+    const run = brainRun({ brain: { kind: "claude", model: "claude-sonnet-5-5" }, tools: TOOLS });
+    driver.start(run, rec.io);
+    driver.message(run.runId, MSG_1, "guarde isso na memória");
+    const cli = claude.last;
+    const token = JSON.parse(readFileSync(cli.flag("--mcp-config") ?? "", "utf8")).mcpServers["disruptive-tools"].env
+      .DISRUPTIVE_TOOLS_TOKEN as string;
+    logs.length = 0;
+    // O que a CLI 2.1.347 imprimiu com a ponte atrás do proxy: servidor "connected", lista vazia.
+    cli.init(cli.session, { tools: [], mcp_servers: [{ name: "disruptive-tools", status: "connected" }] });
+    expect(rec.events).toEqual([{ type: "failed", code: "tools_unavailable" }]);
+    expect(cli.killed).toBe(true);
+    const entry = logs.find((l) => l.msg === "claude started without the run's tools; failing the turn");
+    expect(entry?.fields).toMatchObject({ runId: run.runId, expected: 2, missing: 2, bridgeReached: false });
+    expect(JSON.stringify(logs)).not.toContain(token);
+  });
+
+  test("init com uma das ferramentas faltando também falha; com todas, o turno segue", () => {
+    const { claude, driver } = setup();
+    const rec = recordingIo();
+    const run = brainRun({ brain: { kind: "claude", model: "claude-sonnet-5-5" }, tools: TOOLS });
+    driver.start(run, rec.io);
+    driver.message(run.runId, MSG_1, "oi");
+    claude.last.init(claude.last.session, { tools: [`${CLAUDE_TOOL_PREFIX}git_open_pr`] });
+    expect(rec.events).toEqual([{ type: "failed", code: "tools_unavailable" }]);
+
+    const ok = recordingIo();
+    const next = brainRun({ brain: { kind: "claude", model: "claude-sonnet-5-5" }, tools: TOOLS });
+    driver.start(next, ok.io);
+    driver.message(next.runId, "8a3f2c10-1b2d-4e5f-9a0b-1c2d3e4f5a6b", "oi");
+    const cli = claude.last;
+    cli.init(cli.session, { tools: [`${CLAUDE_TOOL_PREFIX}git_open_pr`, `${CLAUDE_TOOL_PREFIX}issues_list`] });
+    cli.delta("feito");
+    cli.result(cli.session);
+    expect(ok.events.map((e) => e.type)).toEqual(["delta", "usage", "done"]);
+  });
+
+  test("ferramentas embutidas ou pasta de memória no init vão para o log", () => {
+    const { claude, driver } = setup();
+    const rec = recordingIo();
+    const run = brainRun({ brain: { kind: "claude", model: "claude-sonnet-5-5" }, tools: TOOLS });
+    driver.start(run, rec.io);
+    driver.message(run.runId, MSG_1, "oi");
+    logs.length = 0;
+    claude.last.init(claude.last.session, {
+      tools: ["Write", `${CLAUDE_TOOL_PREFIX}git_open_pr`, `${CLAUDE_TOOL_PREFIX}issues_list`],
+      memory_paths: { auto: "/home/bot/.claude/projects/x/memory/" },
+    });
+    expect(logs.map((l) => l.msg)).toEqual([
+      "claude reports a memory folder; auto-memory should be off",
+      "claude reports built-in tools; they should be off",
+    ]);
+    expect(rec.events).toEqual([]);
+  });
+
+  test("sem tools no session.start o init vazio não falha o turno", () => {
+    const home = tempHome(true);
+    cleanups.push(home.cleanup);
+    const claude = new FakeClaude();
+    const scheduler = new FakeScheduler();
+    const driver = new ClaudeCodeDriver({
+      paths: home.paths,
+      journal: SessionJournal.inMemory(scheduler.now.bind(scheduler)),
+      spawn: claude.spawn,
+      env: { PATH: "/usr/bin" },
+      scheduler,
+      log: spyLog,
+      tools: { bridge: bridge(), command: "/usr/local/bin/bun", args: ["/opt/mcp-server.js"] },
+    });
+    const rec = recordingIo();
+    const run = brainRun({ brain: { kind: "claude", model: "claude-sonnet-5-5" } });
+    driver.start(run, rec.io);
+    driver.message(run.runId, MSG_1, "oi");
+    claude.last.init(claude.last.session, { tools: [] });
+    claude.last.result(claude.last.session);
+    expect(rec.events.at(-1)).toMatchObject({ type: "done" });
   });
 });
 

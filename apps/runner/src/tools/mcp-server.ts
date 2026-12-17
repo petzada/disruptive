@@ -6,7 +6,13 @@
  *
  * Started by the CLI with `DISRUPTIVE_TOOLS_URL` and `DISRUPTIVE_TOOLS_TOKEN` in its environment. It writes nothing
  * but protocol lines to stdout and nothing at all to stderr: no argument or result reaches a log.
+ *
+ * The bridge is on loopback, so it is reached directly, never through the egress proxy the container's environment
+ * names (issue #347: the proxy answered 403 and the tool list came back empty). The client is `node:http` with its
+ * own agent, which never reads `HTTP_PROXY`/`HTTPS_PROXY`, whatever the environment says later. A list that cannot be
+ * read is an error of `tools/list`, never an empty list: the runner sees the tools missing and fails the turn.
  */
+import { Agent, request as httpRequest } from "node:http";
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"] as const;
 export const DEFAULT_PROTOCOL_VERSION = "2025-06-18";
@@ -15,6 +21,15 @@ const METHOD_NOT_FOUND = -32601;
 const PARSE_ERROR = -32700;
 const INVALID_REQUEST = -32600;
 const INVALID_PARAMS = -32602;
+const INTERNAL_ERROR = -32603;
+
+/** The bridge could not give the tool list. `reason` is a short code (an HTTP status, `unreachable`…), never a secret. */
+export class BridgeUnavailableError extends Error {
+  constructor(readonly reason: string) {
+    super(`tools_unavailable: ${reason}`);
+    this.name = "BridgeUnavailableError";
+  }
+}
 
 export interface McpToolInfo {
   readonly name: string;
@@ -68,8 +83,10 @@ export async function handleMcpLine(line: string, backend: McpBackend): Promise<
       let tools: readonly McpToolInfo[];
       try {
         tools = await backend.list();
-      } catch {
-        tools = [];
+      } catch (error) {
+        // Never an empty list in its place: the CLI would carry on without tools and the model would make some up.
+        const reason = error instanceof BridgeUnavailableError ? error.reason : "failed";
+        return failure(id, INTERNAL_ERROR, `tools_unavailable: ${reason}`);
       }
       return reply(id, {
         tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
@@ -90,28 +107,88 @@ export async function handleMcpLine(line: string, backend: McpBackend): Promise<
   }
 }
 
-type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+/** One HTTP exchange with the bridge. */
+export type BridgeRequest = (
+  method: "GET" | "POST",
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  body?: string,
+) => Promise<{ readonly status: number; readonly text: string }>;
+
+/** Largest answer read from the bridge (a tool list or one result, already cut at 256 KB by the bridge). */
+const MAX_BRIDGE_ANSWER = 4 * 1024 * 1024;
+
+/**
+ * `node:http` straight to the bridge, with an agent of its own: no proxy, whatever `HTTP_PROXY`, `NO_PROXY` and the
+ * like say (Bun's `fetch` follows them, even when they change after start).
+ */
+export const directRequest: BridgeRequest = (method, url, headers, body) =>
+  new Promise((resolve, reject) => {
+    const req = httpRequest(
+      url,
+      { method, headers: { ...headers }, agent: new Agent({ keepAlive: false }), timeout: 30_000 },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        res.on("data", (chunk: Buffer) => {
+          size += chunk.byteLength;
+          if (size > MAX_BRIDGE_ANSWER) {
+            req.destroy(new Error("answer too large"));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString("utf8") }));
+        res.on("error", reject);
+      },
+    );
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+    req.end(body);
+  });
+
+const FAILED_CALL = { text: "Ferramenta não executada (failed).", isError: true } as const;
 
 /** The backend that talks to the runner's bridge. */
-export function httpBackend(url: string, token: string, fetchImpl: Fetch = fetch): McpBackend {
+export function httpBackend(url: string, token: string, send: BridgeRequest = directRequest): McpBackend {
   const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
   return {
     async list() {
-      const res = await fetchImpl(`${url}/tools`, { headers });
-      if (!res.ok) return [];
-      const body = (await res.json()) as { tools?: unknown };
-      return Array.isArray(body.tools) ? (body.tools as McpToolInfo[]) : [];
+      let res: { status: number; text: string };
+      try {
+        res = await send("GET", `${url}/tools`, headers);
+      } catch {
+        throw new BridgeUnavailableError("unreachable");
+      }
+      if (res.status !== 200) throw new BridgeUnavailableError(`http_${res.status}`);
+      let body: unknown;
+      try {
+        body = JSON.parse(res.text);
+      } catch {
+        throw new BridgeUnavailableError("invalid_answer");
+      }
+      const tools = typeof body === "object" && body !== null ? (body as { tools?: unknown }).tools : undefined;
+      if (!Array.isArray(tools)) throw new BridgeUnavailableError("invalid_answer");
+      return tools as McpToolInfo[];
     },
     async call(name, args) {
-      const res = await fetchImpl(`${url}/call`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ name, arguments: args }),
-      });
-      if (!res.ok) return { text: "Ferramenta não executada (failed).", isError: true };
-      const body = (await res.json()) as { text?: unknown; isError?: unknown };
+      let res: { status: number; text: string };
+      try {
+        res = await send("POST", `${url}/call`, headers, JSON.stringify({ name, arguments: args }));
+      } catch {
+        return FAILED_CALL;
+      }
+      if (res.status !== 200) return FAILED_CALL;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(res.text);
+      } catch {
+        return FAILED_CALL;
+      }
+      if (typeof parsed !== "object" || parsed === null) return FAILED_CALL;
+      const body = parsed as { text?: unknown; isError?: unknown };
       return {
-        text: typeof body.text === "string" ? body.text : "Ferramenta não executada (failed).",
+        text: typeof body.text === "string" ? body.text : FAILED_CALL.text,
         isError: body.isError !== false,
       };
     },
@@ -150,7 +227,12 @@ if (import.meta.main) {
   const ok = /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(url) && /^[0-9a-f]{64}$/.test(token);
   const backend: McpBackend = ok
     ? httpBackend(url, token)
-    : { list: async () => [], call: async () => ({ text: "Ferramenta não executada (failed).", isError: true }) };
+    : {
+        list: async () => {
+          throw new BridgeUnavailableError("invalid_launch");
+        },
+        call: async () => FAILED_CALL,
+      };
   await runStdio(backend);
   process.exit(0);
 }

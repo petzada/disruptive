@@ -28,6 +28,7 @@ import { splitText } from "@disruptive/contracts/machine";
 import { BacklogFullError } from "./connection.ts";
 import type { GitClient } from "./git/client.ts";
 import { type Logger, silentLogger } from "./log.ts";
+import { ToolMarkupFilter } from "./markup.ts";
 import { decideTool, EMPTY_POLICY, policyFromTools, type ToolDenial, type ToolPolicy } from "./policy.ts";
 
 /** The part of the connection a session host uses (`RunnerConnection.send`). Throws when the frame cannot be queued. */
@@ -112,6 +113,8 @@ interface ActiveRun {
   readonly pendingCalls: Map<string, PendingCall>;
   /** Messages already handed to the driver. */
   readonly messages: Set<string>;
+  /** Takes tool calls written as text out of the answer before it reaches the DM (issue #347). */
+  readonly markup: ToolMarkupFilter;
 }
 
 export interface SessionHostOptions {
@@ -289,6 +292,7 @@ export class SessionHost {
       sentBytes: 0,
       pendingCalls: new Map(),
       messages: new Set(),
+      markup: new ToolMarkupFilter(),
     };
     this.active.set(runId, run);
     this.log("info", "run started", { runId, kind: payload.brain.kind });
@@ -304,10 +308,7 @@ export class SessionHost {
     return {
       delta: (text) => {
         if (!live() || text.length === 0) return;
-        for (const piece of splitText(text)) {
-          if (!this.output(run, "delta", { offset: run.sentBytes, text: piece })) return;
-          run.sentBytes += encoder.encode(piece).byteLength;
-        }
+        this.answer(run, run.markup.push(text));
       },
       usage: (model, inputTokens, outputTokens) => {
         if (live()) this.output(run, "usage", { model, inputTokens, outputTokens });
@@ -331,12 +332,37 @@ export class SessionHost {
       },
       done: (resumeId) => {
         if (!live()) return;
+        // What the filter held (the start of something that looked like a tag) goes out before the result.
+        this.answer(run, run.markup.end());
+        this.markupReport(run);
+        if (!live()) return;
         this.settleFromDriver(run, "done", resumeId !== undefined && RESUME_ID.test(resumeId) ? { resumeId } : {});
       },
       failed: (code) => {
+        if (live()) this.markupReport(run);
         if (live()) this.settleFromDriver(run, "failed", { code: FAILURE_CODE.test(code) ? code : "brain_error" });
       },
     };
+  }
+
+  /** Answer text, already filtered, as `delta` frames. False when the run ended because the output did not fit. */
+  private answer(run: ActiveRun, text: string): boolean {
+    if (text.length === 0) return true;
+    for (const piece of splitText(text)) {
+      if (!this.output(run, "delta", { offset: run.sentBytes, text: piece })) return false;
+      run.sentBytes += encoder.encode(piece).byteLength;
+    }
+    return true;
+  }
+
+  /** Logs, once per run, that tool calls written as text were taken out of the answer (a count, never the text). */
+  private markupReport(run: ActiveRun): void {
+    if (run.markup.removed === 0) return;
+    this.log("warn", "tool-call markup removed from the answer", {
+      runId: run.info.runId,
+      blocks: run.markup.removed,
+    });
+    run.markup.removed = 0;
   }
 
   /** The driver ended its run. Outside a frame's handling nobody can retry, so a failure here is only logged. */

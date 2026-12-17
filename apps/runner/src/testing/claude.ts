@@ -53,8 +53,9 @@ export class FakeCli implements CliProcess {
     if (!this.exited) this.opts.onLine(JSON.stringify(event));
   }
 
-  init(session: string): void {
-    this.line({ type: "system", subtype: "init", session_id: session });
+  /** `extra`: more fields of the `init` line (`tools`, `memory_paths`), as the CLI prints them. */
+  init(session: string, extra: Record<string, unknown> = {}): void {
+    this.line({ type: "system", subtype: "init", session_id: session, ...extra });
   }
 
   delta(text: string): void {

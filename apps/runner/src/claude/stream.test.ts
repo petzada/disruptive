@@ -93,7 +93,7 @@ describe("ClaudeStreamParser", () => {
       ...p.push(line({ type: "result", subtype: "success", is_error: true, session_id: SID, result: "Not logged in" })),
     ];
     expect(events).toEqual([
-      { kind: "init", session: SID },
+      { kind: "init", session: SID, tools: [] },
       { kind: "result", session: SID, failure: "login_required" },
     ]);
   });
@@ -168,6 +168,8 @@ describe("userMessageLine e ambiente", () => {
     });
     expect(Object.keys(env).sort()).toEqual(
       [
+        "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+        "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
         "CLAUDE_CONFIG_DIR",
         "DISABLE_AUTOUPDATER",
@@ -179,5 +181,42 @@ describe("userMessageLine e ambiente", () => {
         "PATH",
       ].sort(),
     );
+  });
+
+  test("sem memória própria da CLI: auto-memory e CLAUDE.md desligados, mesmo que o ambiente peça o contrário", () => {
+    const env: Readonly<Record<string, string>> = claudeEnv(claudePaths("/home/bot"), {
+      PATH: "/usr/bin",
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "0",
+      CLAUDE_CODE_DISABLE_CLAUDE_MDS: "0",
+    });
+    expect(env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
+    expect(env.CLAUDE_CODE_DISABLE_CLAUDE_MDS).toBe("1");
+  });
+});
+
+describe("init da CLI (issue #347)", () => {
+  test("lista de ferramentas e pasta de memória saem do init", () => {
+    const p = new ClaudeStreamParser();
+    expect(
+      p.push(
+        line({
+          type: "system",
+          subtype: "init",
+          session_id: SID,
+          tools: ["mcp__disruptive-tools__memory_propose", 7, "Write"],
+          memory_paths: { auto: "/home/bot/.claude/projects/x/memory/" },
+        }),
+      ),
+    ).toEqual([
+      {
+        kind: "init",
+        session: SID,
+        tools: ["mcp__disruptive-tools__memory_propose", "Write"],
+        memory: true,
+      },
+    ]);
+    expect(p.push(line({ type: "system", subtype: "init", session_id: SID, memory_paths: {} }))).toEqual([
+      { kind: "init", session: SID },
+    ]);
   });
 });

@@ -271,3 +271,34 @@ describe("replays and full backlog", () => {
     expect(sent).toEqual([{ type: "done", runId: RUN_ID, sessionId: SESSION_ID, payload: {} }]);
   });
 });
+
+describe("tool call escrita como texto (issue #347)", () => {
+  const LT = "<";
+  test("não chega crua à DM: sai do delta, o resto segue com offsets certos e o log só conta", () => {
+    const sent: { type: string; payload: unknown }[] = [];
+    const logs: { msg: string; fields?: Record<string, unknown> }[] = [];
+    const driver = new RecordingDriver();
+    const host = new SessionHost({
+      drivers: { claude: driver },
+      log: (_level, msg, fields) => void logs.push(fields ? { msg, fields } : { msg }),
+    });
+    host.attach({ send: (type, _runId, _sessionId, payload) => void sent.push({ type, payload }) });
+    host.handle(frame(sessionStart(1)));
+    const io = driver.io;
+    io?.delta("Vou salvar. ");
+    io?.delta(`${LT}function_calls>${LT}invoke name="Write">`);
+    io?.delta(`segredo${LT}/invoke>${LT}/function_calls>`);
+    io?.delta("Pronto, veja ");
+    io?.delta(`${LT}b`);
+    io?.done("resume-1");
+    expect(sent).toEqual([
+      { type: "delta", payload: { offset: 0, text: "Vou salvar. " } },
+      { type: "delta", payload: { offset: 12, text: "Pronto, veja " } },
+      { type: "delta", payload: { offset: 25, text: `${LT}b` } },
+      { type: "done", payload: { resumeId: "resume-1" } },
+    ]);
+    const entry = logs.find((l) => l.msg === "tool-call markup removed from the answer");
+    expect(entry?.fields).toEqual({ runId: RUN_ID, blocks: 1 });
+    expect(JSON.stringify(logs)).not.toContain("segredo");
+  });
+});
