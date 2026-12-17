@@ -37,6 +37,27 @@ test("só tags do repositório principal chegam à publicação e aos secrets", 
   expect(workflow).toContain("INPUT_TAGS=tag:ci");
 });
 
+test("publica as três imagens na ordem da aprovação e passa os três digests ao manifesto (#344)", () => {
+  const { jobs } = Bun.YAML.parse(workflow) as { jobs: Record<"publish", Job> };
+  const run = jobs.publish.steps.map((step) => step.run ?? "").join("\n");
+  const builds = [
+    "bots-server:apps/bots-server/Dockerfile",
+    "runner:apps/runner/Dockerfile",
+    "bots-machine:deploy/launcher/Dockerfile",
+  ];
+  let last = -1;
+  for (const build of builds) {
+    const index = run.indexOf(build);
+    expect(index).toBeGreaterThan(last);
+    last = index;
+  }
+  expect(run).toContain('image="ghcr.io/petzada/disruptive-$app"');
+  expect(run).toContain('docker buildx build --push -f "${build#*:}"');
+  expect(run).toContain('bash deploy/update/manifest.sh "$base" "${digests[@]}"');
+  // Pacotes públicos: o pull na VPS não usa login, e o token de publicação nunca sai do job de publicação.
+  expect(JSON.stringify(jobs.publish)).not.toContain("secrets.");
+});
+
 const bash = process.platform === "win32" ? "C:\\Program Files\\Git\\bin\\bash.exe" : Bun.which("bash");
 const python = Bun.which(process.platform === "win32" ? "python" : "python3");
 
