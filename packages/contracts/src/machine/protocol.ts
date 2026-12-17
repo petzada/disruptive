@@ -11,6 +11,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { BrowserCloseReason, BrowserHolder, BrowserInputEvent } from "../bots/browser.ts";
+import { ClaudeLoginCode, ClaudeLoginState, ClaudeLoginUrl } from "../claude-login.ts";
 import { ConnectionState } from "../connections.ts";
 
 /** The only version this build speaks. A frame with any other `v` is refused before anything else is read. */
@@ -180,6 +181,32 @@ const ClaudeStatus = Schema.Struct({
   id: MachineId,
   state: ConnectionState,
 });
+/**
+ * Login do Claude do bot (#350): o servidor pede ao runner para iniciar `claude auth login` (`claude.login.start`) e
+ * depois entrega o código que o dono colou (`claude.login.code`). O runner responde `claude.login.state` com o mesmo
+ * `id`. Fora do fluxo confiável (sem seq): um quadro perdido só faz o pedido vencer. O código nunca é registrado.
+ */
+export const ClaudeLoginStartFrame = Schema.Struct({
+  v: Version,
+  type: Schema.Literal("claude.login.start"),
+  id: MachineId,
+});
+export type ClaudeLoginStartFrame = typeof ClaudeLoginStartFrame.Type;
+export const ClaudeLoginCodeFrame = Schema.Struct({
+  v: Version,
+  type: Schema.Literal("claude.login.code"),
+  id: MachineId,
+  code: ClaudeLoginCode,
+});
+export type ClaudeLoginCodeFrame = typeof ClaudeLoginCodeFrame.Type;
+export const ClaudeLoginStateFrame = Schema.Struct({
+  v: Version,
+  type: Schema.Literal("claude.login.state"),
+  id: MachineId,
+  state: ClaudeLoginState,
+  url: Schema.optionalKey(ClaudeLoginUrl),
+});
+export type ClaudeLoginStateFrame = typeof ClaudeLoginStateFrame.Type;
 export const PingFrame = Schema.Struct({ v: Version, type: Schema.Literal("ping"), at: NonNegativeInt });
 export type PingFrame = typeof PingFrame.Type;
 
@@ -403,6 +430,8 @@ export const ServerFrame = Schema.Union([
   AckFrame,
   PingFrame,
   ClaudeCheck,
+  ClaudeLoginStartFrame,
+  ClaudeLoginCodeFrame,
   ServerSessionFrame,
   BrowserServerFrame,
 ]);
@@ -414,6 +443,7 @@ export const RunnerFrame = Schema.Union([
   AckFrame,
   PongFrame,
   ClaudeStatus,
+  ClaudeLoginStateFrame,
   RunnerSessionFrame,
   BrowserRunnerFrame,
 ]);

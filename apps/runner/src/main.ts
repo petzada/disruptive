@@ -14,6 +14,7 @@ import { BrainStore } from "./brains/store.ts";
 import { ClaudeCodeDriver } from "./claude/driver.ts";
 import { SessionJournal } from "./claude/journal.ts";
 import { claudePaths, projectDir } from "./claude/launch.ts";
+import { ClaudeLoginFlow } from "./claude/login.ts";
 import { bunSpawnCli } from "./claude/process.ts";
 import { ConfigError, loadConfig, scrubEnv } from "./config.ts";
 import { RunnerConnection } from "./connection.ts";
@@ -78,8 +79,11 @@ export async function main(): Promise<number> {
     policy: EMPTY_POLICY,
     log: jsonLogger,
   });
+  // Login do Claude do bot pelo app (#350): `claude auth login` neste container, com o código colado pelo dono.
+  const claudeLogin = new ClaudeLoginFlow({ paths, spawn: bunSpawnCli, env: process.env, log: jsonLogger });
   const connection = new RunnerConnection({
     ...config,
+    claudeLogin,
     onSessionFrame: (frame) => host.handle(frame),
     onPoisonFrame: (frame) => host.poison(frame),
     log: jsonLogger,
@@ -87,6 +91,7 @@ export async function main(): Promise<number> {
   host.attach(connection);
 
   const stop = () => {
+    claudeLogin.cancel();
     host.abortAll();
     router.close();
     bridge.close();
@@ -96,6 +101,7 @@ export async function main(): Promise<number> {
   process.on("SIGINT", stop);
 
   const outcome = await connection.run();
+  claudeLogin.cancel();
   host.abortAll();
   router.close();
   bridge.close();

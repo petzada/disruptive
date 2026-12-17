@@ -170,12 +170,20 @@ export const MessageAccepted = Schema.Struct({
 });
 export type MessageAccepted = typeof MessageAccepted.Type;
 
+/**
+ * Por que um turno `failed` falhou, quando o dono resolve com uma ação (#350). Só códigos tipados, nunca texto do
+ * provedor. `login_required`: o Claude Code do bot não está logado; a ação é "Entrar no Claude".
+ */
+export const RunFailure = Schema.Literal("login_required");
+export type RunFailure = typeof RunFailure.Type;
+
 export const RunView = Schema.Struct({
   id: Schema.String,
   conversationId: Schema.String,
   sessionId: Schema.String,
   state: RunState,
   lastSeq: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+  failure: Schema.optionalKey(RunFailure),
 });
 export type RunView = typeof RunView.Type;
 

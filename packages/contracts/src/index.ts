@@ -51,6 +51,7 @@ export {
   MessageAccepted,
   MessageCreateRequest,
   MessageRole,
+  RunFailure,
   RunInterruptAccepted,
   RunState,
   RunView,
@@ -186,6 +187,7 @@ export {
   UsageTotals,
 } from "./bots/usage-audit.ts";
 export * from "./bots/whatsapp.ts";
+export * from "./claude-login.ts";
 export * from "./connections.ts";
 export {
   AdeError,
