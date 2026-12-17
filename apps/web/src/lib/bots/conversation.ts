@@ -231,6 +231,17 @@ export function createConversation(
       }
       return;
     }
+    // A routine proposal decided elsewhere (Decisões, another device) stops being pending here too (#359).
+    if (event.type === "decision.changed") {
+      const { kind, id: proposalId, state: next } = event.data;
+      if (kind !== "routine_proposal" || (next !== "accepted" && next !== "rejected" && next !== "expired")) return;
+      set((d) => {
+        const index = d.proposals.findIndex((p) => p.id === proposalId);
+        const found = d.proposals[index];
+        if (found !== undefined && found.state === "pending") d.proposals[index] = { ...found, state: next };
+      });
+      return;
+    }
     if (event.type === "approval.changed" || event.type === "proposal.changed") {
       const card: Card = { type: event.type, ...event.data };
       if (belongsToConversation(card)) addCard(card);

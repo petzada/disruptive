@@ -521,6 +521,60 @@
   outline-offset: 2px;
 }
 
+/* Cartão decidido na DM (#359, design/guide-proposta.html "Resolvido"): uma linha, sem ação, que abre o conteúdo. */
+.card[tabindex="-1"]:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.decided > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.decided > summary::-webkit-details-marker {
+  display: none;
+}
+
+.decided > summary:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-lg);
+}
+
+.decided-icon,
+.decided-kind {
+  flex: none;
+}
+
+.decided-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.card.resolved.done .decided-icon {
+  color: var(--color-success);
+}
+
+.decided-chev {
+  flex: none;
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.decided[open] .decided-chev {
+  transform: rotate(180deg);
+}
+
+.decided-body {
+  padding-top: var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .decided-chev {
+    transition: none;
+  }
+}
+
 /* Tela 04 · Aprovações */
 .ap-page {
   display: flex;

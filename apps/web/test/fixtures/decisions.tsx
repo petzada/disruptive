@@ -40,15 +40,22 @@ export function mountDecisions(
 }
 
 /** The DM of `bot` with the Decisões store and an opener of the screen. */
-export function mountDmWithDecisions(chat: Conversation, decisions: DecisionsController, open: () => void) {
+export function mountDmWithDecisions(
+  chat: Conversation,
+  decisions: DecisionsController,
+  open: () => void,
+  inbox?: Inbox,
+) {
   const i18n = createI18n({ locale: "pt-BR" });
   return mount(() => (
     <I18nProvider i18n={i18n}>
-      <DecisionsProvider controller={decisions}>
-        <OpenDecisionsContext value={open}>
-          <ConversationView bot={BOT_TESS} chat={chat} />
-        </OpenDecisionsContext>
-      </DecisionsProvider>
+      <InboxContext value={inbox ?? null}>
+        <DecisionsProvider controller={decisions}>
+          <OpenDecisionsContext value={open}>
+            <ConversationView bot={BOT_TESS} chat={chat} />
+          </OpenDecisionsContext>
+        </DecisionsProvider>
+      </InboxContext>
     </I18nProvider>
   ));
 }

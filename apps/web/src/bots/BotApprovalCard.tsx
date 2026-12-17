@@ -20,6 +20,7 @@ import { Button, Icon, type IconName, Input } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, Match, Show, Switch } from "solid-js";
 import { type BotApprovalDecisionResult, effectiveApprovalState } from "../lib/bots/approvals.ts";
+import { DecidedLine } from "./DecidedLine.tsx";
 
 export interface BotApprovalCardProps {
   readonly card: BotApprovalCard;
@@ -32,6 +33,8 @@ export interface BotApprovalCardProps {
   readonly conflictReloaded?: boolean | undefined;
   readonly primary?: boolean | undefined;
   readonly focused?: boolean | undefined;
+  /** In the DM, a decided card shrinks to one line with no action (#359). */
+  readonly compact?: boolean | undefined;
   readonly onDecide: (decision: BotApprovalDecisionKind, reason?: string) => Promise<BotApprovalDecisionResult>;
   readonly onFocusCard?: (() => void) | undefined;
   readonly ref?: ((el: HTMLElement) => void) | undefined;
@@ -134,7 +137,16 @@ export function BotApprovalCardView(props: BotApprovalCardProps): JSX.Element {
         sectionEl = el;
         props.ref?.(el);
       }}
-      class={["card", "approval", "bot-approval", { resolved: !pending(), "is-focus": props.focused === true }]}
+      class={[
+        "card",
+        "approval",
+        "bot-approval",
+        {
+          resolved: !pending(),
+          done: props.compact === true && state() === "approved",
+          "is-focus": props.focused === true,
+        },
+      ]}
       aria-labelledby={titleId}
       tabindex={-1}
       data-bot-approval-id={props.card.id}
@@ -143,116 +155,156 @@ export function BotApprovalCardView(props: BotApprovalCardProps): JSX.Element {
       onFocusIn={() => props.onFocusCard?.()}
       onKeyDown={onKeyDown}
     >
-      <div class="card-head">
-        <Icon name={STATE_ICON[state()]} />
-        <b id={titleId} class="approval-title">
-          <Show when={props.botName} fallback={i18n.t("bots.approvals.card.titleGeneric")}>
-            {(name) => i18n.t("bots.approvals.card.title", { bot: name() })}
-          </Show>
-        </b>
-        <span class="head-end">
-          <span class={["bot-approval-risk", `risk-${props.card.risk}`]}>{i18n.t(RISK_KEY[props.card.risk])}</span>
-        </span>
-      </div>
-
-      <div class="card-body">
-        <dl class="kv bot-approval-kv">
-          <dt>{i18n.t("bots.approvals.card.action")}</dt>
-          <dd class="mono">{props.card.action}</dd>
-
-          <dt>{i18n.t("bots.approvals.card.target")}</dt>
-          <dd class="mono bot-approval-target">{props.card.target}</dd>
-
-          <dt>{i18n.t("bots.approvals.card.risk")}</dt>
-          <dd>{i18n.t(RISK_KEY[props.card.risk])}</dd>
-
-          <Show when={props.card.cost !== undefined}>
-            <dt>{i18n.t("bots.approvals.card.cost")}</dt>
-            <dd class="mono">{props.card.cost}</dd>
-          </Show>
-
-          <dt>{i18n.t("bots.approvals.card.origin")}</dt>
-          <dd>{originText()}</dd>
-
-          <dt>{i18n.t("bots.approvals.card.scope")}</dt>
-          <dd>{scopeText()}</dd>
-
-          <Show when={pending()}>
-            <dt>{i18n.t("bots.approvals.card.expires")}</dt>
-            <dd>{expiresText()}</dd>
-          </Show>
-        </dl>
-
-        <Show when={pending()}>
-          <div class="bot-approval-reason">
-            <label for={reasonId} class="cap">
-              {i18n.t("bots.approvals.card.reasonLabel")}
-            </label>
-            <Input
-              id={reasonId}
-              value={reason()}
-              maxlength={APPROVAL_REASON_MAX_LENGTH}
-              placeholder={i18n.t("bots.approvals.card.reasonPlaceholder")}
-              disabled={busy() || props.offline}
-              onInput={(event) => setReason(event.currentTarget.value)}
-            />
-          </div>
-        </Show>
-
-        <Show when={pending() && props.error !== undefined}>
-          <div class="notice danger bot-approval-notice" role="alert">
-            <Icon name="alert-triangle" />
-            <span>{i18n.t("bots.approvals.card.sendFailed")}</span>
-          </div>
-        </Show>
-
-        <Show when={props.conflictReloaded === true}>
-          <div class="notice bot-approval-notice" role="status">
-            <Icon name="alert-circle" />
-            <span>{i18n.t("bots.approvals.card.conflictReloaded")}</span>
-          </div>
-        </Show>
-
-        <div class="card-actions">
-          <Switch>
-            <Match when={pending()}>
-              <Button
-                variant={props.primary === false ? "secondary" : "primary"}
-                {...(props.primary === false ? {} : { shortcut: i18n.t("bots.approvals.card.approveKeys") })}
-                loading={props.submitting === "approve"}
-                disabled={props.offline || busy()}
-                aria-keyshortcuts="Control+Enter"
-                onClick={() => void decide("approve")}
-              >
-                {i18n.t("bots.approvals.card.approve")}
-              </Button>
-              <Button
-                variant={props.primary === false ? "ghost" : "secondary"}
-                loading={props.submitting === "deny"}
-                disabled={props.offline || busy()}
-                aria-keyshortcuts="Control+Backspace"
-                title={i18n.t("bots.approvals.card.denyHint")}
-                onClick={() => void decide("deny")}
-              >
-                {i18n.t("bots.approvals.card.deny")}
-              </Button>
-              <Show when={props.offline}>
-                <span class="cap" role="status">
-                  {i18n.t("bots.approvals.card.offline")}
-                </span>
-              </Show>
-            </Match>
-            <Match when={true}>
-              <span class="cap approval-result" role="status">
-                <Show when={state() === "approved"}>
-                  <Icon name="check" class="ok" />
+      <Show
+        when={props.compact === true && !pending()}
+        fallback={
+          <>
+            <div class="card-head">
+              <Icon name={STATE_ICON[state()]} />
+              <b id={titleId} class="approval-title">
+                <Show when={props.botName} fallback={i18n.t("bots.approvals.card.titleGeneric")}>
+                  {(name) => i18n.t("bots.approvals.card.title", { bot: name() })}
                 </Show>
-                {i18n.t(STATE_KEY[state()])}
+              </b>
+              <span class="head-end">
+                <span class={["bot-approval-risk", `risk-${props.card.risk}`]}>
+                  {i18n.t(RISK_KEY[props.card.risk])}
+                </span>
               </span>
-            </Match>
-          </Switch>
-        </div>
-      </div>
+            </div>
+
+            <div class="card-body">
+              <dl class="kv bot-approval-kv">
+                <dt>{i18n.t("bots.approvals.card.action")}</dt>
+                <dd class="mono">{props.card.action}</dd>
+
+                <dt>{i18n.t("bots.approvals.card.target")}</dt>
+                <dd class="mono bot-approval-target">{props.card.target}</dd>
+
+                <dt>{i18n.t("bots.approvals.card.risk")}</dt>
+                <dd>{i18n.t(RISK_KEY[props.card.risk])}</dd>
+
+                <Show when={props.card.cost !== undefined}>
+                  <dt>{i18n.t("bots.approvals.card.cost")}</dt>
+                  <dd class="mono">{props.card.cost}</dd>
+                </Show>
+
+                <dt>{i18n.t("bots.approvals.card.origin")}</dt>
+                <dd>{originText()}</dd>
+
+                <dt>{i18n.t("bots.approvals.card.scope")}</dt>
+                <dd>{scopeText()}</dd>
+
+                <Show when={pending()}>
+                  <dt>{i18n.t("bots.approvals.card.expires")}</dt>
+                  <dd>{expiresText()}</dd>
+                </Show>
+              </dl>
+
+              <Show when={pending()}>
+                <div class="bot-approval-reason">
+                  <label for={reasonId} class="cap">
+                    {i18n.t("bots.approvals.card.reasonLabel")}
+                  </label>
+                  <Input
+                    id={reasonId}
+                    value={reason()}
+                    maxlength={APPROVAL_REASON_MAX_LENGTH}
+                    placeholder={i18n.t("bots.approvals.card.reasonPlaceholder")}
+                    disabled={busy() || props.offline}
+                    onInput={(event) => setReason(event.currentTarget.value)}
+                  />
+                </div>
+              </Show>
+
+              <Show when={pending() && props.error !== undefined}>
+                <div class="notice danger bot-approval-notice" role="alert">
+                  <Icon name="alert-triangle" />
+                  <span>{i18n.t("bots.approvals.card.sendFailed")}</span>
+                </div>
+              </Show>
+
+              <Show when={props.conflictReloaded === true}>
+                <div class="notice bot-approval-notice" role="status">
+                  <Icon name="alert-circle" />
+                  <span>{i18n.t("bots.approvals.card.conflictReloaded")}</span>
+                </div>
+              </Show>
+
+              <div class="card-actions">
+                <Switch>
+                  <Match when={pending()}>
+                    <Button
+                      variant={props.primary === false ? "secondary" : "primary"}
+                      {...(props.primary === false ? {} : { shortcut: i18n.t("bots.approvals.card.approveKeys") })}
+                      loading={props.submitting === "approve"}
+                      disabled={props.offline || busy()}
+                      aria-keyshortcuts="Control+Enter"
+                      onClick={() => void decide("approve")}
+                    >
+                      {i18n.t("bots.approvals.card.approve")}
+                    </Button>
+                    <Button
+                      variant={props.primary === false ? "ghost" : "secondary"}
+                      loading={props.submitting === "deny"}
+                      disabled={props.offline || busy()}
+                      aria-keyshortcuts="Control+Backspace"
+                      title={i18n.t("bots.approvals.card.denyHint")}
+                      onClick={() => void decide("deny")}
+                    >
+                      {i18n.t("bots.approvals.card.deny")}
+                    </Button>
+                    <Show when={props.offline}>
+                      <span class="cap" role="status">
+                        {i18n.t("bots.approvals.card.offline")}
+                      </span>
+                    </Show>
+                  </Match>
+                  <Match when={true}>
+                    <span class="cap approval-result" role="status">
+                      <Show when={state() === "approved"}>
+                        <Icon name="check" class="ok" />
+                      </Show>
+                      {i18n.t(STATE_KEY[state()])}
+                    </span>
+                  </Match>
+                </Switch>
+              </div>
+            </div>
+          </>
+        }
+      >
+        <DecidedLine
+          icon={STATE_ICON[state()]}
+          kind={i18n.t("decisions.kind.approval")}
+          labelId={titleId}
+          summary={`${props.card.action} · ${props.card.target}`}
+          meta={i18n.t(STATE_KEY[state()])}
+        >
+          <dl class="kv bot-approval-kv">
+            <dt>{i18n.t("bots.approvals.card.action")}</dt>
+            <dd class="mono">{props.card.action}</dd>
+            <dt>{i18n.t("bots.approvals.card.target")}</dt>
+            <dd class="mono bot-approval-target">{props.card.target}</dd>
+            <dt>{i18n.t("bots.approvals.card.risk")}</dt>
+            <dd>{i18n.t(RISK_KEY[props.card.risk])}</dd>
+            <Show when={props.card.cost !== undefined}>
+              <dt>{i18n.t("bots.approvals.card.cost")}</dt>
+              <dd class="mono">{props.card.cost}</dd>
+            </Show>
+            <dt>{i18n.t("bots.approvals.card.origin")}</dt>
+            <dd>{originText()}</dd>
+          </dl>
+        </DecidedLine>
+        <Show when={props.conflictReloaded === true}>
+          <div class="card-body">
+            <div class="notice bot-approval-notice" role="status">
+              <Icon name="alert-circle" />
+              <span>{i18n.t("bots.approvals.card.conflictReloaded")}</span>
+            </div>
+          </div>
+        </Show>
+      </Show>
     </section>
   );
 }
