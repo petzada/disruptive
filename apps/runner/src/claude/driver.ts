@@ -396,6 +396,8 @@ export class ClaudeCodeDriver implements BrainDriver {
   private onEvent(proc: Proc, turn: Turn, event: StreamEvent): void {
     switch (event.kind) {
       case "init":
+        this.checkInit(proc, turn, event);
+        return;
       case "reply":
         return;
       case "delta":
@@ -421,6 +423,39 @@ export class ClaudeCodeDriver implements BrainDriver {
         return;
       }
     }
+  }
+
+  /**
+   * What the CLI says it started with (issue #347). The run's tools must all be there: a bridge the MCP server could
+   * not reach (a proxy in the way, a refused token) used to leave the model with no tool and no warning, and it made
+   * some up. Then the turn fails with `tools_unavailable` before the model answers. Built-in tools and a memory folder
+   * should never show: they are only logged (the `tool_use` guard still stops any call to them).
+   */
+  private checkInit(proc: Proc, turn: Turn, event: Extract<StreamEvent, { kind: "init" }>): void {
+    const runId = turn.run.runId;
+    if (event.memory) this.log("warn", "claude reports a memory folder; auto-memory should be off", { runId });
+    if (event.tools === undefined) return;
+    const builtin = event.tools.filter((name) => !name.startsWith(CLAUDE_TOOL_PREFIX));
+    if (builtin.length > 0)
+      this.log("warn", "claude reports built-in tools; they should be off", {
+        runId,
+        count: builtin.length,
+        tools: builtin.slice(0, 20).join(","),
+      });
+    if (proc.exposed.size === 0) return;
+    const offered = new Set(
+      event.tools.filter((name) => name.startsWith(CLAUDE_TOOL_PREFIX)).map((n) => n.slice(CLAUDE_TOOL_PREFIX.length)),
+    );
+    const missing = [...proc.exposed].filter((name) => !offered.has(name)).length;
+    if (missing === 0) return;
+    // Counts and a yes/no only: never the token, the bridge's URL or the tools' arguments.
+    this.log("error", "claude started without the run's tools; failing the turn", {
+      runId,
+      expected: proc.exposed.size,
+      missing,
+      bridgeReached: proc.bridge?.listed() ?? false,
+    });
+    this.fail(proc, turn, "tools_unavailable");
   }
 
   private onExit(proc: Proc, code: number | null): void {

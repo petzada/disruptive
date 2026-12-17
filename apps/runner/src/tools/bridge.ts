@@ -133,6 +133,8 @@ export interface BridgeHandle {
   readonly tools: readonly ExposedTool[];
   /** The local MCP server for this registration: `command` and `args` start `mcp-server.ts`. */
   mcpServer(command: string, args: readonly string[]): McpServerLaunch;
+  /** True once the local MCP server read the tool list here (it reached the bridge at least once). */
+  listed(): boolean;
   /** Forgets the token: later calls with it are refused. Idempotent. */
   close(): void;
 }
@@ -142,6 +144,8 @@ interface Registration {
   readonly reverse: ReadonlyMap<string, string>;
   readonly call: ToolCaller;
   readonly label: string;
+  /** Tool lists served for this token. */
+  listed: number;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -188,7 +192,8 @@ export class ToolBridge {
     const server = this.ensureServer();
     const exposed = exposeTools(tools);
     const token = randomBytes(32).toString("hex");
-    this.registrations.set(token, { tools: exposed, reverse: reverseMap(exposed), call, label });
+    const reg: Registration = { tools: exposed, reverse: reverseMap(exposed), call, label, listed: 0 };
+    this.registrations.set(token, reg);
     const url = `http://127.0.0.1:${server.port}`;
     return {
       url,
@@ -199,6 +204,7 @@ export class ToolBridge {
         args: [...args],
         env: { DISRUPTIVE_TOOLS_URL: url, DISRUPTIVE_TOOLS_TOKEN: token },
       }),
+      listed: () => reg.listed > 0,
       close: () => {
         this.registrations.delete(token);
       },
@@ -231,6 +237,7 @@ export class ToolBridge {
     if (!reg) return new Response(null, { status: 401 });
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && path === "/tools") {
+      reg.listed++;
       return Response.json({
         tools: reg.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
       });

@@ -40,6 +40,15 @@ export const DENIED_BUILTIN_TOOLS = [
   "Skill",
   "SlashCommand",
   "ExitPlanMode",
+  "EnterPlanMode",
+  "PowerShell",
+  "Monitor",
+  "NotebookRead",
+  "TaskOutput",
+  "TaskStop",
+  "AskUserQuestion",
+  "ListMcpResourcesTool",
+  "ReadMcpResourceTool",
 ] as const;
 
 /**
@@ -62,13 +71,22 @@ export const INHERITED_ENV = [
   "NODE_EXTRA_CA_CERTS",
 ] as const;
 
-/** Set on every CLI, whatever the image says: no telemetry, error reports, auto-update or non-essential traffic. */
+/**
+ * Set on every CLI, whatever the image says: no telemetry, error reports, auto-update or non-essential traffic, and
+ * no memory of the CLI's own (issue #347). The bot's memory is the product's, proposed through its tools: auto-memory
+ * stays off (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`) and no `CLAUDE.md` loads, from the bot's home, its Claude folder or a
+ * project folder (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`). Both are documented variables of Claude Code; with them, 2.1.347
+ * (one patch past the image's 2.1.346) printed an `init` with no memory folder and, under `--tools ""`, no built-in
+ * tool. The driver checks that `init` on every turn.
+ */
 export const FIXED_ENV: Readonly<Record<string, string>> = {
   DISABLE_AUTOUPDATER: "1",
   DISABLE_TELEMETRY: "1",
   DISABLE_ERROR_REPORTING: "1",
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
   DISABLE_COST_WARNINGS: "1",
+  CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+  CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1",
 };
 
 /** Where a bot's files live inside its volume. */

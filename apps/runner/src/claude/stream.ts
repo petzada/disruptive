@@ -22,8 +22,17 @@ export type BrainFailure =
   | "brain_failed";
 
 export type StreamEvent =
-  /** The CLI started and named its session (it may still refuse the turn: this is no proof of work). */
-  | { readonly kind: "init"; readonly session: string }
+  /**
+   * The CLI started and named its session (it may still refuse the turn: this is no proof of work). `tools` is the
+   * CLI's own list of the tools the model gets (absent when the CLI did not print one); `memory` is true when it
+   * names a memory folder (auto-memory on).
+   */
+  | {
+      readonly kind: "init";
+      readonly session: string;
+      readonly tools?: readonly string[];
+      readonly memory?: true;
+    }
   | { readonly kind: "delta"; readonly text: string }
   /**
    * The model itself answered on the main conversation (not an error, not a message the CLI made up): proof the CLI
@@ -96,7 +105,7 @@ export class ClaudeStreamParser {
           this.authFailed = ev.error === "authentication_failed" || ev.error_status === 401;
           if (ev.error === "rate_limit") this.limited = true;
         }
-        return ev.subtype === "init" && eventSession ? [{ kind: "init", session: eventSession }] : [];
+        return ev.subtype === "init" && eventSession ? [initEvent(ev, eventSession)] : [];
       case "stream_event": {
         if (!main) return [];
         const e = isObj(ev.event) ? ev.event : {};
@@ -156,6 +165,24 @@ export class ClaudeStreamParser {
     const text = str(ev.result) || (Array.isArray(ev.errors) ? ev.errors.map(str).join("\n") : "");
     return { ...base, failure: classify(text, this.authFailed, this.limited) };
   }
+}
+
+const MAX_INIT_TOOLS = 1_000;
+
+function initEvent(ev: Record<string, unknown>, session: string): StreamEvent {
+  const tools = Array.isArray(ev.tools)
+    ? ev.tools
+        .slice(0, MAX_INIT_TOOLS)
+        .filter((t): t is string => typeof t === "string")
+        .map((t) => t.slice(0, 200))
+    : undefined;
+  const memory = isObj(ev.memory_paths) && Object.values(ev.memory_paths).some((v) => typeof v === "string" && v);
+  return {
+    kind: "init",
+    session,
+    ...(tools !== undefined ? { tools } : {}),
+    ...(memory ? { memory: true as const } : {}),
+  };
 }
 
 /** The failure code for a failed turn's text. The text itself is dropped right here. */
