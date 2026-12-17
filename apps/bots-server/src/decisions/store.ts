@@ -15,6 +15,7 @@ import { mailAccessFor } from "../mail/store.ts";
 import { type Embeddings, redact, vectorFor } from "../memory/embeddings.ts";
 import { MemoryStore } from "../memory/store.ts";
 import { createProjectMemory } from "../projects/store.ts";
+import { type InvalidArgsDetail, schemaIssueDetail } from "../tools/arg-errors.ts";
 import type { VerifiedRunScope } from "../tools/gateway.ts";
 import { isExternalOrigin, originFromMessage } from "../tools/policy.ts";
 import { chars, MAX_SEND_TEXT } from "../whatsapp/args.ts";
@@ -22,16 +23,22 @@ import { enqueueSend } from "../whatsapp/outbox.ts";
 import { resolveLevel } from "../whatsapp/scopes.ts";
 
 export class DecisionError extends Error {
-  constructor(readonly code: "invalid_input" | "conflict" | "not_found" = "invalid_input") {
+  constructor(
+    readonly code: "invalid_input" | "conflict" | "not_found" = "invalid_input",
+    /** Campo que falhou, para a resposta da ferramenta ao modelo (#362). A API HTTP usa só `code`. */
+    readonly detail?: InvalidArgsDetail,
+  ) {
     super(code);
   }
 }
 export const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+const invalid = (field: string, expected: string, problem: InvalidArgsDetail["problem"] = "invalid") =>
+  new DecisionError("invalid_input", { field, problem, expected });
 export function parseInput<T>(decode: (value: unknown) => T, value: unknown) {
   try {
     return decode(value);
-  } catch {
-    throw new DecisionError();
+  } catch (error) {
+    throw new DecisionError("invalid_input", schemaIssueDetail(error));
   }
 }
 
@@ -59,11 +66,12 @@ export async function createPending(
   const table = name === "memory.propose" ? "memory_proposal" : "decision_draft";
   const input =
     name === "memory.propose" ? parseInput(decodeMemoryProposalInput, args) : parseInput(decodeDraftInput, args);
-  if ("scope" in input && external && input.scope === "global") throw new DecisionError();
+  if ("scope" in input && external && input.scope === "global")
+    throw invalid("scope", '"project": um turno com conteúdo externo não propõe lembrança global');
   if (!("scope" in input) && input.channelKind === "whatsapp") await checkWhatsAppDraft(tx, scope, input);
   // Conta e resposta só existem no rascunho de e-mail (#287).
   if (!("scope" in input) && input.channelKind !== "email" && (input.accountId ?? input.inReplyTo) !== undefined)
-    throw new DecisionError();
+    throw invalid(input.accountId !== undefined ? "accountId" : "inReplyTo", "só com channelKind email", "unexpected");
   const mail = !("scope" in input) && input.channelKind === "email" ? await checkMailDraft(tx, scope, input) : null;
   const fields =
     "scope" in input
@@ -137,14 +145,15 @@ async function checkWhatsAppDraft(
   input: { readonly target: string; readonly body: string },
 ): Promise<void> {
   const target = input.target.trim().toLowerCase();
-  if (!uuid.test(target) || chars(input.body) > MAX_SEND_TEXT) throw new DecisionError();
+  if (!uuid.test(target)) throw invalid("target", "id (uuid) de uma conversa de WhatsApp do workspace");
+  if (chars(input.body) > MAX_SEND_TEXT) throw invalid("body", `até ${MAX_SEND_TEXT} caracteres no WhatsApp`);
   const level = await resolveLevel(tx, {
     workspaceId: scope.workspaceId,
     projectId: scope.projectId,
     botId: scope.botId,
     chatId: target,
   });
-  if (level === "blocked") throw new DecisionError();
+  if (level === "blocked") throw invalid("target", "conversa em que este bot não está bloqueado neste projeto");
 }
 /**
  * Rascunho de WhatsApp aprovado: confere de novo o nível (pode ter virado `blocked` desde a criação) e põe o texto na
@@ -171,10 +180,13 @@ async function checkMailDraft(
 ): Promise<{ accountId: string; recipients: string[] }> {
   const recipients = draftRecipients(input.target);
   const accountId = input.accountId?.toLowerCase();
-  if (!recipients || !accountId || (input.inReplyTo !== undefined && !validInReplyTo(input.inReplyTo)))
-    throw new DecisionError();
+  if (!recipients) throw invalid("target", "de 1 a 10 endereços de e-mail separados por vírgula");
+  if (!accountId) throw invalid("accountId", "id da conta de e-mail do projeto de onde sai", "missing");
+  if (input.inReplyTo !== undefined && !validInReplyTo(input.inReplyTo))
+    throw invalid("inReplyTo", "id de mensagem de email.search ou <Message-ID>");
   const access = await mailAccessFor(tx, { ...scope, accountId });
-  if (!access?.canSend || access.state === "disabled") throw new DecisionError();
+  if (!access?.canSend || access.state === "disabled")
+    throw invalid("accountId", "conta de e-mail do projeto, ativa e com envio liberado para este bot");
   return { accountId, recipients };
 }
 

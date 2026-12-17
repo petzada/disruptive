@@ -205,7 +205,11 @@ export class SessionHost {
           return;
         }
         if (payload.outcome !== "allowed") {
-          pending.settle({ outcome: payload.outcome });
+          // Uma recusa pode trazer o motivo para o modelo corrigir os argumentos (#362); a formatação é do bridge.
+          pending.settle({
+            outcome: payload.outcome,
+            ...(payload.outcome === "denied" && "result" in payload ? { result: payload.result } : {}),
+          });
           return;
         }
         pending.settle({

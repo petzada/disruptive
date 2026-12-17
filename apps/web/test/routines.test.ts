@@ -474,7 +474,7 @@ test("cartão de proposta: editar antes de aceitar manda só os overrides permit
   view.unmount();
 });
 
-test("a DM só lista propostas pendentes da própria conversa e do projeto dela", async () => {
+test("a DM lista as propostas da própria conversa e do projeto dela, pendentes e decididas (#362)", async () => {
   const { createBotsApi } = await import("../src/lib/bots/api.ts");
   const { createInbox } = await import("../src/lib/bots/conversation.ts");
   const paths: string[] = [];
@@ -502,6 +502,6 @@ test("a DM só lista propostas pendentes da própria conversa e do projeto dela"
     () => {},
   ).open(BOT);
   await waitFor(() => chat.state.status === "ready" && chat.state.proposals.length > 0);
-  expect(paths).toContain(`/routine-proposals?state=pending&botId=${BOT}`);
-  expect(chat.state.proposals.map((p) => p.id)).toEqual([id(5)]);
+  expect(paths).toContain(`/routine-proposals?botId=${BOT}&projectId=${PROJECT}`);
+  expect(chat.state.proposals.map((p) => p.id).sort()).toEqual([id(5), id(9)].sort());
 });

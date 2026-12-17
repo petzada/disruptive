@@ -86,6 +86,26 @@ function cut(text: string): string {
   return `${text.slice(0, MAX_RESULT_CHARS)}\n[resultado truncado em 256 KB]`;
 }
 
+const ARG_FIELDS = ["field", "problem", "expected"] as const;
+const MAX_ARG_TEXT = 1000;
+
+/**
+ * A refusal for invalid arguments (#362): the server says which field failed and that the owner did not refuse, so the
+ * model fixes the call. Only the server's short fields pass, each cut to 1000 characters; anything else is ignored.
+ */
+function invalidArgs(result: unknown): string | undefined {
+  if (typeof result !== "object" || result === null || Array.isArray(result)) return undefined;
+  const r = result as Record<string, unknown>;
+  if (r.error !== "invalid_args" || typeof r.message !== "string") return undefined;
+  const detail: Record<string, string> = {};
+  for (const key of ARG_FIELDS) {
+    const value = r[key];
+    if (typeof value === "string") detail[key] = value.slice(0, MAX_ARG_TEXT);
+  }
+  const extra = Object.keys(detail).length > 0 ? `\n${JSON.stringify(detail)}` : "";
+  return `Ferramenta não executada (invalid_args): ${r.message.slice(0, MAX_ARG_TEXT)}${extra}`;
+}
+
 /**
  * The text the model gets for a settled call. External content is delimited as data with its source; a refusal or a
  * failure is a short code, never the provider's text (the server sends none).
@@ -93,6 +113,10 @@ function cut(text: string): string {
 export function formatSettlement(settlement: ToolSettlement): FormattedResult {
   if (settlement.outcome === "blocked")
     return { text: `Ferramenta recusada pelo runner (${settlement.reason}).`, isError: true };
+  if (settlement.outcome === "denied") {
+    const invalid = invalidArgs(settlement.result);
+    if (invalid) return { text: invalid, isError: true };
+  }
   if (settlement.outcome !== "allowed")
     return { text: `Ferramenta não executada (${settlement.outcome}).`, isError: true };
   const { result, untrusted, source: from } = settlement;

@@ -9,14 +9,47 @@ import type { SqlExecutor } from "../db/client.ts";
 import type { DeviceAuth } from "../devices/store.ts";
 import { normalizeAddress } from "../mail/args.ts";
 import { checkMailTrigger } from "../mail/trigger.ts";
+import { fieldPath, type InvalidArgsDetail } from "../tools/arg-errors.ts";
 import type { VaultSocket } from "../vault/client.ts";
 import { changeSecret } from "../vault/store.ts";
 import { repoPattern, repoTools, sendTools } from "./preapprovals.ts";
 
 export class RoutineError extends Error {
-  constructor(readonly code: "invalid_input" | "conflict" | "not_found" | "unavailable" = "invalid_input") {
+  constructor(
+    readonly code: "invalid_input" | "conflict" | "not_found" | "unavailable" = "invalid_input",
+    /** Campo que falhou, para a resposta da ferramenta ao modelo (#362). A API HTTP usa só `code`. */
+    readonly detail?: InvalidArgsDetail,
+  ) {
     super(code);
   }
+}
+
+/** O que cada campo de uma rotina aceita, no texto mostrado ao modelo (inputSchema e erro de argumento; #362). */
+export const ROUTINE_EXPECTED = {
+  cron: '{"expression": "<cron de 5 campos>", "timezone": "<fuso IANA>"}, ex.: {"expression": "0 9 * * *", "timezone": "America/Sao_Paulo"}',
+  expression:
+    'cron de 5 campos (minuto hora dia mês dia-da-semana), ex.: "0 9 * * *" para todo dia às 9h, com no mínimo 5 minutos entre disparos',
+  timezone: 'fuso IANA, ex.: "America/Sao_Paulo"',
+  github:
+    '{"repo": "dono/nome" de um repositório do projeto, "events": ["push", "pull_request", ...], "branchFilter"?: "main"}',
+  webhook: "{} (objeto vazio: a URL e o segredo são gerados ao aceitar)",
+  email:
+    '{"accountId": "<id da conta de e-mail do projeto>", "folder"?: "INBOX", "filter"?: {"from"?: ["a@b.com"], "subject"?: "texto", "text"?: "texto"}}',
+  emailAccount: "conta de e-mail do projeto, ativa e com leitura liberada para este bot",
+  tool: "uma de git.merge_pr, git.delete_branch, deploy.trigger, email.send ou whatsapp.send (o nome com sublinhado, como email_send, também vale). As demais ferramentas não precisam de pré-aprovação: deixe preapprovals vazio",
+  target:
+    'destino fixo: "dono/nome" de um repositório do projeto para git.* e deploy.trigger, um endereço de e-mail exato para email.send, o id da conversa para whatsapp.send',
+  duplicate: "cada par ferramenta e destino só uma vez",
+  repo: "repositório ligado ao projeto, no formato dono/nome",
+} as const;
+
+const invalid = (field: string, expected: string, problem: InvalidArgsDetail["problem"] = "invalid") =>
+  new RoutineError("invalid_input", { field, problem, expected });
+
+/** Primeira chave de `config` fora de `keys`, como erro de campo não aceito. */
+function onlyKeys(config: Readonly<Record<string, unknown>>, keys: readonly string[], expected: string) {
+  const extra = Object.keys(config).find((k) => !keys.includes(k));
+  if (extra !== undefined) throw invalid(fieldPath(["triggerConfig", extra]), expected, "unexpected");
 }
 export const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 
@@ -87,54 +120,89 @@ export function nextCron(expression: string, timezone: string, now = new Date())
  */
 export async function validateDraft(tx: SqlExecutor, ws: string, project: string, draft: RoutineDraft, botId?: string) {
   const { triggerKind: kind, triggerConfig: c, preapprovals } = draft;
+  const E = ROUTINE_EXPECTED;
   if (kind === "email") {
     const checked = await checkMailTrigger(tx, { workspaceId: ws, projectId: project, botId }, c);
-    if (checked === "invalid") throw new RoutineError();
-    if (checked === "unavailable") throw new RoutineError("unavailable");
+    if (checked === "invalid") throw invalid("triggerConfig", E.email);
+    if (checked === "unavailable")
+      throw new RoutineError("unavailable", {
+        field: "triggerConfig.accountId",
+        problem: "invalid",
+        expected: E.emailAccount,
+      });
   }
-  const repos = new Set<string>();
+  // Repositório → campo que o pediu, para dizer qual falhou se ele não for do projeto.
+  const repos = new Map<string, string>();
   const rules = new Set<string>();
-  for (const { tool, targetPattern: target } of preapprovals) {
-    if (!target || rules.has(`${tool} ${target}`)) throw new RoutineError();
+  for (const [i, { tool, targetPattern: target }] of preapprovals.entries()) {
+    const at = `preapprovals[${i}]`;
+    if (!repoTools.has(tool) && !sendTools.has(tool)) throw invalid(`${at}.tool`, E.tool);
+    if (!target) throw invalid(`${at}.targetPattern`, E.target, "missing");
+    if (rules.has(`${tool} ${target}`)) throw invalid(at, E.duplicate);
     rules.add(`${tool} ${target}`);
-    if (repoTools.has(tool) && repoPattern.test(target)) repos.add(target);
-    else if (!sendTools.has(tool) || /[\s,;*]/.test(target)) throw new RoutineError();
-    // E-mail (#287): o alvo é um endereço exato, já normalizado (o mesmo que `fixedTarget` devolve).
-    else if (tool === "email.send" && normalizeAddress(target) !== target) throw new RoutineError();
+    if (repoTools.has(tool)) {
+      if (!repoPattern.test(target)) throw invalid(`${at}.targetPattern`, E.target);
+      if (!repos.has(target)) repos.set(target, `${at}.targetPattern`);
+    } else if (
+      /[\s,;*]/.test(target) ||
+      // E-mail (#287): o alvo é um endereço exato, já normalizado (o mesmo que `fixedTarget` devolve).
+      (tool === "email.send" && normalizeAddress(target) !== target)
+    )
+      throw invalid(`${at}.targetPattern`, E.target);
   }
-  const only = (...keys: string[]) => Object.keys(c).every((k) => keys.includes(k));
   if (kind === "github") {
+    onlyKeys(c, ["repo", "events", "branchFilter"], E.github);
+    if (typeof c.repo !== "string" || !repoPattern.test(c.repo))
+      throw invalid("triggerConfig.repo", E.github, c.repo === undefined ? "missing" : "invalid");
     if (
-      !only("repo", "events", "branchFilter") ||
-      typeof c.repo !== "string" ||
-      !repoPattern.test(c.repo) ||
       !Array.isArray(c.events) ||
       !c.events.length ||
       c.events.length > 50 ||
-      !c.events.every((e) => typeof e === "string" && /^[a-z_]{1,64}$/.test(e)) ||
-      (c.branchFilter !== undefined &&
-        (typeof c.branchFilter !== "string" ||
-          !c.branchFilter.trim() ||
-          c.branchFilter.length > 256 ||
-          c.branchFilter.includes("\0")))
+      !c.events.every((e) => typeof e === "string" && /^[a-z_]{1,64}$/.test(e))
     )
-      throw new RoutineError();
-    repos.add(c.repo);
+      throw invalid("triggerConfig.events", E.github, c.events === undefined ? "missing" : "invalid");
+    if (
+      c.branchFilter !== undefined &&
+      (typeof c.branchFilter !== "string" ||
+        !c.branchFilter.trim() ||
+        c.branchFilter.length > 256 ||
+        c.branchFilter.includes("\0"))
+    )
+      throw invalid("triggerConfig.branchFilter", E.github);
+    repos.set(c.repo, "triggerConfig.repo");
   }
   if (repos.size) {
-    const rows = await tx.query(
+    const rows = await tx.query<{ repo: string }>(
       "SELECT repo FROM project_repo WHERE workspace_id=$1 AND project_id=$2 AND repo IN (SELECT jsonb_array_elements_text($3::text::jsonb)) FOR SHARE",
-      [ws, project, JSON.stringify([...repos])],
+      [ws, project, JSON.stringify([...repos.keys()])],
     );
-    if (rows.length !== repos.size) throw new RoutineError();
+    const found = new Set(rows.map((r) => r.repo));
+    for (const [repo, field] of repos) if (!found.has(repo)) throw invalid(field, E.repo);
   }
   if (kind === "cron") {
-    if (!only("expression", "timezone") || typeof c.expression !== "string" || typeof c.timezone !== "string")
-      throw new RoutineError();
-    return nextCron(c.expression, c.timezone);
+    onlyKeys(c, ["expression", "timezone"], E.cron);
+    if (typeof c.expression !== "string")
+      throw invalid("triggerConfig.expression", E.cron, c.expression === undefined ? "missing" : "invalid");
+    if (typeof c.timezone !== "string" || !validTimezone(c.timezone))
+      throw invalid("triggerConfig.timezone", E.timezone, c.timezone === undefined ? "missing" : "invalid");
+    try {
+      return nextCron(c.expression, c.timezone);
+    } catch {
+      throw invalid("triggerConfig.expression", E.expression);
+    }
   }
-  if (kind === "webhook" && !only()) throw new RoutineError();
+  if (kind === "webhook") onlyKeys(c, [], E.webhook);
   return null;
+}
+
+function validTimezone(timezone: string) {
+  if (!timezone || /^[+-]/.test(timezone)) return false;
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: timezone });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const linked = ` JOIN bot_project bp ON bp.workspace_id=r.workspace_id AND bp.bot_id=r.bot_id AND bp.project_id=r.project_id AND bp.removed_at IS NULL`;

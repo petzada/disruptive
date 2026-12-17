@@ -33,6 +33,7 @@ import { MAX_SESSION_TOOLS, MAX_SESSION_TOOLS_JSON_CHARS, type ToolSpec } from "
 import type { MachineLogger } from "../machine/supervisor.ts";
 import { coveringRule, fixedTarget } from "../routines/preapprovals.ts";
 import { resolveLevels } from "../whatsapp/scopes.ts";
+import { type InvalidArgsDetail, invalidArgsResult } from "./arg-errors.ts";
 import {
   DEFAULT_MAX_ARGS_CHARS,
   DEFAULT_TOOL_CATALOG,
@@ -237,6 +238,11 @@ export type GatewayDecision =
       readonly reason: GatewayDenyReason;
       readonly toolClass?: ToolClass;
       readonly audit?: AuditRecord;
+      /**
+       * Só com `invalid_args` (#362): resposta ao modelo com o campo que falhou e o aviso de que não foi recusa do
+       * dono (`arg-errors.ts`). Texto do servidor, sem valor recebido.
+       */
+      readonly result?: Readonly<Record<string, unknown>>;
     }
   | {
       readonly status: "failed";
@@ -646,6 +652,7 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
     workspaceId: string | undefined,
     reason: GatewayDenyReason,
     toolClass?: ToolClass,
+    detail?: InvalidArgsDetail,
   ): Promise<GatewayDecision> {
     const blocked = isHardBlockReason(reason);
     const written = await writeAudit({
@@ -665,6 +672,7 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
       reason,
       ...(toolClass ? { toolClass } : {}),
       ...(written.record ? { audit: written.record } : {}),
+      ...(reason === "invalid_args" ? { result: invalidArgsResult(detail) } : {}),
     };
   }
 
@@ -933,7 +941,8 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
         if (!out.audit) throw new Error("executor_audit_missing");
         return allowed(out, out.audit);
       } catch (error) {
-        if (error instanceof ExecutorDenied) return deny(request, scope.workspaceId, error.reason, toolClass);
+        if (error instanceof ExecutorDenied)
+          return deny(request, scope.workspaceId, error.reason, toolClass, error.detail);
         return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass };
       }
     }
@@ -1111,6 +1120,9 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
           ...(decision.executeLocally ? { executeLocally: true as const } : {}),
         };
       }
+      // Argumento inválido: o modelo recebe o campo e o aviso de que não foi recusa do dono (#362).
+      if (decision.status === "denied" && decision.result !== undefined)
+        return { outcome: decision.outcome, result: decision.result };
       return { outcome: decision.outcome };
     };
   }

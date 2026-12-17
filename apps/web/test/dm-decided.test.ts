@@ -321,4 +321,88 @@ describe("Cards decididos na DM ficam compactos (#359)", () => {
       view.unmount();
     }
   });
+
+  test("propostas de rotina decididas desta DM são carregadas e aparecem como linha compacta (#362)", async () => {
+    const ids = {
+      accepted: "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1",
+      rejected: "b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2",
+      expired: "c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3",
+      other: "d4d4d4d4-d4d4-4d4d-8d4d-d4d4d4d4d4d4",
+    };
+    const items = [
+      routineProposal({ id: ids.expired, state: "expired", createdAt: "2026-12-16T09:00:00.000Z" }),
+      routineProposal(),
+      routineProposal({ id: ids.accepted, state: "accepted", decidedAt: "2026-12-16T09:30:00.000Z" }),
+      routineProposal({ id: ids.rejected, state: "rejected", decidedAt: "2026-12-16T09:40:00.000Z" }),
+      // Outra conversa do mesmo bot: fica fora desta DM.
+      routineProposal({ id: ids.other, state: "accepted", conversationId: "44444444-4444-4444-8444-444444444444" }),
+    ];
+    const calls: BotsApiRequest[] = [];
+    const api = createBotsApi(async (request) => {
+      calls.push(request);
+      const path = request.path;
+      if (path.endsWith("/dm")) return { status: 200, body: { conversationId: CONVERSATION, projectId: PROJECT } };
+      if (path.endsWith("/suggestions")) return { status: 200, body: { items: [], nextCursor: null } };
+      if (path.startsWith("/routine-proposals")) return { status: 200, body: { items, nextCursor: null } };
+      if (path.includes("/messages")) return { status: 200, body: { items: [], nextCursor: null } };
+      if (path.startsWith("/decisions?")) {
+        const byKind = {
+          approval: 0,
+          key_request: 0,
+          instruction_proposal: 0,
+          routine_proposal: 0,
+          memory_proposal: 0,
+          draft: 0,
+        };
+        return { status: 200, body: { items: [], counts: { pending: 0, byKind }, nextCursor: null } };
+      }
+      throw { code: "not_found" };
+    });
+    const decisions = createDecisionsController({
+      api: api.decisions,
+      online: () => true,
+      now: () => NOW,
+      initialItems: [],
+      refreshDelayMs: 60_000,
+    });
+    const inbox = createInbox(
+      api,
+      () => true,
+      () => {},
+    );
+    const chat = createConversation(BOT_TESS.id, api, () => true, { projectId: PROJECT });
+    await chat.reload();
+    await waitFor(() => chat.state.proposals.length === 4);
+    // Todas as do projeto, não só as pendentes.
+    const listed = calls.find((c) => c.path.startsWith("/routine-proposals"))?.path ?? "";
+    expect(listed).not.toContain("state=");
+    expect(listed).toContain(`projectId=${PROJECT}`);
+    expect(chat.state.proposals.map((p) => p.id)).toEqual([ids.expired, ids.accepted, ids.rejected, R]);
+
+    const view = mountDmWithDecisions(chat, decisions, () => {}, inbox);
+    try {
+      const row = (id: string) => view.root.querySelector<HTMLElement>(`[data-routine-proposal-id="${id}"]`);
+      expect(row(ids.other)).toBeNull();
+      expect(row(R)?.dataset.proposalState).toBe("pending");
+      expect(row(R)?.querySelectorAll("button").length).toBeGreaterThan(0);
+      for (const [id, label] of [
+        [ids.accepted, "Rotina ativada"],
+        [ids.rejected, "Proposta recusada"],
+        [ids.expired, "Expirad"],
+      ] as const) {
+        const el = row(id);
+        expect(el?.dataset.proposalState).toBe(
+          id === ids.accepted ? "accepted" : id === ids.rejected ? "rejected" : "expired",
+        );
+        expect(el?.classList.contains("resolved")).toBe(true);
+        expect(el?.querySelectorAll("button")).toHaveLength(0);
+        const summary = el?.querySelector("summary")?.textContent ?? "";
+        expect(summary).toContain("Revisar PRs");
+        expect(summary).toContain(label);
+      }
+    } finally {
+      decisions.dispose();
+      view.unmount();
+    }
+  });
 });

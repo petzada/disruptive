@@ -83,6 +83,8 @@ export function createConversation(
   }
   const encoder = new TextEncoder();
   let id: string | undefined;
+  // Projeto da DM aberta, lido na hora (a escrita no store só aparece depois do próximo flush).
+  let project: string | undefined;
   let after: string | undefined;
   let pending: Promise<void> | undefined;
   let again = false;
@@ -98,20 +100,18 @@ export function createConversation(
       d.runs = Array.from(runs.values());
     });
 
-  // Propostas de rotina pendentes desta DM. Corre em paralelo à leitura da conversa e falha em silêncio.
+  // Propostas de rotina desta DM: as pendentes e as decididas (aceita, recusada, expirada), que o cartão mostra como
+  // linha compacta, como memória e rascunho (#359, #362). Corre em paralelo à leitura da conversa e falha em silêncio.
   async function loadProposals() {
     const conversationId = id;
-    if (!api.routines || !conversationId || !online()) return;
+    const projectId = project;
+    if (!api.routines || !conversationId || !projectId || !online()) return;
     try {
-      const proposals = await api.routines.proposals(botId);
+      const proposals = await api.routines.proposals(botId, { projectId });
       set((d) => {
-        d.proposals = proposals.filter(
-          (p) =>
-            p.botId === botId &&
-            p.conversationId === conversationId &&
-            p.projectId === d.projectId &&
-            p.state === "pending",
-        );
+        d.proposals = proposals
+          .filter((p) => p.botId === botId && p.conversationId === conversationId && p.projectId === projectId)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
       });
     } catch {
       // A DM continua disponível se a consulta de propostas falhar.
@@ -129,6 +129,7 @@ export function createConversation(
     if (!id) {
       const dm = await api.openDm(botId, initial?.projectId);
       id = dm.conversationId;
+      project = dm.projectId;
       set((d) => {
         d.projectId = dm.projectId;
       });
