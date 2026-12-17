@@ -350,10 +350,10 @@ describe("controles avançados nas telas de bots", () => {
       const advanced = mode === "advanced";
       expect(hasButton(view.root, "Copiar URL do webhook")).toBe(advanced);
       expect(hasButton(view.root, "Rotacionar segredo")).toBe(advanced);
-      expect(view.root.querySelector("article code")?.textContent === "git.merge_pr").toBe(advanced);
+      expect(view.root.querySelector("#routine-detail code")?.textContent === "git.merge_pr").toBe(advanced);
       expect(view.root.textContent?.includes("Webhook, segredo e identificadores")).toBe(!advanced);
       // O nome legível da ação aparece nos dois modos.
-      expect(view.root.querySelector("article li")?.textContent).toContain("org/repo");
+      expect(view.root.querySelector("#routine-detail li")?.textContent).toContain("org/repo");
       view.unmount();
       document.body.innerHTML = "";
     }
