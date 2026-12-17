@@ -1413,6 +1413,167 @@ export const mcpTool = pgTable(
   ],
 );
 
+// 0020 (#286): contas de e-mail IMAP/SMTP, acesso dos bots, destinatários, gatilho e fila de envio.
+// `mail_watch` e `mail_seen` também têm FK para `routine`, que fica fora deste espelho.
+export const mailAccount = pgTable(
+  "mail_account",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    label: text("label").notNull(),
+    address: text("address").notNull(),
+    imapHost: text("imap_host").notNull(),
+    imapPort: integer("imap_port").notNull().default(993),
+    smtpHost: text("smtp_host").notNull(),
+    smtpPort: integer("smtp_port").notNull(),
+    username: text("username").notNull(),
+    secretId: uuid("secret_id").notNull(),
+    state: text("state", { enum: ["unchecked", "ok", "invalid", "unavailable", "disabled"] })
+      .notNull()
+      .default("unchecked"),
+    errorCode: text("error_code", { enum: ["auth_failed", "tls_failed", "unreachable", "timeout", "blocked"] }),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("mail_account_workspace_id_id_key").on(t.workspaceId, t.id),
+    unique("mail_account_workspace_id_id_project_key").on(t.workspaceId, t.id, t.projectId),
+    foreignKey({
+      name: "mail_account_project_fkey",
+      columns: [t.workspaceId, t.projectId],
+      foreignColumns: [project.workspaceId, project.id],
+    }).onDelete("cascade"),
+    uniqueIndex("mail_account_address_active_idx")
+      .on(t.workspaceId, t.projectId, t.address)
+      .where(sql`removed_at IS NULL`),
+    index("mail_account_project_list_idx").on(t.workspaceId, t.projectId, t.createdAt, t.id),
+  ],
+);
+
+export const mailBotAccess = pgTable(
+  "mail_bot_access",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    canRead: boolean("can_read").notNull().default(false),
+    canSend: boolean("can_send").notNull().default(false),
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "mail_bot_access_pkey", columns: [t.workspaceId, t.accountId, t.botId] }),
+    foreignKey({
+      name: "mail_bot_access_account_fkey",
+      columns: [t.workspaceId, t.accountId, t.projectId],
+      foreignColumns: [mailAccount.workspaceId, mailAccount.id, mailAccount.projectId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "mail_bot_access_bot_project_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botProject.workspaceId, botProject.botId, botProject.projectId],
+    }).onDelete("cascade"),
+    index("mail_bot_access_bot_idx").on(t.workspaceId, t.botId, t.projectId),
+  ],
+);
+
+export const mailRecipientScope = pgTable(
+  "mail_recipient_scope",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    pattern: text("pattern").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("mail_recipient_scope_pattern_key").on(t.workspaceId, t.accountId, t.botId, t.pattern),
+    foreignKey({
+      name: "mail_recipient_scope_access_fkey",
+      columns: [t.workspaceId, t.accountId, t.botId],
+      foreignColumns: [mailBotAccess.workspaceId, mailBotAccess.accountId, mailBotAccess.botId],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const mailWatch = pgTable(
+  "mail_watch",
+  {
+    routineId: uuid("routine_id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    folder: text("folder").notNull().default("INBOX"),
+    uidValidity: bigint("uid_validity", { mode: "number" }),
+    lastUid: bigint("last_uid", { mode: "number" }),
+    lastPolledAt: timestamp("last_polled_at", { withTimezone: true }),
+    errorCode: text("error_code"),
+  },
+  (t) => [
+    foreignKey({
+      name: "mail_watch_account_fkey",
+      columns: [t.workspaceId, t.accountId],
+      foreignColumns: [mailAccount.workspaceId, mailAccount.id],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const mailSeen = pgTable(
+  "mail_seen",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    routineId: uuid("routine_id").notNull(),
+    messageKey: bytea("message_key").notNull(),
+    seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ name: "mail_seen_pkey", columns: [t.workspaceId, t.routineId, t.messageKey] })],
+);
+
+export const mailOutbox = pgTable(
+  "mail_outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    accountId: uuid("account_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    runId: uuid("run_id"),
+    callId: text("call_id"),
+    draftId: uuid("draft_id"),
+    recipients: text("recipients").array().notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    inReplyTo: text("in_reply_to"),
+    state: text("state", { enum: ["queued", "sending", "sent", "failed"] })
+      .notNull()
+      .default("queued"),
+    attempts: smallint("attempts").notNull().default(0),
+    errorCode: text("error_code"),
+    createdAt: createdAt(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({
+      name: "mail_outbox_account_fkey",
+      columns: [t.workspaceId, t.accountId],
+      foreignColumns: [mailAccount.workspaceId, mailAccount.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "mail_outbox_bot_fkey",
+      columns: [t.workspaceId, t.botId],
+      foreignColumns: [bot.workspaceId, bot.id],
+    }).onDelete("cascade"),
+    uniqueIndex("mail_outbox_call_idx").on(t.workspaceId, t.runId, t.callId).where(sql`run_id IS NOT NULL`),
+    uniqueIndex("mail_outbox_draft_idx").on(t.workspaceId, t.draftId).where(sql`draft_id IS NOT NULL`),
+    index("mail_outbox_pending_idx").on(t.createdAt, t.id).where(sql`state IN ('queued', 'sending')`),
+  ],
+);
+
 // 0024 (#301): canais com vários bots, membros e decisões de roteamento.
 export const channel = pgTable(
   "channel",
@@ -1535,4 +1696,10 @@ export const tables = {
   mcpConnector,
   mcpOauthFlow,
   mcpTool,
+  mailAccount,
+  mailBotAccess,
+  mailRecipientScope,
+  mailWatch,
+  mailSeen,
+  mailOutbox,
 };
