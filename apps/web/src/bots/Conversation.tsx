@@ -20,6 +20,7 @@ import { QueueList } from "../thread/QueueList.tsx";
 import { type TimelineControls, TimelineFrame } from "../thread/Timeline.tsx";
 import { AdeSuggestionCard } from "./AdeSuggestionCard.tsx";
 import { BotApprovalCardView } from "./BotApprovalCard.tsx";
+import { ClaudeLoginPanel } from "./ClaudeLogin.tsx";
 import { RoutineProposalCard } from "./RoutineProposalCard.tsx";
 import { KeyCard } from "./Vault.tsx";
 
@@ -389,7 +390,18 @@ export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Convers
                           <MarkerLine marker="interrupted" at={message()?.createdAt ?? ""} />
                         </Show>
                         <Show when={run()?.state === "failed"}>
-                          <div class="notice danger">{i18n.t("bots.dm.failed")}</div>
+                          <Show
+                            when={run()?.failure === "login_required"}
+                            fallback={<div class="notice danger">{i18n.t("bots.dm.failed")}</div>}
+                          >
+                            <ClaudeLoginPanel
+                              variant="required"
+                              botId={props.bot.id}
+                              botName={props.bot.name}
+                              api={inbox?.api.claudeLogin}
+                              offline={offline()}
+                            />
+                          </Show>
                         </Show>
                         <For
                           each={botApprovals().filter((card) => card.runId === message()?.runId)}

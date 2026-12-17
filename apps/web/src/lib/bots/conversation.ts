@@ -273,6 +273,8 @@ export function createConversation(
           conversationId: id,
           state: status,
           lastSeq: event.seq,
+          // Só o código tipado que a DM sabe resolver (#350); qualquer outro fica como falha genérica.
+          ...(status === "failed" && event.data.failure === "login_required" ? { failure: "login_required" } : {}),
         });
         if (status === "failed")
           for (const key of streams.keys())

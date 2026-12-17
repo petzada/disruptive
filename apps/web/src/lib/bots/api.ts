@@ -56,6 +56,7 @@ import type {
 import type { Presence } from "@disruptive/ui";
 
 import { type BoardApi, boardApi } from "./board.ts";
+import { type ClaudeLoginApi, claudeLoginApi } from "./claude-login.ts";
 import { type ConnectorApi, connectorApi } from "./connectors.ts";
 import { type DecisionApi, decisionApi } from "./decisions.ts";
 import { toBotsError } from "./errors.ts";
@@ -112,6 +113,8 @@ export interface BotsApi {
   readonly grants?: GrantApi;
   /** WhatsApp: conta e pareamento, conversas, níveis, padrões e ligações do dono (spec M4-03 [4.3.4]). */
   readonly whatsapp?: WhatsAppApi;
+  /** Login do Claude Code do bot, no container dele (#350). */
+  readonly claudeLogin?: ClaudeLoginApi;
   readonly projects: () => Promise<BotProject[]>;
   readonly suggestions: (id: string) => Promise<AdeSuggestion[]>;
   readonly markOpened: (id: string) => Promise<void>;
@@ -243,6 +246,7 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
     connectors: connectorApi(call, generateIdempotencyKey),
     grants: grantApi(call, generateIdempotencyKey),
     whatsapp: whatsappApi(call, generateIdempotencyKey),
+    claudeLogin: claudeLoginApi(call),
     projects: async () => {
       const projects: BotProject[] = [];
       let after: string | null = null;

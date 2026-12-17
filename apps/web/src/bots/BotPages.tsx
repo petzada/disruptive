@@ -14,6 +14,7 @@ import { ReviewActionContext } from "./AdeSuggestionCard.tsx";
 import { BotDmHead } from "./BotDmHead.tsx";
 import { BotForm } from "./BotForm.tsx";
 import { BotPermissions } from "./BotPermissions.tsx";
+import { ClaudeLoginPanel } from "./ClaudeLogin.tsx";
 import { DmPage } from "./Conversation.tsx";
 import { DecisionsPage } from "./DecisionsPage.tsx";
 import { OpenReview } from "./OpenReview.tsx";
@@ -98,6 +99,15 @@ export function EditBotPage(): JSX.Element {
             onCancel={() => navigate(botDmPath(current().id))}
             after={
               <>
+                <Show when={current().brain.kind === "claude" || current().fallback?.kind === "claude"}>
+                  <ClaudeLoginPanel
+                    variant="settings"
+                    botId={current().id}
+                    botName={current().name}
+                    api={botsApi?.claudeLogin}
+                    offline={roster?.state.connection === "offline"}
+                  />
+                </Show>
                 <BotSkills botId={current().id} api={skills} />
                 <BotPermissions botId={current().id} connectors={botsApi?.connectors} grants={botsApi?.grants} />
               </>
