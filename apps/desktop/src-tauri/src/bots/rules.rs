@@ -505,6 +505,37 @@ pub fn validate_api_request(
             format!("/bots/{}/projects/{}/grants", id.to_ascii_lowercase(), project.to_ascii_lowercase()),
             QueryKind::None,
         ),
+        // WhatsApp (#292): conta e pareamento, conversas e mensagens (só leitura), níveis por bot e conversa, padrões
+        // por bot e ligações do dono. Toda mutação leva Idempotency-Key; os ids vão normalizados em minúsculas.
+        (ApiMethod::Get, ["whatsapp", "account"]) => ("/whatsapp/account".to_string(), QueryKind::None),
+        (ApiMethod::Post | ApiMethod::Delete, ["whatsapp", "account"]) if idempotency_key.is_some() =>
+            ("/whatsapp/account".to_string(), QueryKind::None),
+        (ApiMethod::Post, ["whatsapp", "account", op @ ("pairing-code" | "rotate-webhook")])
+            if idempotency_key.is_some() =>
+            (format!("/whatsapp/account/{op}"), QueryKind::None),
+        (ApiMethod::Get, ["whatsapp", "chats"]) => ("/whatsapp/chats".to_string(), QueryKind::WhatsAppChats),
+        (ApiMethod::Get, ["whatsapp", "chats", id, "messages"]) if valid_uuid(id) =>
+            (format!("/whatsapp/chats/{}/messages", id.to_ascii_lowercase()), QueryKind::Pages),
+        (ApiMethod::Get, ["whatsapp", "chats", id, "scopes"]) if valid_uuid(id) =>
+            (format!("/whatsapp/chats/{}/scopes", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Put, ["whatsapp", "chats", id, "scopes", bot])
+            if valid_uuid(id) && valid_uuid(bot) && idempotency_key.is_some() => (
+            format!("/whatsapp/chats/{}/scopes/{}", id.to_ascii_lowercase(), bot.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        (ApiMethod::Get, ["bots", id, "whatsapp-defaults"]) if valid_uuid(id) =>
+            (format!("/bots/{}/whatsapp-defaults", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Put, ["bots", id, "whatsapp-defaults", project])
+            if valid_uuid(id) && valid_uuid(project) && idempotency_key.is_some() => (
+            format!("/bots/{}/whatsapp-defaults/{}", id.to_ascii_lowercase(), project.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        (ApiMethod::Get, ["whatsapp", "links"]) => ("/whatsapp/links".to_string(), QueryKind::None),
+        (ApiMethod::Put | ApiMethod::Delete, ["whatsapp", "links", chat, bot])
+            if valid_uuid(chat) && valid_uuid(bot) && idempotency_key.is_some() => (
+            format!("/whatsapp/links/{}/{}", chat.to_ascii_lowercase(), bot.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
         (ApiMethod::Get, ["approvals"]) => ("/approvals".to_string(), QueryKind::ApprovalsList),
         (ApiMethod::Get, ["approvals", id]) if valid_uuid(id) => (
             format!("/approvals/{}", id.to_ascii_lowercase()),
@@ -520,7 +551,7 @@ pub fn validate_api_request(
     if raw_path.len() > 512
         && !matches!(
             allowed_query,
-            QueryKind::Usage | QueryKind::Audit | QueryKind::Search | QueryKind::Skills
+            QueryKind::Usage | QueryKind::Audit | QueryKind::Search | QueryKind::Skills | QueryKind::WhatsAppChats
         )
     {
         return None;
@@ -570,6 +601,8 @@ enum QueryKind {
     Skills,
     /// `GET /skills/:id/versions` e `GET /bots/:id/skills`: `after` (cursor opaco) e `limit`.
     Pages,
+    /// `GET /whatsapp/chats`: `query` (alfabeto seguro da busca), `after` e `limit` (1 a 50), todos opcionais.
+    WhatsAppChats,
 }
 
 /// `owner/name` como o servidor aceita em `project_repo`, devolvido em minúsculas.
@@ -717,6 +750,26 @@ fn skills_query(raw: &str) -> Option<Vec<(String, String)>> {
     Some(pairs)
 }
 
+/// Query de `GET /whatsapp/chats` (#292): `query` no alfabeto seguro da busca (até 120 caracteres), `after` e `limit`
+/// de 1 a 50 (`limit` do servidor); tudo opcional e nada repetido.
+fn whatsapp_chats_query(raw: &str) -> Option<Vec<(String, String)>> {
+    let mut pairs: Vec<(String, String)> = Vec::new();
+    for part in raw.split('&') {
+        let (key, value) = part.split_once('=')?;
+        if pairs.iter().any(|(k, _)| k == key) {
+            return None;
+        }
+        let value = match key {
+            "query" => search_text(value)?,
+            "after" if valid_opaque(value, 1, 256) => value.to_string(),
+            "limit" if valid_limit(value) && matches!(value.parse::<u8>(), Ok(1..=50)) => value.to_string(),
+            _ => return None,
+        };
+        pairs.push((key.to_string(), value));
+    }
+    Some(pairs)
+}
+
 /// Query das listas paginadas de skills (versões e skills de um bot): `after` e `limit`, sem repetição.
 fn pages_query(raw: &str) -> Option<Vec<(String, String)>> {
     let mut pairs: Vec<(String, String)> = Vec::new();
@@ -839,6 +892,9 @@ fn parse_allowed_query(raw: Option<&str>, kind: QueryKind) -> Option<Vec<(String
     }
     if matches!(kind, QueryKind::Pages) {
         return pages_query(raw);
+    }
+    if matches!(kind, QueryKind::WhatsAppChats) {
+        return whatsapp_chats_query(raw);
     }
     let mut pairs = Vec::new();
     let mut seen_after = false;
@@ -1709,6 +1765,67 @@ mod tests {
         }
         assert!(validate_api_request("POST", &format!("/connectors/{id}/delete"), Some(idem)).is_none());
         assert!(validate_api_request("PUT", &format!("/connectors/{id}"), Some(idem)).is_none());
+    }
+
+    #[test]
+    fn whatsapp_routes_are_scoped() {
+        let id = "0B6F1C1E-6C2B-4D1A-9A7E-2F1D3C4B5A69";
+        let lower = id.to_ascii_lowercase();
+        let other = "22222222-2222-4222-8222-222222222222";
+        let idem = "1c7a2d2f-7d3c-4e2b-8b8f-3a2e4d5c6b7a";
+
+        // Leituras: sem Idempotency-Key e ids normalizados.
+        for (path, normalized) in [
+            ("/whatsapp/account".to_string(), "/whatsapp/account".to_string()),
+            ("/whatsapp/chats".to_string(), "/whatsapp/chats".to_string()),
+            ("/whatsapp/links".to_string(), "/whatsapp/links".to_string()),
+            (format!("/whatsapp/chats/{id}/messages"), format!("/whatsapp/chats/{lower}/messages")),
+            (format!("/whatsapp/chats/{id}/scopes"), format!("/whatsapp/chats/{lower}/scopes")),
+            (format!("/bots/{id}/whatsapp-defaults"), format!("/bots/{lower}/whatsapp-defaults")),
+        ] {
+            let req = validate_api_request("GET", &path, None).unwrap_or_else(|| panic!("{path}"));
+            assert_eq!(req.path, normalized);
+            assert!(validate_api_request("GET", &path, Some(idem)).is_none());
+        }
+        let chats = validate_api_request("GET", "/whatsapp/chats?query=Ana+Paula&after=YWJj&limit=50", None).unwrap();
+        assert_eq!(
+            chats.query,
+            vec![
+                ("query".to_string(), "Ana Paula".to_string()),
+                ("after".to_string(), "YWJj".to_string()),
+                ("limit".to_string(), "50".to_string()),
+            ]
+        );
+        assert!(validate_api_request("GET", "/whatsapp/chats?limit=51", None).is_none());
+        assert!(validate_api_request("GET", "/whatsapp/chats?query=a&query=b", None).is_none());
+        assert!(validate_api_request("GET", "/whatsapp/chats?query=<b>", None).is_none());
+        assert!(validate_api_request("GET", "/whatsapp/chats?q=x", None).is_none());
+        assert!(validate_api_request("GET", &format!("/whatsapp/chats/{id}/messages?after=YWJj&limit=50"), None).is_some());
+        assert!(validate_api_request("GET", &format!("/whatsapp/chats/{id}/scopes?limit=1"), None).is_none());
+        assert!(validate_api_request("GET", "/whatsapp/account?qr=1", None).is_none());
+        assert!(validate_api_request("GET", "/whatsapp/chats/not-a-uuid/messages", None).is_none());
+
+        // Mutações: sempre com Idempotency-Key UUID, sem query.
+        for (method, path) in [
+            ("POST", "/whatsapp/account".to_string()),
+            ("DELETE", "/whatsapp/account".to_string()),
+            ("POST", "/whatsapp/account/pairing-code".to_string()),
+            ("POST", "/whatsapp/account/rotate-webhook".to_string()),
+            ("PUT", format!("/whatsapp/chats/{id}/scopes/{other}")),
+            ("PUT", format!("/bots/{id}/whatsapp-defaults/{other}")),
+            ("PUT", format!("/whatsapp/links/{id}/{other}")),
+            ("DELETE", format!("/whatsapp/links/{id}/{other}")),
+        ] {
+            let req = validate_api_request(method, &path, Some(idem)).unwrap_or_else(|| panic!("{method} {path}"));
+            assert_eq!(req.path, path.replace(id, &lower));
+            assert_eq!(req.idempotency_key.as_deref(), Some(idem));
+            assert!(validate_api_request(method, &path, None).is_none(), "{method} {path}");
+            assert!(validate_api_request(method, &format!("{path}?limit=2"), Some(idem)).is_none());
+        }
+        assert!(validate_api_request("POST", "/whatsapp/account/qr", Some(idem)).is_none());
+        assert!(validate_api_request("PUT", "/whatsapp/account", Some(idem)).is_none());
+        assert!(validate_api_request("POST", &format!("/whatsapp/chats/{id}/messages"), Some(idem)).is_none());
+        assert!(validate_api_request("DELETE", &format!("/whatsapp/chats/{id}/scopes/{other}"), Some(idem)).is_none());
     }
 
     #[test]

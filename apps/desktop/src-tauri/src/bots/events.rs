@@ -211,7 +211,7 @@ pub(super) enum Frame {
 const SEEN_IDS: usize = 512;
 /// Maior inteiro seguro do JavaScript: o contrato limita `seq` a ele.
 const MAX_SAFE_SEQ: u64 = (1 << 53) - 1;
-const EVENT_TYPES: [&str; 9] = [
+const EVENT_TYPES: [&str; 11] = [
     "bot.changed",
     "message.created",
     "run.changed",
@@ -221,6 +221,9 @@ const EVENT_TYPES: [&str; 9] = [
     "key-request.changed",
     "connection.changed",
     "device.revoked",
+    // WhatsApp (#292): o QR e o código de pareamento chegam só neste evento, ao vivo; o tile os guarda em memória.
+    "whatsapp.changed",
+    "whatsapp-chat.changed",
 ];
 
 /// Cursor do canal: o último `seq` aceito e os `eventId` recentes. Sobrevive às reconexões.
