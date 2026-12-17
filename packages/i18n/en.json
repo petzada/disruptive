@@ -2746,7 +2746,9 @@
     },
     "dm": {
       "open": "Open in Decisions",
-      "waiting": "Waiting for your decision in Decisions"
+      "waiting": "Waiting for your decision in Decisions",
+      "decidedAt": "{state} at {time}",
+      "instructionAfter": "Proposed instructions"
     }
   },
   "palette": {

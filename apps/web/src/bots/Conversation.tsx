@@ -8,12 +8,12 @@ import {
   type QueuedMessage,
 } from "@disruptive/contracts";
 import { type TranslationKey, useI18n } from "@disruptive/i18n";
-import { BotFace, Button, Icon, Spinner } from "@disruptive/ui";
+import { BotFace, Button, Icon, type IconName, Spinner } from "@disruptive/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch, useContext } from "solid-js";
 import { useBotApprovals } from "../lib/bots/approvals.ts";
 import { type Card, type Conversation, InboxContext, type Target } from "../lib/bots/conversation.ts";
-import { type DecisionItem, useDecisions, useOpenDecisions } from "../lib/bots/decisions.ts";
+import { type DecisionItem, isDecisionPending, useDecisions, useOpenDecisions } from "../lib/bots/decisions.ts";
 import { buildTimeline, type TimelineItem } from "../lib/thread/timeline.ts";
 import { AgentMessage, MarkerLine, UserMessage } from "../thread/Messages.tsx";
 import { QueueList } from "../thread/QueueList.tsx";
@@ -21,6 +21,7 @@ import { type TimelineControls, TimelineFrame } from "../thread/Timeline.tsx";
 import { AdeSuggestionCard } from "./AdeSuggestionCard.tsx";
 import { BotApprovalCardView } from "./BotApprovalCard.tsx";
 import { ClaudeLoginPanel } from "./ClaudeLogin.tsx";
+import { DecidedLine, decidedMeta, useDecidedFocus } from "./DecidedLine.tsx";
 import { RoutineProposalCard } from "./RoutineProposalCard.tsx";
 import { KeyCard } from "./Vault.tsx";
 
@@ -159,35 +160,153 @@ function ConversationCard(props: { card: Card }): JSX.Element {
   );
 }
 
-/**
- * Compact card of an instruction or memory proposal in the DM (spec M3-07 §5): the decision itself lives in
- * Decisões, so the DM only points there and reads the state from the same store (no duplicated state).
- */
-function DecisionLinkCard(props: { item: DecisionItem; open: (() => void) | undefined }): JSX.Element {
+const DECIDED_ICON: Readonly<Record<string, IconName>> = {
+  accepted: "circle-check",
+  approved: "circle-check",
+  rejected: "circle-x",
+  discarded: "circle-x",
+  denied: "ban",
+  expired: "clock-x",
+  cancelled: "circle-x",
+  obsolete: "circle-x",
+};
+
+/** What the decided line says after the kind: the content itself, cut to one line by the CSS. */
+function decidedSummary(item: DecisionItem, bot: string, t: ReturnType<typeof useI18n>["t"]): string {
+  switch (item.kind) {
+    case "memory_proposal":
+      return item.proposedContent;
+    case "draft":
+      return `${item.target} · ${item.subject ?? item.body}`;
+    case "instruction_proposal":
+      return t("decisions.instruction.title", { bot });
+    default:
+      return "";
+  }
+}
+
+/** The content behind the decided line, as Decisões shows it (texts from the server only as text). */
+function DecidedContent(props: { item: DecisionItem }): JSX.Element {
   const i18n = useI18n();
+  const as = <K extends DecisionItem["kind"]>(kind: K) =>
+    props.item.kind === kind ? (props.item as Extract<DecisionItem, { kind: K }>) : undefined;
   return (
-    <div class="card approval proposal dc-dm" data-decision-id={props.item.id}>
-      <div class="card-head">
-        <Icon name={props.item.kind === "memory_proposal" ? "brain" : "file-diff"} />
-        <b>{i18n.t(`decisions.kind.${props.item.kind}` as TranslationKey)}</b>
-        <span class="head-end">
-          <span class="cap">{i18n.t(`decisions.state.${props.item.state}` as TranslationKey)}</span>
-        </span>
-      </div>
-      <div class="card-body">
-        <Show when={props.item.state === "pending"}>
-          <p class="cap">{i18n.t("decisions.dm.waiting")}</p>
-        </Show>
-        <Show when={props.open}>
-          {(open) => (
-            <div class="card-actions">
-              <Button size="sm" variant="secondary" icon="external-link" onClick={() => open()()}>
-                {i18n.t("decisions.dm.open")}
-              </Button>
-            </div>
+    <dl class="kv dc-kv">
+      <Switch>
+        <Match when={as("memory_proposal")}>
+          {(item) => (
+            <>
+              <dt>{i18n.t("decisions.memory.scope")}</dt>
+              <dd>{i18n.t(item().scope === "global" ? "decisions.memory.global" : "decisions.memory.project")}</dd>
+              <Show when={item().reason !== ""}>
+                <dt>{i18n.t("decisions.memory.reason")}</dt>
+                <dd>{item().reason}</dd>
+              </Show>
+              <dt>{i18n.t("decisions.memory.content")}</dt>
+              <dd class="dc-pre">{item().proposedContent}</dd>
+            </>
           )}
-        </Show>
-      </div>
+        </Match>
+        <Match when={as("draft")}>
+          {(item) => (
+            <>
+              <dt>{i18n.t("decisions.draft.channel")}</dt>
+              <dd>{i18n.t(`decisions.draft.channels.${item().channelKind}` as TranslationKey)}</dd>
+              <dt>{i18n.t("decisions.draft.target")}</dt>
+              <dd class="mono">{item().target}</dd>
+              <Show when={item().subject}>
+                {(subject) => (
+                  <>
+                    <dt>{i18n.t("decisions.draft.subject")}</dt>
+                    <dd>{subject()}</dd>
+                  </>
+                )}
+              </Show>
+              <dt>{i18n.t("decisions.draft.body")}</dt>
+              <dd class="dc-pre">{item().body}</dd>
+            </>
+          )}
+        </Match>
+        <Match when={as("instruction_proposal")}>
+          {(item) => (
+            <>
+              <dt>{i18n.t("decisions.dm.instructionAfter")}</dt>
+              <dd class="dc-pre">{item().after}</dd>
+            </>
+          )}
+        </Match>
+      </Switch>
+    </dl>
+  );
+}
+
+/**
+ * Card of an instruction or memory proposal, or of a draft, in the DM (spec M3-07 §5): the decision itself lives
+ * in Decisões, so the DM only points there and reads the state from the same store (no duplicated state). Once
+ * decided, here or by `decision.changed`, it shrinks to one line with no action (#359).
+ */
+function DecisionLinkCard(props: {
+  item: DecisionItem;
+  bot: string;
+  nowMs: number;
+  open: (() => void) | undefined;
+}): JSX.Element {
+  const i18n = useI18n();
+  const pending = createMemo(() => isDecisionPending(props.item, props.nowMs));
+  const focusRef = useDecidedFocus(pending);
+  const icon = (): IconName =>
+    props.item.kind === "memory_proposal" ? "brain" : props.item.kind === "draft" ? "file-text" : "file-diff";
+  const stateLabel = () => i18n.t(`decisions.state.${props.item.state}` as TranslationKey);
+  return (
+    <div
+      ref={focusRef}
+      tabindex={-1}
+      class={[
+        "card",
+        "approval",
+        "proposal",
+        "dc-dm",
+        {
+          resolved: !pending(),
+          done: props.item.state === "accepted" || props.item.state === "approved",
+        },
+      ]}
+      data-decision-id={props.item.id}
+      data-decision-state={pending() ? "pending" : props.item.state}
+    >
+      <Show
+        when={pending()}
+        fallback={
+          <DecidedLine
+            icon={DECIDED_ICON[props.item.state] ?? "circle-check"}
+            kind={i18n.t(`decisions.kind.${props.item.kind}` as TranslationKey)}
+            summary={decidedSummary(props.item, props.bot, i18n.t)}
+            meta={decidedMeta(i18n, stateLabel(), props.item.decidedAt)}
+          >
+            <DecidedContent item={props.item} />
+          </DecidedLine>
+        }
+      >
+        <div class="card-head">
+          <Icon name={icon()} />
+          <b>{i18n.t(`decisions.kind.${props.item.kind}` as TranslationKey)}</b>
+          <span class="head-end">
+            <span class="cap">{stateLabel()}</span>
+          </span>
+        </div>
+        <div class="card-body">
+          <p class="cap">{i18n.t("decisions.dm.waiting")}</p>
+          <Show when={props.open}>
+            {(open) => (
+              <div class="card-actions">
+                <Button size="sm" variant="secondary" icon="external-link" onClick={() => open()()}>
+                  {i18n.t("decisions.dm.open")}
+                </Button>
+              </div>
+            )}
+          </Show>
+        </div>
+      </Show>
     </div>
   );
 }
@@ -198,11 +317,11 @@ export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Convers
   const decisions = useDecisions();
   const openDecisions = useOpenDecisions();
   const state = () => props.chat.state;
-  // Instruction and memory proposals of this DM, from the Decisões store.
+  // Instruction and memory proposals and drafts of this DM, from the Decisões store.
   const dmDecisions = createMemo(() =>
     (decisions?.state.items ?? []).filter(
       (item) =>
-        (item.kind === "instruction_proposal" || item.kind === "memory_proposal") &&
+        (item.kind === "instruction_proposal" || item.kind === "memory_proposal" || item.kind === "draft") &&
         item.botId === props.bot.id &&
         item.projectId === state().projectId &&
         (props.chat.conversationId() === undefined || item.conversationId === props.chat.conversationId()),
@@ -416,6 +535,7 @@ export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Convers
                               submitting={approvals?.state.submitting[card().id]}
                               error={approvals?.state.cardErrors[card().id]}
                               conflictReloaded={approvals?.state.conflictReloaded[card().id]}
+                              compact
                               onDecide={(decision, reason) =>
                                 approvals === undefined
                                   ? Promise.resolve({ ok: false, error: { code: "unavailable" } })
@@ -475,6 +595,7 @@ export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Convers
                       submitting={approvals?.state.submitting[card().id]}
                       error={approvals?.state.cardErrors[card().id]}
                       conflictReloaded={approvals?.state.conflictReloaded[card().id]}
+                      compact
                       onDecide={(decision, reason) =>
                         approvals === undefined
                           ? Promise.resolve({ ok: false, error: { code: "unavailable" } })
@@ -489,7 +610,13 @@ export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Convers
                   <For each={state().proposals} keyed={(p) => p.id}>
                     {(p) => (
                       <li class="tl-row">
-                        <RoutineProposalCard proposal={p()} api={api()} offline={offline()} />
+                        <RoutineProposalCard
+                          proposal={p()}
+                          api={api()}
+                          offline={offline()}
+                          state={decisions?.byId(p().id)?.state}
+                          compact
+                        />
                       </li>
                     )}
                   </For>
@@ -498,7 +625,12 @@ export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Convers
               <For each={dmDecisions()} keyed={(item) => item.id}>
                 {(item) => (
                   <li class="tl-row">
-                    <DecisionLinkCard item={item()} open={openDecisions} />
+                    <DecisionLinkCard
+                      item={item()}
+                      bot={props.bot.name}
+                      nowMs={decisions?.state.nowMs ?? Date.now()}
+                      open={openDecisions}
+                    />
                   </li>
                 )}
               </For>

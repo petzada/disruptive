@@ -316,6 +316,8 @@ describe("Cartões de aprovação na DM e na DM (issue #176)", () => {
 
       expect(cardEl?.dataset.approvalState).toBe("approved");
       expect(cardEl?.querySelectorAll("button")).toHaveLength(0);
+      // #359: o cartão encolhe para a linha compacta e continua sendo o mesmo elemento focado.
+      expect(cardEl?.querySelector("details.decided")).not.toBeNull();
       expect(document.activeElement).toBe(cardEl);
     } finally {
       h.approvals.dispose();
@@ -334,6 +336,11 @@ describe("Cartões de aprovação na DM e na DM (issue #176)", () => {
       expect(cardEl?.querySelectorAll("button")).toHaveLength(0);
       expect(cardEl?.querySelectorAll("input")).toHaveLength(0);
       expect(cardEl?.textContent).toContain("Aprovado");
+      // #359: compacto, sem ação; o conteúdo fica atrás da linha.
+      expect(cardEl?.classList.contains("done")).toBe(true);
+      expect(cardEl?.querySelector(".card-actions")).toBeNull();
+      expect(cardEl?.querySelector("details.decided")?.hasAttribute("open")).toBe(false);
+      expect(cardEl?.querySelector(".decided-body")?.textContent).toContain("US$ 0.12");
     } finally {
       dm.unmount();
     }
@@ -375,6 +382,12 @@ describe("Cartões de aprovação na DM e na DM (issue #176)", () => {
       );
       expect(first?.dataset.approvalState).toBe("approved");
       expect(first?.querySelectorAll("button")).toHaveLength(0);
+      // #359: decidido pelo evento, o cartão da DM vira uma linha compacta com estado, tipo e resumo.
+      expect(first?.querySelector(".card-actions")).toBeNull();
+      const line = first?.querySelector("details.decided > summary")?.textContent ?? "";
+      expect(line).toContain("Aprovação");
+      expect(line).toContain("git.push · origin/feat/checkout-tax");
+      expect(line).toContain("Aprovado");
 
       // Novo pedido chega via evento approval.changed e aparece na DM.
       h.approvals.applyEvent({
