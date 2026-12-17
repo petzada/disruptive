@@ -343,6 +343,11 @@ interface RunScopeRow extends Record<string, unknown> {
   session_matches: boolean;
   message_source: string | null;
   message_untrusted: boolean | null;
+  /** Canais (#301): mensagem que chamou o turno, autor bot e se a conversa é de canal com o bot membro ativo. */
+  message_id: string | null;
+  message_author_bot_id: string | null;
+  conversation_kind: string | null;
+  channel_member_active: boolean;
 }
 
 type ScopeCheckResult =
@@ -429,8 +434,25 @@ async function verifyRunScope(sql: SqlExecutor, request: ToolGatewayRequest): Pr
                  AND s.project_id = t.project_id
             ) AS session_matches,
             m.source AS message_source,
-            m.untrusted AS message_untrusted
+            m.untrusted AS message_untrusted,
+            m.id AS message_id,
+            m.author_bot_id AS message_author_bot_id,
+            c.kind AS conversation_kind,
+            EXISTS (
+              SELECT 1
+                FROM channel ch
+                JOIN channel_member cm
+                  ON cm.workspace_id = ch.workspace_id AND cm.channel_id = ch.id AND cm.project_id = ch.project_id
+               WHERE ch.workspace_id = t.workspace_id
+                 AND ch.conversation_id = t.conversation_id
+                 AND ch.archived_at IS NULL
+                 AND cm.bot_id = $2
+                 AND cm.removed_at IS NULL
+            ) AS channel_member_active
        FROM bot_turn t
+       LEFT JOIN conversation c
+         ON c.workspace_id = t.workspace_id
+        AND c.id = t.conversation_id
        LEFT JOIN message m
          ON m.workspace_id = t.workspace_id
         AND m.conversation_id = t.conversation_id
@@ -454,6 +476,12 @@ async function verifyRunScope(sql: SqlExecutor, request: ToolGatewayRequest): Pr
     return { ok: false, reason: "bot_not_in_project", workspaceId: row.workspace_id };
   }
 
+  // Canal (#301): só membro ativo de canal não arquivado age pelo turno; o vínculo com o projeto continua exigido acima.
+  const inChannel = row.conversation_kind === "channel";
+  if (inChannel && !row.channel_member_active) {
+    return { ok: false, reason: "bot_not_in_project", workspaceId: row.workspace_id };
+  }
+
   if (row.state !== "running") {
     return { ok: false, reason: "turn_inactive", workspaceId: row.workspace_id };
   }
@@ -462,7 +490,10 @@ async function verifyRunScope(sql: SqlExecutor, request: ToolGatewayRequest): Pr
     return { ok: false, reason: "session_mismatch", workspaceId: row.workspace_id };
   }
 
-  const dbOrigin = originFromMessage(row.message_source, Boolean(row.message_untrusted));
+  // Num canal, a mensagem de outro bot (ou um turno sem mensagem de origem, como uma continuação) é conteúdo não
+  // confiável para quem foi chamado: nunca eleva permissão. A origem externa do turno que a produziu já vem em `source`.
+  const fromBot = inChannel && (row.message_id === null || row.message_author_bot_id !== null);
+  const dbOrigin = originFromMessage(row.message_source, Boolean(row.message_untrusted) || fromBot);
   return {
     ok: true,
     scope: {

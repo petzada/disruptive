@@ -6,6 +6,8 @@
 import { type Context, Hono } from "hono";
 import { originAcceptable } from "../auth/origin.ts";
 import { type AuthEnv, readBodyLimited } from "../auth/routes.ts";
+import type { ChannelRouter } from "../channels/mentions.ts";
+import { postChannelMessage } from "../channels/routes.ts";
 import type { SqlClient } from "../db/client.ts";
 import type { Brain, BrainKind, Face } from "../db/schema.ts";
 import { LIST_DEFAULT_LIMIT, LIST_MAX_LIMIT, readBearer } from "../devices/routes.ts";
@@ -74,6 +76,8 @@ export interface BotsDeps {
   judges: TurnJudges;
   bridge: TurnBridge;
   provisioner?: BotProvisioner;
+  /** Roteador de mensagens de canal sem menção (#302). Padrão: só regras (`channels/mentions.ts`). */
+  channelRouter?: ChannelRouter;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -589,6 +593,13 @@ export function createBotsRoutes(deps: BotsDeps): Hono<AuthEnv> {
     const rawId = c.req.param("id");
     if (!UUID.test(rawId)) return fail(c, "invalid_input");
     const conversationId = rawId.toLowerCase();
+
+    // Canal (#301): mesma rota, outro fluxo (menções, vários bots e freio).
+    const [conversation] = await deps.client.query<{ kind: string }>(
+      "SELECT kind FROM conversation WHERE workspace_id = $1 AND id = $2",
+      [device.workspaceId, conversationId],
+    );
+    if (conversation?.kind === "channel") return postChannelMessage(c, deps, device, conversationId);
 
     const idemKey = parseIdempotencyHeader(c);
     if (idemKey === "invalid") return fail(c, "invalid_input");

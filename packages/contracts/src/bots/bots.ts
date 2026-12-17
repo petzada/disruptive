@@ -145,6 +145,8 @@ export const ConversationMessage = Schema.Struct({
   runId: Schema.optionalKey(Schema.String),
   source: Schema.optionalKey(Schema.String),
   untrusted: Schema.optionalKey(Schema.Boolean),
+  /** Num canal, o bot que escreveu a mensagem (`role: "bot"`). */
+  authorBotId: Schema.optionalKey(Schema.String),
 });
 export type ConversationMessage = typeof ConversationMessage.Type;
 
