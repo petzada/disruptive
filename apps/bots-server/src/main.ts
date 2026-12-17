@@ -23,7 +23,7 @@ import { createKeyRequestService } from "./key-requests/service.ts";
 import { configureLogSink, errorCode, isTransient, log } from "./log.ts";
 import { bridgePaths, serveChannelBridge } from "./machine/bridge.ts";
 import { MachineChannel } from "./machine/channel.ts";
-import { claudeStatus } from "./machine/claude.ts";
+import { claudeLogin, claudeStatus } from "./machine/claude.ts";
 import { CredentialStore } from "./machine/credentials.ts";
 import type { MachineLogger } from "./machine/supervisor.ts";
 import { createMailOutbox } from "./mail/outbox.ts";
@@ -271,6 +271,7 @@ const app = createApp({
     channelRouter,
     routerStatus: routerStatus(routerKeys, routerHealth),
   },
+  claudeLogin: { client, webOrigin: config.webOrigin, login: claudeLogin(config.machineControlSocket) },
   approvals: { client, approvals, webOrigin: config.webOrigin },
   keyRequests: { client, keyRequests, webOrigin: config.webOrigin },
   push: { client, push, webOrigin: config.webOrigin },

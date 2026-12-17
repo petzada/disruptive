@@ -4,7 +4,7 @@ import type { ToolSpec } from "../machine/contracts.ts";
 import type { MachineLogger } from "../machine/supervisor.ts";
 import { maintenance } from "../maintenance.ts";
 import { withToolsNotice } from "./prefix.ts";
-import { claim, closeTurn, enqueue, queuedScopes } from "./queue.ts";
+import { claim, closeTurn, enqueue, queuedScopes, turnFailure } from "./queue.ts";
 import { type BrainKind, clearResume, recordDone, type SessionScope } from "./store.ts";
 
 export interface TurnFallback {
@@ -240,7 +240,7 @@ export class SessionCoordinator {
       if (!sent.ok) {
         this.active.delete(runId);
         if (started.ok) this.channel.interrupt(botId, runId, sessionId);
-        await closeTurn(this.sql, runId, "failed");
+        await closeTurn(this.sql, runId, "failed", turnFailure(sent.reason));
         this.publish({
           type: "failed",
           workspaceId: scope.workspaceId,
@@ -319,6 +319,7 @@ export class SessionCoordinator {
               : event.type === "failed" && event.code === "interrupted"
                 ? "interrupted"
                 : event.type,
+            event.type === "failed" ? turnFailure(event.code) : undefined,
           );
         });
         await this.drain(run);

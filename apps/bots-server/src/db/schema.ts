@@ -368,6 +368,8 @@ export const botTurn = pgTable(
       .notNull()
       .default("queued"),
     payload: jsonb("payload"),
+    // 0026 (#350): motivo tipado da falha, só quando o dono resolve com uma ação.
+    failure: text("failure", { enum: ["login_required"] }),
   },
   (t) => [
     unique("bot_turn_message_key").on(t.workspaceId, t.botId, t.projectId, t.conversationId, t.messageId),

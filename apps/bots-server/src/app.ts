@@ -4,6 +4,7 @@ import { type ApprovalRoutesDeps, createApprovalRoutes } from "./approvals/route
 import { type AuditRoutesDeps, createAuditRoutes } from "./audit/routes.ts";
 import { type AuthDeps, type AuthEnv, createAuthRoutes } from "./auth/routes.ts";
 import { createBoardRoutes } from "./board/routes.ts";
+import { type ClaudeLoginDeps, createClaudeLoginRoutes } from "./bots/login.ts";
 import { type BotsDeps, createBotsRoutes } from "./bots/routes.ts";
 import { type BrowserDeps, createBrowserRoutes, noteToDm } from "./browser/routes.ts";
 import { createChannelRoutes } from "./channels/routes.ts";
@@ -71,6 +72,8 @@ export interface AppDeps {
   mail?: MailDeps;
   /** Browser do bot: sessões, assumir e devolver, perfil e tickets da visão ao vivo (#295). */
   browser?: Omit<BrowserDeps, "deliverNote">;
+  /** Login do Claude Code de cada bot pelo app (#350). */
+  claudeLogin?: ClaudeLoginDeps;
 }
 
 /** App HTTP do ingresso privado: `/healthz` e as rotas de `/api/v1`. */
@@ -131,6 +134,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
       }),
     );
   }
+  if (deps.claudeLogin !== undefined) app.route("/api/v1", createClaudeLoginRoutes(deps.claudeLogin));
   if (deps.bots !== undefined) {
     if (messages) app.route("/api/v1", messages);
     app.route("/api/v1", createHandoffRoutes(deps.bots));

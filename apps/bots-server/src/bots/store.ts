@@ -76,6 +76,8 @@ export interface RunRowView {
   sessionId: string;
   state: "queued" | "running" | "waiting" | "completed" | "failed" | "interrupted";
   lastSeq: number;
+  /** Só em `failed` resolvível pelo dono (#350). */
+  failure?: "login_required";
 }
 
 interface BotRow extends Record<string, unknown> {
@@ -627,11 +629,13 @@ export async function getRunView(
     session_id: string;
     state: "queued" | "running" | "completed" | "failed" | "interrupted" | "lost";
     last_seq: string | number | null;
+    failure: string | null;
   }>(
     `SELECT t.run_id,
             t.conversation_id,
             t.session_id,
             t.state,
+            t.failure,
             (SELECT last_seq FROM workspace_event_seq WHERE workspace_id = t.workspace_id) AS last_seq
        FROM bot_turn t
       WHERE t.workspace_id = $1 AND t.run_id = $2`,
@@ -644,6 +648,7 @@ export async function getRunView(
     sessionId: row.session_id,
     state: row.state === "lost" ? "failed" : row.state,
     lastSeq: row.last_seq == null ? 0 : Number(row.last_seq),
+    ...(row.state === "failed" && row.failure === "login_required" ? { failure: "login_required" as const } : {}),
   };
 }
 
