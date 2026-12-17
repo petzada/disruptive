@@ -8,7 +8,7 @@ import { migrate } from "../db/migrate.ts";
 import { MachineChannel } from "../machine/channel.ts";
 import type { ServerSessionFrame } from "../machine/contracts.ts";
 import { SessionCoordinator, type TurnRequest } from "../sessions/coordinator.ts";
-import { buildInstructionPrefix, MAX_PREFIX_CHARS, withSkillIndex } from "../sessions/prefix.ts";
+import { buildInstructionPrefix, MAX_PREFIX_CHARS, NO_TOOLS_NOTICE, withSkillIndex } from "../sessions/prefix.ts";
 import { createPgliteClient } from "../testing/pglite.ts";
 import { MAX_SKILL_INDEX_CHARS, renderSkillIndex } from "./index.ts";
 import { buildEditorPackage } from "./parse.ts";
@@ -177,7 +177,7 @@ describe("prefixo da sessão", () => {
   });
 
   test("outro bot do mesmo projeto não vê as skills; mudar o conjunto muda o prefixo", async () => {
-    expect(await prefixOf(other, projectA)).toBe("prefixo fixo\n");
+    expect(await prefixOf(other, projectA)).toBe(`prefixo fixo\n${NO_TOOLS_NOTICE}`);
     const before = await prefixOf(bot, projectA);
     await db.query("UPDATE bot_skill SET enabled = true WHERE bot_id = $1", [bot]);
     const after = await prefixOf(bot, projectA);

@@ -3,6 +3,7 @@ import type { Admission, ChannelEvent, MachineChannel } from "../machine/channel
 import type { ToolSpec } from "../machine/contracts.ts";
 import type { MachineLogger } from "../machine/supervisor.ts";
 import { maintenance } from "../maintenance.ts";
+import { withToolsNotice } from "./prefix.ts";
 import { claim, closeTurn, enqueue, queuedScopes } from "./queue.ts";
 import { type BrainKind, clearResume, recordDone, type SessionScope } from "./store.ts";
 
@@ -227,7 +228,8 @@ export class SessionCoordinator {
         projectId,
         brain,
         ...(fallback !== undefined ? { fallback } : {}),
-        instructions,
+        // O aviso "sem ferramentas" só entra quando o `session.start` sai sem `tools` (#324).
+        instructions: withToolsNotice(instructions, tools.length > 0),
         ...(resumeId !== undefined ? { resumeId } : {}),
         ...(tools.length > 0 ? { tools } : {}),
       });
