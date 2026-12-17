@@ -1,5 +1,5 @@
 import { type DeviceCreated, decodeDeviceCreated } from "../../../../packages/contracts/src/bots/devices.ts";
-import { normalizeCode, normalizeDeviceLabel, parsePairingText } from "../lib/bots/input.ts";
+import { normalizeCode, normalizeDeviceLabel, pairingCodeFromFragment, parsePairingText } from "../lib/bots/input.ts";
 
 export const deviceDatabase = "disruptive-bots";
 export function device(
@@ -42,6 +42,17 @@ export async function forget(deviceId: string) {
   if ("caches" in globalThis) {
     for (const name of await caches.keys()) if (name.startsWith("disruptive-bots-")) await caches.delete(name);
   }
+}
+
+/**
+ * Lê o código do link do QR (`/bots/#pair=<código>`, #351) e tira o fragmento da barra de endereço e do histórico,
+ * para o código não ficar à vista nem voltar com "Voltar". O fragmento nunca chega ao servidor. Sem link, `undefined`.
+ */
+export function takePairingLink(target: Pick<Location, "hash" | "pathname" | "search"> = location): string | undefined {
+  if (!target.hash.startsWith("#pair=")) return undefined;
+  const code = pairingCodeFromFragment(target.hash);
+  history.replaceState(history.state, "", `${target.pathname}${target.search}`);
+  return code ?? undefined;
 }
 
 export function pairingCode(input: string, origin: string) {

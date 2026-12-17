@@ -92,6 +92,41 @@ describe("contrato de dispositivos e eventos", () => {
     }
   });
 
+  test("QR como link do PWA (#351): fragmento com o código, leitores aceitam também o JSON antigo", () => {
+    const link = devices.encodePairingLink("https://bots.exemplo.test", "00123456");
+    expect(link).toBe("https://bots.exemplo.test/bots/#pair=00123456");
+    expect(devices.decodePairingLink(link)).toEqual({ origin: "https://bots.exemplo.test", code: "00123456" });
+    expect(devices.decodePairingText(link)).toEqual({ origin: "https://bots.exemplo.test", code: "00123456" });
+    expect(devices.decodePairingText("https://bots.exemplo.test:8443/bots#pair=00123456")).toEqual({
+      origin: "https://bots.exemplo.test:8443",
+      code: "00123456",
+    });
+    expect(devices.decodePairingText(devices.encodePairingQr("https://bots.exemplo.test", "00123456"))).toEqual({
+      origin: "https://bots.exemplo.test",
+      code: "00123456",
+    });
+    expect(() => devices.encodePairingLink("http://bots.exemplo.test", "00123456")).toThrow();
+    expect(() => devices.encodePairingLink("https://bots.exemplo.test", "123")).toThrow();
+    for (const bad of [
+      "http://bots.exemplo.test/bots/#pair=00123456",
+      "https://usuario:senha@bots.exemplo.test/bots/#pair=00123456",
+      "https://bots.exemplo.test/#pair=00123456",
+      "https://bots.exemplo.test/bots/dm/x#pair=00123456",
+      "https://bots.exemplo.test/bots/?pair=00123456",
+      "https://bots.exemplo.test/bots/?x=1#pair=00123456",
+      "https://bots.exemplo.test/bots/#pair=0012345",
+      "https://bots.exemplo.test/bots/#pair=00123456&token=x",
+      "https://bots.exemplo.test/bots/",
+      "javascript:alert(1)//#pair=00123456",
+      `https://bots.exemplo.test/bots/#pair=00123456${"x".repeat(600)}`,
+    ]) {
+      expect(devices.decodePairingText(bad)).toBeNull();
+    }
+    expect(devices.pairingCodeFromFragment("#pair=00123456")).toBe("00123456");
+    expect(devices.pairingCodeFromFragment("#pair=abc")).toBeNull();
+    expect(devices.pairingCodeFromFragment("")).toBeNull();
+  });
+
   test("reconexão espera de 1 a 30 s, crescendo, com variação", () => {
     expect(events.reconnectDelayMs(1, () => 0)).toBe(1000);
     expect(events.reconnectDelayMs(2, () => 0)).toBe(2000);

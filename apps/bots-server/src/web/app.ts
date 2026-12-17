@@ -8,7 +8,7 @@
  * chegam tarde são descartadas, sem ressuscitar código, QR ou lista na tela.
  */
 import { encode } from "uqr";
-import { formatPairingCode, pairingQrText, qrPath, translate, type WebMessages } from "./shared.ts";
+import { formatPairingCode, pairingQrText, phoneAddress, qrPath, translate, type WebMessages } from "./shared.ts";
 
 export interface PageEnv {
   readonly document: Document;
@@ -78,6 +78,8 @@ export function startPage(env: PageEnv): Page {
   };
 
   if (env.prefersDark === true) doc.documentElement.dataset.theme = "dark";
+  // O celular usa o PWA do Serve, em `/bots/` (#351): a página diz o endereço e que dá para instalar.
+  el("pair-phone").textContent = t("pair.phone", { address: phoneAddress(env.origin) });
 
   let epoch = 0;
   const nextEpoch = () => {

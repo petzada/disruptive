@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { encode } from "uqr";
-import { encodePairingQr } from "../../../../packages/contracts/src/bots/devices.ts";
+import { decodePairingText, encodePairingLink } from "../../../../packages/contracts/src/bots/devices.ts";
 import { createApp } from "../app.ts";
 import type { SqlClient } from "../db/client.ts";
 import { testHasher } from "../testing/hasher.ts";
@@ -11,6 +11,7 @@ import {
   formatPairingCode,
   jsonForScript,
   pairingQrText,
+  phoneAddress,
   pickLocale,
   qrPath,
   translate,
@@ -37,8 +38,12 @@ describe("partes puras da página", () => {
     expect(translate(messages, "a")).toBe("a");
   });
 
-  test("conteúdo do QR igual ao do contrato e legível de volta", () => {
-    expect(pairingQrText(ORIGIN, "12345678")).toBe(encodePairingQr(ORIGIN, "12345678"));
+  test("conteúdo do QR: o link do PWA igual ao do contrato e legível de volta (#351)", () => {
+    const text = pairingQrText(ORIGIN, "12345678");
+    expect(text).toBe(encodePairingLink(ORIGIN, "12345678"));
+    expect(text).toBe(`${ORIGIN}/bots/#pair=12345678`);
+    expect(decodePairingText(text)).toEqual({ origin: ORIGIN, code: "12345678" });
+    expect(phoneAddress(ORIGIN)).toBe(`${ORIGIN}/bots/`);
     expect(formatPairingCode("12345678")).toBe("1234 5678");
     expect(formatPairingCode("123")).toBe("123");
   });

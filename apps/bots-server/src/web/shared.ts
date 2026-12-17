@@ -53,11 +53,18 @@ export function formatPairingCode(code: string): string {
 }
 
 /**
- * Conteúdo do QR: `{version:1, origin, code}`, nessa ordem, igual a `encodePairingQr` de `packages/contracts`
- * (um teste confere). O servidor não importa o pacote de contratos para não levar o Effect à imagem.
+ * Conteúdo do QR (#351): o link `https://host/bots/#pair=<código>`, igual a `encodePairingLink` de
+ * `packages/contracts` (um teste confere). A câmera do celular abre o PWA já no pareamento, e o código fica no
+ * fragmento, que o navegador não manda ao servidor. O servidor não importa o pacote de contratos para não levar o
+ * Effect à imagem.
  */
 export function pairingQrText(origin: string, code: string): string {
-  return JSON.stringify({ version: 1, origin, code });
+  return `${phoneAddress(origin)}#pair=${code}`;
+}
+
+/** Endereço que o celular abre: o PWA do Serve, em `/bots/`. */
+export function phoneAddress(origin: string): string {
+  return `${origin}/bots/`;
 }
 
 /** Caminho SVG (`d`) com um quadrado 1×1 por módulo escuro, deslocado pela margem. */
