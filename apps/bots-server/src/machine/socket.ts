@@ -22,7 +22,9 @@ import {
   type AckFrame,
   type BrowserRunnerFrame,
   type BrowserServerFrame,
+  type ClaudeLoginResult,
   type ConnectionState,
+  claudeLoginResult,
   decodeRunnerFrame,
   encodeFrame,
   isBrowserRunnerFrame,
@@ -39,6 +41,15 @@ import type { CredentialStore } from "./credentials.ts";
 import type { MachineLogger, SocketControl } from "./supervisor.ts";
 
 export const HELLO_TIMEOUT_MS = 5_000;
+/**
+ * Quanto o servidor espera o runner no login do Claude (#350). O runner espera 11 s pela CLI, e o app nativo desiste
+ * de um pedido em 15 s.
+ */
+export const LOGIN_START_TIMEOUT_MS = 13_000;
+export const LOGIN_CODE_TIMEOUT_MS = 13_000;
+
+/** Pedido de login do Claude ao runner (#350). O código nunca é registrado. */
+export type ClaudeLoginRequest = { readonly action: "start" } | { readonly action: "code"; readonly code: string };
 /** How long `hello` with a still-pending credential waits for the launcher's confirmation. */
 export const PENDING_WAIT_MS = 8_000;
 /** Close code for "try again": the runner dials again (not a final code). */
@@ -113,6 +124,8 @@ export function createMachineSocket(opts: MachineSocketOptions) {
     ServerWebSocket<MachineSocketData>,
     { id: string; finish: (state: ConnectionState) => void }
   >();
+  /** Um pedido de login por socket: o próximo espera o anterior terminar (responde `unavailable`). */
+  const logins = new Map<ServerWebSocket<MachineSocketData>, { id: string; finish: (r: ClaudeLoginResult) => void }>();
   const live = new Map<string, ServerWebSocket<MachineSocketData>>();
   /** Last runner seq processed, per instance, across reconnects. */
   const received = new Map<string, number>();
@@ -278,6 +291,11 @@ export function createMachineSocket(opts: MachineSocketOptions) {
         if (check?.id === frame.id) check.finish(frame.state);
         return;
       }
+      case "claude.login.state": {
+        const login = logins.get(ws);
+        if (login?.id === frame.id) login.finish(claudeLoginResult(frame.state, frame.url));
+        return;
+      }
       case "pong":
         return;
       case "ack": {
@@ -338,6 +356,43 @@ export function createMachineSocket(opts: MachineSocketOptions) {
         }
       });
     },
+    /**
+     * Login do Claude do bot (#350): `start` devolve a URL de autorização (`awaiting_code`) e `code` entrega o código
+     * colado pelo dono ao `claude auth login` do container. Sem runner conectado: `unavailable`.
+     */
+    claudeLogin(instanceId: string, request: ClaudeLoginRequest): Promise<ClaudeLoginResult> {
+      const ws = live.get(instanceId);
+      if (ws?.data.state !== "ready" || logins.has(ws) || opts.store.get(instanceId)?.state !== "active")
+        return Promise.resolve({ state: "unavailable" });
+      return new Promise((resolve) => {
+        const id = crypto.randomUUID();
+        const timer = setTimeout(
+          () => finish({ state: "unavailable" }),
+          request.action === "start" ? LOGIN_START_TIMEOUT_MS : LOGIN_CODE_TIMEOUT_MS,
+        );
+        function finish(result: ClaudeLoginResult) {
+          clearTimeout(timer);
+          if (ws) logins.delete(ws);
+          resolve(
+            live.get(instanceId) === ws && opts.store.get(instanceId)?.state === "active"
+              ? result
+              : { state: "unavailable" },
+          );
+        }
+        logins.set(ws, { id, finish });
+        try {
+          ws.send(
+            encodeFrame(
+              request.action === "start"
+                ? { v: 1, type: "claude.login.start", id }
+                : { v: 1, type: "claude.login.code", id, code: request.code },
+            ),
+          );
+        } catch {
+          finish({ state: "unavailable" });
+        }
+      });
+    },
     /** Upgrades `GET /api/machines/connect`. `null` for any other path (not this listener's business). */
     upgrade(req: Request, server: Server<MachineSocketData>): Response | undefined | null {
       const url = new URL(req.url);
@@ -377,6 +432,7 @@ export function createMachineSocket(opts: MachineSocketOptions) {
       },
       close(ws: ServerWebSocket<MachineSocketData>) {
         pending.get(ws)?.finish("unavailable");
+        logins.get(ws)?.finish({ state: "unavailable" });
         const wasLive = ws.data.instanceId !== undefined && live.get(ws.data.instanceId) === ws;
         ws.data.state = "closed";
         clearTimeout(ws.data.timer);

@@ -393,8 +393,13 @@ pub fn validate_api_request(
             format!("/bots/{}", id.to_ascii_lowercase()),
             QueryKind::None,
         ),
-        (ApiMethod::Post, ["bots", id, action @ ("start" | "stop" | "dm")]) if valid_uuid(id) => (
+        (ApiMethod::Post, ["bots", id, action @ ("start" | "stop" | "dm" | "login")]) if valid_uuid(id) => (
             format!("/bots/{}/{action}", id.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        // Login do Claude do bot (#350): o código colado pelo dono vai só para o container do bot.
+        (ApiMethod::Post, ["bots", id, "login", "code"]) if valid_uuid(id) => (
+            format!("/bots/{}/login/code", id.to_ascii_lowercase()),
             QueryKind::None,
         ),
         (ApiMethod::Get, ["conversations", id, "messages"]) if valid_uuid(id) => (
@@ -1629,6 +1634,10 @@ mod tests {
         assert!(validate_api_request("POST", &format!("/bots/{id}/start"), None).is_some());
         assert!(validate_api_request("POST", &format!("/bots/{id}/stop"), None).is_some());
         assert!(validate_api_request("POST", &format!("/bots/{id}/dm"), None).is_some());
+        assert!(validate_api_request("POST", &format!("/bots/{id}/login"), None).is_some());
+        assert!(validate_api_request("POST", &format!("/bots/{id}/login/code"), None).is_some());
+        assert!(validate_api_request("GET", &format!("/bots/{id}/login"), None).is_none());
+        assert!(validate_api_request("POST", "/bots/bad/login/code", None).is_none());
         assert!(validate_api_request(
             "GET",
             &format!("/conversations/{id}/messages?limit=25&parentId={idem}"),

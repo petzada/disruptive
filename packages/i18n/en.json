@@ -474,6 +474,32 @@
       "anthropic": "The Anthropic API is missing. Use the ANTHROPIC_API_KEY API key."
     }
   },
+  "claudeLogin": {
+    "title": "Claude account",
+    "body": "Each bot uses your Claude subscription inside its own container. Sign in once per bot; the sign-in stays in its volume.",
+    "required": "{name} needs to sign in to Claude to answer.",
+    "requiredBody": "This bot's Claude Code is not signed in. Sign in to Claude and send the message again.",
+    "start": "Sign in to Claude",
+    "starting": "Opening the sign-in…",
+    "restart": "Get a new link",
+    "step1": "Open Anthropic's sign-in page and sign in with your subscription account.",
+    "open": "Open the sign-in page",
+    "urlLabel": "Sign-in page address",
+    "step2": "Copy the code the page shows and paste it below.",
+    "codeLabel": "Authorization code",
+    "codeHelp": "The code goes straight to the bot's container. It never shows up in the conversation or in the logs.",
+    "submit": "Confirm code",
+    "submitting": "Confirming…",
+    "ok": "{name} is signed in to Claude. You can send the message again.",
+    "failed": "The code was not accepted. It may have expired or been used already. Get a new link and try again.",
+    "unavailable": "Could not reach the bot's container. Check that it is on and try again.",
+    "busy": "A sign-in is already running for this bot. Wait a moment and try again.",
+    "offline": "No connection to the VPS. Sign-in comes back when the connection does.",
+    "statusOk": "This bot's Claude is signed in.",
+    "statusMissing": "This bot's Claude is not signed in. It won't answer until you sign in.",
+    "statusUnknown": "Could not check the sign-in now. The bot needs to be on.",
+    "invalidCode": "Paste the whole code, with no spaces."
+  },
   "vault": {
     "title": "Key vault",
     "intro": "VPS keys are encrypted. After saving, you can only see access details.",

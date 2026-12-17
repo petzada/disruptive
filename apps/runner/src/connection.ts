@@ -20,6 +20,7 @@
  */
 import {
   type AckFrame,
+  type ClaudeLoginResult,
   type ConnectionState,
   DEFAULT_HEARTBEAT_MS,
   decodeRunnerFrame,
@@ -137,8 +138,16 @@ export class InvalidFrameError extends Error {
   }
 }
 
+/** Login do Claude do bot pelo app (#350): `claude.login.start` e `claude.login.code`. */
+export interface ClaudeLoginPort {
+  start(): Promise<ClaudeLoginResult>;
+  submit(code: string): Promise<ClaudeLoginResult>;
+}
+
 export interface ConnectionOptions {
   readonly claudeStatus?: () => Promise<ConnectionState>;
+  /** Sem ele, todo pedido de login responde `unavailable`. */
+  readonly claudeLogin?: ClaudeLoginPort;
   readonly url: string;
   readonly instanceId: string;
   readonly botId: string;
@@ -426,6 +435,21 @@ export class RunnerConnection {
               .catch(() => "unavailable" as const)
               .then((state) => transmit({ v: 1, type: "claude.status", id: frame.id, state }));
             return;
+          case "claude.login.start":
+          case "claude.login.code": {
+            // O código só vai ao stdin da CLI: nunca a log, evento ou outro quadro.
+            const login = opts.claudeLogin;
+            const result: Promise<ClaudeLoginResult> =
+              login === undefined
+                ? Promise.resolve({ state: "unavailable" })
+                : frame.type === "claude.login.start"
+                  ? login.start()
+                  : login.submit(frame.code);
+            void result
+              .catch((): ClaudeLoginResult => ({ state: "unavailable" }))
+              .then((r) => transmit({ v: 1, type: "claude.login.state", id: frame.id, ...r }));
+            return;
+          }
           case "ping":
             transmit({ v: MACHINE_PROTOCOL_VERSION, type: "pong", at: frame.at });
             return;

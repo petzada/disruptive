@@ -180,10 +180,20 @@ export async function queuedScopes(sql: SqlExecutor, botId?: string) {
   );
 }
 
+/** Falhas que o dono resolve com uma ação e que ficam gravadas no turno (#350). */
+export type TurnFailure = "login_required";
+export const turnFailure = (code: string | undefined): TurnFailure | undefined =>
+  code === "login_required" ? code : undefined;
+
 export async function closeTurn(
   sql: SqlExecutor,
   runId: string,
   state: "completed" | "interrupted" | "failed" | "lost",
+  failure?: TurnFailure,
 ) {
-  await sql.query("UPDATE bot_turn SET state=$2,payload=NULL WHERE run_id=$1 AND state='running'", [runId, state]);
+  await sql.query("UPDATE bot_turn SET state=$2,payload=NULL,failure=$3 WHERE run_id=$1 AND state='running'", [
+    runId,
+    state,
+    state === "failed" ? (failure ?? null) : null,
+  ]);
 }

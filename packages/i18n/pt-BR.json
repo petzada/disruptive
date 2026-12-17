@@ -474,6 +474,32 @@
       "anthropic": "Falta a API da Anthropic. Use a chave de API ANTHROPIC_API_KEY."
     }
   },
+  "claudeLogin": {
+    "title": "Conta do Claude",
+    "body": "Cada bot usa a sua assinatura do Claude dentro do próprio container. Entre uma vez por bot; o login fica no volume dele.",
+    "required": "{name} precisa entrar no Claude para responder.",
+    "requiredBody": "O Claude Code deste bot não está logado. Entre no Claude e envie a mensagem de novo.",
+    "start": "Entrar no Claude",
+    "starting": "Abrindo o login…",
+    "restart": "Gerar outro link",
+    "step1": "Abra a página de login da Anthropic e entre com a conta da sua assinatura.",
+    "open": "Abrir a página de login",
+    "urlLabel": "Endereço da página de login",
+    "step2": "Copie o código que a página mostrar e cole abaixo.",
+    "codeLabel": "Código de autorização",
+    "codeHelp": "O código vai direto para o container do bot. Ele não aparece na conversa nem nos registros.",
+    "submit": "Confirmar código",
+    "submitting": "Confirmando…",
+    "ok": "{name} entrou no Claude. Já pode enviar a mensagem de novo.",
+    "failed": "O código não foi aceito. Ele pode ter vencido ou já ter sido usado. Gere outro link e tente de novo.",
+    "unavailable": "Não deu para falar com o container do bot. Confira se ele está ligado e tente de novo.",
+    "busy": "Já existe um login em andamento para este bot. Espere um pouco e tente de novo.",
+    "offline": "Sem conexão com a VPS. O login volta quando a conexão voltar.",
+    "statusOk": "O Claude deste bot está logado.",
+    "statusMissing": "O Claude deste bot não está logado. Ele não responde até você entrar.",
+    "statusUnknown": "Não deu para conferir o login agora. O bot precisa estar ligado.",
+    "invalidCode": "Cole o código inteiro, sem espaços."
+  },
   "vault": {
     "title": "Cofre de chaves",
     "intro": "As chaves da VPS ficam cifradas. Depois de salvar, você só vê os dados de acesso.",

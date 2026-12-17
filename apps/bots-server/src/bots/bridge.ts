@@ -303,6 +303,8 @@ export class TurnBridge {
             runId: event.runId,
             sessionId: event.sessionId,
             state,
+            // Falha que o dono resolve (#350): a DM mostra "Entrar no Claude" em vez de "O turno falhou".
+            ...(event.type === "failed" && event.code === "login_required" ? { failure: "login_required" } : {}),
           });
         });
       });

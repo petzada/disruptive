@@ -1502,3 +1502,62 @@
     padding: var(--space-5);
   }
 }
+
+/* Entrar no Claude (#350): aviso na DM e seção da edição do bot. */
+.claude-login {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+.claude-login-body {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1;
+}
+.claude-login-body > p {
+  margin: 0;
+}
+.claude-login-steps ol {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+.claude-login-steps li {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+.claude-login-url {
+  display: block;
+  max-width: 100%;
+  font-size: var(--text-code);
+  color: var(--color-text-muted);
+  user-select: all;
+}
+.claude-login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.claude-login-ok {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--color-success-text);
+}
+.claude-login-problem {
+  color: var(--color-danger-text);
+}
+.claude-login-status {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  color: var(--color-text-muted);
+}
+.claude-login-status.ok {
+  color: var(--color-success-text);
+}

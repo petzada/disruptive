@@ -59,7 +59,14 @@ export const EventData = {
     runId: Schema.optionalKey(Id),
     sessionId: Schema.optionalKey(Id),
   }),
-  "run.changed": Schema.Struct({ conversationId: Id, runId: Id, sessionId: Id, state: RunState }),
+  "run.changed": Schema.Struct({
+    conversationId: Id,
+    runId: Id,
+    sessionId: Id,
+    state: RunState,
+    /** Só em `failed` resolvível pelo dono (#350). Valor desconhecido é ignorado pelo cliente. */
+    failure: Schema.optionalKey(Schema.String),
+  }),
   "run.delta": Schema.Struct({
     conversationId: Id,
     runId: Id,
