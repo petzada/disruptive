@@ -814,9 +814,9 @@ fn contract_event_types() -> Vec<&'static str> {
 #[test]
 fn event_types_match_the_contract() {
     let contract = contract_event_types();
-    // Garante que a leitura do contrato funcionou: hoje são 22 tipos.
+    // Garante que a leitura do contrato funcionou: hoje são 23 tipos.
     assert!(
-        contract.len() >= 22,
+        contract.len() >= 23,
         "contrato lido pela metade: {contract:?}"
     );
     let mut desktop: Vec<&str> = EVENT_TYPES

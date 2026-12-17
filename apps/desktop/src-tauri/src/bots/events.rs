@@ -214,7 +214,7 @@ const MAX_SAFE_SEQ: u64 = (1 << 53) - 1;
 /// Tipos repassados à web: os de `EventData` em `packages/contracts/src/bots/events.ts`, na mesma ordem.
 /// O teste `event_types_match_the_contract` lê o contrato e falha se as listas divergirem. Um tipo que não
 /// deve chegar à UI sai daqui e entra em [`NOT_FORWARDED`] com o motivo.
-pub(super) const EVENT_TYPES: [&str; 22] = [
+pub(super) const EVENT_TYPES: [&str; 23] = [
     "decision.changed",
     "ade-suggestion.created",
     "bot.changed",
@@ -238,6 +238,7 @@ pub(super) const EVENT_TYPES: [&str; 22] = [
     "whatsapp-chat.changed",
     "channel.changed",
     "router.decided",
+    "browser.changed",
 ];
 
 /// Tipos do contrato que o desktop recebe mas não repassa à web, cada um com o motivo. Hoje nenhum: todo
