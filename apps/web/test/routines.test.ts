@@ -174,7 +174,7 @@ test("tela de rotinas: abas, teclado, pausar, rodar agora e segredo rotacionado 
   expect(tabs.map((t) => t.textContent)).toEqual(["Todas3", "Falharam1", "Pausadas1", "Histórico"]);
   expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
   tabs[0]?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-  await settle();
+  await waitFor(() => document.activeElement === tabs[1]);
   expect(tabs[1]?.getAttribute("aria-selected")).toBe("true");
   expect(document.activeElement).toBe(tabs[1] ?? null);
   expect([...view.root.querySelectorAll("tbody tr")].map((r) => r.textContent)).toEqual([

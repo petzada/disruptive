@@ -151,7 +151,7 @@ describe("tela de Conectores", () => {
     const panel = view.root.querySelector<HTMLElement>(".cn-detail");
     press(panel as HTMLElement, "Escape");
     await waitFor(() => view.root.querySelector(".cn-detail") === null);
-    await settle();
+    await waitFor(() => document.activeElement === rows[3]);
     expect(document.activeElement).toBe(rows[3] ?? null);
   });
 
@@ -221,7 +221,7 @@ describe("tela de Conectores", () => {
     server.state.connectors[0] = { ...created, state: "ok", version: 2, updatedAt: "2026-12-16T10:01:00.000Z" };
     view.emit({ type: "connector.changed", data: { connectorId: created.id, projectId: PROJECT_ID, state: "ok" } });
     await waitFor(() => view.root.textContent?.includes("Linear autorizado") === true);
-    expect(document.querySelector(".cn-add")).toBeNull();
+    await waitFor(() => document.querySelector(".cn-add") === null);
     expect(view.root.querySelector(".cn-table .cn-state")?.getAttribute("data-state")).toBe("ok");
     // Nada de token em pedido algum.
     expect(JSON.stringify(server.calls)).not.toContain("access_token");

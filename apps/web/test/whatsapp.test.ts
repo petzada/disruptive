@@ -331,7 +331,7 @@ describe("tile WhatsApp", () => {
     // Esc no painel fecha e devolve o foco à linha.
     press(view.root.querySelector(".wa-detail") as HTMLElement, "Escape");
     await waitFor(() => view.root.querySelector(".wa-detail") === null);
-    await settle();
+    await waitFor(() => document.activeElement === rows[1]);
     expect(document.activeElement).toBe(rows[1] ?? null);
 
     // Busca: o termo vai no alfabeto do proxy.
