@@ -614,6 +614,7 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
         });
         result = out?.result;
         if (out?.untrusted) flags = { untrusted: true, ...(out.source !== undefined ? { source: out.source } : {}) };
+        if (out?.executeLocally) flags = { ...flags, executeLocally: true };
       }
 
       const settled = await opts.sql.transaction(async (tx) => {

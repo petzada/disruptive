@@ -10,6 +10,7 @@
 
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { BrowserCloseReason, BrowserHolder, BrowserInputEvent } from "../bots/browser.ts";
 import { ConnectionState } from "../connections.ts";
 
 /** The only version this build speaks. A frame with any other `v` is refused before anything else is read. */
@@ -186,6 +187,133 @@ export const PongFrame = Schema.Struct({ v: Version, type: Schema.Literal("pong"
 export type PongFrame = typeof PongFrame.Type;
 
 // ---------------------------------------------------------------------------------------------------------------
+// Browser control frames (spec M4-05; contract §M4 · Browser do bot): {v, id, type, ...}, outside the session envelope.
+// They carry no `payload` and no stream position: they are not acknowledged nor replayed after a reconnect (a lost one
+// is recovered by the next state, and the server closes the session of a runner that is gone). The owner's input goes
+// only in `browser.input`, in memory: neither side stores or logs it.
+
+/** Largest base64 JPEG a `browser.frame` carries (1280×800 at the runner's quality fits well below it). */
+export const MAX_BROWSER_FRAME_DATA_CHARS = 900_000;
+
+/** Only the page host (for the card): letters, digits, dots, hyphens, and an IPv6 literal in brackets. */
+const BrowserHost = Schema.String.check(Schema.isPattern(/^(?:[A-Za-z0-9.-]{1,253}|\[[0-9A-Fa-f:.]{2,64}\])$/));
+const BrowserTitle = Schema.String.check(Schema.isMaxLength(300));
+const Base64 = Schema.String.check(
+  Schema.isMaxLength(MAX_BROWSER_FRAME_DATA_CHARS),
+  Schema.isPattern(/^[A-Za-z0-9+/]*={0,2}$/),
+);
+
+/** Runner → server: a run of this bot needs the browser. Answered with `browser.granted` or `browser.queued`. */
+export const BrowserRequestFrame = Schema.Struct({
+  v: Version,
+  id: MachineId,
+  type: Schema.Literal("browser.request"),
+  runId: MachineId,
+});
+/** Runner → server: the Chrome of a granted session started, failed or moved to another host. */
+export const BrowserStateFrame = Schema.Struct({
+  v: Version,
+  id: MachineId,
+  type: Schema.Literal("browser.state"),
+  sessionId: MachineId,
+  state: Schema.Literals(["starting", "active", "failed"]),
+  host: Schema.optionalKey(BrowserHost),
+  title: Schema.optionalKey(BrowserTitle),
+});
+/** Runner → server: one JPEG of the page, only while the server asked for frames (`browser.watch`). */
+export const BrowserFrameFrame = Schema.Struct({
+  v: Version,
+  id: MachineId,
+  type: Schema.Literal("browser.frame"),
+  sessionId: MachineId,
+  seq: Seq,
+  data: Base64,
+  width: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1280 })),
+  height: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 800 })),
+});
+/** Runner → server: the Chrome closed by itself (idle, crash). */
+export const BrowserClosedFrame = Schema.Struct({
+  v: Version,
+  id: MachineId,
+  type: Schema.Literal("browser.closed"),
+  sessionId: MachineId,
+  reason: BrowserCloseReason,
+});
+
+/** Server → runner: the request got a place; open (or keep) the Chrome for this session. */
+export const BrowserGrantedFrame = Schema.Struct({
+  v: Version,
+  id: MachineId,
+  type: Schema.Literal("browser.granted"),
+  sessionId: MachineId,
+});
+/** Server → runner: the request waits in the global queue, at this position (1 = next). */
+export const BrowserQueuedFrame = Schema.Struct({
+  v: Version,
+  id: MachineId,
+  type: Schema.Literal("browser.queued"),
+  position: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
+});
+/** Server → runner: someone watches (send frames, at most 5 per second) or nobody does (stop). */
+export const BrowserWatchFrame = Schema.Struct({
+  v: Version,
+  id: MachineId,
+  type: Schema.Literal("browser.watch"),
+  sessionId: MachineId,
+  watching: Schema.Boolean,
+});
+/** Server → runner: the owner's input, only while the owner holds the browser. Never stored or logged. */
+export const BrowserInputFrame = Schema.Struct({
+  v: Version,
+  id: MachineId,
+  type: Schema.Literal("browser.input"),
+  sessionId: MachineId,
+  event: BrowserInputEvent,
+});
+/** Server → runner: who controls the browser now. With `owner`, the bot's browser tools are refused. */
+export const BrowserControlFrame = Schema.Struct({
+  v: Version,
+  id: MachineId,
+  type: Schema.Literal("browser.control"),
+  sessionId: MachineId,
+  holder: BrowserHolder,
+  note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
+});
+/** Server → runner: close the Chrome of this session. */
+export const BrowserCloseFrame = Schema.Struct({
+  v: Version,
+  id: MachineId,
+  type: Schema.Literal("browser.close"),
+  sessionId: MachineId,
+  reason: BrowserCloseReason,
+});
+/** Server → runner: erase the bot's browser profile (cookies and logins). The session is closed before. */
+export const BrowserProfileClearFrame = Schema.Struct({
+  v: Version,
+  id: MachineId,
+  type: Schema.Literal("browser.profile.clear"),
+});
+
+export const BrowserRunnerFrame = Schema.Union([
+  BrowserRequestFrame,
+  BrowserStateFrame,
+  BrowserFrameFrame,
+  BrowserClosedFrame,
+]);
+export type BrowserRunnerFrame = typeof BrowserRunnerFrame.Type;
+
+export const BrowserServerFrame = Schema.Union([
+  BrowserGrantedFrame,
+  BrowserQueuedFrame,
+  BrowserWatchFrame,
+  BrowserInputFrame,
+  BrowserControlFrame,
+  BrowserCloseFrame,
+  BrowserProfileClearFrame,
+]);
+export type BrowserServerFrame = typeof BrowserServerFrame.Type;
+
+// ---------------------------------------------------------------------------------------------------------------
 // Session frames: {v, id, seq, type, runId, sessionId, payload}
 
 const envelope = <T extends string, P extends Schema.Top>(type: T, payload: P) =>
@@ -270,11 +398,25 @@ export const RunnerSessionFrame = Schema.Union([DeltaFrame, ToolRequestFrame, Us
 export type RunnerSessionFrame = typeof RunnerSessionFrame.Type;
 
 /** Everything the server may send to a runner. */
-export const ServerFrame = Schema.Union([ReadyFrame, AckFrame, PingFrame, ClaudeCheck, ServerSessionFrame]);
+export const ServerFrame = Schema.Union([
+  ReadyFrame,
+  AckFrame,
+  PingFrame,
+  ClaudeCheck,
+  ServerSessionFrame,
+  BrowserServerFrame,
+]);
 export type ServerFrame = typeof ServerFrame.Type;
 
 /** Everything a runner may send to the server. */
-export const RunnerFrame = Schema.Union([HelloFrame, AckFrame, PongFrame, ClaudeStatus, RunnerSessionFrame]);
+export const RunnerFrame = Schema.Union([
+  HelloFrame,
+  AckFrame,
+  PongFrame,
+  ClaudeStatus,
+  RunnerSessionFrame,
+  BrowserRunnerFrame,
+]);
 export type RunnerFrame = typeof RunnerFrame.Type;
 
 /** Session frame types and their payloads, for building frames without repeating the envelope. */
@@ -321,13 +463,25 @@ export function decodeRunnerFrame(raw: string): DecodeResult<RunnerFrame> {
   return decodeWith<RunnerFrame>(raw, decodeRunner);
 }
 
-/** Session frames are the ones bound to a run: they carry `seq` and are acknowledged (an `ack` carries `seq` too). */
+/**
+ * Session frames are the ones bound to a run: they carry `seq` and a `payload`, and are acknowledged (an `ack` carries
+ * `seq` too). Browser control frames may carry `runId` or `seq` but never a `payload`.
+ */
 export function isServerSessionFrame(frame: ServerFrame): frame is ServerSessionFrame {
-  return "runId" in frame;
+  return "payload" in frame;
 }
 
 export function isRunnerSessionFrame(frame: RunnerFrame): frame is RunnerSessionFrame {
-  return "runId" in frame;
+  return "payload" in frame;
+}
+
+/** Browser control frames (M4-05), by their type prefix. */
+export function isBrowserRunnerFrame(frame: RunnerFrame): frame is BrowserRunnerFrame {
+  return frame.type.startsWith("browser.");
+}
+
+export function isBrowserServerFrame(frame: ServerFrame): frame is BrowserServerFrame {
+  return frame.type.startsWith("browser.");
 }
 
 /** Characters one UTF-16 unit takes inside a JSON string (`JSON.stringify` escaping; lone surrogates as `\uXXXX`). */

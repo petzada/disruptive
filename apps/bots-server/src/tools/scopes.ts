@@ -61,6 +61,11 @@ export const BUILTIN_SCOPES: Readonly<Record<string, BuiltinScopeInfo>> = {
   },
   "git:merge": { label: "Merge", description: "Fazer merge de PRs (desligado no M2).", sensitive: true },
   "deploy:execute": { label: "Deploy", description: "Disparar deploy (desligado no M2).", sensitive: true },
+  "browser:use": {
+    label: "Usar browser",
+    description: "Abrir e operar o browser do bot na VPS, com perfil próprio e saída pelo proxy.",
+    sensitive: true,
+  },
   "internet:browse": {
     label: "Internet",
     description: "Acessar internet (negado no M2; internet emprestada no M4).",
@@ -87,6 +92,8 @@ export const NOT_IN_ALL: ReadonlySet<string> = new Set([
   "git:merge",
   "deploy:execute",
   "internet:browse",
+  // Browser do bot (M4-05): só com concessão explícita no projeto.
+  "browser:use",
 ]);
 
 export type AccessState = "granted" | "inherited" | "denied" | "off";

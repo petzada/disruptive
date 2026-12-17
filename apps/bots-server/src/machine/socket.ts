@@ -18,9 +18,11 @@ import type { Server, ServerWebSocket } from "bun";
 import type { MachineChannel } from "./channel.ts";
 import {
   type AckFrame,
+  type BrowserServerFrame,
   type ConnectionState,
   decodeRunnerFrame,
   encodeFrame,
+  isBrowserRunnerFrame,
   isRunnerSessionFrame,
   MACHINE_CONNECT_PATH,
   MACHINE_PROTOCOL_VERSION,
@@ -102,7 +104,7 @@ export function createMachineSocket(opts: MachineSocketOptions) {
 
   const send = (
     ws: ServerWebSocket<MachineSocketData>,
-    frame: ReadyFrame | AckFrame | ServerSessionFrame | { v: 1; type: "ping"; at: number },
+    frame: ReadyFrame | AckFrame | ServerSessionFrame | BrowserServerFrame | { v: 1; type: "ping"; at: number },
   ) => {
     if (ws.data.state === "closed") return;
     ws.send(encodeFrame(frame));
@@ -158,7 +160,8 @@ export function createMachineSocket(opts: MachineSocketOptions) {
       const sender = (session: ServerSessionFrame) => send(ws, session);
       ws.data.sender = sender;
       // Resends what this instance did not acknowledge; another instance's runs are lost, never replayed here.
-      if (!opts.channel.attach(record.botId, record.instanceId, frame.lastAck, sender)) {
+      const control = (browser: BrowserServerFrame) => send(ws, browser);
+      if (!opts.channel.attach(record.botId, record.instanceId, frame.lastAck, sender, control)) {
         close(ws, MachineCloseCode.protocolError, "last_ack_beyond_sent");
         return;
       }
@@ -213,6 +216,11 @@ export function createMachineSocket(opts: MachineSocketOptions) {
       }
       received.set(instanceId, frame.seq);
       send(ws, { v: MACHINE_PROTOCOL_VERSION, type: "ack", seq: frame.seq });
+      return;
+    }
+    if (isBrowserRunnerFrame(frame)) {
+      // Browser control frames (M4-05): not sequenced; the channel checks the session belongs to this bot.
+      opts.channel?.controlFrame(instanceId, frame);
       return;
     }
     switch (frame.type) {

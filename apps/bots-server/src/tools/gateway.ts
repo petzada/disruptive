@@ -938,7 +938,38 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
       }
     }
 
-    // 7b. Permitido: gravar auditoria antes de qualquer efeito; se a auditoria falhar, nada executa.
+    // 7b. Ferramenta local com conferência do servidor (`browser.*`: dono no controle, browser de outro turno). A recusa
+    // volta ao cérebro como resultado, sem `executeLocally`, e é auditada como negada.
+    if (executor?.executeLocally && executor.localGuard) {
+      let refusal: Awaited<ReturnType<NonNullable<typeof executor.localGuard>>>;
+      try {
+        refusal = await executor.localGuard(opts.sql, { scope, name: entry.name });
+      } catch {
+        return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass: verdict.toolClass };
+      }
+      if (refusal) {
+        const refused = await writeAudit({
+          workspaceId: scope.workspaceId,
+          botId: scope.botId,
+          name: entry.name,
+          action: "tool.denied",
+          purpose: refusal.reason,
+          result: "denied",
+        });
+        if (!refused.ok || !refused.record) {
+          return { status: "denied", outcome: "denied", reason: "audit_failed", toolClass: verdict.toolClass };
+        }
+        return {
+          status: "allowed",
+          outcome: "allowed",
+          toolClass: verdict.toolClass,
+          result: refusal.result,
+          audit: refused.record,
+        };
+      }
+    }
+
+    // 7c. Permitido: gravar auditoria antes de qualquer efeito; se a auditoria falhar, nada executa.
     const written = preapprovalAudit
       ? { ok: true, record: preapprovalAudit }
       : await writeAudit({
@@ -1154,7 +1185,12 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
     readonly args: Readonly<Record<string, unknown>>;
   }): Promise<ExecutorOutput | undefined> {
     const executor = executors.find(call.tool.name);
-    if (!executor?.run || executor.audit !== "gateway" || executor.executeLocally) return undefined;
+    // Local (`browser.submit` aprovado): o runner executa, depois da mesma conferência do servidor.
+    if (executor?.executeLocally) {
+      const refusal = await executor.localGuard?.(opts.sql, { scope: call.scope, name: call.tool.name });
+      return refusal ? { result: refusal.result } : { executeLocally: true };
+    }
+    if (!executor?.run || executor.audit !== "gateway") return undefined;
     return executor.run({
       scope: call.scope,
       tool: call.tool,

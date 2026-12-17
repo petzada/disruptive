@@ -11,6 +11,12 @@
  */
 
 import { parseSuggestion } from "../ade-suggestions/suggestions.ts";
+import {
+  validBrowserEmptyArgs,
+  validBrowserOpenArgs,
+  validBrowserRefArgs,
+  validBrowserTypeArgs,
+} from "../browser/tools.ts";
 import { sendTarget, validEmailReadArgs, validEmailSearchArgs, validEmailSendArgs } from "../mail/args.ts";
 import { validSkillReadArgs } from "../skills/tool.ts";
 import { validWhatsAppListArgs, validWhatsAppReadArgs, validWhatsAppSendArgs } from "../whatsapp/args.ts";
@@ -207,6 +213,65 @@ export const DEFAULT_TOOL_CATALOG: ToolCatalog = createToolCatalog([
   // Merge e deploy (sempre desligados no M2)
   { name: "git.merge_pr", toolClass: "merge", scope: "git:merge" },
   { name: "deploy.trigger", toolClass: "deploy", scope: "deploy:execute" },
+
+  // Browser do bot (M4-05, #295): o servidor autoriza e o runner executa (`executeLocally`). Com o dono no controle,
+  // responde `browser_taken`. Enviar formulário, publicar ou pagar só por `browser.submit`, sempre com decisão.
+  {
+    name: "browser.open",
+    toolClass: "read",
+    scope: "browser:use",
+    validateArgs: validBrowserOpenArgs,
+    maxArgsChars: 4096,
+  },
+  {
+    name: "browser.read",
+    toolClass: "read",
+    scope: "browser:use",
+    validateArgs: validBrowserEmptyArgs,
+    maxArgsChars: 64,
+  },
+  {
+    name: "browser.screenshot",
+    toolClass: "read",
+    scope: "browser:use",
+    validateArgs: validBrowserEmptyArgs,
+    maxArgsChars: 64,
+  },
+  {
+    name: "browser.close",
+    toolClass: "read",
+    scope: "browser:use",
+    validateArgs: validBrowserEmptyArgs,
+    maxArgsChars: 64,
+  },
+  {
+    name: "browser.click",
+    toolClass: "scoped_write",
+    scope: "browser:use",
+    validateArgs: validBrowserRefArgs,
+    maxArgsChars: 256,
+  },
+  {
+    name: "browser.type",
+    toolClass: "scoped_write",
+    scope: "browser:use",
+    validateArgs: validBrowserTypeArgs,
+    maxArgsChars: 16 * 1024,
+  },
+  {
+    name: "browser.back",
+    toolClass: "scoped_write",
+    scope: "browser:use",
+    validateArgs: validBrowserEmptyArgs,
+    maxArgsChars: 64,
+  },
+  {
+    name: "browser.submit",
+    toolClass: "sensitive",
+    scope: "browser:use",
+    validateArgs: validBrowserRefArgs,
+    maxArgsChars: 256,
+  },
 
   // Internet (sempre negada no M2; internet emprestada por tarefa chega no M4)
   { name: "web.fetch", toolClass: "internet", scope: "internet:browse" },
