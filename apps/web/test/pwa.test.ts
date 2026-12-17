@@ -138,6 +138,7 @@ test("link direto e recarga autenticam antes da DM certa e revogação apaga dad
     close() {}
   }
   const headers: RequestInit[] = [];
+  const claims: RequestInit[] = [];
   const replacements = {
     indexedDB: storage(),
     WebSocket: Socket,
@@ -145,7 +146,10 @@ test("link direto e recarga autenticam antes da DM certa e revogação apaga dad
     fetch: async (url: string, init: RequestInit) => {
       const path = new URL(url, location.origin).pathname;
       paths.push(path);
-      if (path.endsWith("/devices")) return Response.json({ deviceId: "device", token: "token" });
+      if (path.endsWith("/devices")) {
+        claims.push(init);
+        return Response.json({ deviceId: "device", token: "token" });
+      }
       headers.push(init);
       if (path.endsWith("/tickets")) return Response.json({ ticket: "ticket", expiresAt: "later" });
       if (path.endsWith("/bots")) return Response.json({ items: [BOT_DEPLOY, BOT_TESS], nextCursor: null });
@@ -211,6 +215,8 @@ test("link direto e recarga autenticam antes da DM certa e revogação apaga dad
     for (const init of headers) {
       expect(new Headers(init.headers).get("Authorization")).toBe("Bearer token");
       expect(init.cache).toBe("no-store");
+      // Sem isso o Safari manda `Origin: null` e o servidor recusa (#349).
+      expect(init.referrerPolicy).toBe("same-origin");
     }
     terminate();
     await settle();
@@ -221,6 +227,8 @@ test("link direto e recarga autenticam antes da DM certa e revogação apaga dad
     mounted?.unmount();
     mounted = undefined;
     await pair("1234 5678", "Tablet");
+    expect(claims.at(-1)?.referrerPolicy).toBe("same-origin");
+    expect(claims.at(-1)?.credentials).toBe("omit");
     globals.fetch = async () => new Response(null, { status: 401 });
     mounted = mountPwa();
     await waitFor(() => deleted.length === 2);

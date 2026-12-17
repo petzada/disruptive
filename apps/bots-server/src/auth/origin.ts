@@ -38,3 +38,18 @@ export function originAcceptable(headers: Headers, allowedOrigin: string | undef
   if (headers.get("origin") === null) return true;
   return isAllowedOrigin(headers, allowedOrigin);
 }
+
+/**
+ * Só para `POST /api/v1/devices` (troca do código de pareamento pelo token, #349). Além do que `originAcceptable`
+ * aceita, aceita `Origin: null`, que o Safari manda num POST da própria origem quando a política de referrer do
+ * documento é `no-referrer` (e em alguns contextos de PWA). A rota não lê cookie nem `Authorization`: a única prova
+ * é o código de uso único, com limite de tentativas, e um pedido sem `Origin` (curl, desktop) já passa. Aceitar
+ * `null` aqui não abre nada que já não estivesse aberto. Se vier `Sec-Fetch-Site`, ele ainda precisa ser
+ * `same-origin`. Nunca use em rota autenticada por sessão ou token.
+ */
+export function pairingClaimOriginAcceptable(headers: Headers, allowedOrigin: string | undefined): boolean {
+  if (headers.get("origin") !== "null") return originAcceptable(headers, allowedOrigin);
+  if (allowedOrigin === undefined) return false;
+  const site = headers.get("sec-fetch-site");
+  return site === null || site === "same-origin";
+}

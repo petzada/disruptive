@@ -1,6 +1,6 @@
 import { type Context, Hono } from "hono";
 import { AttemptLimiter, type LimitRule } from "../auth/limiter.ts";
-import { isAllowedOrigin, originAcceptable } from "../auth/origin.ts";
+import { isAllowedOrigin, originAcceptable, pairingClaimOriginAcceptable } from "../auth/origin.ts";
 import { type AuthEnv, readBodyLimited, requireOwnerSession } from "../auth/routes.ts";
 import { authenticateSession, readSessionCookie } from "../auth/session.ts";
 import type { SqlClient } from "../db/client.ts";
@@ -151,7 +151,7 @@ export function createDeviceRoutes(deps: DeviceDeps): Hono<AuthEnv> {
   });
 
   routes.post("/devices", async (c) => {
-    if (!originAcceptable(c.req.raw.headers, deps.webOrigin)) {
+    if (!pairingClaimOriginAcceptable(c.req.raw.headers, deps.webOrigin)) {
       log("warn", "pareamento recusado", { reason: "origin" });
       return fail(c, "forbidden");
     }

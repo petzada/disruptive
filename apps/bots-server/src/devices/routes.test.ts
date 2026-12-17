@@ -306,6 +306,32 @@ describe("pareamento e dispositivos", () => {
       secrets.push(((await res.json()) as { token: string }).token);
     });
 
+    test("Origin: null (Safari, #349) só vale na troca do código, que exige o código de uso único", async () => {
+      const { code } = await issuePairing(app, cookie);
+      secrets.push(code);
+      // Sem o código certo, `null` não abre nada.
+      expect((await claim(app, code === "00000000" ? "11111111" : "00000000", { origin: "null" })).status).toBe(401);
+      const res = await claim(app, code, { origin: "null", kind: "pwa" });
+      expect(res.status).toBe(201);
+      const device = (await res.json()) as { deviceId: string; token: string };
+      secrets.push(device.token);
+      // O código é de uso único: repetir com `null` não pareia de novo.
+      expect((await claim(app, code, { origin: "null" })).status).toBe(401);
+
+      // Nas outras rotas, `null` é recusado: com cookie de sessão ou com token de dispositivo.
+      expect((await call(app, "POST", "/api/v1/session", { origin: "null", body: {} })).status).toBe(403);
+      expect((await call(app, "POST", "/api/v1/pairings", { origin: "null", cookie })).status).toBe(403);
+      expect((await call(app, "DELETE", `/api/v1/devices/${device.deviceId}`, { origin: "null", cookie })).status).toBe(
+        403,
+      );
+      expect((await call(app, "GET", "/api/v1/devices", { origin: "null", bearer: device.token })).status).toBe(403);
+      expect((await call(app, "POST", "/api/v1/events/tickets", { origin: "null", bearer: device.token })).status).toBe(
+        403,
+      );
+      // A origem certa continua aceita.
+      expect((await call(app, "GET", "/api/v1/devices", { origin: ORIGIN, bearer: device.token })).status).toBe(200);
+    });
+
     test("reinício do processo (nova chave do HMAC) invalida desafios pendentes", async () => {
       const { code } = await issuePairing(app, cookie);
       secrets.push(code);

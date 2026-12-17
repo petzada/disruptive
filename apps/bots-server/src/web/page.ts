@@ -30,7 +30,9 @@ export const PAGE_CSP = [
 function securityHeaders(headers: Headers): void {
   headers.set("Content-Security-Policy", PAGE_CSP);
   headers.set("X-Frame-Options", "DENY");
-  headers.set("Referrer-Policy", "no-referrer");
+  // `same-origin`, e não `no-referrer`: com `no-referrer` o Safari manda `Origin: null` até num POST da própria
+  // origem, e o login e o pareamento são recusados (#349). Para fora do site continua sem referrer nenhum.
+  headers.set("Referrer-Policy", "same-origin");
   headers.set("Cross-Origin-Opener-Policy", "same-origin");
   headers.set("Cross-Origin-Resource-Policy", "same-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
@@ -45,7 +47,7 @@ export function renderPage(locale: WebLocale): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="same-origin">
 <meta name="robots" content="noindex, nofollow">
 <title>${t("title")}</title>
 <link rel="stylesheet" href="/assets/app.css">

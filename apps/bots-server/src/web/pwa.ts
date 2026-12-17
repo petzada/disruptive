@@ -44,7 +44,8 @@ export function createPwaRoutes(origin: string) {
         "Content-Type": types[name.split(".").pop() ?? ""] ?? "application/octet-stream",
         "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "no-store",
         "Content-Security-Policy": policy,
-        "Referrer-Policy": "no-referrer",
+        // Com `no-referrer` o Safari manda `Origin: null` nos POSTs do PWA e o servidor recusa (#349).
+        "Referrer-Policy": "same-origin",
         "Cross-Origin-Resource-Policy": "same-origin",
         "X-Frame-Options": "DENY",
       },

@@ -58,6 +58,7 @@ function setup(routes: Record<string, Reply[]>) {
   const document = window.document as unknown as Document;
   document.write(renderPage("pt-BR"));
   const calls: Call[] = [];
+  const inits: (RequestInit | undefined)[] = [];
   const timers = new Map<number, () => void>();
   let nextTimer = 0;
   const clipboard: string[] = [];
@@ -71,6 +72,7 @@ function setup(routes: Record<string, Reply[]>) {
       const call: Call = { method, path };
       if (typeof init?.body === "string") call.body = JSON.parse(init.body);
       calls.push(call);
+      inits.push(init);
       const reply = routes[`${method} ${path}`]?.shift();
       if (reply === undefined) throw new Error(`rota sem resposta: ${method} ${path}`);
       if (reply === "network") throw new TypeError("Failed to fetch");
@@ -102,7 +104,7 @@ function setup(routes: Record<string, Reply[]>) {
     timers.clear();
     for (const run of pending) run();
   };
-  return { document, page, calls, timers, clipboard, $, visible, click, submitLogin, settle, runTimers };
+  return { document, page, calls, inits, timers, clipboard, $, visible, click, submitLogin, settle, runTimers };
 }
 
 type Page = ReturnType<typeof setup>;
@@ -154,6 +156,8 @@ describe("login", () => {
       path: "/session",
       body: { email: "dono@example.com", password: "uma senha longa" },
     });
+    // Com a política do documento ou sem ela, o Safari manda `Origin` certo, e não `null` (#349).
+    expect(page.inits.map((init) => init?.referrerPolicy)).toEqual(["same-origin", "same-origin", "same-origin"]);
     expect(page.visible("owner-view")).toBe(true);
     expect(page.visible("logout")).toBe(true);
     expect(page.$<HTMLInputElement>("password").value).toBe("");
