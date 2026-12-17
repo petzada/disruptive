@@ -64,6 +64,7 @@ import { type ProjectApi, projectApi } from "./projects.ts";
 import { routineApi } from "./routines.ts";
 import { type BotSearch, searchApi } from "./search.ts";
 import { type SkillApi, skillApi } from "./skills.ts";
+import { type WhatsAppApi, whatsappApi } from "./whatsapp.ts";
 
 export type {
   Bot,
@@ -109,6 +110,8 @@ export interface BotsApi {
   readonly connectors?: ConnectorApi;
   /** Tool grants of a bot in a project (`bot_tool_grant`, spec M4-01). */
   readonly grants?: GrantApi;
+  /** WhatsApp: conta e pareamento, conversas, níveis, padrões e ligações do dono (spec M4-03 [4.3.4]). */
+  readonly whatsapp?: WhatsAppApi;
   readonly projects: () => Promise<BotProject[]>;
   readonly suggestions: (id: string) => Promise<AdeSuggestion[]>;
   readonly markOpened: (id: string) => Promise<void>;
@@ -239,6 +242,7 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
     skills: skillApi(call, generateIdempotencyKey),
     connectors: connectorApi(call, generateIdempotencyKey),
     grants: grantApi(call, generateIdempotencyKey),
+    whatsapp: whatsappApi(call, generateIdempotencyKey),
     projects: async () => {
       const projects: BotProject[] = [];
       let after: string | null = null;

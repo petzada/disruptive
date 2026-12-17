@@ -20,6 +20,7 @@ const NAMES = [
   "book",
   "brain",
   "brand-github",
+  "brand-whatsapp",
   "calendar-time",
   "check",
   "chevron-down",
@@ -106,6 +107,7 @@ const NAMES = [
   "trash",
   "upload",
   "user",
+  "users",
   "world",
   "x",
 ] as const;

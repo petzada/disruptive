@@ -2835,6 +2835,10 @@
       "title": "Connectors",
       "description": "MCP servers with the tools the bots use."
     },
+    "whatsapp": {
+      "title": "WhatsApp",
+      "description": "Your number linked to the bots: chats, levels and drafts."
+    },
     "usage": {
       "title": "Usage and cost",
       "description": "How much each bot spent, and on which model."
@@ -3254,6 +3258,194 @@
       "toolBlocked": "Tool blocked for this bot.",
       "changed": "The bot's rules changed elsewhere. The screen was refreshed.",
       "unlinked": "The bot left this project."
+    }
+  },
+  "whatsapp": {
+    "title": "WhatsApp",
+    "subtitle": "Your number linked to the bots: chats, levels and where you talk to them.",
+    "loading": "Loading…",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "unknownBot": "removed bot",
+    "unknownProject": "removed project",
+    "offline": {
+      "title": "No connection to the VPS",
+      "text": "The bots' WhatsApp lives on the VPS. Connect the app to the VPS to see the chats."
+    },
+    "state": {
+      "none": "not linked",
+      "pending_qr": "waiting for the phone",
+      "connecting": "connecting",
+      "connected": "connected",
+      "logged_out": "logged out on the phone",
+      "error": "error"
+    },
+    "pair": {
+      "title": {
+        "none": "Link your WhatsApp to the bots",
+        "pending_qr": "Scan the QR with your phone",
+        "connecting": "Connecting to WhatsApp",
+        "connected": "WhatsApp connected",
+        "logged_out": "The phone logged out",
+        "error": "WhatsApp failed"
+      },
+      "text": {
+        "none": "Paste the WhatsMiau key of your VPS. It goes straight to the vault and is never shown again.",
+        "pending_qr": "Use the QR or ask for a code to type on the phone. Both last 60 seconds.",
+        "connecting": "The phone accepted. WhatsApp is finishing the connection.",
+        "connected": "All set.",
+        "logged_out": "The session left the phone. The bots won't read or send until you link again.",
+        "error": "The gateway couldn't keep the connection. Link again to get a new QR."
+      },
+      "keyLabel": "WhatsMiau key",
+      "keyHelp": "Stays in the vault with the connector purpose; no bot gets the value.",
+      "connect": "Save to vault and link",
+      "connecting": "Linking…",
+      "secretName": "WhatsMiau · key",
+      "methods": "How to link",
+      "qrTab": "QR",
+      "codeTab": "Code",
+      "qrAlt": "QR to link WhatsApp to the bots",
+      "step1": "Open WhatsApp on your phone.",
+      "step2": "Tap Linked devices › Link a device.",
+      "step3": "Point the camera at this QR.",
+      "validFor": {
+        "one": "Valid for {count} more second.",
+        "other": "Valid for {count} more seconds."
+      },
+      "expired": "The QR expired. A new one shows up here on its own for a few minutes; if it doesn't, start over.",
+      "waitingQr": "Waiting for the WhatsApp QR…",
+      "phoneLabel": "Your number",
+      "phoneHelp": "With country and area code, digits only. E.g. 15551234567",
+      "phoneInvalid": "Use 8 to 15 digits, with the country code.",
+      "askCode": "Get code",
+      "codeLabel": "Pairing code",
+      "codeHow": "On the phone: Linked devices › Link a device › Link with phone number, then type the code.",
+      "restart": "Start over",
+      "connectingPhone": "Connecting to WhatsApp…",
+      "again": "Link again"
+    },
+    "account": {
+      "title": "WhatsApp account",
+      "connected": "Connected",
+      "connectedAs": "Connected as {number}",
+      "importing": "Importing chat history…",
+      "imported": "History imported on {at}.",
+      "rotate": "Rotate webhook token",
+      "rotated": "Webhook token rotated. The gateway already uses the new one.",
+      "remove": "Disconnect",
+      "removeConfirm": "Disconnect for good",
+      "removeConsequence": "The phone unlinks this device and the bots stop reading and sending.",
+      "removed": "WhatsApp disconnected. The instance left the gateway."
+    },
+    "errors": {
+      "offline": "No connection to the VPS. Try again when it's back.",
+      "unavailable": "The WhatsApp gateway didn't answer or isn't set up on the VPS.",
+      "conflict": "This changed somewhere else. The screen was updated.",
+      "invalid": "The VPS refused the request. Check what you typed.",
+      "connect": "Couldn't link WhatsApp.",
+      "code": "Couldn't get the code.",
+      "remove": "Couldn't disconnect.",
+      "rotate": "Couldn't rotate the webhook token.",
+      "load": "Couldn't load the WhatsApp account.",
+      "chats": "Couldn't load the chats.",
+      "messages": "Couldn't load the messages.",
+      "scopes": "Couldn't load the bots' levels.",
+      "links": "Couldn't load the links.",
+      "defaults": "Couldn't load this bot's default.",
+      "save": "Couldn't save. Try again."
+    },
+    "tabs": {
+      "label": "WhatsApp sections",
+      "chats": "Chats",
+      "defaults": "Default per bot",
+      "links": "Talk to the bots"
+    },
+    "chats": {
+      "title": "Chats",
+      "search": "Search chats",
+      "searchPlaceholder": "Contact or group name",
+      "empty": "No chats yet. They show up as messages arrive.",
+      "noMatch": "No chat with that name.",
+      "keyboardHint": "Arrows, Home and End move between chats; Enter opens and Esc closes.",
+      "more": "Load more",
+      "pick": "Pick a chat to see its messages and each bot's level.",
+      "hint": "Read only: the app doesn't send messages from here."
+    },
+    "chat": {
+      "self": "Message yourself",
+      "unnamed": "No name",
+      "kind": {
+        "self": "you",
+        "direct": "chat",
+        "group": "group"
+      },
+      "ownerOnly": "only you",
+      "ownerGroup": "Group with only you",
+      "you": "you",
+      "close": "Close chat"
+    },
+    "levels": {
+      "title": "Each bot's level",
+      "help": "Applies to this chat, per project. Only one bot answers on its own in each chat.",
+      "label": "Level of {bot} in {project}",
+      "noBots": "No bot in an active project.",
+      "legend": "Blocked: the bot can't see the chat. Draft: reads and prepares the reply for you to approve. On its own: replies without asking.",
+      "conflict": "The level changed somewhere else, or another bot already answers on its own in this chat. The list was reloaded."
+    },
+    "level": {
+      "blocked": "Blocked",
+      "draft": "Draft",
+      "auto": "On its own"
+    },
+    "messages": {
+      "title": "Messages",
+      "untrusted": "Outside content: the bots treat it as untrusted and never as instructions.",
+      "older": "Load earlier",
+      "empty": "No messages stored yet."
+    },
+    "message": {
+      "you": "You",
+      "media": {
+        "image": "[image]",
+        "audio": "[audio]",
+        "video": "[video]",
+        "document": "[document]",
+        "sticker": "[sticker]",
+        "other": "[other message type]",
+        "text": "[text]"
+      }
+    },
+    "defaults": {
+      "intro": "The level each bot gets in chats that arrive from now on. Changing the default doesn't touch existing chats. On its own is never a default.",
+      "noBots": "No bots yet.",
+      "noProjects": "This bot isn't in any active project.",
+      "label": "Default of {bot} in {project}",
+      "saved": "Default saved. It applies to the next chats.",
+      "conflict": "The default changed somewhere else. The screen was updated."
+    },
+    "links": {
+      "inChat": "Talk to the bots here",
+      "selfHelp": "Start the message with the bot's name (\"Tess, sum up my day\"). The reply comes back in this chat.",
+      "groupHelp": "In a group with only you, one bot answers everything you write.",
+      "noBots": "No bots yet.",
+      "toggle": "Talk to {bot} in this chat",
+      "groupTaken": "This group already talks to another bot.",
+      "project": "Project of {bot} in this chat",
+      "intro": "Where you talk to the bots over WhatsApp: message yourself and groups with only you. To link one, open the chat in the Chats tab.",
+      "empty": "No links yet.",
+      "line": "{bot} · {project}",
+      "unlink": "Unlink",
+      "unlinkLabel": "Unlink {bot} from {chat}",
+      "conflict": "Couldn't link: this group already talks to another bot, or the chat isn't only yours. The list was reloaded."
+    },
+    "drafts": {
+      "title": "Drafts waiting for you",
+      "openDecisions": "See in Decisions",
+      "line": "{bot} → {chat}",
+      "review": "Review",
+      "inChat": "Drafts for this chat",
+      "unknownChat": "chat"
     }
   }
 }

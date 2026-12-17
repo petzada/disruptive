@@ -1,0 +1,407 @@
+/* Tile WhatsApp em Ferramentas (spec M4-03 [4.3.4]). Só tokens; peças das telas 16 e 18 reaproveitadas. */
+
+.wa-layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  min-width: 0;
+}
+
+.wa-notice {
+  margin: 0;
+}
+
+.wa-empty {
+  margin-top: var(--space-8);
+}
+
+.wa-state {
+  font-size: var(--text-small);
+}
+
+.wa-state.off {
+  color: var(--color-text-muted);
+}
+
+/* Cartão da conta (pareamento) */
+.wa-pair {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: min(560px, 100%);
+  margin: var(--space-6) auto 0;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+}
+
+.wa-pair-head,
+.wa-account {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.wa-pair-ico {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-2);
+  color: var(--color-text-muted);
+}
+
+.wa-pair-text,
+.wa-account-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.wa-pair-title {
+  margin: 0;
+  font-size: var(--text-subtitle);
+  font-weight: var(--weight-medium);
+}
+
+.wa-pair-sub {
+  margin: 0;
+}
+
+.wa-pair-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.wa-pair-acts,
+.wa-account-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.wa-pair-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+}
+
+.wa-qr-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+/* O QR fica sempre em fundo claro, nos dois temas, para a câmera ler. */
+.wa-qr {
+  flex: none;
+  width: 208px;
+  height: 208px;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--sample-light-canvas);
+  image-rendering: pixelated;
+}
+
+.wa-qr-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 200px;
+}
+
+.wa-steps {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.wa-countdown {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.wa-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5) 0;
+}
+
+.wa-code-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.wa-code {
+  font-family: var(--font-mono);
+  font-size: var(--text-title);
+  letter-spacing: 0.08em;
+  color: var(--color-text);
+}
+
+.wa-code-wrap p {
+  margin: 0;
+}
+
+/* Conta conectada */
+.wa-account {
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+}
+
+.wa-danger-text {
+  color: var(--color-danger-text);
+}
+
+/* Rascunhos esperando o dono */
+.wa-drafts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Linhas (níveis, padrões, ligações, rascunhos) */
+.wa-rows,
+.wa-bots {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wa-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.wa-row:last-child {
+  border-bottom: 0;
+}
+
+.wa-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 120px;
+}
+
+.wa-row-text b {
+  font-weight: var(--weight-medium);
+}
+
+.wa-bot {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.wa-bot:last-child {
+  border-bottom: 0;
+}
+
+.wa-section-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.wa-section-text {
+  margin: 0 0 var(--space-2);
+}
+
+.wa-level button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.wa-level button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.wa-level button[data-level="draft"][aria-pressed="true"] {
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+}
+
+.wa-level button[data-level="auto"][aria-pressed="true"] {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+/* Conversas: lista à esquerda, conversa aberta à direita */
+.wa-tabs .tab-panel {
+  padding-top: var(--space-4);
+}
+
+.wa-split {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.wa-chats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.wa-chats-empty {
+  margin: 0;
+}
+
+.wa-chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wa-chat {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wa-chat:hover {
+  background: var(--color-tint-hover);
+}
+
+.wa-chat.selected {
+  background: var(--color-tint-selected);
+}
+
+.wa-chat:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.wa-chat-ico {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-2);
+  color: var(--color-text-muted);
+}
+
+.wa-chat-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wa-chat-name {
+  font-weight: var(--weight-medium);
+}
+
+.wa-chat-when {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.wa-pick {
+  margin-top: var(--space-6);
+}
+
+.wa-detail {
+  position: static;
+}
+
+.wa-hint {
+  margin: var(--space-3) 0 0;
+}
+
+/* Mensagens: só texto, as suas à direita */
+.wa-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wa-msg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 85%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-1);
+}
+
+.wa-msg.mine {
+  align-self: flex-end;
+  background: var(--color-fill-2);
+}
+
+.wa-msg-sender {
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+.wa-msg-media {
+  font-style: italic;
+}
+
+.wa-msg-text {
+  margin: 0;
+  font-size: var(--text-message);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .wa-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wa-chat {
+    transition: none;
+  }
+}
