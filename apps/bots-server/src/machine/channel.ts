@@ -401,6 +401,14 @@ export class MachineChannel {
     if (bot) this.retireStream(bot, "retired");
   }
 
+  /**
+   * Retires every instance outside `keep`: what the machine entry still knows (it was restarted, or retired instances
+   * while the bridge was down, #337). Their runs end as `lost`.
+   */
+  retireExcept(keep: ReadonlySet<string>): void {
+    for (const bot of [...this.bots.values()]) if (!keep.has(bot.instanceId)) this.retireStream(bot, "unknown");
+  }
+
   /** The runner's cumulative ack. False when it acknowledges what was never sent. */
   acknowledge(instanceId: string, seq: number): boolean {
     const bot = this.streamOf(instanceId);

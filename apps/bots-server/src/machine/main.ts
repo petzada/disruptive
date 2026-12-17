@@ -3,12 +3,15 @@
  * the HTTP API: it listens on the bot networks only (the launcher attaches it with the alias `machine`), keeps the
  * instance credentials in memory, asks the host launcher for containers over a Unix socket and reconciles on a timer.
  * No port is published and nothing here goes through Serve or Funnel.
+ *
+ * The session channel itself (turns, tool decisions, browser) lives in the API process: the runner sockets reach it
+ * through the private bridge on the `machine-control` volume (`bridge.ts`, #337).
  */
 import { rmSync } from "node:fs";
 
 import { GitCredentials } from "../git/credential.ts";
-import { machineGit, machinePr, unixGit } from "../git/internal.ts";
-import { MachineChannel } from "./channel.ts";
+import { machineGit, unixGit } from "../git/internal.ts";
+import { bridgePaths, ChannelBridgeClient } from "./bridge.ts";
 import { loadMachineConfig, MachineConfigError } from "./config.ts";
 import { createControlHandler } from "./control.ts";
 import { CredentialStore } from "./credentials.ts";
@@ -42,7 +45,14 @@ const store = new CredentialStore(Date.now, config.credentialTtlMs);
 // Until the first reconcile, unknown credentials are told to try again (see `reconciled` in socket.ts).
 const gate = { reconciled: () => false };
 const gitTransport = unixGit(config.controlSocket);
-const channel = new MachineChannel({ log, decideTool: machinePr(gitTransport) });
+// The API owns the channel and its tool decisions (approvals → gateway, `git.open_pr` included). While the bridge is
+// down every runner socket is closed with "try again" and nothing is accepted from them.
+const channel = new ChannelBridgeClient({
+  ...bridgePaths(config.controlSocket),
+  instances: () => store.liveInstances(),
+  onDown: () => socket.dropAll("bridge_down"),
+  log,
+});
 const socket = createMachineSocket({
   store,
   heartbeatMs: config.heartbeatMs,
@@ -77,7 +87,8 @@ const server = Bun.serve<MachineSocketData>({
     if (new URL(req.url).pathname.startsWith("/git/")) return git(req, srv.requestIP(req)?.address ?? "");
     const upgraded = socket.upgrade(req, srv);
     if (upgraded !== null) return upgraded;
-    if (req.method === "GET" && new URL(req.url).pathname === "/healthz") return Response.json({ ready: true });
+    if (req.method === "GET" && new URL(req.url).pathname === "/healthz")
+      return Response.json({ ready: true, bridge: channel.up });
     return new Response(null, { status: 404 });
   },
   websocket: socket.websocket,
@@ -86,6 +97,7 @@ const server = Bun.serve<MachineSocketData>({
 rmSync(config.controlSocket, { force: true });
 const control = Bun.serve({ unix: config.controlSocket, fetch: createControlHandler(supervisor, socket.claudeStatus) });
 
+channel.start();
 const reconcile = () => supervisor.reconcile().catch(() => log("warn", "reconcile failed"));
 await reconcile();
 const timer = setInterval(() => void reconcile(), config.reconcileMs);
@@ -94,6 +106,7 @@ log("info", "canal de máquina ouvindo", { port: config.port });
 const shutdown = (signal: string) => {
   log("info", "encerrando", { signal });
   clearInterval(timer);
+  channel.stop();
   // Bot containers keep running; after a restart the reconcile replaces the authorized ones with new credentials.
   void Promise.all([server.stop(), control.stop()]).then(() => process.exit(0));
 };

@@ -81,6 +81,15 @@ export class CredentialStore {
     return revoked;
   }
 
+  /** Instances still able to connect (pending or active, unexpired). Ids only, never credentials. */
+  liveInstances(): string[] {
+    const now = this.now();
+    const ids: string[] = [];
+    for (const { record } of this.byInstance.values())
+      if (record.state !== "revoked" && now < record.expiresAt) ids.push(record.instanceId);
+    return ids;
+  }
+
   get(instanceId: string): InstanceRecord | undefined {
     return this.byInstance.get(instanceId)?.record;
   }
