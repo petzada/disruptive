@@ -23,6 +23,13 @@ export function fixedTarget(tool: string, args: Readonly<Record<string, unknown>
     }
     return typeof args.repo === "string" && repoPattern.test(args.repo) ? args.repo : null;
   }
+  // WhatsApp (#291): o alvo é a conversa (`{chatId, text}`), nunca um número solto.
+  if (tool === "whatsapp.send")
+    return Object.entries(args).every(([k, v]) => (k === "chatId" || k === "text") && typeof v === "string") &&
+      typeof args.chatId === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(args.chatId)
+      ? args.chatId.toLowerCase()
+      : null;
   if (
     sendTools.has(tool) &&
     Object.entries(args).every(

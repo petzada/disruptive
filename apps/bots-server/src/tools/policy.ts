@@ -25,6 +25,12 @@ export interface CallOrigin {
   readonly kind: CallOriginKind;
   /** Verdadeiro para qualquer conteúdo externo/não confiável. */
   readonly untrusted: boolean;
+  /**
+   * Conversa do WhatsApp que disparou o turno (spec M4-03 §Regras 3 e 4; #291), lida da `message.source` do turno
+   * (`whatsapp:<chatId>` ou `whatsapp_owner:<chatId>`). Num turno de terceiro, fixa o alvo de `whatsapp.send` na
+   * própria conversa; num turno do dono, é por onde a resposta volta.
+   */
+  readonly whatsappChatId?: string;
 }
 
 export const OWNER_ORIGIN: CallOrigin = { kind: "owner", untrusted: false };
@@ -36,10 +42,25 @@ export function isExternalOrigin(origin: CallOrigin): boolean {
   return origin.untrusted || EXTERNAL_ORIGINS.has(origin.kind);
 }
 
-/** Normaliza uma origem textual vinda do banco (`message.source`) para `CallOrigin`. */
+const WHATSAPP_SOURCE_RE =
+  /^(whatsapp|whatsapp_owner)(?::([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$/;
+
+/**
+ * Normaliza uma origem textual vinda do banco (`message.source`) para `CallOrigin`.
+ *
+ * WhatsApp (#291): `whatsapp[:<chatId>]` é sempre não confiável. `whatsapp_owner[:<chatId>]` é a mensagem do dono já
+ * confirmada no gateway (`classifyMessageOrigin`): vale como origem do dono (`kind: "owner"`, a mesma do banco em
+ * `tool_approval.origin_kind`), mas só se a linha não estiver marcada `untrusted`; marcada, cai para `whatsapp`.
+ */
 export function originFromMessage(source: string | null, untrusted: boolean): CallOrigin {
   const normalized = source?.trim().toLowerCase() ?? "";
-  if (normalized === "web" || normalized === "email" || normalized === "whatsapp") {
+  const whatsapp = WHATSAPP_SOURCE_RE.exec(normalized);
+  if (whatsapp) {
+    const chat = whatsapp[2] !== undefined ? { whatsappChatId: whatsapp[2] } : {};
+    if (whatsapp[1] === "whatsapp_owner" && !untrusted) return { kind: "owner", untrusted: false, ...chat };
+    return { kind: "whatsapp", untrusted: true, ...chat };
+  }
+  if (normalized === "web" || normalized === "email") {
     return { kind: normalized, untrusted: true };
   }
   if (normalized === "routine") {
@@ -60,7 +81,8 @@ export function mergeOrigins(fromDb: CallOrigin, fromContext?: CallOrigin): Call
   if (fromDb.kind === "routine" || fromContext.kind === "routine") {
     return { kind: "routine", untrusted: false };
   }
-  return OWNER_ORIGIN;
+  // Dono pelo WhatsApp: mantém a conversa de origem (por onde a resposta volta).
+  return fromDb.whatsappChatId !== undefined ? fromDb : OWNER_ORIGIN;
 }
 
 /** Perfil de concessões de um bot para avaliação de política no servidor. */
@@ -115,8 +137,10 @@ function isExternalTargetAllowed(
  * Envio pelo WhatsApp decidido pelo nível do bot na conversa de destino:
  * - `blocked` (ou conversa desconhecida): negado, mesmo com pré-aprovação de rotina;
  * - `draft`: decisão do dono, salvo pré-aprovação de rotina com alvo exato;
- * - `auto`: envia sem pedir só a partir do dono (DM) ou com pré-aprovação de rotina; conteúdo externo pede decisão
- *   (a fixação do alvo na própria conversa de origem chega com o motor, [4.3.3]).
+ * - `auto`: envia sem pedir a partir do dono (DM ou WhatsApp confirmado) ou com pré-aprovação de rotina. Num turno
+ *   disparado por mensagem de terceiro, o alvo fica fixado na própria conversa de origem (#291): só ela sai sem pedir,
+ *   e qualquer outra conversa, mesmo `auto`, pede decisão. O limite de 20 envios por hora por conversa chega aqui já
+ *   aplicado (`resolveLevels` rebaixa `auto` para `draft` ao atingir o limite).
  * Sem alvo (por exemplo, ao oferecer as ferramentas da sessão), nada sai sem decisão.
  */
 function whatsappSendDecision(
@@ -133,7 +157,30 @@ function whatsappSendDecision(
   if (level === "blocked") return { action: "deny", toolClass, reason: "whatsapp_blocked" };
   if (covered) return { action: "allow", toolClass };
   if (level === "auto" && origin.kind === "owner" && !isExternalOrigin(origin)) return { action: "allow", toolClass };
+  if (level === "auto" && origin.kind === "whatsapp" && origin.whatsappChatId === target)
+    return { action: "allow", toolClass };
   return { action: "require_decision", toolClass, reason: "external_send_outside_scope" };
+}
+
+/**
+ * Leitura de uma conversa do WhatsApp (spec M4-03 §Regras 4 e 5): `draft` ou `auto` lê; `blocked` (ou conversa
+ * desconhecida) só com decisão do dono, e só quando é o dono quem pede (conteúdo externo nunca pede leitura de outra
+ * conversa bloqueada). Sem alvo, decisão.
+ */
+function whatsappReadDecision(
+  policy: BotToolPolicy,
+  tool: ToolCatalogEntry,
+  args: Readonly<Record<string, unknown>>,
+  origin: CallOrigin,
+): PolicyVerdict {
+  const toolClass = "read";
+  const target = tool.extractTarget?.(args) ?? null;
+  if (target === null) return { action: "require_decision", toolClass, reason: "sensitive_action" };
+  const level = policy.whatsappLevels?.get(target) ?? "blocked";
+  if (level !== "blocked") return { action: "allow", toolClass };
+  if (isExternalOrigin(origin) || origin.kind !== "owner")
+    return { action: "deny", toolClass, reason: "whatsapp_blocked" };
+  return { action: "require_decision", toolClass, reason: "sensitive_action" };
 }
 
 function gitDecision(toolClass: "merge" | "deploy", origin: CallOrigin, covered: boolean): PolicyVerdict {
@@ -215,6 +262,8 @@ export function evaluateToolPolicy(input: {
   // WhatsApp: o nível na conversa substitui a lista de destinos permitidos.
   if (input.tool.name === "whatsapp.send" && toolClass === "external_send")
     return whatsappSendDecision(input.policy, input.tool, input.args, input.origin, covered);
+  if (input.tool.name === "whatsapp.read" && toolClass === "read")
+    return whatsappReadDecision(input.policy, input.tool, input.args, input.origin);
 
   const external = isExternalOrigin(input.origin);
 

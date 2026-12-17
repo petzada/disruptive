@@ -23,6 +23,7 @@ import { claudeStatus } from "./machine/claude.ts";
 import { CredentialStore } from "./machine/credentials.ts";
 import type { MachineLogger } from "./machine/supervisor.ts";
 import { startMaintenance } from "./maintenance.ts";
+import { MemoryStore } from "./memory/store.ts";
 import { createGuardedFetch } from "./net/guarded-fetch.ts";
 import { createPushService } from "./push/service.ts";
 import { scheduler } from "./routines/scheduler.ts";
@@ -38,7 +39,12 @@ import { vaultClient } from "./vault/client.ts";
 import { vaultResolver } from "./vault/resolve.ts";
 import { loadWebAssets } from "./web/assets.ts";
 import { whatsappWebhookOrigin } from "./whatsapp/account.ts";
+import { createTextApprovals } from "./whatsapp/approvals.ts";
+import { anthropicSummarizer, createWhatsAppDigest } from "./whatsapp/digest.ts";
 import { createWhatsMiauGateway } from "./whatsapp/gateway/whatsmiau.ts";
+import { createWhatsAppEngine } from "./whatsapp/inbound.ts";
+import { createOutbox } from "./whatsapp/outbox.ts";
+import { whatsappExecutors } from "./whatsapp/tools.ts";
 import { createWhatsAppWebhook, WHATSAPP_MAX_BODY } from "./whatsapp/webhook.ts";
 
 const MIGRATE_ATTEMPTS = 30;
@@ -121,16 +127,28 @@ const connectorFetch = createGuardedFetch({
 const connectorTokens = { client, socket: vaultSocket, fetch: connectorFetch, hub };
 const toolSync = createToolSync(connectorTokens);
 const git = { sql: client, vault: resolver, github: fetch, maxPushBytes: pushLimit(process.env.GIT_MAX_PUSH_BYTES) };
+// Aprovação por texto na conversa comigo mesmo do WhatsApp (#291): mesma rota de `tool_approval`.
+const textApprovals = createTextApprovals({ client, hub, decide: (input) => approvals.decideAsOwner(input) });
 const toolGateway = createToolGateway({
   hub,
-  executors: createExecutorRegistry([...builtinExecutors(), gitOpenPrExecutor(git), mcpExecutor(connectorTokens)]),
+  executors: createExecutorRegistry([
+    ...builtinExecutors(),
+    ...whatsappExecutors(),
+    gitOpenPrExecutor(git),
+    mcpExecutor(connectorTokens),
+  ]),
   // Ferramentas `mcp.<slug>.*` dos conectores do projeto do turno (#284).
   dynamicTools: [mcpToolSource],
   // Permissões de git do bot mais as regras de `bot_tool_grant` do projeto do turno (vínculo ativo).
   resolvePolicy: async (scope) => ({ grants: await resolveGrantRules(client, scope) }),
   sql: client,
   log: machineLog,
-  approvalHook: approvals.approvalHook,
+  approvalHook: {
+    onPending: async (tx, pending) => {
+      await approvals.approvalHook.onPending(tx, pending);
+      await textApprovals.onPending(tx, pending);
+    },
+  },
   keyRequestHook: keyRequests.keyRequestHook,
 });
 approvals.attachGateway(toolGateway);
@@ -154,6 +172,35 @@ const coordinator = new SessionCoordinator(client, channel, {
   toolsFor: (run) => toolGateway.offeredTools(run),
 });
 bridge.attach(coordinator);
+// Motor do WhatsApp (#291): turnos a partir das conversas, fila de envio humanizada e resumo em segundo plano.
+const whatsappEngine = whatsappGateway
+  ? createWhatsAppEngine({
+      client,
+      socket: vaultSocket,
+      gateway: whatsappGateway,
+      hub,
+      coordinator,
+      bridge,
+      approvals: textApprovals,
+      context: (scope, text) => new MemoryStore(client).context(scope, text),
+    })
+  : undefined;
+const whatsappOutbox = whatsappGateway
+  ? createOutbox({ client, socket: vaultSocket, gateway: whatsappGateway, hub })
+  : undefined;
+const whatsappDigest = whatsappGateway
+  ? createWhatsAppDigest({
+      client,
+      socket: vaultSocket,
+      hub,
+      summarize: anthropicSummarizer(
+        createGuardedFetch({
+          maxRedirects: 0,
+          ...(config.egressServerProxy !== undefined ? { proxy: config.egressServerProxy } : {}),
+        }),
+      ),
+    })
+  : undefined;
 const usageRecorder = new UsageRecorder(client);
 usageRecorder.attach(coordinator);
 const judges = new TurnJudges(coordinator, passiveJudgeEvaluator, { log: machineLog });
@@ -222,7 +269,14 @@ const receive = webhookListener(
   vaultSocket,
   undefined,
   cimdDocument(connectorOAuthUrls(config.webOrigin, config.publicOrigin)),
-  whatsappGateway ? createWhatsAppWebhook({ client, hub, gateway: whatsappGateway }) : undefined,
+  whatsappGateway
+    ? createWhatsAppWebhook({
+        client,
+        hub,
+        gateway: whatsappGateway,
+        ...(whatsappEngine ? { onMessages: whatsappEngine.onMessages } : {}),
+      })
+    : undefined,
 );
 const unix = process.env.WEBHOOK_SOCKET;
 if (unix) rmSync(unix, { force: true });
@@ -240,6 +294,7 @@ const webhooks = Bun.serve({
   error: () => new Response(null, { status: 503 }),
 });
 let stopScheduler: (() => Promise<void>) | undefined;
+const stopWhatsApp: (() => Promise<void>)[] = [];
 let stopApprovalSweep: (() => void) | undefined;
 let stopKeyRequestSweep: (() => void) | undefined;
 
@@ -249,6 +304,7 @@ async function shutdown(signal: string): Promise<never> {
   stopKeyRequestSweep?.();
   await webhooks.stop();
   await stopScheduler?.();
+  await Promise.all(stopWhatsApp.map((stop) => stop().catch(() => {})));
   judges.dispose();
   usageRecorder.dispose();
   bridge.dispose();
@@ -274,6 +330,11 @@ for (let attempt = 1; ; attempt++) {
     stopScheduler = scheduler(client, coordinator, undefined, (error) =>
       log("error", "falha no agendador", { code: errorCode(error) }),
     ).start();
+    if (whatsappOutbox && whatsappEngine && whatsappDigest) {
+      // Envios presos em `sending` (o processo caiu no meio) nunca são repetidos: ficam `failed` com `uncertain`.
+      await whatsappOutbox.recover();
+      stopWhatsApp.push(whatsappOutbox.start(), whatsappEngine.start(), whatsappDigest.start());
+    }
     break;
   } catch (err) {
     // Só falha de conexão melhora esperando; migração alterada ou SQL inválido, não.

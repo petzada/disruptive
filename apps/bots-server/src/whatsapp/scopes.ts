@@ -57,16 +57,30 @@ export async function resolveLevel(
   return row?.level ?? "blocked";
 }
 
+/** Envios por hora numa conversa antes de `auto` passar a pedir decisão (spec M4-03 §Regras 4). */
+export const WHATSAPP_SENDS_PER_HOUR = 20;
+
 /**
- * Níveis efetivos diferentes de `blocked` de um bot no projeto, por conversa. Alimenta a política de envio do gateway
+ * Níveis efetivos diferentes de `blocked` de um bot no projeto, por conversa. Alimenta a política do gateway
  * (`BotToolPolicy.whatsappLevels`): conversa fora do mapa é `blocked`.
+ *
+ * Uma conversa `auto` que já recebeu 20 envios na última hora (qualquer bot, pela fila, inclusive os ainda na fila;
+ * respostas ao dono, avisos e códigos de aprovação não contam)
+ * volta como `draft`: o próximo envio pede decisão (#291).
  */
 export async function resolveLevels(sql: SqlExecutor, input: LevelScope): Promise<Map<string, WhatsAppLevel>> {
-  const rows = await sql.query<{ chat_id: string; level: WhatsAppLevel }>(
-    `SELECT s.chat_id, s.level ${EFFECTIVE_SCOPE} AND s.level <> 'blocked'`,
-    [input.workspaceId, input.projectId, input.botId],
+  const rows = await sql.query<{ chat_id: string; level: WhatsAppLevel; capped: boolean }>(
+    `SELECT s.chat_id, s.level,
+            (s.level = 'auto' AND (
+              SELECT count(*) FROM whatsapp_outbox o
+               WHERE o.workspace_id = s.workspace_id AND o.chat_id = s.chat_id
+                 AND o.state IN ('queued', 'sending', 'sent') AND o.created_at > now() - interval '1 hour'
+                 AND (o.call_id IS NULL OR o.call_id !~ '^(reply|prompt|notice|ack):')
+            ) >= $4) AS capped
+     ${EFFECTIVE_SCOPE} AND s.level <> 'blocked'`,
+    [input.workspaceId, input.projectId, input.botId, WHATSAPP_SENDS_PER_HOUR],
   );
-  return new Map(rows.map((row) => [row.chat_id, row.level]));
+  return new Map(rows.map((row) => [row.chat_id, row.capped ? "draft" : row.level]));
 }
 
 /**

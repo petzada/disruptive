@@ -73,6 +73,8 @@ export interface WhatsAppWebhookDeps {
   readonly hub: RealtimeHub;
   readonly gateway: WhatsAppGateway;
   readonly clock?: () => Date;
+  /** Mensagens novas gravadas por um evento `message`, chamado depois do commit (motor, #291). */
+  readonly onMessages?: (workspaceId: string, messageIds: readonly string[]) => void;
 }
 
 /** Estado da conta a partir do evento de conexão. Sem dono conhecido, "conectando" ainda é esperar o QR. */
@@ -123,6 +125,7 @@ export function createWhatsAppWebhook(deps: WhatsAppWebhookDeps) {
     if (!event || !account.instance_id || event.instanceId !== account.instance_id) return 202;
 
     const workspaceId = account.workspace_id;
+    const inserted: string[] = [];
     await deps.client.transaction(async (tx) => {
       await lockAuditChain(tx, workspaceId);
       const [current] = await tx.query<{ owner_jid: string | null; state: AccountRow["state"] }>(
@@ -132,7 +135,7 @@ export function createWhatsAppWebhook(deps: WhatsAppWebhookDeps) {
       if (!current) return;
       const ref = { workspaceId, accountId: account.id, ownerJid: current.owner_jid };
       if (event.kind === "message") {
-        await storeMessages(tx, ref, [event.message]);
+        await storeMessages(tx, ref, [event.message], inserted);
       } else if (event.kind === "history") {
         if (await importHistory(tx, ref, event.messages, event.done))
           await appendEvent(tx, workspaceId, "whatsapp.changed", { state: current.state });
@@ -163,6 +166,7 @@ export function createWhatsAppWebhook(deps: WhatsAppWebhookDeps) {
       }
     });
     deps.hub.notify(workspaceId);
+    if (inserted.length > 0) deps.onMessages?.(workspaceId, inserted);
     return 202;
   }
 
