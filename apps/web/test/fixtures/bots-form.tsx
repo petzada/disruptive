@@ -2,6 +2,7 @@ import { createI18n, I18nProvider } from "@disruptive/i18n";
 import { createComponent } from "solid-js";
 
 import { mount } from "../../../../packages/ui/test/fixtures/mount.tsx";
+import { BotDmHead, type BotDmHeadProps } from "../../src/bots/BotDmHead.tsx";
 import { BotForm, type BotFormProps } from "../../src/bots/BotForm.tsx";
 import {
   type Bot,
@@ -20,7 +21,7 @@ export const BOT_TESS: Bot = {
   face: { color: "teal", accessory: "dish" },
   description: "Revisa testes e caça bugs no carrinho",
   instructions: "Sempre reproduza falhas antes de abrir bug.",
-  brain: { kind: "claude", model: "claude-sonnet-4-5" },
+  brain: { kind: "claude", model: "claude-sonnet-5-5" },
   status: "idle",
 };
 
@@ -30,7 +31,7 @@ export const BOT_DEPLOY: Bot = {
   face: { color: "sky", accessory: "prop" },
   description: "Sobe e acompanha versões",
   instructions: "",
-  brain: { kind: "claude", model: "claude-sonnet-4-5" },
+  brain: { kind: "claude", model: "claude-sonnet-5-5" },
   status: "failed",
 };
 
@@ -72,4 +73,17 @@ export function mountBotForm(props: BotFormProps, locale: "pt-BR" | "en" = "pt-B
     </I18nProvider>
   ));
   return { ...mounted, uiMode, store };
+}
+
+/** O cabeçalho da DM de um bot, com o aviso de modelo aposentado (issue #348). */
+export function mountBotDmHead(props: BotDmHeadProps, locale: "pt-BR" | "en" = "pt-BR") {
+  const i18n = createI18n({ locale });
+  const uiMode = createUiMode({ store: memoryStore({ [UI_MODE_STORAGE_KEY]: "advanced" }) });
+  return mount(() => (
+    <I18nProvider i18n={i18n}>
+      <UiModeProvider controller={uiMode}>
+        <BotDmHead {...props} />
+      </UiModeProvider>
+    </I18nProvider>
+  ));
 }

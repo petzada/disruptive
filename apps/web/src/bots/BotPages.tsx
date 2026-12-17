@@ -2,20 +2,19 @@
  * Route pages for bot creation (`/bots/new`), edition (`/bots/:botId/edit`), and the DM route
  * (`/bots/:botId`).
  */
-import { type TranslationKey, useI18n } from "@disruptive/i18n";
-import { BotFace, Button, Icon, Spinner } from "@disruptive/ui";
+import { useI18n } from "@disruptive/i18n";
+import { Button, Icon, Spinner } from "@disruptive/ui";
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Match, Show, Switch, useContext } from "solid-js";
 import { InboxContext } from "../lib/bots/conversation.ts";
 import { OpenDecisionsContext } from "../lib/bots/decisions.ts";
-import { botPresence, useBotProjects, useBotRoster } from "../lib/bots/index.ts";
-import { UiModeSwitch } from "../shell/UiModeSwitch.tsx";
+import { useBotProjects, useBotRoster } from "../lib/bots/index.ts";
 import { ReviewActionContext } from "./AdeSuggestionCard.tsx";
+import { BotDmHead } from "./BotDmHead.tsx";
 import { BotForm } from "./BotForm.tsx";
 import { BotPermissions } from "./BotPermissions.tsx";
 import { DmPage } from "./Conversation.tsx";
-import { formatBrainLabel } from "./catalog.ts";
 import { DecisionsPage } from "./DecisionsPage.tsx";
 import { OpenReview } from "./OpenReview.tsx";
 import { BotSkills } from "./skills/BotSkills.tsx";
@@ -157,38 +156,16 @@ export function BotDmPage(): JSX.Element {
       <Match when={bot()}>
         {(current) => (
           <div class="bot-dm-page">
-            <header class="thread-head bot-head">
-              <BotFace
-                color={current().face.color}
-                accessory={current().face.accessory}
-                state={botPresence(current().status)}
-                size="lg"
-                label={i18n.t("bots.status.faceLabel", {
-                  name: current().name,
-                  status: i18n.t(`bots.status.${current().status}` as TranslationKey),
-                })}
-              />
-              <div class="who">
-                <b class="ellipsis">{current().name}</b>
-                <span class="cap ellipsis">
-                  <Show when={current().description !== ""} fallback={formatBrainLabel(current().brain)}>
-                    {current().description}
-                  </Show>
-                  <Show when={projectName()}>{(name) => ` · ${i18n.t("botProjects.dm.in", { name: name() })}`}</Show>
-                </span>
-              </div>
-              <span class="banner-spacer" />
-              {/* Modo simples/Avançado no topo da tela do bot (spec M3-08 [3.8.3]). */}
-              <UiModeSwitch />
-              <Button
-                size="sm"
-                variant="secondary"
-                icon="pencil"
-                onClick={() => navigate(`/bots/${encodeURIComponent(current().id)}/edit`)}
-              >
-                {i18n.t("bots.dm.editBot")}
-              </Button>
-            </header>
+            <BotDmHead
+              bot={current()}
+              projectName={projectName()}
+              onEdit={() => navigate(`/bots/${encodeURIComponent(current().id)}/edit`)}
+              onSaveSwitch={async (patch) => {
+                if (roster === undefined) return false;
+                const result = await roster.update(current().id, patch);
+                return result.ok;
+              }}
+            />
 
             <Show when={current().status === "failed"}>
               <div class="notice danger bot-dm-banner" role="alert">

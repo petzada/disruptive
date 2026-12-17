@@ -199,7 +199,7 @@ describe("lógica de conexão, volume e API HTTP de bots", () => {
         {
           name: "Tess · QA",
           face: { color: "teal", accessory: "dish" },
-          brain: { kind: "claude", model: "claude-sonnet-4-5" },
+          brain: { kind: "claude", model: "claude-sonnet-5-5" },
         },
         "00000000-0000-4000-8000-000000000099",
       ),
@@ -233,7 +233,7 @@ describe("lógica de conexão, volume e API HTTP de bots", () => {
       {
         name: "Tess · QA",
         face: { color: "teal", accessory: "dish" },
-        brain: { kind: "claude", model: "claude-sonnet-4-5" },
+        brain: { kind: "claude", model: "claude-sonnet-5-5" },
       },
       "00000000-0000-4000-8000-000000000099",
     );
@@ -248,7 +248,7 @@ describe("lógica de conexão, volume e API HTTP de bots", () => {
           body: {
             name: "Tess · QA",
             face: { color: "teal", accessory: "dish" },
-            brain: { kind: "claude", model: "claude-sonnet-4-5" },
+            brain: { kind: "claude", model: "claude-sonnet-5-5" },
           },
           idempotencyKey: "00000000-0000-4000-8000-000000000099",
         },
@@ -543,7 +543,7 @@ describe("formulário do bot · BotForm", () => {
     const patches: unknown[] = [];
     const botWithFallback: typeof BOT_TESS = {
       ...BOT_TESS,
-      fallback: { kind: "api", model: "openai/gpt-5", authorized: false },
+      fallback: { kind: "api", model: "anthropic/claude-haiku-5-5", authorized: false },
     };
     const mounted = mountBotForm({
       mode: "edit",
@@ -556,7 +556,7 @@ describe("formulário do bot · BotForm", () => {
           ok: true,
           data: {
             ...botWithFallback,
-            fallback: { kind: "api", model: "openai/gpt-5", authorized: true },
+            fallback: { kind: "api", model: "anthropic/claude-haiku-5-5", authorized: true },
           },
         };
       },

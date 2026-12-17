@@ -2365,6 +2365,8 @@
       "primaryModel": "Principal",
       "fallbackModel": "Reserva",
       "fallbackHelp": "Se o modelo principal falhar antes de responder, o bot pode tentar a reserva.",
+      "retiredModel": "O {from} foi aposentado. Este bot já está rodando no {to}. Salve para confirmar a troca.",
+      "retiredFallback": "A reserva {from} foi aposentada. Ela já roda no {to}. Salve para confirmar a troca.",
       "fallbackAuthorize": "Autorizo o uso desta reserva paga por API quando o modelo principal falhar.",
       "git": {
         "title": "Permissões de Git e publicação",
@@ -2452,6 +2454,11 @@
       "sampleReply": "Encontrei dois casos sem cobertura.",
       "sampleQuestion": "Quer que eu inclua os dois casos?",
       "editBot": "Editar bot",
+      "retiredTitle": "Modelo aposentado.",
+      "retiredBody": "O {from} foi aposentado, então este bot já está rodando no {to}. Salve a troca para deixar isso registrado.",
+      "retiredSave": "Salvar troca",
+      "retiredSaving": "Salvando…",
+      "retiredSaveFailed": "Não consegui salvar a troca. Tente de novo ou edite o bot.",
       "newBot": "Novo bot"
     },
     "approvals": {
