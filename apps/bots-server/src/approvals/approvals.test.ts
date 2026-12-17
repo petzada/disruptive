@@ -14,6 +14,7 @@ import { type BotToolPolicy, createToolGateway, hashToolArgs, toolDenyScope } fr
 import { APPROVAL_TTL_MS, createApprovalService } from "./index.ts";
 
 const TIMEOUT = 60_000;
+const MAIL_ACCOUNT = "22222222-2222-4222-8222-222222222222";
 
 interface SeededEnv {
   readonly workspaceId: string;
@@ -192,6 +193,8 @@ function createHarness(
     opts.policy ??
     (() => ({
       grants: new Set(["spend:execute", "email:send", "vault:use", "git:write"]),
+      // `email.send` (#287) exige a conta com `canSend`; destinatário fora do escopo pede decisão.
+      mailAccounts: new Map([[MAIL_ACCOUNT, { canRead: false, canSend: true }]]),
     }));
   const gateway = createToolGateway({
     sql: client,
@@ -223,7 +226,12 @@ describe("aprovações persistidas e consumo único (M2-07 / #175)", () => {
   test("aprovar retoma exatamente uma vez, emite approval.changed e audita pedido e desfecho sem argumentos", async () => {
     const env = await seedEnv(client, "approve-once");
     const secretText = "sk-live-segredo-muito-confidencial-9999";
-    const toolArgs = { to: "cliente@externo.test", body: `chave ${secretText}`, amount: 42 };
+    const toolArgs = {
+      accountId: MAIL_ACCOUNT,
+      to: ["cliente@externo.test"],
+      subject: "Cobrança",
+      body: `chave ${secretText}`,
+    };
     let executions = 0;
 
     const { hub, channel, approvals, gateway, app } = createHarness(client, {
@@ -500,7 +508,7 @@ describe("aprovações persistidas e consumo único (M2-07 / #175)", () => {
       },
     });
 
-    const originalArgs = { to: "financeiro@empresa.test", subject: "Resumo", amount: 100 };
+    const originalArgs = { accountId: MAIL_ACCOUNT, to: ["financeiro@empresa.test"], subject: "Resumo", body: "100" };
     const evalRes = await gateway.evaluate({
       botId: env.botId,
       runId: env.runId,
@@ -523,7 +531,7 @@ describe("aprovações persistidas e consumo único (M2-07 / #175)", () => {
     expect(decided.ok).toBe(true);
 
     // Tentar consumir com argumentos adulterados
-    const tamperedArgs = { to: "atacante@externo.test", subject: "Resumo", amount: 100 };
+    const tamperedArgs = { accountId: MAIL_ACCOUNT, to: ["atacante@externo.test"], subject: "Resumo", body: "100" };
     const consumed = await approvals.consume(env.workspaceId, approvalId, tamperedArgs);
     expect(consumed.ok).toBe(false);
     if (!consumed.ok) {
@@ -755,7 +763,9 @@ describe("aprovações persistidas e consumo único (M2-07 / #175)", () => {
     channel.runnerFrame(
       instanceId,
       runnerToolFrame(env.runId, env.sessionId, "call-deny-1", "email.send", {
-        to: "terceiro@externo.test",
+        accountId: MAIL_ACCOUNT,
+        to: ["terceiro@externo.test"],
+        subject: "Oi",
         body: `nao vazar ${secretInArgs}`,
       }),
     );

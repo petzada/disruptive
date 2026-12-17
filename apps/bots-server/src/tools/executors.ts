@@ -233,9 +233,11 @@ export function builtinExecutors(): ToolExecutorDefinition[] {
       inputSchema: obj(
         {
           channelKind: { type: "string", enum: ["note", "github_comment", "email", "whatsapp"] },
-          target: str("Destino do rascunho", 256),
+          target: str("Destino do rascunho (e-mail: endereços separados por vírgula)", 256),
           subject: str("Assunto", 256),
           body: str("Texto do rascunho", 16000),
+          accountId: uuidField("Conta de e-mail de onde sai (só channelKind email)"),
+          inReplyTo: str("Id da mensagem respondida (só channelKind email)", 998),
         },
         ["channelKind", "target", "body"],
       ),

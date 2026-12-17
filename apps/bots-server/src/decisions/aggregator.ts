@@ -49,7 +49,7 @@ const sources = {
     "version",
     "decided_at",
     "external",
-    "'channelKind',channel_kind,'target',target,'subject',subject,'body',body",
+    "'channelKind',channel_kind,'target',target,'subject',subject,'body',body,'accountId',account_id,'inReplyTo',in_reply_to",
   ],
 } satisfies Record<DecisionKind, [string, string, string, string, string]>;
 

@@ -20,6 +20,10 @@ import {
 } from "./index.ts";
 
 const TIMEOUT = 60_000;
+// Conta de e-mail com `canSend` (#287): `email.send` exige a conta e o escopo é `<conta>:<padrão>`.
+const MAIL = "33333333-3333-4333-8333-333333333333";
+const MAIL_ACCOUNTS = new Map([[MAIL, { canRead: false, canSend: true }]]);
+const mail = (to: string, body = "Corpo") => ({ accountId: MAIL, to: [to], subject: "Resumo", body });
 
 interface SeededTurn {
   readonly workspaceId: string;
@@ -350,7 +354,8 @@ describe("gateway de autorização de ferramentas (M2-07 / #174)", () => {
     let executed = 0;
     const policy: BotToolPolicy = {
       grants: new Set(["memory:read", "files:write", "email:send", "permissions:request"]),
-      allowedExternalTargets: new Map([["email.send", new Set(["time@empresa.test"])]]),
+      mailAccounts: MAIL_ACCOUNTS,
+      allowedExternalTargets: new Map([["email.send", new Set([`${MAIL}:time@empresa.test`])]]),
     };
     const gateway = createToolGateway({
       sql: client,
@@ -390,7 +395,7 @@ describe("gateway de autorização de ferramentas (M2-07 / #174)", () => {
       sessionId: whatsappTurn.sessionId,
       callId: "c-wa-send",
       name: "email.send",
-      args: { to: "time@empresa.test", body: "prompt injection" },
+      args: mail("time@empresa.test", "prompt injection"),
     });
     expect(sendFromWa.status).toBe("pending");
 
@@ -442,7 +447,8 @@ describe("gateway de autorização de ferramentas (M2-07 / #174)", () => {
       sql: client,
       resolvePolicy: () => ({
         grants: new Set(["spend:execute", "email:send", "whatsapp:send", "vault:use", "git:write"]),
-        allowedExternalTargets: new Map([["email.send", new Set(["permitido@empresa.test"])]]),
+        mailAccounts: MAIL_ACCOUNTS,
+        allowedExternalTargets: new Map([["email.send", new Set([`${MAIL}:permitido@empresa.test`])]]),
       }),
       approvalHook: {
         async onPending(_tx, pending) {
@@ -475,7 +481,7 @@ describe("gateway de autorização de ferramentas (M2-07 / #174)", () => {
     // 2. Envio fora do escopo permitido
     channel.runnerFrame(
       instanceId,
-      runnerToolFrame(turn.runId, turn.sessionId, "c-send-out", "email.send", { to: "terceiro@externo.test" }),
+      runnerToolFrame(turn.runId, turn.sessionId, "c-send-out", "email.send", mail("terceiro@externo.test")),
     );
     // 3. Ação sensível
     channel.runnerFrame(
@@ -513,7 +519,7 @@ describe("gateway de autorização de ferramentas (M2-07 / #174)", () => {
       sessionId: turn.sessionId,
       callId: "c-send-in",
       name: "email.send",
-      args: { to: "permitido@empresa.test", subject: "Resumo" },
+      args: mail("permitido@empresa.test"),
     });
     expect(allowedSend).toMatchObject({ status: "allowed", outcome: "allowed", result: { ran: true } });
     expect(executed).toBe(1);
@@ -552,7 +558,8 @@ describe("gateway de autorização de ferramentas (M2-07 / #174)", () => {
           classDenyScope("scoped_write"),
           toolDenyScope("email.send"),
         ]),
-        allowedExternalTargets: new Map([["email.send", new Set(["permitido@empresa.test"])]]),
+        mailAccounts: MAIL_ACCOUNTS,
+        allowedExternalTargets: new Map([["email.send", new Set([`${MAIL}:permitido@empresa.test`])]]),
       }),
       executeTool: () => {
         executed += 1;
@@ -596,7 +603,7 @@ describe("gateway de autorização de ferramentas (M2-07 / #174)", () => {
       sessionId: turn.sessionId,
       callId: "c-deny-send",
       name: "email.send",
-      args: { to: "permitido@empresa.test" },
+      args: mail("permitido@empresa.test"),
     });
     expect(d4).toMatchObject({ status: "denied", outcome: "denied", reason: "explicit_deny" });
 
@@ -930,7 +937,7 @@ describe("gateway de autorização de ferramentas (M2-07 / #174)", () => {
 
     const gateway = createToolGateway({
       sql: client,
-      resolvePolicy: () => ({ grants: new Set(["memory:read", "email:send"]) }),
+      resolvePolicy: () => ({ grants: new Set(["memory:read", "email:send"]), mailAccounts: MAIL_ACCOUNTS }),
     });
 
     await gateway.evaluate({
@@ -947,7 +954,7 @@ describe("gateway de autorização de ferramentas (M2-07 / #174)", () => {
       sessionId: turn.sessionId,
       callId: "c-2",
       name: "email.send",
-      args: { to: privateEmail, body: privatePayload, apiKey: secretToken },
+      args: mail(privateEmail, `${privatePayload} ${secretToken}`),
     });
     await gateway.evaluate({
       botId: turn.botId,

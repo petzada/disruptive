@@ -22,6 +22,9 @@ import { MachineChannel } from "./machine/channel.ts";
 import { claudeStatus } from "./machine/claude.ts";
 import { CredentialStore } from "./machine/credentials.ts";
 import type { MachineLogger } from "./machine/supervisor.ts";
+import { createMailOutbox } from "./mail/outbox.ts";
+import { createMailPoller } from "./mail/poller.ts";
+import { mailExecutors, withMailPolicy } from "./mail/tools.ts";
 import { startMaintenance } from "./maintenance.ts";
 import { MemoryStore } from "./memory/store.ts";
 import { createGuardedFetch } from "./net/guarded-fetch.ts";
@@ -143,6 +146,8 @@ const connectorFetch = createGuardedFetch({
 });
 const connectorTokens = { client, socket: vaultSocket, fetch: connectorFetch, hub };
 const toolSync = createToolSync(connectorTokens);
+// E-mail dos bots (#287): IMAP/SMTP pelo proxy de saída do servidor.
+const mailAdapter = config.egressServerProxy !== undefined ? { proxy: config.egressServerProxy } : {};
 const git = { sql: client, vault: resolver, github: fetch, maxPushBytes: pushLimit(process.env.GIT_MAX_PUSH_BYTES) };
 // Aprovação por texto na conversa comigo mesmo do WhatsApp (#291): mesma rota de `tool_approval`.
 const textApprovals = createTextApprovals({ client, hub, decide: (input) => approvals.decideAsOwner(input) });
@@ -151,13 +156,15 @@ const toolGateway = createToolGateway({
   executors: createExecutorRegistry([
     ...builtinExecutors(),
     ...whatsappExecutors(),
+    ...mailExecutors({ socket: vaultSocket, adapter: mailAdapter }),
     gitOpenPrExecutor(git),
     mcpExecutor(connectorTokens),
   ]),
   // Ferramentas `mcp.<slug>.*` dos conectores do projeto do turno (#284).
   dynamicTools: [mcpToolSource],
   // Permissões de git do bot mais as regras de `bot_tool_grant` do projeto do turno (vínculo ativo).
-  resolvePolicy: async (scope) => ({ grants: await resolveGrantRules(client, scope) }),
+  // E-mail (#287): `mail_bot_access` concede `email:read`/`email:send` e o escopo de destinatários.
+  resolvePolicy: async (scope) => withMailPolicy(client, scope, { grants: await resolveGrantRules(client, scope) }),
   sql: client,
   log: machineLog,
   approvalHook: {
@@ -218,6 +225,8 @@ const whatsappDigest = whatsappGateway
       ),
     })
   : undefined;
+const mailOutbox = createMailOutbox({ client, socket: vaultSocket, hub, adapter: mailAdapter });
+const mailPoller = createMailPoller({ client, socket: vaultSocket, hub, adapter: mailAdapter });
 const usageRecorder = new UsageRecorder(client);
 usageRecorder.attach(coordinator);
 const judges = new TurnJudges(coordinator, passiveJudgeEvaluator, { log: machineLog });
@@ -322,6 +331,7 @@ const webhooks = Bun.serve({
 });
 let stopScheduler: (() => Promise<void>) | undefined;
 const stopWhatsApp: (() => Promise<void>)[] = [];
+const stopMail: (() => Promise<void>)[] = [];
 let stopApprovalSweep: (() => void) | undefined;
 let stopKeyRequestSweep: (() => void) | undefined;
 
@@ -332,6 +342,7 @@ async function shutdown(signal: string): Promise<never> {
   await webhooks.stop();
   await stopScheduler?.();
   await Promise.all(stopWhatsApp.map((stop) => stop().catch(() => {})));
+  await Promise.all(stopMail.map((stop) => stop().catch(() => {})));
   judges.dispose();
   usageRecorder.dispose();
   bridge.dispose();
@@ -357,6 +368,9 @@ for (let attempt = 1; ; attempt++) {
     stopScheduler = scheduler(client, coordinator, undefined, (error) =>
       log("error", "falha no agendador", { code: errorCode(error) }),
     ).start();
+    // E-mail em `sending` ao subir: o envio pode ter saído, então nunca repete (`failed` com `uncertain`).
+    await mailOutbox.recover();
+    stopMail.push(mailOutbox.start(), mailPoller.start());
     if (whatsappOutbox && whatsappEngine && whatsappDigest) {
       // Envios presos em `sending` (o processo caiu no meio) nunca são repetidos: ficam `failed` com `uncertain`.
       await whatsappOutbox.recover();

@@ -1,4 +1,5 @@
 import type { SqlExecutor } from "../db/client.ts";
+import { recipientsOf } from "../mail/args.ts";
 import type { VerifiedRunScope } from "../tools/gateway.ts";
 
 export const repoPattern = /^(?!.*\.\.)(?!\.\/)(?!.*\/\.$)(?!.*\.git$)[a-z0-9_.-]+\/[a-z0-9_.-]+$/;
@@ -30,6 +31,12 @@ export function fixedTarget(tool: string, args: Readonly<Record<string, unknown>
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(args.chatId)
       ? args.chatId.toLowerCase()
       : null;
+  // E-mail (#287): `{accountId, to:[um endereço], subject, body, inReplyTo?}`. Mais de um destinatário nunca é coberto.
+  if (tool === "email.send") {
+    if (!Object.keys(args).every((k) => ["accountId", "to", "subject", "body", "inReplyTo"].includes(k))) return null;
+    const recipients = Array.isArray(args.to) && args.to.length === 1 ? recipientsOf(args.to) : null;
+    return recipients?.[0] ?? null;
+  }
   if (
     sendTools.has(tool) &&
     Object.entries(args).every(

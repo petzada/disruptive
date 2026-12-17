@@ -9,6 +9,9 @@ import { hashBody } from "../bots/store.ts";
 import type { SqlExecutor } from "../db/client.ts";
 import type { DeviceAuth } from "../devices/store.ts";
 import { appendEvent } from "../events/log.ts";
+import { draftRecipients, validInReplyTo } from "../mail/args.ts";
+import { enqueueMail, MailOutboxError } from "../mail/outbox.ts";
+import { mailAccessFor } from "../mail/store.ts";
 import { type Embeddings, redact, vectorFor } from "../memory/embeddings.ts";
 import { MemoryStore } from "../memory/store.ts";
 import { createProjectMemory } from "../projects/store.ts";
@@ -58,14 +61,19 @@ export async function createPending(
     name === "memory.propose" ? parseInput(decodeMemoryProposalInput, args) : parseInput(decodeDraftInput, args);
   if ("scope" in input && external && input.scope === "global") throw new DecisionError();
   if (!("scope" in input) && input.channelKind === "whatsapp") await checkWhatsAppDraft(tx, scope, input);
+  // Conta e resposta só existem no rascunho de e-mail (#287).
+  if (!("scope" in input) && input.channelKind !== "email" && (input.accountId ?? input.inReplyTo) !== undefined)
+    throw new DecisionError();
+  const mail = !("scope" in input) && input.channelKind === "email" ? await checkMailDraft(tx, scope, input) : null;
   const fields =
     "scope" in input
       ? { scope: input.scope, proposed_content: redact(input.proposedContent), reason: redact(input.reason ?? "") }
       : {
           channel_kind: input.channelKind,
-          target: redact(input.target),
+          target: mail ? mail.recipients.join(", ") : redact(input.target),
           subject: input.subject === undefined ? null : redact(input.subject),
           body: redact(input.body),
+          ...(mail ? { account_id: mail.accountId, in_reply_to: input.inReplyTo ?? null } : {}),
         };
   const params = [
     workspaceId,
@@ -114,6 +122,9 @@ type Item = {
   state: string;
   channel_kind: string | null;
   target: string | null;
+  subject: string | null;
+  account_id: string | null;
+  in_reply_to: string | null;
 };
 
 /**
@@ -146,6 +157,56 @@ async function sendWhatsAppDraft(tx: SqlExecutor, workspaceId: string, id: strin
   if (level === "blocked") throw new DecisionError("conflict");
   const queued = await enqueueSend(tx, { workspaceId, chatId, botId: item.bot_id, draftId: id, text: content });
   if (queued === "invalid_text") throw new DecisionError("invalid_input");
+}
+
+/**
+ * Rascunho de e-mail (spec M4-02 §Regras de segurança 5 e 7; #287): a conta é do projeto do turno, o bot tem vínculo
+ * ativo e `canSend` nela, e o alvo traz de 1 a 10 endereços separados por vírgula. Destinatário fora do escopo é
+ * justamente o caso do rascunho: o dono vê o texto inteiro e decide.
+ */
+async function checkMailDraft(
+  tx: SqlExecutor,
+  scope: VerifiedRunScope,
+  input: { readonly target: string; readonly accountId?: string; readonly inReplyTo?: string },
+): Promise<{ accountId: string; recipients: string[] }> {
+  const recipients = draftRecipients(input.target);
+  const accountId = input.accountId?.toLowerCase();
+  if (!recipients || !accountId || (input.inReplyTo !== undefined && !validInReplyTo(input.inReplyTo)))
+    throw new DecisionError();
+  const access = await mailAccessFor(tx, { ...scope, accountId });
+  if (!access?.canSend || access.state === "disabled") throw new DecisionError();
+  return { accountId, recipients };
+}
+
+/**
+ * Rascunho de e-mail aprovado: confere de novo o acesso (pode ter mudado desde a criação) e põe a mensagem na
+ * `mail_outbox`, uma vez só por rascunho (`draft_id`), na mesma transação da aprovação (#287).
+ */
+async function sendMailDraft(tx: SqlExecutor, workspaceId: string, id: string, item: Item, content: string) {
+  const recipients = draftRecipients(item.target ?? "");
+  if (!recipients || !item.account_id) throw new DecisionError("conflict");
+  const access = await mailAccessFor(tx, {
+    workspaceId,
+    accountId: item.account_id,
+    botId: item.bot_id,
+    projectId: item.project_id,
+  });
+  if (!access?.canSend || access.state === "disabled") throw new DecisionError("conflict");
+  try {
+    await enqueueMail(tx, {
+      workspaceId,
+      accountId: item.account_id,
+      botId: item.bot_id,
+      draftId: id,
+      recipients,
+      subject: item.subject ?? "",
+      body: content,
+      ...(item.in_reply_to ? { inReplyTo: item.in_reply_to } : {}),
+    });
+  } catch (error) {
+    if (error instanceof MailOutboxError) throw new DecisionError("invalid_input");
+    throw error;
+  }
 }
 
 async function saveMemory(
@@ -186,7 +247,7 @@ export async function decide(
   const state = states[input.decision];
   const [item] = await tx.query<Item>(
     `SELECT bot_id,project_id,external,${memory ? "scope" : "NULL AS scope"},${column} AS content,state,version,
- ${memory ? "NULL AS channel_kind,NULL AS target" : "channel_kind,target"}
+ ${memory ? "NULL AS channel_kind,NULL AS target,NULL AS subject,NULL AS account_id,NULL AS in_reply_to" : "channel_kind,target,subject,account_id,in_reply_to"}
  FROM ${table} d JOIN bot_project bp USING(workspace_id,bot_id,project_id)
  WHERE workspace_id=$1 AND d.id=$2 AND bp.removed_at IS NULL FOR UPDATE OF d FOR SHARE OF bp`,
     [workspaceId, id],
@@ -201,6 +262,8 @@ export async function decide(
   if (input.decision === "accept") await saveMemory(tx, workspaceId, item, content, provider);
   if (input.decision === "approve" && item.channel_kind === "whatsapp")
     await sendWhatsAppDraft(tx, workspaceId, id, item, content);
+  if (input.decision === "approve" && item.channel_kind === "email")
+    await sendMailDraft(tx, workspaceId, id, item, content);
   await tx.query(
     `UPDATE ${table} SET state=$3,${column}=$4,version=version+1,decided_at=now() WHERE workspace_id=$1 AND id=$2`,
     [workspaceId, id, state, content],

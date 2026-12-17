@@ -11,6 +11,7 @@
  */
 
 import { parseSuggestion } from "../ade-suggestions/suggestions.ts";
+import { sendTarget, validEmailReadArgs, validEmailSearchArgs, validEmailSendArgs } from "../mail/args.ts";
 import { validSkillReadArgs } from "../skills/tool.ts";
 import { validWhatsAppListArgs, validWhatsAppReadArgs, validWhatsAppSendArgs } from "../whatsapp/args.ts";
 
@@ -133,6 +134,15 @@ export const DEFAULT_TOOL_CATALOG: ToolCatalog = createToolCatalog([
   { name: "issues.list", toolClass: "read", scope: "issues:read" },
   // Skills do bot (M4-08, #305): só as ligadas ao bot do turno; o conteúdo nunca concede permissão.
   { name: "skill.read", toolClass: "read", scope: "skills:read", validateArgs: validSkillReadArgs, maxArgsChars: 1024 },
+  // E-mail (M4-02, #287): só nas contas em que o bot tem `canRead` no projeto do turno (`BotToolPolicy.mailAccounts`).
+  {
+    name: "email.search",
+    toolClass: "read",
+    scope: "email:read",
+    validateArgs: validEmailSearchArgs,
+    maxArgsChars: 2048,
+  },
+  { name: "email.read", toolClass: "read", scope: "email:read", validateArgs: validEmailReadArgs, maxArgsChars: 1024 },
   // WhatsApp (M4-03, #291): o nível do bot na conversa decide a leitura; conversa `blocked` nem aparece na lista.
   {
     name: "whatsapp.list_chats",
@@ -168,11 +178,14 @@ export const DEFAULT_TOOL_CATALOG: ToolCatalog = createToolCatalog([
   { name: "provider.purchase", toolClass: "spend", scope: "spend:execute" },
 
   // Envios externos (fora do escopo permitido exigem decisão)
+  // E-mail (#287): todos os destinatários precisam casar com o escopo da conta; sem cópia, cópia oculta nem anexo.
   {
     name: "email.send",
     toolClass: "external_send",
     scope: "email:send",
-    extractTarget: stringTarget("to"),
+    validateArgs: validEmailSendArgs,
+    maxArgsChars: 80 * 1024,
+    extractTarget: sendTarget,
   },
   {
     name: "whatsapp.send",
