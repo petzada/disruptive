@@ -88,12 +88,14 @@ describe("página web da VPS", () => {
     expect(pt.headers.get("content-type")).toContain("text/html");
     expect(pt.headers.get("content-security-policy")).toBe(PAGE_CSP);
     expect(pt.headers.get("x-frame-options")).toBe("DENY");
-    expect(pt.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(pt.headers.get("referrer-policy")).toBe("same-origin");
     expect(pt.headers.get("cache-control")).toBe("no-store");
     const html = await pt.text();
     expect(html).toContain('<html lang="pt-BR"');
     expect(html).toContain("Parear aparelho");
     expect(html).toContain('autocomplete="current-password"');
+    expect(html).toContain('<meta name="referrer" content="same-origin">');
+    expect(html).not.toContain("no-referrer");
 
     const en = await app().request("/", { headers: { "accept-language": "en-US" } });
     expect(await en.text()).toContain("Pair device");

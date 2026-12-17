@@ -27,6 +27,8 @@ test("servidor entrega o build privado na lista, nas aprovações e na recarga d
     expect(page.headers.get("cache-control")).toBe("no-store");
     expect(page.headers.get("content-security-policy")).toContain("wss://bots.example.test");
     expect(page.headers.get("content-security-policy")).not.toContain("unsafe");
+    // `no-referrer` faz o Safari mandar `Origin: null` nos POSTs do PWA (#349).
+    expect(page.headers.get("referrer-policy")).toBe("same-origin");
     expect(await page.text()).toContain('rel="manifest" href="/bots/manifest.webmanifest"');
   }
   const manifest = await app.request("/bots/manifest.webmanifest");

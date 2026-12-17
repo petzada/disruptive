@@ -54,6 +54,8 @@ export const privateRequest = {
   redirect: "error",
   credentials: "omit",
   mode: "same-origin",
+  // Garante `Origin` certo no Safari mesmo se o documento vier com `no-referrer` (#349).
+  referrerPolicy: "same-origin",
 } as const;
 
 export async function pair(input: string, name: string) {

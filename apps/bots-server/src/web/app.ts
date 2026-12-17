@@ -89,7 +89,14 @@ export function startPage(env: PageEnv): Page {
   async function api<T>(method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
     let response: Response;
     try {
-      const init: RequestInit = { method, credentials: "same-origin", cache: "no-store", redirect: "error" };
+      // `referrerPolicy: same-origin` garante que o Safari mande a origem certa, e não `Origin: null` (#349).
+      const init: RequestInit = {
+        method,
+        credentials: "same-origin",
+        cache: "no-store",
+        redirect: "error",
+        referrerPolicy: "same-origin",
+      };
       if (body !== undefined) {
         init.headers = { "Content-Type": "application/json" };
         init.body = JSON.stringify(body);
