@@ -48,6 +48,7 @@ Use um terminal interativo (`ssh -t`). A cópia da chave mestra, a conta do dono
    - primeiro, uma sonda sem entrada. Com dono, o comando sai com 3 antes de ler qualquer coisa, e isso é sucesso;
    - sem dono, o comando roda ligado ao terminal, que pede e-mail e senha sem eco. O instalador nunca vê esses valores;
    - sem terminal, ou com entrada cancelada, fica pendente (código 3).
+   - esqueceu a senha? Não há recuperação por e-mail. Como root, rode `bun bootstrap-owner.js --reset` no container do bots-server ([comando completo](../../apps/bots-server/README.md#redefinir-a-senha-do-dono)): pede a senha nova sem eco, encerra as sessões web e mantém os aparelhos pareados. O instalador nunca usa `--reset`.
 13. **Ingresso** (`deploy/ingress/ingress.sh`, #155): Serve privado na 443 e Funnel de webhooks na 8443. Tailnet sem autorização (3) ou Funnel pendente (4) viram pendência; outro código é erro.
 14. **`BOTS_WEB_ORIGIN`**: `https://` mais o nome MagicDNS do nó (`tailscale status --json`, `Self.DNSName`), em minúsculas e sem o ponto final. Fora do formato, não é usado. Quando muda, o bots-server é recriado. Sem tailnet ativa, fica vazio e o login web responde 403 até a próxima execução. O valor não é impresso.
 
