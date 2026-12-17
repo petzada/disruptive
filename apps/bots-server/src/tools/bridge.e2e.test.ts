@@ -183,3 +183,28 @@ test("outro projeto do mesmo bot não herda as concessões", async () => {
   expect((run?.tools ?? []).map((t) => t.name)).not.toContain("issues.list");
   expect(brain.settlements).toEqual([{ outcome: "blocked", reason: "not_in_policy" }]);
 });
+
+test("vault.list chega ao cérebro em session.start.tools e devolve só metadados (#358)", async () => {
+  const secretValue = `valor-sentinela-${crypto.randomUUID()}`;
+  const secretId = crypto.randomUUID();
+  await client.query(
+    "INSERT INTO vault_secret (id, workspace_id, name, type, purpose, ciphertext) VALUES ($1,$2,'TESTE_VAULT','api_key','environment',$3)",
+    [secretId, ws, secretValue],
+  );
+  await client.query(
+    "INSERT INTO vault_grant (workspace_id, secret_id, purpose, project_id) VALUES ($1,$2,'environment',$3)",
+    [ws, secretId, projectA],
+  );
+  brain.calls = [{ name: "vault.list", args: {} }];
+  brain.settlements.length = 0;
+  const t = turn(projectA, "confirme que você tem a chave TESTE_VAULT");
+  await coordinator.startTurn(t);
+  await waitFor(() => events.some((e) => e.runId === t.runId && e.type === "done"));
+  const run = brain.runs.find((r) => r.runId === t.runId);
+  expect((run?.tools ?? []).map((tool) => tool.name)).toContain("vault.list");
+  expect(brain.settlements).toHaveLength(1);
+  const settled = JSON.stringify(brain.settlements[0]);
+  expect(settled).toContain("TESTE_VAULT");
+  expect(settled).not.toContain(secretValue);
+  expect(JSON.stringify(events)).not.toContain(secretValue);
+});

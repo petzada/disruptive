@@ -285,6 +285,12 @@ export function evaluateToolPolicy(input: {
     return { action: "deny", toolClass, reason: "missing_scope" };
   }
 
+  // Vault (#358): listar o que já foi concedido não concede nada, então vale por padrão a todo bot, como as propostas
+  // abaixo. Só a negativa explícita acima tira a ferramenta.
+  if (input.tool.name === "vault.list") {
+    if (toolClass !== "read" || input.tool.needs) return { action: "deny", toolClass, reason: "missing_scope" };
+    return { action: "allow", toolClass };
+  }
   if (input.tool.name === "memory.propose" || input.tool.name === "draft.create") {
     if (toolClass !== "sensitive" || input.tool.needs) return { action: "deny", toolClass, reason: "missing_scope" };
     if (input.tool.name === "memory.propose" && input.args.scope === "global" && isExternalOrigin(input.origin))
