@@ -17,6 +17,7 @@ import { createHandoffRoutes } from "./handoffs/routes.ts";
 import { fail } from "./http.ts";
 import { createKeyRequestRoutes, type KeyRequestRoutesDeps } from "./key-requests/routes.ts";
 import { CredentialStore } from "./machine/credentials.ts";
+import { createMailRoutes, type MailDeps } from "./mail/routes.ts";
 import { createProjectsRoutes, type ProjectsDeps } from "./projects/routes.ts";
 import { createPushRoutes, type PushRoutesDeps } from "./push/routes.ts";
 import { createRoutineRoutes } from "./routines/routes.ts";
@@ -65,6 +66,8 @@ export interface AppDeps {
   connectors?: ConnectorDeps;
   /** Conta do WhatsApp, pareamento e leitura de conversas (#290). */
   whatsapp?: WhatsAppAccountDeps;
+  /** Contas de e-mail IMAP/SMTP e acesso dos bots (#286). Ausente: as mesmas dependências dos conectores. */
+  mail?: MailDeps;
 }
 
 /** App HTTP do ingresso privado: `/healthz` e as rotas de `/api/v1`. */
@@ -139,6 +142,17 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   if (deps.audit !== undefined) app.route("/api/v1", createAuditRoutes(deps.audit));
   if (deps.connectors) app.route("/api/v1", createConnectorRoutes(deps.connectors));
   if (deps.whatsapp) app.route("/api/v1", createWhatsAppAccountRoutes(deps.whatsapp));
+  const mail =
+    deps.mail ??
+    (deps.connectors
+      ? {
+          client: deps.connectors.client,
+          webOrigin: deps.connectors.webOrigin,
+          socket: deps.connectors.socket,
+          ...(deps.connectors.hub ? { hub: deps.connectors.hub } : {}),
+        }
+      : undefined);
+  if (mail) app.route("/api/v1", createMailRoutes(mail));
   if (deps.web !== undefined && deps.auth !== undefined) app.route("/", createWebRoutes(deps.web));
 
   if (deps.web && deps.auth?.webOrigin) app.route("/", createPwaRoutes(deps.auth.webOrigin));

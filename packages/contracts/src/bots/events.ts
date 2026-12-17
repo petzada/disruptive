@@ -17,6 +17,7 @@ import { AdeSuggestionCreated } from "./ade-suggestions.ts";
 import { ChannelChanged, RouterDecided } from "./channels.ts";
 import { ConnectorChanged, ConnectorToolsChanged } from "./connectors.ts";
 import { DecisionChanged } from "./decisions.ts";
+import { MailAccountChanged } from "./mail.ts";
 import { SkillChanged } from "./skills.ts";
 import { WhatsAppChanged, WhatsAppChatChanged } from "./whatsapp.ts";
 
@@ -89,6 +90,7 @@ export const EventData = {
   "skill.changed": SkillChanged,
   "connector.changed": ConnectorChanged,
   "connector-tools.changed": ConnectorToolsChanged,
+  "mail-account.changed": MailAccountChanged,
   "whatsapp.changed": WhatsAppChanged,
   "whatsapp-chat.changed": WhatsAppChatChanged,
   "channel.changed": ChannelChanged,
@@ -126,6 +128,7 @@ export const EventEnvelope = Schema.Union([
   envelope("skill.changed"),
   envelope("connector.changed"),
   envelope("connector-tools.changed"),
+  envelope("mail-account.changed"),
   envelope("whatsapp.changed"),
   envelope("whatsapp-chat.changed"),
   envelope("channel.changed"),

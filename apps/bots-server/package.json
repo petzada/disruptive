@@ -13,6 +13,9 @@
   "dependencies": {
     "drizzle-orm": "0.45.4",
     "hono": "5.0.3",
+    "imapflow": "2.15.0",
+    "mailparser": "3.15.5",
+    "nodemailer": "10.6.7",
     "postgres": "4.3.0",
     "uqr": "0.1.3"
   },
