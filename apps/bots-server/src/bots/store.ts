@@ -53,6 +53,8 @@ export interface ConversationMessageView {
   runId?: string;
   source?: string;
   untrusted?: boolean;
+  /** Canais (#301): o bot que escreveu a mensagem. */
+  authorBotId?: string;
 }
 
 export interface ConversationScope {
@@ -98,6 +100,7 @@ interface MessageRow extends Record<string, unknown> {
   run_id: string | null;
   source: string | null;
   untrusted: boolean;
+  author_bot_id: string | null;
   created_at: Date | string;
 }
 
@@ -144,6 +147,7 @@ function toMessageView(row: MessageRow): ConversationMessageView {
   if (row.run_id !== null) view.runId = row.run_id;
   if (row.source !== null) view.source = row.source;
   if (row.untrusted) view.untrusted = true;
+  if (row.author_bot_id !== null) view.authorBotId = row.author_bot_id;
   return view;
 }
 
@@ -406,7 +410,7 @@ export async function openBotDm(
       return { ok: true, conversationId: inserted.id, projectId: projRow.id, created: true };
     }
     const [existing] = await tx.query<{ id: string }>(
-      "SELECT id FROM conversation WHERE workspace_id = $1 AND bot_id = $2 AND project_id = $3",
+      "SELECT id FROM conversation WHERE workspace_id = $1 AND bot_id = $2 AND project_id = $3 AND kind = 'dm'",
       [workspaceId, botId, projRow.id],
     );
     if (existing === undefined) throw new Error("conversation_missing");
@@ -442,7 +446,7 @@ export async function listConversationMessages(
   }
   params.push(options.limit + 1);
   const rows = await sql.query<MessageRow>(
-    `SELECT id, conversation_id, parent_id, role, text, run_id, source, untrusted, created_at
+    `SELECT id, conversation_id, parent_id, role, text, run_id, source, untrusted, author_bot_id, created_at
        FROM message
       WHERE ${clauses.join(" AND ")}
       ORDER BY created_at ASC, id ASC
@@ -511,7 +515,7 @@ export async function persistOwnerMessage(
          FROM conversation c
          JOIN bot b ON b.workspace_id = c.workspace_id AND b.id = c.bot_id
          JOIN project p ON p.workspace_id = c.workspace_id AND p.id = c.project_id
-        WHERE c.workspace_id = $1 AND c.id = $2`,
+        WHERE c.workspace_id = $1 AND c.id = $2 AND c.kind = 'dm'`,
       [input.workspaceId, input.conversationId],
     );
     if (scopeRow === undefined) return { ok: false, reason: "conversation_not_found" };

@@ -5,6 +5,7 @@ import { type AuditRoutesDeps, createAuditRoutes } from "./audit/routes.ts";
 import { type AuthDeps, type AuthEnv, createAuthRoutes } from "./auth/routes.ts";
 import { createBoardRoutes } from "./board/routes.ts";
 import { type BotsDeps, createBotsRoutes } from "./bots/routes.ts";
+import { createChannelRoutes } from "./channels/routes.ts";
 import { type ConnectorDeps, createConnectorRoutes } from "./connectors/routes.ts";
 import { createDecisionRoutes } from "./decisions/routes.ts";
 import { createDeviceRoutes, type DeviceDeps } from "./devices/routes.ts";
@@ -127,6 +128,8 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   if (deps.bots !== undefined) {
     if (messages) app.route("/api/v1", messages);
     app.route("/api/v1", createHandoffRoutes(deps.bots));
+    // Canais com vários bots (#301).
+    app.route("/api/v1", createChannelRoutes(deps.bots));
   }
   if (deps.approvals !== undefined) app.route("/api/v1", createApprovalRoutes(deps.approvals));
   if (deps.keyRequests !== undefined) app.route("/api/v1", createKeyRequestRoutes(deps.keyRequests));

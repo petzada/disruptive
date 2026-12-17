@@ -394,11 +394,13 @@ export const conversation = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     workspaceId: uuid("workspace_id").notNull(),
-    kind: text("kind", { enum: ["dm"] })
+    kind: text("kind", { enum: ["dm", "channel"] })
       .notNull()
       .default("dm"),
-    botId: uuid("bot_id").notNull(),
+    // 0024 (#301): nulo nas conversas de canal (`kind = 'channel'`), que levam `channel_id`.
+    botId: uuid("bot_id"),
     projectId: uuid("project_id").notNull(),
+    channelId: uuid("channel_id"),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -427,6 +429,8 @@ export const message = pgTable(
     runId: uuid("run_id"),
     source: text("source"),
     untrusted: boolean("untrusted").notNull().default(false),
+    // 0024 (#301): autor de uma mensagem de bot num canal.
+    authorBotId: uuid("author_bot_id"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -1409,7 +1413,80 @@ export const mcpTool = pgTable(
   ],
 );
 
+// 0024 (#301): canais com vários bots, membros e decisões de roteamento.
+export const channel = pgTable(
+  "channel",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    name: text("name").notNull(),
+    topic: text("topic").notNull().default(""),
+    pausedAt: timestamp("paused_at", { withTimezone: true }),
+    botStreak: smallint("bot_streak").notNull().default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("channel_workspace_id_id_key").on(t.workspaceId, t.id),
+    unique("channel_workspace_id_project_key").on(t.workspaceId, t.id, t.projectId),
+    unique("channel_conversation_key").on(t.workspaceId, t.conversationId),
+    index("channel_project_order_idx").on(t.workspaceId, t.projectId, t.createdAt, t.id),
+  ],
+);
+
+export const channelMember = pgTable(
+  "channel_member",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    channelId: uuid("channel_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    readsAll: boolean("reads_all").notNull().default(false),
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ name: "channel_member_pkey", columns: [t.workspaceId, t.channelId, t.botId] }),
+    foreignKey({
+      name: "channel_member_channel_fkey",
+      columns: [t.workspaceId, t.channelId, t.projectId],
+      foreignColumns: [channel.workspaceId, channel.id, channel.projectId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "channel_member_bot_project_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botProject.workspaceId, botProject.botId, botProject.projectId],
+    }).onDelete("cascade"),
+  ],
+);
+
+export const routerDecision = pgTable(
+  "router_decision",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    channelId: uuid("channel_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    strategy: text("strategy", { enum: ["mention", "jev", "haiku", "rules"] }).notNull(),
+    botIds: uuid("bot_ids").array().notNull(),
+    latencyMs: integer("latency_ms"),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    errorCode: text("error_code"),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("router_decision_message_key").on(t.workspaceId, t.messageId)],
+);
+
 export const tables = {
+  channel,
+  channelMember,
+  routerDecision,
   pushSubscription,
   pushDelivery,
   usageEvent,

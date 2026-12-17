@@ -7,6 +7,27 @@ import { resolveSession, type SessionScope } from "./store.ts";
 const scopeWhere = "workspace_id=$1 AND bot_id=$2 AND project_id=$3 AND conversation_id=$4";
 const keys = (s: SessionScope) => [s.workspaceId, s.botId, s.projectId, s.conversationId];
 
+/**
+ * Canais (#301): numa conversa de canal, o bot precisa ser membro ativo de um canal não arquivado. Numa DM, nada muda.
+ * Trava a linha do membro até o fim da transação, como o vínculo com o projeto.
+ */
+async function channelMemberActive(tx: SqlExecutor, scope: SessionScope): Promise<boolean> {
+  const [conv] = await tx.query<{ kind: string }>("SELECT kind FROM conversation WHERE workspace_id=$1 AND id=$2", [
+    scope.workspaceId,
+    scope.conversationId,
+  ]);
+  if (conv?.kind !== "channel") return true;
+  const [member] = await tx.query(
+    `SELECT 1 FROM channel ch
+       JOIN channel_member cm ON cm.workspace_id=ch.workspace_id AND cm.channel_id=ch.id AND cm.project_id=ch.project_id
+      WHERE ch.workspace_id=$1 AND ch.conversation_id=$2 AND ch.archived_at IS NULL
+        AND cm.bot_id=$3 AND cm.removed_at IS NULL
+      FOR SHARE OF cm`,
+    [scope.workspaceId, scope.conversationId, scope.botId],
+  );
+  return member !== undefined;
+}
+
 type Entry = {
   run_id: string;
   state: string;
@@ -24,7 +45,7 @@ export async function enqueue(sql: SqlClient, req: TurnRequest, limit: number, c
         FOR SHARE`,
       [req.workspaceId, req.botId, req.projectId],
     );
-    if (!activeLink) return { error: "bot_not_in_project" as const };
+    if (!activeLink || !(await channelMemberActive(tx, req))) return { error: "bot_not_in_project" as const };
     const [existing] = await tx.query<Entry>(
       `SELECT run_id,state,session_id FROM bot_turn WHERE ${scopeWhere}
        AND (run_id=$5 OR message_id=$6) ORDER BY position LIMIT 1`,
@@ -135,7 +156,7 @@ export async function claim(sql: SqlClient, scope: SessionScope, limit: number, 
         FOR SHARE OF bp`,
       [scope.workspaceId, scope.botId, scope.projectId],
     );
-    if (!activeLink) {
+    if (!activeLink || !(await channelMemberActive(tx, scope))) {
       await tx.query("UPDATE bot_turn SET state='interrupted',payload=NULL WHERE run_id=$1 AND state='queued'", [
         head.run_id,
       ]);
