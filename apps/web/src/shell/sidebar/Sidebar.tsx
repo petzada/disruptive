@@ -48,13 +48,14 @@ export function Sidebar(): JSX.Element {
   // Decisões: VPS items plus the local ADE requests (spec M3-07).
   const pendingDecisions = () => (decisions?.pendingCount() ?? 0) + (adePending?.pendingCount() ?? 0);
   const onDecisions = () => location.pathname === "/decisions" || location.pathname === "/approvals";
-  // Ferramentas (spec M3-08 [3.8.3]) reúne Tarefas, Rotinas, Memória, Skills, Conectores, Uso, Cofre e Auditoria: fica marcada no hub
+  // Ferramentas (spec M3-08 [3.8.3]) reúne Tarefas, Rotinas, Memória, Skills, Conectores, WhatsApp, Uso, Cofre e Auditoria: fica marcada no hub
   // e nas telas que ele abre e que não têm item próprio na barra.
   const onTools = () =>
     location.pathname === "/tools" ||
     location.pathname === "/routines" ||
     location.pathname === "/skills" ||
     location.pathname === "/connectors" ||
+    location.pathname === "/whatsapp" ||
     /^\/bot-projects\/[^/]+\/connectors$/.test(location.pathname) ||
     location.pathname === "/board" ||
     /^\/bot-projects\/[^/]+\/board$/.test(location.pathname);

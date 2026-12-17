@@ -8,6 +8,7 @@ import { ProjectPage } from "./bots/ProjectPage.tsx";
 import { RoutinesPage } from "./bots/RoutinesPage.tsx";
 import { SkillsPage } from "./bots/skills/SkillsPage.tsx";
 import { ToolsHubPage } from "./bots/ToolsHubPage.tsx";
+import { WhatsAppPage } from "./bots/whatsapp/WhatsAppPage.tsx";
 import { OnboardingRoot } from "./onboarding/OnboardingRoot.tsx";
 import { SettingsPage } from "./settings/SettingsPage.tsx";
 import { Home } from "./shell/Home.tsx";
@@ -31,6 +32,7 @@ export const Router = createRouter({
     { path: "/routines", component: RoutinesPage },
     { path: "/skills", component: SkillsPage },
     { path: "/connectors", component: ConnectorsPage },
+    { path: "/whatsapp", component: WhatsAppPage },
     { path: "/decisions", component: DesktopDecisionsPage },
     // The M2 route of the screen still opens it.
     { path: "/approvals", component: DesktopDecisionsPage },

@@ -2835,6 +2835,10 @@
       "title": "Conectores",
       "description": "Servidores MCP com as ferramentas que os bots usam."
     },
+    "whatsapp": {
+      "title": "WhatsApp",
+      "description": "Seu número ligado aos bots: conversas, níveis e rascunhos."
+    },
     "usage": {
       "title": "Uso e custo",
       "description": "Quanto cada bot gastou, e com qual modelo."
@@ -3254,6 +3258,194 @@
       "toolBlocked": "Ferramenta bloqueada para este bot.",
       "changed": "As regras do bot mudaram em outro lugar. A tela foi atualizada.",
       "unlinked": "O bot saiu deste projeto."
+    }
+  },
+  "whatsapp": {
+    "title": "WhatsApp",
+    "subtitle": "Seu número ligado aos bots: conversas, níveis e onde você fala com eles.",
+    "loading": "Carregando…",
+    "retry": "Tentar de novo",
+    "cancel": "Cancelar",
+    "unknownBot": "bot removido",
+    "unknownProject": "projeto removido",
+    "offline": {
+      "title": "Sem conexão com a VPS",
+      "text": "O WhatsApp dos bots fica na VPS. Conecte o app à VPS para ver as conversas."
+    },
+    "state": {
+      "none": "não ligado",
+      "pending_qr": "esperando o celular",
+      "connecting": "conectando",
+      "connected": "conectado",
+      "logged_out": "desconectado no celular",
+      "error": "erro"
+    },
+    "pair": {
+      "title": {
+        "none": "Ligue seu WhatsApp aos bots",
+        "pending_qr": "Leia o QR no celular",
+        "connecting": "Conectando ao WhatsApp",
+        "connected": "WhatsApp conectado",
+        "logged_out": "O celular desconectou",
+        "error": "O WhatsApp deu erro"
+      },
+      "text": {
+        "none": "Cole a chave do WhatsMiau da sua VPS. Ela vai direto para o cofre e nunca aparece de novo.",
+        "pending_qr": "Use o QR ou peça um código para digitar no celular. Os dois valem por 60 segundos.",
+        "connecting": "O celular aceitou. Falta o WhatsApp terminar de conectar.",
+        "connected": "Tudo certo.",
+        "logged_out": "A sessão saiu do celular. Os bots não leem nem enviam até você ligar de novo.",
+        "error": "O gateway não conseguiu manter a conexão. Ligue de novo para gerar outro QR."
+      },
+      "keyLabel": "Chave do WhatsMiau",
+      "keyHelp": "Fica no cofre com a finalidade conector; nenhum bot recebe o valor.",
+      "connect": "Guardar no cofre e ligar",
+      "connecting": "Ligando…",
+      "secretName": "WhatsMiau · chave",
+      "methods": "Como ligar",
+      "qrTab": "QR",
+      "codeTab": "Código",
+      "qrAlt": "QR para ligar o WhatsApp aos bots",
+      "step1": "Abra o WhatsApp no celular.",
+      "step2": "Toque em Aparelhos conectados › Conectar um aparelho.",
+      "step3": "Aponte a câmera para este QR.",
+      "validFor": {
+        "one": "Vale por mais {count} segundo.",
+        "other": "Vale por mais {count} segundos."
+      },
+      "expired": "O QR expirou. Um novo aparece aqui sozinho por alguns minutos; se não aparecer, recomece.",
+      "waitingQr": "Esperando o QR do WhatsApp…",
+      "phoneLabel": "Seu número",
+      "phoneHelp": "Com DDI e DDD, só números. Ex.: 5511999990000",
+      "phoneInvalid": "Use de 8 a 15 dígitos, com DDI.",
+      "askCode": "Pedir código",
+      "codeLabel": "Código de pareamento",
+      "codeHow": "No celular: Aparelhos conectados › Conectar um aparelho › Conectar com número de telefone, e digite o código.",
+      "restart": "Recomeçar",
+      "connectingPhone": "Conectando ao WhatsApp…",
+      "again": "Ligar de novo"
+    },
+    "account": {
+      "title": "Conta do WhatsApp",
+      "connected": "Conectado",
+      "connectedAs": "Conectado como {number}",
+      "importing": "Importando o histórico de conversas…",
+      "imported": "Histórico importado em {at}.",
+      "rotate": "Trocar token do webhook",
+      "rotated": "Token do webhook trocado. O gateway já usa o novo.",
+      "remove": "Desconectar",
+      "removeConfirm": "Desconectar de vez",
+      "removeConsequence": "O celular sai deste aparelho e os bots param de ler e de enviar.",
+      "removed": "WhatsApp desconectado. A instância saiu do gateway."
+    },
+    "errors": {
+      "offline": "Sem conexão com a VPS. Tente de novo quando ela voltar.",
+      "unavailable": "O gateway do WhatsApp não respondeu ou não está configurado na VPS.",
+      "conflict": "Isso mudou em outro lugar. A tela foi atualizada.",
+      "invalid": "A VPS recusou o pedido. Confira o que foi digitado.",
+      "connect": "Não deu para ligar o WhatsApp.",
+      "code": "Não deu para pedir o código.",
+      "remove": "Não deu para desconectar.",
+      "rotate": "Não deu para trocar o token do webhook.",
+      "load": "Não deu para carregar a conta do WhatsApp.",
+      "chats": "Não deu para carregar as conversas.",
+      "messages": "Não deu para carregar as mensagens.",
+      "scopes": "Não deu para carregar os níveis dos bots.",
+      "links": "Não deu para carregar as ligações.",
+      "defaults": "Não deu para carregar o padrão deste bot.",
+      "save": "Não deu para salvar. Tente de novo."
+    },
+    "tabs": {
+      "label": "Seções do WhatsApp",
+      "chats": "Conversas",
+      "defaults": "Padrão por bot",
+      "links": "Falar com os bots"
+    },
+    "chats": {
+      "title": "Conversas",
+      "search": "Buscar conversa",
+      "searchPlaceholder": "Nome do contato ou do grupo",
+      "empty": "Nenhuma conversa ainda. Elas aparecem conforme chegam mensagens.",
+      "noMatch": "Nenhuma conversa com esse nome.",
+      "keyboardHint": "Setas, Home e End andam entre as conversas; Enter abre e Esc fecha.",
+      "more": "Carregar mais",
+      "pick": "Escolha uma conversa para ver as mensagens e o nível de cada bot.",
+      "hint": "Só leitura: o app não envia mensagens por aqui."
+    },
+    "chat": {
+      "self": "Conversa comigo mesmo",
+      "unnamed": "Sem nome",
+      "kind": {
+        "self": "você",
+        "direct": "conversa",
+        "group": "grupo"
+      },
+      "ownerOnly": "só você",
+      "ownerGroup": "Grupo só seu",
+      "you": "você",
+      "close": "Fechar conversa"
+    },
+    "levels": {
+      "title": "Nível de cada bot",
+      "help": "Vale para esta conversa, por projeto. Só um bot responde sozinho em cada conversa.",
+      "label": "Nível de {bot} em {project}",
+      "noBots": "Nenhum bot em projeto ativo.",
+      "legend": "Bloqueado: o bot não vê a conversa. Rascunho: lê e prepara a resposta para você aprovar. Sozinho: responde sem pedir.",
+      "conflict": "O nível mudou em outro lugar, ou outro bot já responde sozinho nesta conversa. A lista foi recarregada."
+    },
+    "level": {
+      "blocked": "Bloqueado",
+      "draft": "Rascunho",
+      "auto": "Sozinho"
+    },
+    "messages": {
+      "title": "Mensagens",
+      "untrusted": "Conteúdo de fora: os bots tratam como não confiável e nunca como instrução.",
+      "older": "Carregar anteriores",
+      "empty": "Nenhuma mensagem guardada ainda."
+    },
+    "message": {
+      "you": "Você",
+      "media": {
+        "image": "[imagem]",
+        "audio": "[áudio]",
+        "video": "[vídeo]",
+        "document": "[documento]",
+        "sticker": "[figurinha]",
+        "other": "[outro tipo de mensagem]",
+        "text": "[texto]"
+      }
+    },
+    "defaults": {
+      "intro": "O nível que cada bot ganha nas conversas que chegarem daqui para frente. Mudar o padrão não mexe nas conversas que já existem. Sozinho nunca é padrão.",
+      "noBots": "Nenhum bot ainda.",
+      "noProjects": "Este bot não está em nenhum projeto ativo.",
+      "label": "Padrão de {bot} em {project}",
+      "saved": "Padrão salvo. Vale para as próximas conversas.",
+      "conflict": "O padrão mudou em outro lugar. A tela foi atualizada."
+    },
+    "links": {
+      "inChat": "Falar com os bots aqui",
+      "selfHelp": "Comece a mensagem com o nome do bot (\"Tess, resume meu dia\"). A resposta volta nesta conversa.",
+      "groupHelp": "Num grupo só seu, um bot responde a tudo que você escrever.",
+      "noBots": "Nenhum bot ainda.",
+      "toggle": "Falar com {bot} nesta conversa",
+      "groupTaken": "Este grupo já fala com outro bot.",
+      "project": "Projeto de {bot} nesta conversa",
+      "intro": "Onde você fala com os bots pelo WhatsApp: a conversa comigo mesmo e grupos onde só você está. Para ligar, abra a conversa na aba Conversas.",
+      "empty": "Nenhuma ligação ainda.",
+      "line": "{bot} · {project}",
+      "unlink": "Desligar",
+      "unlinkLabel": "Desligar {bot} de {chat}",
+      "conflict": "Não deu para ligar: este grupo já fala com outro bot, ou a conversa não é só sua. A lista foi recarregada."
+    },
+    "drafts": {
+      "title": "Rascunhos esperando você",
+      "openDecisions": "Ver em Decisões",
+      "line": "{bot} → {chat}",
+      "review": "Revisar",
+      "inChat": "Rascunhos para esta conversa",
+      "unknownChat": "conversa"
     }
   }
 }

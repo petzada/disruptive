@@ -364,13 +364,23 @@ describe("Ferramentas em tiles", () => {
   const routine = (state: "active" | "paused") => ({ state }) as never;
 
   test("regras puras: tiles por modo, caminhos e teclado na grade", () => {
-    expect(visibleTools(false)).toEqual(["tasks", "routines", "memory", "skills", "connectors", "usage", "vault"]);
+    expect(visibleTools(false)).toEqual([
+      "tasks",
+      "routines",
+      "memory",
+      "skills",
+      "connectors",
+      "whatsapp",
+      "usage",
+      "vault",
+    ]);
     expect(visibleTools(true)).toEqual([
       "tasks",
       "routines",
       "memory",
       "skills",
       "connectors",
+      "whatsapp",
       "usage",
       "vault",
       "audit",
@@ -383,6 +393,7 @@ describe("Ferramentas em tiles", () => {
     expect(toolPath("memory")).toBe("/bot-projects/new");
     expect(toolPath("skills")).toBe("/skills");
     expect(toolPath("connectors")).toBe("/connectors");
+    expect(toolPath("whatsapp")).toBe("/whatsapp");
     const personal = botProject("p", "Pessoal", [], { personal: true });
     const alpha = botProject("a", "Alfa", []);
     const old = botProject("o", "Antigo", [], { archivedAt: "2026-12-01T00:00:00.000Z" });
@@ -408,7 +419,7 @@ describe("Ferramentas em tiles", () => {
     unmount = view.unmount;
     const tiles = () => Array.from(view.root.querySelectorAll<HTMLButtonElement>(".tool-tile"));
     const names = () => tiles().map((tile) => tile.dataset.tool);
-    expect(names()).toEqual(["tasks", "routines", "memory", "skills", "connectors", "usage", "vault"]);
+    expect(names()).toEqual(["tasks", "routines", "memory", "skills", "connectors", "whatsapp", "usage", "vault"]);
     expect(view.root.textContent).toContain("A Auditoria aparece no modo Avançado.");
     await waitFor(() => view.root.textContent?.includes("2 ativas") === true);
     expect(view.root.textContent).toContain("2 projetos");
@@ -420,7 +431,17 @@ describe("Ferramentas em tiles", () => {
 
     modeSwitch(view.root).advanced.click();
     await settle();
-    expect(names()).toEqual(["tasks", "routines", "memory", "skills", "connectors", "usage", "vault", "audit"]);
+    expect(names()).toEqual([
+      "tasks",
+      "routines",
+      "memory",
+      "skills",
+      "connectors",
+      "whatsapp",
+      "usage",
+      "vault",
+      "audit",
+    ]);
     expect(view.root.textContent).not.toContain("A Auditoria aparece no modo Avançado.");
   });
 
@@ -428,29 +449,31 @@ describe("Ferramentas em tiles", () => {
     const view = mountTools({ mode: "advanced", projects: [botProject("a", "Alfa", [])] });
     unmount = view.unmount;
     const tiles = Array.from(view.root.querySelectorAll<HTMLButtonElement>(".tool-tile"));
-    expect(tiles).toHaveLength(8);
+    expect(tiles).toHaveLength(9);
     // Todos ficam na ordem do Tab (nenhum tabindex negativo).
     expect(tiles.every((tile) => tile.tabIndex === 0)).toBe(true);
     tiles[0]?.focus();
     press(tiles[0] as HTMLButtonElement, "ArrowRight");
     expect(document.activeElement).toBe(tiles[1] ?? null);
     press(tiles[1] as HTMLButtonElement, "End");
+    expect(document.activeElement).toBe(tiles[8] ?? null);
+    press(tiles[8] as HTMLButtonElement, "ArrowLeft");
     expect(document.activeElement).toBe(tiles[7] ?? null);
-    press(tiles[7] as HTMLButtonElement, "ArrowLeft");
-    expect(document.activeElement).toBe(tiles[6] ?? null);
-    press(tiles[6] as HTMLButtonElement, "Home");
+    press(tiles[7] as HTMLButtonElement, "Home");
     expect(document.activeElement).toBe(tiles[0] ?? null);
 
     tiles[1]?.click();
     tiles[2]?.click();
     tiles[3]?.click();
     tiles[4]?.click();
-    tiles[7]?.click();
+    tiles[5]?.click();
+    tiles[8]?.click();
     expect(view.visited).toEqual([
       "/routines",
       "/bot-projects/a",
       "/skills",
       "/bot-projects/a/connectors",
+      "/whatsapp",
       "/settings/audit",
     ]);
   });
