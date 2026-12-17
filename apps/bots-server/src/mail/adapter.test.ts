@@ -242,7 +242,10 @@ describe("teste de conexão com servidores simulados", () => {
     // `outro.servico.com` resolve para o servidor IMAP, mas o certificado não cobre esse nome.
     expect(await checker()(account({ imapHost: "outro.servico.com" }))).toEqual({ ok: false, code: "tls_failed" });
     // Sem a CA dos testes, o certificado autoassinado é recusado (verificação sempre ligada).
-    expect(await checker({ ca: undefined })(account())).toEqual({ ok: false, code: "tls_failed" });
+    expect(await createMailChecker({ proxy: proxy.url, resolve, timeoutMs: 3_000 })(account())).toEqual({
+      ok: false,
+      code: "tls_failed",
+    });
     expect(imap.commands.some((line) => line.includes("LOGIN"))).toBe(false);
   });
 
