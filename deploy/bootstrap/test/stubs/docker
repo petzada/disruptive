@@ -31,6 +31,13 @@ case $1 in
     [ -f "$S/foreign_proxy" ] && cat "$S/foreign_proxy"
     exit 0
     ;;
+  run)
+    # Extração do binário do launcher da imagem da entrada de máquina (docker run ... /bin/cat). empty_launcher
+    # simula uma imagem sem o binário.
+    [ -f "$S/empty_launcher" ] && exit 0
+    case " $* " in *" /bin/cat "*) printf 'launcher-sintetico %s\n' "$(cat "$S/launcher_build" 2>/dev/null)" ;; esac
+    exit 0
+    ;;
   compose) ;;
   *) exit 0 ;;
 esac
@@ -51,13 +58,18 @@ done
 rest=("${args[@]:$i}")
 project=""; prev=""
 for a in "$@"; do [ "$prev" = -p ] && project=$a; prev=$a; done
-# Projeto do proxy de saída (<projeto>-egress): só o egress-proxy, sem volumes de dados.
+# Projeto do proxy de saída (<projeto>-egress): o egress-proxy e a entrada de máquina, sem volumes de dados.
 case $project in
   *-egress)
+    service=""; for a in "${rest[@]}"; do service=$a; done
     case $sub in
       config) fail_on egress_config ;;
-      up) fail_on egress_up; touch "$S/egress_up" ;;
-      ps) [ -f "$S/egress_up" ] && printf 'egress-proxy running healthy\n' ;;
+      up)
+        if [ "$service" = bots-machine ]; then fail_on machine_up; touch "$S/machine_up"
+        else fail_on egress_up; touch "$S/egress_up"; fi ;;
+      ps)
+        [ -f "$S/egress_up" ] && printf 'egress-proxy running healthy\n'
+        [ -f "$S/machine_up" ] && printf 'bots-machine running healthy\n' ;;
     esac
     exit 0
     ;;

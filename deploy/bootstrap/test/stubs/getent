@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# getent simulado (bootstrap.test.ts): grupos em $STUB_STATE/groups, um arquivo com o gid por grupo.
+S=$STUB_STATE
+printf 'getent %s\n' "$*" >>"$S/log"
+[ "$1" = group ] && [ -f "$S/groups/$2" ] || exit 2
+printf '%s:x:%s:\n' "$2" "$(cat "$S/groups/$2")"

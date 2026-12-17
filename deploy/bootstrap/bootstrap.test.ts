@@ -92,6 +92,9 @@ function run(mode: "apply" | "check", env: Record<string, string> = {}): Run {
       TMPDIR: join(dir, "tmp"),
       REAL_PYTHON3: PYTHON ?? "",
       LC_ALL: "C.UTF-8",
+      // systemctl, getent e groupadd simulados (test/stubs): a ordem Vault, proxy, launcher e entrada fica visível.
+      DISRUPTIVE_TEST_SYSTEMD: "1",
+      DISRUPTIVE_LAUNCHER_WAIT: "1",
       ...env,
     },
   });
@@ -158,7 +161,8 @@ function expectNoSecrets(result: Run): void {
 }
 
 const isMutation = (line: string): boolean =>
-  /^docker (build|pull)|^docker compose .* (up|down|rm|create|start|restart)( |$)|^ingress $/.test(line) ||
+  /^docker (build|pull|run)|^docker compose .* (up|down|rm|create|start|restart)( |$)|^ingress $/.test(line) ||
+  /^systemctl (.* )?(start|restart|enable|daemon-reload)( |$)|^groupadd /.test(line) ||
   (/^docker compose .* exec /.test(line) && !/ exec -T bots-server bun bootstrap-owner\.js$/.test(line));
 
 describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
@@ -171,7 +175,7 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
     ttyOut = join(dir, "tty-out");
     ownerInput = join(dir, "owner-input");
     for (const d of [join(dir, "tmp"), root, state, stubs]) mkdirSync(d, { recursive: true });
-    for (const name of ["docker", "tailscale", "ingress.sh"]) {
+    for (const name of ["docker", "tailscale", "ingress.sh", "systemctl", "getent", "groupadd"]) {
       writeFileSync(join(stubs, name), readFileSync(join(STUBS_SRC, name)), { mode: 0o755 });
     }
     writeFileSync(join(stubs, "python3"), PYTHON_STUB, { mode: 0o755 });
@@ -274,6 +278,48 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
     expect(egressLine).not.toContain("firecrawl.env");
     expect(egressLine).not.toContain("/opt/disruptive/compose.yaml");
 
+    // Launcher e entrada de máquina (#344): imagem da entrada construída do Dockerfile do launcher, binário extraído
+    // dela, grupo do socket, launcher.env sem segredos e a ordem Vault, proxy, launcher, compose e entrada.
+    expect(
+      at(/^docker build .*deploy\/launcher\/Dockerfile .*-t disruptive-bots-machine:test /),
+    ).toBeGreaterThanOrEqual(0);
+    expect(env).toContain("BOTS_MACHINE_IMAGE=disruptive-bots-machine:test\n");
+    expect(env).toContain("LAUNCHER_SOCKET_GID=990\n");
+    expect(first.log.filter((line) => line.startsWith("groupadd "))).toEqual(["groupadd --system disruptive-launcher"]);
+    const extract = at(
+      /^docker run --pull=never --rm --network none --read-only --cap-drop ALL .*--entrypoint \/bin\/cat disruptive-bots-machine:test /,
+    );
+    expect(extract).toBeGreaterThan(at(/^docker build .*deploy\/launcher\/Dockerfile/));
+    expect(readFileSync(join(root, "usr/local/lib/disruptive/disruptive-launcher"), "utf8")).toBe(
+      "launcher-sintetico \n",
+    );
+    const launcherEnv = readFileSync(conf("launcher.env"), "utf8");
+    expect(launcherEnv).toContain("LAUNCHER_RUNNER_IMAGE=disruptive-runner:test\n");
+    expect(launcherEnv).toContain("LAUNCHER_SOCKET_GID=990\n");
+    expect(launcherEnv).not.toMatch(/(TOKEN|PASSWORD|SECRET|CREDENTIAL)=/i);
+    expect(readFileSync(join(root, "etc/systemd/system/disruptive-launcher.service"), "utf8")).toBe(
+      readFileSync(join(REPO, "deploy/launcher/disruptive-launcher.service"), "utf8"),
+    );
+    expect(readFileSync(join(root, "opt/disruptive/launcher/compose.launcher.yaml"), "utf8")).toBe(
+      readFileSync(join(REPO, "deploy/launcher/compose.launcher.yaml"), "utf8"),
+    );
+    if (LINUX) {
+      expect(modeOf(conf("launcher.env"))).toBe("600");
+      expect(modeOf(join(root, "usr/local/lib/disruptive/disruptive-launcher"))).toBe("755");
+    }
+    const vaultOn = at(/^systemctl enable --now disruptive-vault\.socket$/);
+    const launcherOn = at(/^systemctl restart disruptive-launcher$/);
+    const mainUp = at(/ -p disruptive .* up -d --wait --wait-timeout 600$/);
+    const machineUp = at(/ -p disruptive-egress .* up -d --wait --wait-timeout 300 bots-machine$/);
+    expect(vaultOn).toBeGreaterThanOrEqual(0);
+    expect(vaultOn).toBeLessThan(egressUp);
+    expect(egressUp).toBeLessThan(launcherOn);
+    expect(at(/^systemctl enable --quiet disruptive-launcher$/)).toBeLessThan(launcherOn);
+    expect(launcherOn).toBeLessThan(mainUp);
+    expect(mainUp).toBeLessThan(machineUp);
+    expect(first.log[machineUp]).toContain("/opt/disruptive/launcher/compose.launcher.yaml");
+    expect(first.log[machineUp]).not.toContain("firecrawl.env");
+
     // Segunda execução: nada muda, nada é construído e a conta não duplica.
     const before = snapshot(join(root, "etc"));
     const vault = readFileSync(join(root, "etc/systemd/system/disruptive-vault.socket"), "utf8");
@@ -311,6 +357,12 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
     );
     expect(second.code).toBe(0);
     expect(snapshot(join(root, "etc"))).toEqual(before);
+    // O launcher não é reiniciado sem mudança, e o grupo não é recriado.
+    expect(second.log).toContain("systemctl start disruptive-launcher");
+    expect(second.log.some((line) => /^systemctl restart disruptive-launcher/.test(line))).toBe(false);
+    expect(second.log.some((line) => line.startsWith("groupadd "))).toBe(false);
+    expect(second.out).toContain("binário do launcher em dia");
+    expect(second.out).toContain("launcher.env em dia");
     expect(second.log.some((line) => line.startsWith("docker build"))).toBe(false);
     expect(second.log.some((line) => / up -d --wait --wait-timeout 300 bots-server$/.test(line))).toBe(false);
     expect(second.out).toContain("conta do dono já existe");
@@ -391,6 +443,61 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
     expect(again.err).toBe("");
     expect(run("check").out).toContain("ok     proxy de saída saudável");
     expectNoSecrets(again);
+  });
+
+  slow("launcher sem ficar ativo, imagem sem binário ou entrada sem saúde: para e retoma (#344)", () => {
+    expect(run("apply").code).toBe(3);
+    answerKey();
+    tailnetRunning();
+    const mainUp = (line: string): boolean => / -p disruptive .* up -d /.test(line);
+    const machineUp = (line: string): boolean => / up -d .* bots-machine$/.test(line);
+
+    put(join(state, "empty_launcher"), "");
+    const empty = run("apply");
+    expect(empty.code).toBe(1);
+    expect(empty.err).toContain("não tem o binário do launcher");
+    expect(empty.log.some(mainUp)).toBe(false);
+    expect(existsSync(join(root, "usr/local/lib/disruptive/disruptive-launcher"))).toBe(false);
+    expect(readdirSync(join(root, "usr/local/lib/disruptive"))).toEqual([]);
+    rmSync(join(state, "empty_launcher"));
+
+    put(join(state, "fail_launcher"), "");
+    const inactive = run("apply");
+    expect(inactive.code).toBe(1);
+    expect(inactive.err).toContain("O launcher não ficou ativo");
+    expect(inactive.log.some(mainUp)).toBe(false);
+    expect(inactive.log.some(machineUp)).toBe(false);
+    rmSync(join(state, "fail_launcher"));
+
+    put(join(state, "fail_machine_up"), "");
+    const sick = run("apply");
+    expect(sick.code).toBe(1);
+    expect(sick.err).toContain("A entrada de máquina (bots-machine) não ficou saudável");
+    expect(sick.log.some(mainUp)).toBe(true);
+    rmSync(join(state, "fail_machine_up"));
+
+    const resumed = run("apply");
+    expect(resumed.code).toBe(0);
+    expect(resumed.log.some(machineUp)).toBe(true);
+    expect(run("check").out).toContain("ok     entrada de máquina saudável");
+    expectNoSecrets(resumed);
+  });
+
+  slow("nova versão troca o binário e a imagem do runner no launcher.env e reinicia o launcher (#344)", () => {
+    expect(run("apply").code).toBe(3);
+    answerKey();
+    tailnetRunning();
+    expect(run("apply").code).toBe(0);
+    put(join(state, "launcher_build"), "v2");
+    const next = run("apply", { DISRUPTIVE_VERSION: "test2" });
+    expect(next.code).toBe(0);
+    expect(next.log.some((line) => /^docker build .*-t disruptive-bots-machine:test2 /.test(line))).toBe(true);
+    expect(readFileSync(join(root, "usr/local/lib/disruptive/disruptive-launcher"), "utf8")).toBe(
+      "launcher-sintetico v2\n",
+    );
+    expect(readFileSync(conf("launcher.env"), "utf8")).toContain("LAUNCHER_RUNNER_IMAGE=disruptive-runner:test2\n");
+    expect(readFileSync(conf("compose.env"), "utf8")).toContain("BOTS_MACHINE_IMAGE=disruptive-bots-machine:test2\n");
+    expect(next.log).toContain("systemctl restart disruptive-launcher");
   });
 
   slow("falha no compose: sai com erro e a retomada mantém chave e segredos", () => {
@@ -481,6 +588,7 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
     const fresh = run("check");
     expect(fresh.code).toBe(0);
     expect(fresh.out).toContain("faria  gerar a chave mestra");
+    expect(fresh.out).toContain("faria  criar o grupo disruptive-launcher");
     expect(existsSync(conf())).toBe(false);
     expect(existsSync(join(root, "opt"))).toBe(false);
     expect(fresh.log.filter(isMutation)).toEqual([]);
@@ -494,6 +602,8 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
     expect(check.code).toBe(0);
     expect(check.out).toContain("chave mestra (32 bytes, 600)");
     expect(check.out).toContain("conta do dono existe");
+    expect(check.out).toContain("ok     launcher ativo");
+    expect(check.out).toContain("ok     entrada de máquina saudável");
     expect(check.log.filter(isMutation)).toEqual([]);
     expect(check.log).toContain("ingress --check");
     expect(snapshot(root)).toEqual(before);

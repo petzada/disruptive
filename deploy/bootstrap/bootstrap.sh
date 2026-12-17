@@ -5,11 +5,13 @@
 #   1. /etc/disruptive (0700) e a chave mestra: 32 bytes aleatórios gerados uma vez em master.key (0600);
 #   2. cópia offline da chave pelo dono, num terminal privado, com confirmação. Sem ela nada mais roda;
 #   3. segredos do compose (senha do Postgres, URL do banco, senha interna do Firecrawl), gerados uma vez;
-#   4. arquivos do deploy copiados para /opt/disruptive e imagens do bots-server, do runner e do proxy de saída
-#      construídas a partir desta distribuição (ou trocadas por variável);
+#   4. arquivos do deploy copiados para /opt/disruptive e imagens do bots-server, do runner, do proxy de saída e da
+#      entrada de máquina (bots-machine) construídas a partir desta distribuição (ou trocadas por variável); Vault;
 #   5. proxy de saída (deploy/egress/compose.egress.yaml, projeto <projeto>-egress) de pé e saudável antes do
 #      compose principal, porque o Firecrawl só sai pela rede crawl-proxy através dele (issue #325); depois o
-#      compose de pé com healthchecks, mais o destino local do Funnel (gate.ts) no loopback do host;
+#      launcher restrito no host (disruptive-launcher.service, binário extraído da imagem bots-machine), o compose
+#      de pé com healthchecks, mais o destino local do Funnel (gate.ts) no loopback do host, e por fim a entrada de
+#      máquina (bots-machine) no projeto do proxy (issue #344);
 #   6. conta do dono pelo bootstrap-owner do bots-server (código 3, "já existia", é sucesso);
 #   7. ingresso (Serve privado e Funnel de webhooks) e BOTS_WEB_ORIGIN com a origem HTTPS do Serve.
 #
@@ -36,8 +38,10 @@
 #   DISRUPTIVE_OWNER_INPUT_FILE   e-mail e senha do dono num arquivo, entregues pelo stdin (sem terminal)
 #   DISRUPTIVE_INGRESS_SCRIPT     etapa de ingresso (padrão: deploy/ingress/ingress.sh)
 #   DISRUPTIVE_SKIP_INGRESS=1     pula o ingresso; a origem vem de DISRUPTIVE_TEST_WEB_ORIGIN
+#   DISRUPTIVE_TEST_SYSTEMD=1     numa árvore de teste, chama systemctl, getent e groupadd (simulados nos testes)
+#   DISRUPTIVE_LAUNCHER_WAIT      segundos de espera pelo launcher ativo (padrão: 30)
 # Variáveis de operação: DISRUPTIVE_VERSION (padrão: commit desta distribuição), BOTS_SERVER_IMAGE,
-# RUNNER_IMAGE e EGRESS_PROXY_IMAGE (imagens publicadas no lugar do build local).
+# RUNNER_IMAGE, EGRESS_PROXY_IMAGE e BOTS_MACHINE_IMAGE (imagens publicadas no lugar do build local).
 
 # Códigos de saída do bootstrap (o install.sh repassa):
 #   0 pronto; 1 erro, nada sobrescrito; 3 pendente de ação do dono (chave offline, conta, tailnet ou Funnel).
@@ -61,13 +65,21 @@ bootstrap_main() {
   # O proxy de saída sobe em projeto próprio (decisão da #322); a rede crawl-proxy tem nome fixo nos dois arquivos.
   local EGRESS_PROJECT="$PROJECT-egress"
   local EGRESS_FILE="$DEPLOY_DIR/egress/compose.egress.yaml"
+  # Launcher restrito no host e entrada de máquina (issue #344). A entrada sobe no projeto do proxy, como pede o
+  # deploy/launcher/README.md: um egress-proxy em outro projeto deixaria o launcher com dois proxies no escopo.
+  local LAUNCHER_FILE="$DEPLOY_DIR/launcher/compose.launcher.yaml"
+  local LAUNCHER_ENV="$CONF_DIR/launcher.env"
+  local LAUNCHER_DIR="$ROOT/usr/local/lib/disruptive"
+  local LAUNCHER_BIN="$LAUNCHER_DIR/disruptive-launcher"
+  local LAUNCHER_UNIT="$ROOT/etc/systemd/system/disruptive-launcher.service"
+  local LAUNCHER_SOCKET="$ROOT/run/disruptive-launcher/api/launcher.sock"
   local HTTP_PORT=${DISRUPTIVE_HTTP_PORT:-3000}
   local GATE_PORT=${DISRUPTIVE_GATE_PORT:-3100}
   local TTY_IN=${DISRUPTIVE_TTY_IN:-/dev/tty}
   local TTY_OUT=${DISRUPTIVE_TTY_OUT:-/dev/tty}
   local INGRESS_SCRIPT=${DISRUPTIVE_INGRESS_SCRIPT:-$BS_DIST/deploy/ingress/ingress.sh}
   local BS_BLOCKERS=0 BS_PENDING="" BS_STEP="verificação" BS_TMP=""
-  local BS_VAULT_GID=""
+  local BS_VAULT_GID="" BS_LAUNCHER_GID="" BS_MACHINE_IMAGE="" BS_LAUNCHER_CHANGED=0
   local BS_VERSION="" BS_SERVER_IMAGE="" BS_RUNNER_IMAGE="" BS_EGRESS_IMAGE="" BS_ORIGIN=""
   local BS_DOCKER=0 BS_KEY_PENDING=0 BS_RESULT=0 BS_UID BS_PROBLEM="" BS_PATH_STATE=""
   local BS_VOL_PGDATA="" BS_VOL_NUQ="" BS_PATH_STATE_KEY=""
@@ -160,11 +172,12 @@ bs_validate_path() {
 
 # Pastas e arquivos de estado e de deploy, na ordem: pastas antes do que fica dentro delas.
 bs_state_dirs() {
-  printf '%s\n' "$CONF_DIR" "$SECRETS_DIR" "$DEPLOY_DIR" "$DEPLOY_DIR/compose" "$DEPLOY_DIR/egress" "$DEPLOY_DIR/ingress" "$DEPLOY_DIR/backup" "$DEPLOY_DIR/update" "$DEPLOY_DIR/vault"
+  printf '%s\n' "$CONF_DIR" "$SECRETS_DIR" "$DEPLOY_DIR" "$DEPLOY_DIR/compose" "$DEPLOY_DIR/egress" "$DEPLOY_DIR/ingress" "$DEPLOY_DIR/backup" "$DEPLOY_DIR/update" "$DEPLOY_DIR/vault" "$DEPLOY_DIR/launcher" "$LAUNCHER_DIR"
 }
 bs_state_files() {
   printf '%s\n' "$MASTER_KEY" "$MASTER_CONFIRMED" "$PG_FILE" "$URL_FILE" "$VAPID_FILE" "$FIRECRAWL_ENV" "$ENV_FILE" \
-    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$EGRESS_FILE" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh" "$DEPLOY_DIR/update/update.sh" "$DEPLOY_DIR/update/trigger.py" "$DEPLOY_DIR/vault/host.ts" "$DEPLOY_DIR/vault/bun" "$DEPLOY_DIR/vault/bun.sha256"
+    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$EGRESS_FILE" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh" "$DEPLOY_DIR/update/update.sh" "$DEPLOY_DIR/update/trigger.py" "$DEPLOY_DIR/vault/host.ts" "$DEPLOY_DIR/vault/bun" "$DEPLOY_DIR/vault/bun.sha256" \
+    "$LAUNCHER_FILE" "$LAUNCHER_ENV" "$LAUNCHER_BIN" "$LAUNCHER_UNIT"
 }
 
 # Na aplicação, qualquer problema para tudo antes de ler, gravar ou mudar permissões.
@@ -358,9 +371,18 @@ bs_compose() {
     --env-file "$ENV_FILE" --env-file "$FIRECRAWL_ENV" "${BS_COMPOSE_FILES[@]}" "$@"
 }
 
-# O proxy de saída, em projeto próprio. Só lê o compose.env (sem segredos): o proxy não recebe nenhum.
+# O proxy de saída e a entrada de máquina, em projeto próprio. Só lê o compose.env (sem segredos): nenhum dos dois
+# recebe segredo. Os dois arquivos sempre juntos: o compose.launcher.yaml só acrescenta o bots-machine e o rótulo
+# de escopo do proxy, e subir um serviço não mexe no outro.
 bs_egress() {
-  docker compose -p "$EGRESS_PROJECT" --project-directory "$DEPLOY_DIR" --env-file "$ENV_FILE" -f "$EGRESS_FILE" "$@"
+  docker compose -p "$EGRESS_PROJECT" --project-directory "$DEPLOY_DIR" --env-file "$ENV_FILE" -f "$EGRESS_FILE" \
+    -f "$LAUNCHER_FILE" "$@"
+}
+
+# systemd, grupos e serviços do host. Numa árvore de teste (DISRUPTIVE_HOST_ROOT), só com DISRUPTIVE_TEST_SYSTEMD=1,
+# que os testes usam com systemctl, getent e groupadd simulados. Uma árvore de teste nunca ativa o systemd do host.
+bs_host_systemd() {
+  [ -z "$ROOT" ] || [ "${DISRUPTIVE_TEST_SYSTEMD:-0}" = 1 ]
 }
 
 # Projetos do Compose com um egress-proxy que não é o deste instalador (por exemplo, subido à mão pelo passo do
@@ -438,6 +460,8 @@ bs_apply() {
   BS_STEP="Vault"
   bs_vault
   bs_operation_units
+  BS_STEP="grupo do launcher"
+  bs_launcher_group
   BS_STEP="variáveis do compose"
   BS_ORIGIN=$(bs_env_value "$ENV_FILE" BOTS_WEB_ORIGIN)
   bs_write_env
@@ -492,6 +516,8 @@ bs_prereqs() {
     [ ! -f "$BS_DIST/deploy/update/disruptive-trigger@.service" ] ||
     [ ! -f "$BS_DIST/deploy/vault/host.ts" ] || [ ! -f "$BS_DIST/deploy/vault/disruptive-vault.socket" ] ||
     [ ! -f "$BS_DIST/deploy/vault/disruptive-vault@.service" ] ||
+    [ ! -f "$BS_DIST/deploy/launcher/compose.launcher.yaml" ] || [ ! -f "$BS_DIST/deploy/launcher/Dockerfile" ] ||
+    [ ! -f "$BS_DIST/deploy/launcher/disruptive-launcher.service" ] ||
     [ ! -f "$BS_DIST/deploy/backup/disruptive-backup.timer" ]; then
     bs_block "A distribuição está incompleta (deploy/)." "Rode a partir de uma cópia completa do repositório."
   fi
@@ -672,8 +698,8 @@ bs_compose_secrets() {
 bs_deploy_files() {
   local src dest dir
   bs_ensure_dir "$DEPLOY_DIR" 755
-  for dir in compose egress ingress backup update vault; do bs_ensure_dir "$DEPLOY_DIR/$dir" 755; done
-  for src in compose.yaml compose/gate.yaml egress/compose.egress.yaml ingress/gate.ts backup/backup.sh update/update.sh update/trigger.py vault/host.ts; do
+  for dir in compose egress ingress backup update vault launcher; do bs_ensure_dir "$DEPLOY_DIR/$dir" 755; done
+  for src in compose.yaml compose/gate.yaml egress/compose.egress.yaml launcher/compose.launcher.yaml ingress/gate.ts backup/backup.sh update/update.sh update/trigger.py vault/host.ts; do
     dest="$DEPLOY_DIR/$src"
     if ! bs_validate_path "$dest" file; then
       printf '%s. Nada foi alterado.\n' "$BS_PROBLEM" >&2
@@ -736,7 +762,7 @@ bs_operation_units() {
     fi
   done
   # Uma árvore de teste nunca deve ativar o systemd do host.
-  if [ -z "$ROOT" ]; then
+  if bs_host_systemd; then
     systemctl daemon-reload
     systemctl enable --now disruptive-vault.socket
     systemctl enable --now disruptive-backup.timer
@@ -772,13 +798,16 @@ bs_images() {
   # O proxy de saída (egress-proxy e egress-server) usa a mesma imagem. Construída aqui e fixada no compose.env, ela
   # não muda com o DISRUPTIVE_VERSION das atualizações por tag, que só trocam o bots-server e o runner.
   BS_EGRESS_IMAGE=${EGRESS_PROXY_IMAGE:-disruptive-egress-proxy:$BS_VERSION}
+  # Entrada de máquina (issue #344). A mesma imagem leva o binário do launcher, extraído para o host.
+  BS_MACHINE_IMAGE=${BOTS_MACHINE_IMAGE:-disruptive-bots-machine:$BS_VERSION}
   bs_build_image bots-server "$BS_SERVER_IMAGE" "${BOTS_SERVER_IMAGE:-}"
   bs_build_image runner "$BS_RUNNER_IMAGE" "${RUNNER_IMAGE:-}"
   bs_build_image egress-proxy "$BS_EGRESS_IMAGE" "${EGRESS_PROXY_IMAGE:-}"
+  bs_build_image bots-machine "$BS_MACHINE_IMAGE" "${BOTS_MACHINE_IMAGE:-}" deploy/launcher/Dockerfile
 }
 
 bs_build_image() {
-  local app=$1 image=$2 override=$3
+  local app=$1 image=$2 override=$3 dockerfile=${4:-apps/$1/Dockerfile}
   if bs_image_exists "$image"; then
     bs_ok "imagem do $app pronta ($image)"
     return 0
@@ -789,7 +818,7 @@ bs_build_image() {
     return 0
   fi
   bs_say "  ...    construindo a imagem do $app (pode levar alguns minutos)"
-  docker build --quiet -f "$BS_DIST/apps/$app/Dockerfile" -t "$image" "$BS_DIST" >/dev/null
+  docker build --quiet -f "$BS_DIST/$dockerfile" -t "$image" "$BS_DIST" >/dev/null
   bs_done "construir a imagem do $app ($image)"
 }
 
@@ -808,6 +837,8 @@ bs_write_env() {
     if [ -n "$BS_VAULT_GID" ]; then printf 'DISRUPTIVE_VAULT_GID=%s\n' "$BS_VAULT_GID"; fi
     printf 'RUNNER_IMAGE=%s\n' "$BS_RUNNER_IMAGE"
     printf 'EGRESS_PROXY_IMAGE=%s\n' "$BS_EGRESS_IMAGE"
+    printf 'BOTS_MACHINE_IMAGE=%s\n' "$BS_MACHINE_IMAGE"
+    printf 'LAUNCHER_SOCKET_GID=%s\n' "$BS_LAUNCHER_GID"
     printf 'DISRUPTIVE_SECRETS_DIR=%s\n' "$SECRETS_DIR"
     printf 'DISRUPTIVE_HTTP_PORT=%s\n' "$HTTP_PORT"
     printf 'DISRUPTIVE_GATE_PORT=%s\n' "$GATE_PORT"
@@ -829,8 +860,10 @@ bs_write_env() {
 bs_compose_up() {
   bs_compose --profile runner config --quiet
   bs_egress config --quiet
-  bs_ok "compose válido (principal e proxy de saída)"
+  bs_ok "compose válido (principal, proxy de saída e entrada de máquina)"
   bs_egress_up
+  # O launcher só sobe depois do Vault (bs_operation_units) e do proxy de saída saudável.
+  bs_launcher
   if ! bs_compose up -d --wait --wait-timeout 600 >/dev/null; then
     bs_service_states >&2
     printf 'O compose não ficou saudável. Os volumes foram mantidos.\n' >&2
@@ -842,6 +875,7 @@ bs_compose_up() {
     return 1
   fi
   bs_ok "runner preparado só como imagem"
+  bs_machine_up
 }
 
 # O proxy de saída sobe antes do compose principal: o Firecrawl e o Playwright só saem pela rede crawl-proxy através
@@ -862,6 +896,124 @@ bs_egress_up() {
     return 1
   fi
   bs_done "proxy de saída de pé e saudável (egress-proxy, rede crawl-proxy)"
+}
+
+# Grupo dono do socket do launcher (0660). A entrada de máquina o recebe por group_add; nunca o grupo do Docker.
+# Numa árvore de teste sem systemd, um gid neutro só para o compose validar.
+bs_launcher_group() {
+  if bs_host_systemd; then
+    getent group disruptive-launcher >/dev/null || groupadd --system disruptive-launcher
+    BS_LAUNCHER_GID=$(getent group disruptive-launcher | cut -d: -f3)
+  else
+    BS_LAUNCHER_GID=65534
+  fi
+  [[ "$BS_LAUNCHER_GID" =~ ^[1-9][0-9]*$ ]]
+}
+
+# Launcher restrito no host (issue #344): binário extraído da imagem da entrada de máquina (a mesma versão), unidade
+# systemd e /etc/disruptive/launcher.env, sem segredos. Repetir só reinicia o launcher se algo mudou.
+bs_launcher() {
+  bs_ensure_dir "$LAUNCHER_DIR" 755
+  bs_launcher_binary
+  bs_launcher_env
+  bs_launcher_unit
+  if ! bs_host_systemd; then
+    bs_warn "launcher instalado, mas não iniciado (árvore de teste sem systemd)"
+    return 0
+  fi
+  systemctl daemon-reload
+  systemctl enable --quiet disruptive-launcher
+  if [ "$BS_LAUNCHER_CHANGED" = 1 ]; then
+    systemctl restart disruptive-launcher
+  else
+    systemctl start disruptive-launcher
+  fi
+  if ! bs_launcher_ready; then
+    printf 'O launcher não ficou ativo. Confira: sudo journalctl -u disruptive-launcher -n 50\n' >&2
+    return 1
+  fi
+  bs_done "launcher ativo (disruptive-launcher.service), depois do Vault e do proxy de saída"
+}
+
+bs_launcher_ready() {
+  local waited=0 limit=${DISRUPTIVE_LAUNCHER_WAIT:-30}
+  while :; do
+    # O socket só aparece depois da primeira reconciliação. Numa árvore de teste, basta o serviço ativo.
+    if systemctl is-active --quiet disruptive-launcher && { [ -n "$ROOT" ] || [ -S "$LAUNCHER_SOCKET" ]; }; then
+      return 0
+    fi
+    [ "$waited" -lt "$limit" ] || return 1
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
+bs_launcher_binary() {
+  BS_TMP=$(mktemp "$LAUNCHER_DIR/.launcher.XXXXXXXX")
+  docker run --pull=never --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --entrypoint /bin/cat "$BS_MACHINE_IMAGE" /opt/disruptive-launcher/disruptive-launcher >"$BS_TMP"
+  if [ ! -s "$BS_TMP" ]; then
+    printf 'A imagem %s não tem o binário do launcher.\n' "$BS_MACHINE_IMAGE" >&2
+    return 1
+  fi
+  if [ -f "$LAUNCHER_BIN" ] && cmp -s "$BS_TMP" "$LAUNCHER_BIN"; then
+    rm -f -- "$BS_TMP"
+    BS_TMP=""
+    bs_ok "binário do launcher em dia"
+    return 0
+  fi
+  chmod 755 "$BS_TMP"
+  mv -T -- "$BS_TMP" "$LAUNCHER_BIN"
+  BS_TMP=""
+  BS_LAUNCHER_CHANGED=1
+  bs_done "instalar o binário do launcher em /usr/local/lib/disruptive"
+}
+
+# Sem segredos: as credenciais de cada instância nascem na entrada de máquina e nunca passam por aqui.
+bs_launcher_env() {
+  BS_TMP=$(mktemp "$CONF_DIR/.tmp.XXXXXX")
+  {
+    printf '# Gerado pelo install.sh (issue #344). Sem segredos. O atualizador troca LAUNCHER_RUNNER_IMAGE.\n'
+    printf 'LAUNCHER_RUNNER_IMAGE=%s\n' "$BS_RUNNER_IMAGE"
+    printf 'LAUNCHER_SOCKET_GID=%s\n' "$BS_LAUNCHER_GID"
+  } >"$BS_TMP"
+  chmod 600 "$BS_TMP"
+  if [ -f "$LAUNCHER_ENV" ] && cmp -s "$BS_TMP" "$LAUNCHER_ENV"; then
+    rm -f -- "$BS_TMP"
+    BS_TMP=""
+    bs_ok "launcher.env em dia"
+    return 0
+  fi
+  mv -T -- "$BS_TMP" "$LAUNCHER_ENV"
+  BS_TMP=""
+  BS_LAUNCHER_CHANGED=1
+  bs_done "gravar /etc/disruptive/launcher.env"
+}
+
+bs_launcher_unit() {
+  mkdir -p -- "$(dirname "$LAUNCHER_UNIT")"
+  if cmp -s "$BS_DIST/deploy/launcher/disruptive-launcher.service" "$LAUNCHER_UNIT"; then return 0; fi
+  BS_TMP=$(mktemp "$(dirname "$LAUNCHER_UNIT")/.launcher.XXXXXXXX")
+  install -m 644 "$BS_DIST/deploy/launcher/disruptive-launcher.service" "$BS_TMP"
+  mv -T -- "$BS_TMP" "$LAUNCHER_UNIT"
+  BS_TMP=""
+  BS_LAUNCHER_CHANGED=1
+  bs_done "instalar a unidade disruptive-launcher.service"
+}
+
+# Entrada de máquina (bots-machine) no projeto do proxy, com o volume machine-control compartilhado com o
+# bots-server. Sobe por último: precisa do launcher ativo e do bots-server de pé.
+bs_machine_up() {
+  if ! bs_host_systemd; then
+    bs_warn "entrada de máquina não iniciada (árvore de teste sem systemd e sem launcher)"
+    return 0
+  fi
+  if ! bs_egress up -d --wait --wait-timeout 300 bots-machine >/dev/null; then
+    bs_egress ps -a --format '{{.Service}} {{.State}} {{.Health}}' >&2 2>/dev/null || true
+    printf 'A entrada de máquina (bots-machine) não ficou saudável. Sem ela nenhum bot sobe.\n' >&2
+    return 1
+  fi
+  bs_done "entrada de máquina de pé e saudável (bots-machine)"
 }
 
 # bootstrap-owner: 0 criado, 3 já existia (sucesso), 2 entrada inválida ou cancelada, 1 falha.
@@ -1003,6 +1155,9 @@ bs_check() {
     BS_DOCKER=1
   fi
   bs_plan "garantir o timer diário de backup às 04h em America/Sao_Paulo"
+  if bs_host_systemd && ! getent group disruptive-launcher >/dev/null 2>&1; then
+    bs_plan "criar o grupo disruptive-launcher (dono do socket do launcher)"
+  fi
   bs_check_runtime
 
   bs_say ""
@@ -1118,14 +1273,14 @@ bs_check_runtime() {
     return 0
   fi
   if [ ! -f "$ENV_FILE" ] || [ ! -f "$FIRECRAWL_ENV" ] || [ ! -f "$DEPLOY_DIR/compose.yaml" ] ||
-    [ ! -f "$DEPLOY_DIR/compose/gate.yaml" ] || [ ! -f "$EGRESS_FILE" ]; then
+    [ ! -f "$DEPLOY_DIR/compose/gate.yaml" ] || [ ! -f "$EGRESS_FILE" ] || [ ! -f "$LAUNCHER_FILE" ]; then
     bs_plan "copiar o deploy, construir as imagens e subir o compose"
     bs_plan "criar a conta do dono e configurar o ingresso"
     return 0
   fi
   local image
   for image in "$(bs_env_value "$ENV_FILE" BOTS_SERVER_IMAGE)" "$(bs_env_value "$ENV_FILE" RUNNER_IMAGE)" \
-    "$(bs_env_value "$ENV_FILE" EGRESS_PROXY_IMAGE)"; do
+    "$(bs_env_value "$ENV_FILE" EGRESS_PROXY_IMAGE)" "$(bs_env_value "$ENV_FILE" BOTS_MACHINE_IMAGE)"; do
     if [ -n "$image" ] && bs_image_exists "$image"; then bs_ok "imagem $image"; else bs_plan "preparar a imagem ${image:-do disruptive}"; fi
   done
   local states server gate proxy foreign
@@ -1134,8 +1289,17 @@ bs_check_runtime() {
     bs_block "Há um egress-proxy em outro projeto do Compose ($(printf '%s' "$foreign" | tr '\n' ' ' | sed 's/ $//'))." \
       "Remova-o e suba o launcher com -p $EGRESS_PROJECT (deploy/launcher/README.md)."
   fi
-  proxy=$(bs_egress ps -a --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null | awk '$1 == "egress-proxy" { print $2, $3 }' || true)
+  local egress_states machine
+  egress_states=$(bs_egress ps -a --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null || true)
+  proxy=$(printf '%s\n' "$egress_states" | awk '$1 == "egress-proxy" { print $2, $3 }')
+  machine=$(printf '%s\n' "$egress_states" | awk '$1 == "bots-machine" { print $2, $3 }')
   if [ "$proxy" = "running healthy" ]; then bs_ok "proxy de saída saudável"; else bs_plan "subir o proxy de saída antes do Firecrawl"; fi
+  if bs_host_systemd && [ -f "$LAUNCHER_BIN" ] && [ -f "$LAUNCHER_ENV" ] && systemctl is-active --quiet disruptive-launcher; then
+    bs_ok "launcher ativo"
+  else
+    bs_plan "instalar e subir o launcher (depois do Vault e do proxy de saída)"
+  fi
+  if [ "$machine" = "running healthy" ]; then bs_ok "entrada de máquina saudável"; else bs_plan "subir a entrada de máquina (bots-machine)"; fi
   states=$(bs_service_states)
   server=$(printf '%s\n' "$states" | awk '$1 == "bots-server" { print $2, $3 }')
   gate=$(printf '%s\n' "$states" | awk '$1 == "ingress-gate" { print $2, $3 }')
