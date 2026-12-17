@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 
 import { BoardPage } from "./bots/BoardPage.tsx";
 import { BotDmPage, DesktopDecisionsPage, EditBotPage, NewBotPage } from "./bots/BotPages.tsx";
+import { ConnectorsPage } from "./bots/connectors/ConnectorsPage.tsx";
 import { ProjectPage } from "./bots/ProjectPage.tsx";
 import { RoutinesPage } from "./bots/RoutinesPage.tsx";
 import { SkillsPage } from "./bots/skills/SkillsPage.tsx";
@@ -29,11 +30,13 @@ export const Router = createRouter({
     { path: "/tools", component: ToolsHubPage },
     { path: "/routines", component: RoutinesPage },
     { path: "/skills", component: SkillsPage },
+    { path: "/connectors", component: ConnectorsPage },
     { path: "/decisions", component: DesktopDecisionsPage },
     // The M2 route of the screen still opens it.
     { path: "/approvals", component: DesktopDecisionsPage },
     { path: "/board", component: BoardPage },
     { path: "/bot-projects/:projectId/board", component: BoardPage },
+    { path: "/bot-projects/:projectId/connectors", component: ConnectorsPage },
     { path: "/bot-projects/:projectId", component: ProjectPage },
     { path: "/bots/new", component: NewBotPage },
     { path: "/bots/:botId/edit", component: EditBotPage },

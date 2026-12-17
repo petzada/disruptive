@@ -13,6 +13,7 @@ import { botPresence, useBotProjects, useBotRoster } from "../lib/bots/index.ts"
 import { UiModeSwitch } from "../shell/UiModeSwitch.tsx";
 import { ReviewActionContext } from "./AdeSuggestionCard.tsx";
 import { BotForm } from "./BotForm.tsx";
+import { BotPermissions } from "./BotPermissions.tsx";
 import { DmPage } from "./Conversation.tsx";
 import { formatBrainLabel } from "./catalog.ts";
 import { DecisionsPage } from "./DecisionsPage.tsx";
@@ -65,7 +66,8 @@ export function EditBotPage(): JSX.Element {
   const roster = useBotRoster();
   const botId = createMemo(() => decodeURIComponent(params.botId ?? ""));
   const bot = createMemo(() => roster?.byId(botId()));
-  const skills = useContext(InboxContext)?.api?.skills;
+  const botsApi = useContext(InboxContext)?.api;
+  const skills = botsApi?.skills;
 
   return (
     <Switch>
@@ -95,7 +97,12 @@ export function EditBotPage(): JSX.Element {
             }
             onOpenDm={(id) => navigate(botDmPath(id))}
             onCancel={() => navigate(botDmPath(current().id))}
-            after={<BotSkills botId={current().id} api={skills} />}
+            after={
+              <>
+                <BotSkills botId={current().id} api={skills} />
+                <BotPermissions botId={current().id} connectors={botsApi?.connectors} grants={botsApi?.grants} />
+              </>
+            }
           />
         )}
       </Match>

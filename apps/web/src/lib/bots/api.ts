@@ -56,8 +56,10 @@ import type {
 import type { Presence } from "@disruptive/ui";
 
 import { type BoardApi, boardApi } from "./board.ts";
+import { type ConnectorApi, connectorApi } from "./connectors.ts";
 import { type DecisionApi, decisionApi } from "./decisions.ts";
 import { toBotsError } from "./errors.ts";
+import { type GrantApi, grantApi } from "./grants.ts";
 import { type ProjectApi, projectApi } from "./projects.ts";
 import { routineApi } from "./routines.ts";
 import { type BotSearch, searchApi } from "./search.ts";
@@ -103,6 +105,10 @@ export interface BotsApi {
   readonly search?: BotSearch;
   /** Skills: list, versions, editor, import and the bots they are bound to (spec M4-08). */
   readonly skills?: SkillApi;
+  /** MCP connectors of a bot project: list, OAuth, tools and their decisions (spec M4-01 [4.1.4]). */
+  readonly connectors?: ConnectorApi;
+  /** Tool grants of a bot in a project (`bot_tool_grant`, spec M4-01). */
+  readonly grants?: GrantApi;
   readonly projects: () => Promise<BotProject[]>;
   readonly suggestions: (id: string) => Promise<AdeSuggestion[]>;
   readonly markOpened: (id: string) => Promise<void>;
@@ -231,6 +237,8 @@ export function createBotsApi(transport: BotsApiTransport): BotsApi {
     board: boardApi(call, generateIdempotencyKey),
     search: searchApi(call),
     skills: skillApi(call, generateIdempotencyKey),
+    connectors: connectorApi(call, generateIdempotencyKey),
+    grants: grantApi(call, generateIdempotencyKey),
     projects: async () => {
       const projects: BotProject[] = [];
       let after: string | null = null;

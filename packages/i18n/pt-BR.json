@@ -2361,7 +2361,7 @@
       "instructions": "Instruções",
       "instructionsPlaceholder": "Jeito de trabalhar, regras e o que este bot nunca deve fazer.",
       "instructionsHelp": "O campo cresce até 16 linhas e depois rola.",
-      "optional": "· opcional",
+      "optional": "opcional",
       "primaryModel": "Principal",
       "fallbackModel": "Reserva",
       "fallbackHelp": "Se o modelo principal falhar antes de responder, o bot pode tentar a reserva.",
@@ -2831,6 +2831,10 @@
       "title": "Skills",
       "description": "O que os bots sabem fazer, em SKILL.md com versões."
     },
+    "connectors": {
+      "title": "Conectores",
+      "description": "Servidores MCP com as ferramentas que os bots usam."
+    },
     "usage": {
       "title": "Uso e custo",
       "description": "Quanto cada bot gastou, e com qual modelo."
@@ -2987,7 +2991,7 @@
       "fix": "Para salvar, corrija:",
       "valid": "Tudo certo com {name}.",
       "note": "O que mudou",
-      "optional": "· opcional",
+      "optional": "opcional",
       "noteHelp": "Aparece no histórico de versões. Até 300 caracteres.",
       "carried": {
         "one": "{count} arquivo de apoio segue na nova versão.",
@@ -3061,6 +3065,195 @@
       "changed": "As skills deste bot mudaram em outro lugar. Recarreguei a lista.",
       "archivedConflict": "Esta skill foi arquivada e não pode ser ligada.",
       "gone": "Esta skill ou o vínculo do bot não existem mais. Recarreguei a lista."
+    }
+  },
+  "connectors": {
+    "title": "Conectores",
+    "titleIn": "Conectores · {project}",
+    "subtitle": {
+      "one": "{count} servidor MCP",
+      "other": "{count} servidores MCP"
+    },
+    "projectLabel": "Projeto",
+    "intro": "Servidores MCP dão ferramentas novas aos bots deste projeto. Tokens e chaves ficam no cofre; o bot recebe só as ferramentas que você liberar.",
+    "loading": "Carregando…",
+    "retry": "Tentar de novo",
+    "cancel": "Cancelar",
+    "servers": "Servidores MCP",
+    "keyboardHint": "Setas, Home e End andam entre os servidores; Enter abre o detalhe e Esc fecha.",
+    "usedByNone": "nenhum bot ainda",
+    "unknownBot": "bot removido",
+    "reauthorize": "Reautorizar",
+    "signIn": "Entrar",
+    "noProjects": "Crie um projeto de bots para ligar conectores.",
+    "expiredNotice": {
+      "one": "O token de {name} venceu. Os bots que usam perdem a {count} ferramenta dele até você entrar de novo.",
+      "other": "O token de {name} venceu. Os bots que usam perdem as {count} ferramentas dele até você entrar de novo."
+    },
+    "offline": {
+      "title": "Sem conexão com a VPS",
+      "text": "Os conectores ficam na VPS. Conecte em Ajustes › Conexões para ver e adicionar."
+    },
+    "empty": {
+      "title": "Nenhum servidor MCP",
+      "text": "Um servidor MCP dá ferramentas novas aos bots: Linear, Sentry, um banco de dados. Escolha no catálogo ou cole a URL."
+    },
+    "errors": {
+      "load": "Não consegui carregar os conectores.",
+      "save": "Não consegui salvar. Tente de novo.",
+      "tools": "Não consegui carregar as ferramentas.",
+      "offline": "Sem conexão com a VPS agora.",
+      "conflict": "O conector mudou em outro lugar. A tela já mostra o estado atual."
+    },
+    "col": {
+      "server": "Servidor",
+      "state": "Estado",
+      "tools": "Ferramentas",
+      "usedBy": "Usado por"
+    },
+    "state": {
+      "connecting": "conectando",
+      "ok": "conectado",
+      "expired": "token venceu",
+      "error": "erro",
+      "disabled": "desligado"
+    },
+    "auth": {
+      "none": "Aberto",
+      "oauth": "OAuth",
+      "api_key": "Chave de API"
+    },
+    "removed": {
+      "oauth": "{name} removido. O token saiu do cofre.",
+      "plain": "{name} removido. A chave continua no cofre."
+    },
+    "added": {
+      "ready": "{name} conectado. As ferramentas chegam em instantes, todas em Perguntar.",
+      "authorized": "{name} autorizado. As ferramentas chegam em instantes, todas em Perguntar."
+    },
+    "decision": {
+      "allow": "Permitir",
+      "ask": "Perguntar",
+      "deny": "Bloquear"
+    },
+    "hint": {
+      "readOnly": "só lê",
+      "destructive": "pode apagar",
+      "openWorld": "fala com fora"
+    },
+    "errorCode": {
+      "manual_client_required": "O servidor de autorização não aceita registro automático. Informe o cliente OAuth.",
+      "oauth_discovery": "Não achei como autorizar nesse servidor.",
+      "oauth_issuer_mismatch": "O servidor de autorização não confere com o anunciado.",
+      "oauth_endpoint_blocked": "O endereço de autorização não é público e foi recusado.",
+      "pkce_unsupported": "O servidor de autorização não suporta PKCE.",
+      "oauth_registration_failed": "O registro do cliente OAuth falhou.",
+      "oauth_denied": "A autorização foi negada no navegador.",
+      "oauth_exchange_failed": "A troca do código pelo token falhou. Tente de novo.",
+      "token_refresh_failed": "Não consegui renovar o token. Entre de novo.",
+      "unreachable": "O servidor MCP não respondeu.",
+      "mcp_protocol": "O servidor MCP respondeu fora do protocolo.",
+      "mcp_unauthorized": "O servidor MCP recusou o acesso. Entre de novo.",
+      "unknown": "O conector teve um erro."
+    },
+    "detail": {
+      "close": "Fechar o detalhe (Esc)",
+      "connection": "Conexão",
+      "auth": "Acesso",
+      "address": "Endereço",
+      "usedBy": "Usado por",
+      "tokenNote": "Tokens e chaves ficam no cofre da VPS e nunca aparecem aqui nem chegam ao bot.",
+      "tools": {
+        "one": "Ferramentas ({count})",
+        "other": "Ferramentas ({count})"
+      },
+      "changedNotice": {
+        "one": "{count} ferramenta mudou no servidor depois de permitida e voltou para Perguntar.",
+        "other": "{count} ferramentas mudaram no servidor depois de permitidas e voltaram para Perguntar."
+      },
+      "changedBadge": "mudou · voltou a perguntar",
+      "noTools": "Nenhuma ferramenta ainda.",
+      "decisionHelp": "Permitir roda sem pedir; Perguntar pede sua decisão a cada chamada; Bloquear tira a ferramenta dos bots. Quem pode usar o conector se escolhe na tela de cada bot.",
+      "decisionLabel": "Decisão para {tool}",
+      "decided": {
+        "allow": "Ferramenta permitida.",
+        "ask": "A ferramenta volta a perguntar.",
+        "deny": "Ferramenta bloqueada para todos os bots."
+      },
+      "toolChanged": "A ferramenta mudou em outro lugar. A lista foi atualizada.",
+      "syncing": "Buscando as ferramentas no servidor…",
+      "enabled": "Conector ligado.",
+      "disabled": "Conector desligado. Os bots não veem as ferramentas dele.",
+      "sync": "Sincronizar",
+      "enable": "Ligar",
+      "disable": "Desligar",
+      "remove": "Remover",
+      "removeConfirm": "Remover de vez",
+      "removeHint": "Os bots perdem as ferramentas deste conector. A chave continua no cofre.",
+      "removeOauthHint": "Os bots perdem as ferramentas deste conector e o token sai do cofre."
+    },
+    "add": {
+      "open": "Adicionar servidor",
+      "title": "Adicionar servidor MCP",
+      "reauthorizeTitle": "Entrar de novo em {name}",
+      "scope": "Vale para: {project}",
+      "connect": "Conectar",
+      "connectNamed": "Conectar {name}",
+      "saveSecret": "Guardar no cofre",
+      "waitingTitle": "Esperando você entrar em {name}",
+      "waitingText": "Abrimos a autorização no seu navegador. Autorize lá e volte; esta tela continua sozinha.",
+      "openAgain": "Abrir de novo",
+      "apiKeyText": "{name} pede uma chave de API. Ela vai direto para o cofre, só para este projeto, e o bot nunca vê o valor.",
+      "apiKeyLabel": "Chave de API",
+      "vaultHelp": "Vai para o cofre da VPS e não aparece de novo.",
+      "manualText": "O servidor de autorização de {name} não aceita registro automático. Crie um cliente OAuth lá e cole o id aqui.",
+      "clientIdLabel": "Client ID",
+      "clientSecretLabel": "Client secret",
+      "tabsLabel": "Como adicionar",
+      "tab": {
+        "catalog": "Catálogo",
+        "url": "URL",
+        "command": "Comando"
+      },
+      "catalogSearch": "Buscar no catálogo",
+      "catalogEmpty": "Nada no catálogo com esse nome. Use a aba URL.",
+      "catalogLabel": "Servidores sugeridos",
+      "urlLabel": "URL do servidor MCP",
+      "urlInvalid": "Use uma URL https:// completa.",
+      "urlHelp": "Só https. O servidor confere se o endereço é público.",
+      "nameLabel": "Nome",
+      "commandOnlyAde": "Comando (stdio): disponível só na ADE. Os bots usam servidores por URL.",
+      "vaultNote": "Se o servidor pedir login, a autorização abre no seu navegador. O token vai para o cofre e o bot recebe só as ferramentas.",
+      "clientSecretName": "{name} · cliente OAuth",
+      "keySecretName": "{name} · chave MCP",
+      "errors": {
+        "conflict": "Já existe um conector com esse nome neste projeto.",
+        "invalid": "URL recusada: use um endereço https público.",
+        "unavailable": "O servidor MCP não respondeu. Confira a URL e tente de novo.",
+        "failed": "Não consegui adicionar o servidor.",
+        "authorizeConflict": "Não dá para autorizar este conector agora. Ligue-o e tente de novo.",
+        "secret": "O cofre recusou o valor. Confira e tente de novo."
+      },
+      "optional": "opcional"
+    },
+    "bot": {
+      "title": "Conectores",
+      "help": "Libere os conectores MCP que este bot pode usar em cada projeto, e bloqueie ferramentas só para ele.",
+      "offline": "Sem conexão com a VPS: os conectores aparecem quando ela voltar.",
+      "noProjects": "Ligue o bot a um projeto para liberar conectores.",
+      "none": "Nenhum conector neste projeto.",
+      "tools": {
+        "one": "{count} ferramenta",
+        "other": "{count} ferramentas"
+      },
+      "grantLabel": "Liberar {name} para este bot em {project}",
+      "toolLabel": "Usar {tool} neste bot",
+      "granted": "Conector liberado para este bot.",
+      "revoked": "Conector tirado deste bot.",
+      "toolAllowed": "Ferramenta liberada para este bot.",
+      "toolBlocked": "Ferramenta bloqueada para este bot.",
+      "changed": "As regras do bot mudaram em outro lugar. A tela foi atualizada.",
+      "unlinked": "O bot saiu deste projeto."
     }
   }
 }

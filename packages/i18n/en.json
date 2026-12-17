@@ -2361,7 +2361,7 @@
       "instructions": "Instructions",
       "instructionsPlaceholder": "How this bot works, its rules, and what it should never do.",
       "instructionsHelp": "Grows up to 16 lines, then scrolls.",
-      "optional": "· optional",
+      "optional": "optional",
       "primaryModel": "Primary",
       "fallbackModel": "Fallback",
       "fallbackHelp": "If the primary model fails before producing output, the bot can try the fallback.",
@@ -2831,6 +2831,10 @@
       "title": "Skills",
       "description": "What bots know how to do, in versioned SKILL.md files."
     },
+    "connectors": {
+      "title": "Connectors",
+      "description": "MCP servers with the tools the bots use."
+    },
     "usage": {
       "title": "Usage and cost",
       "description": "How much each bot spent, and on which model."
@@ -2987,7 +2991,7 @@
       "fix": "To save, fix:",
       "valid": "All good with {name}.",
       "note": "What changed",
-      "optional": "· optional",
+      "optional": "optional",
       "noteHelp": "Shows in the version history. Up to 300 characters.",
       "carried": {
         "one": "{count} supporting file goes into the new version.",
@@ -3061,6 +3065,195 @@
       "changed": "This bot's skills changed elsewhere. I reloaded the list.",
       "archivedConflict": "This skill was archived and can't be turned on.",
       "gone": "This skill or the bot's project link no longer exists. I reloaded the list."
+    }
+  },
+  "connectors": {
+    "title": "Connectors",
+    "titleIn": "Connectors · {project}",
+    "subtitle": {
+      "one": "{count} MCP server",
+      "other": "{count} MCP servers"
+    },
+    "projectLabel": "Project",
+    "intro": "MCP servers give the bots of this project new tools. Tokens and keys stay in the vault; a bot only gets the tools you allow.",
+    "loading": "Loading…",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "servers": "MCP servers",
+    "keyboardHint": "Arrows, Home and End move between servers; Enter opens the detail and Esc closes it.",
+    "usedByNone": "no bot yet",
+    "unknownBot": "removed bot",
+    "reauthorize": "Reauthorize",
+    "signIn": "Sign in",
+    "noProjects": "Create a bot project to add connectors.",
+    "expiredNotice": {
+      "one": "The {name} token expired. The bots using it lose its {count} tool until you sign in again.",
+      "other": "The {name} token expired. The bots using it lose its {count} tools until you sign in again."
+    },
+    "offline": {
+      "title": "No connection to the VPS",
+      "text": "Connectors live on the VPS. Connect in Settings › Connections to see and add them."
+    },
+    "empty": {
+      "title": "No MCP servers",
+      "text": "An MCP server gives the bots new tools: Linear, Sentry, a database. Pick one from the catalog or paste its URL."
+    },
+    "errors": {
+      "load": "Couldn't load the connectors.",
+      "save": "Couldn't save. Try again.",
+      "tools": "Couldn't load the tools.",
+      "offline": "No connection to the VPS right now.",
+      "conflict": "The connector changed elsewhere. The screen now shows its current state."
+    },
+    "col": {
+      "server": "Server",
+      "state": "State",
+      "tools": "Tools",
+      "usedBy": "Used by"
+    },
+    "state": {
+      "connecting": "connecting",
+      "ok": "connected",
+      "expired": "token expired",
+      "error": "error",
+      "disabled": "off"
+    },
+    "auth": {
+      "none": "Open",
+      "oauth": "OAuth",
+      "api_key": "API key"
+    },
+    "removed": {
+      "oauth": "{name} removed. The token left the vault.",
+      "plain": "{name} removed. The key stays in the vault."
+    },
+    "added": {
+      "ready": "{name} connected. Its tools arrive in a moment, all set to Ask.",
+      "authorized": "{name} authorized. Its tools arrive in a moment, all set to Ask."
+    },
+    "decision": {
+      "allow": "Allow",
+      "ask": "Ask",
+      "deny": "Block"
+    },
+    "hint": {
+      "readOnly": "read only",
+      "destructive": "may delete",
+      "openWorld": "talks outside"
+    },
+    "errorCode": {
+      "manual_client_required": "The authorization server doesn't accept automatic registration. Enter the OAuth client.",
+      "oauth_discovery": "Couldn't find how to authorize with this server.",
+      "oauth_issuer_mismatch": "The authorization server doesn't match the announced one.",
+      "oauth_endpoint_blocked": "The authorization address isn't public and was refused.",
+      "pkce_unsupported": "The authorization server doesn't support PKCE.",
+      "oauth_registration_failed": "Registering the OAuth client failed.",
+      "oauth_denied": "Authorization was denied in the browser.",
+      "oauth_exchange_failed": "Exchanging the code for the token failed. Try again.",
+      "token_refresh_failed": "Couldn't renew the token. Sign in again.",
+      "unreachable": "The MCP server didn't answer.",
+      "mcp_protocol": "The MCP server answered outside the protocol.",
+      "mcp_unauthorized": "The MCP server refused access. Sign in again.",
+      "unknown": "The connector had an error."
+    },
+    "detail": {
+      "close": "Close the detail (Esc)",
+      "connection": "Connection",
+      "auth": "Access",
+      "address": "Address",
+      "usedBy": "Used by",
+      "tokenNote": "Tokens and keys stay in the VPS vault and never show here or reach the bot.",
+      "tools": {
+        "one": "Tools ({count})",
+        "other": "Tools ({count})"
+      },
+      "changedNotice": {
+        "one": "{count} tool changed on the server after being allowed and went back to Ask.",
+        "other": "{count} tools changed on the server after being allowed and went back to Ask."
+      },
+      "changedBadge": "changed · asks again",
+      "noTools": "No tools yet.",
+      "decisionHelp": "Allow runs without asking; Ask asks for your decision on every call; Block removes the tool from the bots. Who can use the connector is chosen on each bot's screen.",
+      "decisionLabel": "Decision for {tool}",
+      "decided": {
+        "allow": "Tool allowed.",
+        "ask": "The tool asks again.",
+        "deny": "Tool blocked for every bot."
+      },
+      "toolChanged": "The tool changed elsewhere. The list was refreshed.",
+      "syncing": "Fetching the tools from the server…",
+      "enabled": "Connector on.",
+      "disabled": "Connector off. The bots don't see its tools.",
+      "sync": "Sync",
+      "enable": "Turn on",
+      "disable": "Turn off",
+      "remove": "Remove",
+      "removeConfirm": "Remove for good",
+      "removeHint": "The bots lose this connector's tools. The key stays in the vault.",
+      "removeOauthHint": "The bots lose this connector's tools and the token leaves the vault."
+    },
+    "add": {
+      "open": "Add server",
+      "title": "Add MCP server",
+      "reauthorizeTitle": "Sign in to {name} again",
+      "scope": "Applies to: {project}",
+      "connect": "Connect",
+      "connectNamed": "Connect {name}",
+      "saveSecret": "Save to the vault",
+      "waitingTitle": "Waiting for you to sign in to {name}",
+      "waitingText": "We opened the authorization in your browser. Authorize there and come back; this screen continues on its own.",
+      "openAgain": "Open again",
+      "apiKeyText": "{name} asks for an API key. It goes straight to the vault, only for this project, and the bot never sees the value.",
+      "apiKeyLabel": "API key",
+      "vaultHelp": "Goes to the VPS vault and is never shown again.",
+      "manualText": "The authorization server of {name} doesn't accept automatic registration. Create an OAuth client there and paste its id here.",
+      "clientIdLabel": "Client ID",
+      "clientSecretLabel": "Client secret",
+      "tabsLabel": "How to add",
+      "tab": {
+        "catalog": "Catalog",
+        "url": "URL",
+        "command": "Command"
+      },
+      "catalogSearch": "Search the catalog",
+      "catalogEmpty": "Nothing in the catalog with that name. Use the URL tab.",
+      "catalogLabel": "Suggested servers",
+      "urlLabel": "MCP server URL",
+      "urlInvalid": "Use a full https:// URL.",
+      "urlHelp": "Only https. The server checks that the address is public.",
+      "nameLabel": "Name",
+      "commandOnlyAde": "Command (stdio): only available in the ADE. Bots use servers by URL.",
+      "vaultNote": "If the server asks you to sign in, the authorization opens in your browser. The token goes to the vault and the bot only gets the tools.",
+      "clientSecretName": "{name} · OAuth client",
+      "keySecretName": "{name} · MCP key",
+      "errors": {
+        "conflict": "There is already a connector with this name in this project.",
+        "invalid": "URL refused: use a public https address.",
+        "unavailable": "The MCP server didn't answer. Check the URL and try again.",
+        "failed": "Couldn't add the server.",
+        "authorizeConflict": "This connector can't be authorized now. Turn it on and try again.",
+        "secret": "The vault refused the value. Check it and try again."
+      },
+      "optional": "optional"
+    },
+    "bot": {
+      "title": "Connectors",
+      "help": "Allow the MCP connectors this bot can use in each project, and block tools just for it.",
+      "offline": "No connection to the VPS: connectors show up when it's back.",
+      "noProjects": "Link the bot to a project to allow connectors.",
+      "none": "No connectors in this project.",
+      "tools": {
+        "one": "{count} tool",
+        "other": "{count} tools"
+      },
+      "grantLabel": "Allow {name} for this bot in {project}",
+      "toolLabel": "Use {tool} in this bot",
+      "granted": "Connector allowed for this bot.",
+      "revoked": "Connector removed from this bot.",
+      "toolAllowed": "Tool allowed for this bot.",
+      "toolBlocked": "Tool blocked for this bot.",
+      "changed": "The bot's rules changed elsewhere. The screen was refreshed.",
+      "unlinked": "The bot left this project."
     }
   }
 }
