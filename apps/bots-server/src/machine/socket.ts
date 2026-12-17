@@ -10,14 +10,17 @@
  * - Runner session frames are processed in order once and acknowledged cumulatively; a repeated `seq` is acknowledged
  *   again, a gap closes the socket so the runner resends from the last ack. Typed session commands go the other way
  *   through `MachineChannel` (M2-04): attached on `ready` from the `hello`'s `lastAck`, acknowledged by the runner's
- *   `ack`, detached on close and retired when the instance is closed for good.
+ *   `ack`, detached on close and retired when the instance is closed for good. In production the channel lives in the
+ *   API process and is reached through the bridge (`bridge.ts`, #337): every call may then be asynchronous, so the
+ *   frames of a socket go through one queue, in order, and a runner frame is acknowledged only after the channel took
+ *   it. A channel that fails (bridge down) closes the socket with "try again".
  * - Heartbeat: a `ping` every `heartbeatMs`; two intervals without any frame close the socket. A credential revoked
  *   meanwhile closes it with 4401.
  */
 import type { Server, ServerWebSocket } from "bun";
-import type { MachineChannel } from "./channel.ts";
 import {
   type AckFrame,
+  type BrowserRunnerFrame,
   type BrowserServerFrame,
   type ConnectionState,
   decodeRunnerFrame,
@@ -39,7 +42,28 @@ export const HELLO_TIMEOUT_MS = 5_000;
 /** How long `hello` with a still-pending credential waits for the launcher's confirmation. */
 export const PENDING_WAIT_MS = 8_000;
 /** Close code for "try again": the runner dials again (not a final code). */
-const CLOSE_RETRY = 1013;
+export const CLOSE_RETRY = 1013;
+
+type Maybe<T> = T | Promise<T>;
+
+/**
+ * What the socket needs of the session channel: the in-process `MachineChannel`, or the bridge to the API process
+ * (#337). Calls may resolve later; a rejected one closes the runner's socket with "try again".
+ */
+export interface ChannelPort {
+  attach(
+    botId: string,
+    instanceId: string,
+    lastAck: number,
+    send: (frame: ServerSessionFrame) => void,
+    control?: (frame: BrowserServerFrame) => void,
+  ): Maybe<boolean>;
+  detach(instanceId: string, send?: (frame: ServerSessionFrame) => void): void;
+  retire(instanceId: string): void;
+  acknowledge(instanceId: string, seq: number): Maybe<boolean>;
+  runnerFrame(instanceId: string, frame: RunnerSessionFrame): Maybe<void>;
+  controlFrame(instanceId: string, frame: BrowserRunnerFrame): void;
+}
 
 export interface MachineSocketData {
   readonly remote: string;
@@ -51,6 +75,10 @@ export interface MachineSocketData {
   lastSeen: number;
   /** This socket's sender of session commands, while attached to the channel. */
   sender?: (frame: ServerSessionFrame) => void;
+  /** Work of this socket on the channel, in arrival order. */
+  queue?: Promise<void>;
+  /** Last runner seq handed to the queue (`received` is the last one the channel took). */
+  forwarded?: number;
 }
 
 export interface MachineSocketOptions {
@@ -62,7 +90,7 @@ export interface MachineSocketOptions {
   /** Every in-order session frame of a runner (M2-04 consumes them). Throwing closes the socket without the ack. */
   readonly onRunnerFrame?: (botId: string, frame: RunnerSessionFrame) => void;
   /** Typed session commands to the runners and their results (M2-04). Without it the server stream stays empty. */
-  readonly channel?: MachineChannel;
+  readonly channel?: ChannelPort;
   readonly now?: () => number;
   /**
    * False until this process reconciled with the launcher. Meanwhile an unknown credential belongs to a runner of the
@@ -100,6 +128,13 @@ export function createMachineSocket(opts: MachineSocketOptions) {
     } catch {
       // already closed
     }
+  };
+
+  /** Runs `task` after everything this socket queued before; skipped once the socket closed. */
+  const enqueue = (ws: ServerWebSocket<MachineSocketData>, task: () => Maybe<void>) => {
+    ws.data.queue = (ws.data.queue ?? Promise.resolve())
+      .then(() => (ws.data.state === "closed" ? undefined : task()))
+      .catch(() => close(ws, CLOSE_RETRY, "channel"));
   };
 
   const send = (
@@ -155,16 +190,22 @@ export function createMachineSocket(opts: MachineSocketOptions) {
     ws.data.botId = record.botId;
     ws.data.state = "ready";
     ws.data.lastSeen = now();
+    ws.data.forwarded = received.get(record.instanceId) ?? 0;
     send(ws, { v: MACHINE_PROTOCOL_VERSION, type: "ready", botId: record.botId, heartbeatMs: opts.heartbeatMs });
     if (opts.channel) {
+      const channel = opts.channel;
       const sender = (session: ServerSessionFrame) => send(ws, session);
       ws.data.sender = sender;
       // Resends what this instance did not acknowledge; another instance's runs are lost, never replayed here.
       const control = (browser: BrowserServerFrame) => send(ws, browser);
-      if (!opts.channel.attach(record.botId, record.instanceId, frame.lastAck, sender, control)) {
-        close(ws, MachineCloseCode.protocolError, "last_ack_beyond_sent");
-        return;
-      }
+      // Called now (the bridge keeps the order of its calls); the socket's frames wait for the answer.
+      const attached = Promise.resolve(channel.attach(record.botId, record.instanceId, frame.lastAck, sender, control));
+      ws.data.queue = attached.then(
+        (ok) => {
+          if (!ok) close(ws, MachineCloseCode.protocolError, "last_ack_beyond_sent");
+        },
+        () => close(ws, CLOSE_RETRY, "channel"),
+      );
     } else if (frame.lastAck !== 0) {
       close(ws, MachineCloseCode.protocolError, "last_ack_beyond_sent");
       return;
@@ -198,29 +239,37 @@ export function createMachineSocket(opts: MachineSocketOptions) {
     const frame = decoded.frame;
     const instanceId = ws.data.instanceId as string;
     if (isRunnerSessionFrame(frame)) {
-      const last = received.get(instanceId) ?? 0;
+      const last = ws.data.forwarded ?? 0;
       if (frame.seq <= last) {
-        send(ws, { v: MACHINE_PROTOCOL_VERSION, type: "ack", seq: last });
+        // Already taken, or still on its way to the channel: acknowledged up to what the channel took.
+        enqueue(ws, () => send(ws, { v: MACHINE_PROTOCOL_VERSION, type: "ack", seq: received.get(instanceId) ?? 0 }));
         return;
       }
       if (frame.seq !== last + 1) {
         close(ws, MachineCloseCode.protocolError, "gap");
         return;
       }
-      try {
-        opts.onRunnerFrame?.(ws.data.botId as string, frame);
-        opts.channel?.runnerFrame(instanceId, frame);
-      } catch {
-        close(ws, CLOSE_RETRY, "handler");
-        return;
-      }
-      received.set(instanceId, frame.seq);
-      send(ws, { v: MACHINE_PROTOCOL_VERSION, type: "ack", seq: frame.seq });
+      ws.data.forwarded = frame.seq;
+      enqueue(ws, async () => {
+        try {
+          opts.onRunnerFrame?.(ws.data.botId as string, frame);
+          await opts.channel?.runnerFrame(instanceId, frame);
+        } catch {
+          close(ws, CLOSE_RETRY, "handler");
+          return;
+        }
+        // Taken by the channel: never handed to it again, even if this socket closed meanwhile (a retired instance
+        // already dropped its count and stays forgotten).
+        if (ws.data.state !== "closed" || received.has(instanceId))
+          received.set(instanceId, Math.max(received.get(instanceId) ?? 0, frame.seq));
+        if (ws.data.state === "closed") return;
+        send(ws, { v: MACHINE_PROTOCOL_VERSION, type: "ack", seq: frame.seq });
+      });
       return;
     }
     if (isBrowserRunnerFrame(frame)) {
       // Browser control frames (M4-05): not sequenced; the channel checks the session belongs to this bot.
-      opts.channel?.controlFrame(instanceId, frame);
+      enqueue(ws, () => opts.channel?.controlFrame(instanceId, frame));
       return;
     }
     switch (frame.type) {
@@ -231,11 +280,15 @@ export function createMachineSocket(opts: MachineSocketOptions) {
       }
       case "pong":
         return;
-      case "ack":
+      case "ack": {
         // Acknowledging what was never sent means the runner is confused or not ours.
-        if (!(opts.channel ? opts.channel.acknowledge(instanceId, frame.seq) : frame.seq === 0))
-          close(ws, MachineCloseCode.protocolError, "ack_beyond_sent");
+        const seq = frame.seq;
+        enqueue(ws, async () => {
+          if (!(opts.channel ? await opts.channel.acknowledge(instanceId, seq) : seq === 0))
+            close(ws, MachineCloseCode.protocolError, "ack_beyond_sent");
+        });
         return;
+      }
       case "hello":
         close(ws, MachineCloseCode.protocolError, "second_hello");
         return;
@@ -256,6 +309,13 @@ export function createMachineSocket(opts: MachineSocketOptions) {
 
   return {
     control,
+    /**
+     * Closes every runner socket with "try again" (the channel went away: nothing they send could be taken). Their
+     * instances stay valid: they dial again and resume from their last ack once the channel is back.
+     */
+    dropAll(why: string): void {
+      for (const ws of [...live.values()]) close(ws, CLOSE_RETRY, why);
+    },
     claudeStatus(instanceId: string): Promise<ConnectionState> {
       const ws = live.get(instanceId);
       if (ws?.data.state !== "ready" || pending.has(ws) || opts.store.get(instanceId)?.state !== "active")

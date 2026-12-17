@@ -21,6 +21,7 @@ import { gitBackend } from "./git/proxy.ts";
 import { isDatabaseReady } from "./health.ts";
 import { createKeyRequestService } from "./key-requests/service.ts";
 import { configureLogSink, errorCode, isTransient, log } from "./log.ts";
+import { bridgePaths, serveChannelBridge } from "./machine/bridge.ts";
 import { MachineChannel } from "./machine/channel.ts";
 import { claudeStatus } from "./machine/claude.ts";
 import { CredentialStore } from "./machine/credentials.ts";
@@ -305,6 +306,15 @@ function startGitSocket(control: string) {
   return Bun.serve({ unix, fetch: gitBackend(git, toolGateway.asToolDecider()) });
 }
 const gitSocket = config.machineControlSocket ? startGitSocket(config.machineControlSocket) : undefined;
+// Os runners se conectam à entrada de máquina (container bots-machine); este processo é o dono do canal e o recebe
+// pela ponte privada no mesmo diretório de controle (#337). Sem o diretório, nenhum runner chega a este canal.
+const channelBridge = config.machineControlSocket
+  ? await serveChannelBridge({
+      channel,
+      ...bridgePaths(config.machineControlSocket),
+      log: machineLog,
+    })
+  : undefined;
 const events = createEventSocket({ client, hub, webOrigin: config.webOrigin });
 const browserView = createBrowserViewSocket({
   client,
@@ -368,6 +378,7 @@ async function shutdown(signal: string): Promise<never> {
   usageRecorder.dispose();
   bridge.dispose();
   await gitSocket?.stop();
+  await channelBridge?.stop();
   await server.stop();
   await Promise.all([bridge.settled().catch(() => {}), usageRecorder.settled().catch(() => {})]);
   await client.close().catch(() => {});

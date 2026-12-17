@@ -311,7 +311,14 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
         return undefined;
       }
       if (decision.status === "allowed") {
-        return decision.result !== undefined ? { outcome: "allowed", result: decision.result } : { outcome: "allowed" };
+        // As marcas do gateway seguem para o runner: conteúdo externo como dado e execução local (browser, #295).
+        return {
+          outcome: "allowed",
+          ...(decision.result !== undefined ? { result: decision.result } : {}),
+          ...(decision.untrusted ? { untrusted: true as const } : {}),
+          ...(decision.source !== undefined ? { source: decision.source } : {}),
+          ...(decision.executeLocally ? { executeLocally: true as const } : {}),
+        };
       }
       return { outcome: decision.outcome };
     };
