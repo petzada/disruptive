@@ -13,7 +13,7 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::Message;
 
-use super::events::{handle_frame, Cursor, Frame};
+use super::events::{handle_frame, Cursor, Frame, EVENT_TYPES, NOT_FORWARDED};
 use super::rules::{ErrorCode, Policy};
 use super::store::{Pairing, PairingStore};
 use super::{BotsLink, LinkState, Outbound};
@@ -775,11 +775,11 @@ fn invalid_envelopes_never_move_the_cursor() {
         &mut cursor,
     );
     let bad = [
-        // Sem eventId, sem at, data não objeto, tipo desconhecido, seq fora do inteiro seguro.
+        // Sem eventId, sem at, data não objeto, tipo desconhecido malformado, seq fora do inteiro seguro.
         r#"{"v":1,"seq":11,"type":"bot.changed","at":"x","data":{}}"#.to_string(),
         r#"{"v":1,"eventId":"z","seq":11,"type":"bot.changed","data":{}}"#.to_string(),
         r#"{"v":1,"eventId":"z","seq":11,"type":"bot.changed","at":"x","data":[]}"#.to_string(),
-        r#"{"v":1,"eventId":"z","seq":11,"type":"inventado","at":"x","data":{}}"#.to_string(),
+        r#"{"v":1,"eventId":"z","seq":11,"type":"inventado","at":"x"}"#.to_string(),
         r#"{"v":1,"eventId":"z","seq":9007199254740992,"type":"bot.changed","at":"x","data":{}}"#
             .to_string(),
         r#"{"v":1,"eventId":"z","seq":11,"type":"device.revoked","at":"x","data":{}}"#.to_string(),
@@ -793,6 +793,93 @@ fn invalid_envelopes_never_move_the_cursor() {
         );
         assert_eq!(cursor.last(), Some(10));
     }
+}
+
+/// Tipos de `EventData` no contrato, na ordem do arquivo. Lê as chaves entre `export const EventData = {`
+/// e `} as const;`, uma por linha, no formato `  "tipo": ...` que o Biome mantém.
+fn contract_event_types() -> Vec<&'static str> {
+    let source = include_str!("../../../../../packages/contracts/src/bots/events.ts");
+    let start = source
+        .find("export const EventData = {")
+        .expect("EventData no contrato");
+    let body = &source[start..];
+    let end = body.find("} as const;").expect("fim de EventData");
+    body[..end]
+        .lines()
+        .filter_map(|line| line.strip_prefix("  \""))
+        .filter_map(|rest| rest.split_once("\":").map(|(kind, _)| kind))
+        .collect()
+}
+
+#[test]
+fn event_types_match_the_contract() {
+    let contract = contract_event_types();
+    // Garante que a leitura do contrato funcionou: hoje são 23 tipos.
+    assert!(
+        contract.len() >= 23,
+        "contrato lido pela metade: {contract:?}"
+    );
+    let mut desktop: Vec<&str> = EVENT_TYPES
+        .iter()
+        .copied()
+        .chain(NOT_FORWARDED.iter().map(|(kind, _)| *kind))
+        .collect();
+    for (kind, reason) in NOT_FORWARDED {
+        assert!(!EVENT_TYPES.contains(&kind), "{kind} está nas duas listas");
+        assert!(!reason.trim().is_empty(), "{kind} fora da lista sem motivo");
+    }
+    let mut expected = contract.clone();
+    desktop.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(
+        desktop, expected,
+        "EVENT_TYPES em events.rs divergiu de EventData em packages/contracts/src/bots/events.ts"
+    );
+}
+
+#[test]
+fn every_contract_event_reaches_the_web_whole() {
+    let mut cursor = Cursor::default();
+    handle_frame(
+        r#"{"v":1,"type":"resync.required","data":{"throughSeq":0}}"#,
+        DEVICE,
+        &mut cursor,
+    );
+    for (index, kind) in EVENT_TYPES.iter().enumerate() {
+        let seq = index as u64 + 1;
+        // Campos extras de cada tipo (como `qr` do WhatsApp) passam sem filtro.
+        let frame = format!(
+            r#"{{"v":1,"eventId":"t{seq}","seq":{seq},"type":"{kind}","at":"2026-12-14T10:00:00.000Z","data":{{"deviceId":"{OTHER}","extra":{{"qr":"x","list":[1,2]}}}}}}"#
+        );
+        let expected: serde_json::Value = serde_json::from_str(&frame).unwrap();
+        assert_eq!(
+            handle_frame(&frame, DEVICE, &mut cursor),
+            Frame::Forward(expected),
+            "{kind}"
+        );
+        assert_eq!(cursor.last(), Some(seq));
+    }
+}
+
+#[test]
+fn unknown_types_advance_the_cursor_without_reaching_the_web() {
+    let mut cursor = Cursor::default();
+    handle_frame(
+        r#"{"v":1,"type":"resync.required","data":{"throughSeq":10}}"#,
+        DEVICE,
+        &mut cursor,
+    );
+    // Tipo que o servidor grava fora do contrato (como `routine.changed`) ou de versão mais nova.
+    let unknown = r#"{"v":1,"eventId":"u11","seq":11,"type":"routine.changed","at":"x","data":{}}"#;
+    assert_eq!(handle_frame(unknown, DEVICE, &mut cursor), Frame::Ignore);
+    assert_eq!(cursor.last(), Some(11));
+    // O seguinte não é lacuna, e o repetido continua descartado.
+    assert!(matches!(
+        handle_frame(&event("e12", 12), DEVICE, &mut cursor),
+        Frame::Forward(_)
+    ));
+    assert_eq!(handle_frame(unknown, DEVICE, &mut cursor), Frame::Ignore);
+    assert_eq!(cursor.last(), Some(12));
 }
 
 #[test]

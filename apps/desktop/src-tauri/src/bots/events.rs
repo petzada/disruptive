@@ -211,7 +211,12 @@ pub(super) enum Frame {
 const SEEN_IDS: usize = 512;
 /// Maior inteiro seguro do JavaScript: o contrato limita `seq` a ele.
 const MAX_SAFE_SEQ: u64 = (1 << 53) - 1;
-const EVENT_TYPES: [&str; 11] = [
+/// Tipos repassados à web: os de `EventData` em `packages/contracts/src/bots/events.ts`, na mesma ordem.
+/// O teste `event_types_match_the_contract` lê o contrato e falha se as listas divergirem. Um tipo que não
+/// deve chegar à UI sai daqui e entra em [`NOT_FORWARDED`] com o motivo.
+pub(super) const EVENT_TYPES: [&str; 23] = [
+    "decision.changed",
+    "ade-suggestion.created",
     "bot.changed",
     "message.created",
     "run.changed",
@@ -221,10 +226,24 @@ const EVENT_TYPES: [&str; 11] = [
     "key-request.changed",
     "connection.changed",
     "device.revoked",
+    "board.changed",
+    "project.changed",
+    "handoff.created",
+    "skill.changed",
+    "connector.changed",
+    "connector-tools.changed",
+    "mail-account.changed",
     // WhatsApp (#292): o QR e o código de pareamento chegam só neste evento, ao vivo; o tile os guarda em memória.
     "whatsapp.changed",
     "whatsapp-chat.changed",
+    "channel.changed",
+    "router.decided",
+    "browser.changed",
 ];
+
+/// Tipos do contrato que o desktop recebe mas não repassa à web, cada um com o motivo. Hoje nenhum: todo
+/// evento do contrato serve a alguma tela. Eles ainda avançam o cursor, como qualquer tipo fora da lista.
+pub(super) const NOT_FORWARDED: [(&str, &str); 0] = [];
 
 /// Cursor do canal: o último `seq` aceito e os `eventId` recentes. Sobrevive às reconexões.
 #[derive(Debug, Default)]
@@ -258,8 +277,9 @@ fn safe_seq(value: Option<&serde_json::Value>) -> Option<u64> {
 }
 
 /// Lê um quadro do servidor. Só avança o cursor com um envelope v1 completo e com o `seq` seguinte ao
-/// último aceito; repetido (por id ou por `seq`) é descartado e lacuna pede reconexão. A web valida de
-/// novo com o schema do contrato.
+/// último aceito; repetido (por id ou por `seq`) é descartado e lacuna pede reconexão. Só os tipos de
+/// [`EVENT_TYPES`] chegam à web, com o `data` inteiro, sem filtrar campos; a web valida de novo com o
+/// schema do contrato.
 pub(super) fn handle_frame(text: &str, device_id: &str, cursor: &mut Cursor) -> Frame {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
         return Frame::Ignore;
@@ -277,9 +297,10 @@ pub(super) fn handle_frame(text: &str, device_id: &str, cursor: &mut Cursor) -> 
         cursor.last = Some(through);
         return Frame::Forward(value);
     }
-    if !EVENT_TYPES.contains(&kind) {
-        return Frame::Ignore;
-    }
+    // Tipo fora da lista (de versão mais nova do servidor ou fora do contrato) ainda ocupa um `seq`: o
+    // envelope válido avança o cursor sem chegar à web. Descartá-lo antes faria o próximo evento parecer
+    // lacuna, e a reconexão repetiria o mesmo evento sem fim.
+    let forward = EVENT_TYPES.contains(&kind);
     let Some(event_id) = value
         .get("eventId")
         .and_then(serde_json::Value::as_str)
@@ -300,7 +321,7 @@ pub(super) fn handle_frame(text: &str, device_id: &str, cursor: &mut Cursor) -> 
     if !at_ok {
         return Frame::Ignore;
     }
-    let revoked_id = if kind == "device.revoked" {
+    let revoked_id = if forward && kind == "device.revoked" {
         let Some(id) = data.get("deviceId").and_then(serde_json::Value::as_str) else {
             return Frame::Ignore;
         };
@@ -318,6 +339,9 @@ pub(super) fn handle_frame(text: &str, device_id: &str, cursor: &mut Cursor) -> 
     }
     cursor.last = Some(seq);
     cursor.remember(event_id);
+    if !forward {
+        return Frame::Ignore;
+    }
     if revoked_id == Some(device_id) {
         return Frame::Revoked(value);
     }
