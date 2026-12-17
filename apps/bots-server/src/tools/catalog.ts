@@ -19,6 +19,7 @@ import {
 } from "../browser/tools.ts";
 import { sendTarget, validEmailReadArgs, validEmailSearchArgs, validEmailSendArgs } from "../mail/args.ts";
 import { validSkillReadArgs } from "../skills/tool.ts";
+import { validVaultListArgs } from "../vault/list.ts";
 import { validWhatsAppListArgs, validWhatsAppReadArgs, validWhatsAppSendArgs } from "../whatsapp/args.ts";
 
 /** Classe de risco e autorização de cada ferramenta no catálogo. */
@@ -140,6 +141,8 @@ export const DEFAULT_TOOL_CATALOG: ToolCatalog = createToolCatalog([
   { name: "issues.list", toolClass: "read", scope: "issues:read" },
   // Skills do bot (M4-08, #305): só as ligadas ao bot do turno; o conteúdo nunca concede permissão.
   { name: "skill.read", toolClass: "read", scope: "skills:read", validateArgs: validSkillReadArgs, maxArgsChars: 1024 },
+  // Vault (#358): só nome, tipo e finalidade das chaves concedidas ao bot no projeto do turno; nunca o valor.
+  { name: "vault.list", toolClass: "read", scope: "vault:list", validateArgs: validVaultListArgs, maxArgsChars: 64 },
   // E-mail (M4-02, #287): só nas contas em que o bot tem `canRead` no projeto do turno (`BotToolPolicy.mailAccounts`).
   {
     name: "email.search",
