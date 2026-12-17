@@ -415,6 +415,11 @@ export function createInbox(
 ) {
   const chats = new Map<string, Conversation>();
   const keyRequests = new Map<string, Card>();
+  /** Telas que escutam quadros ao vivo (Conectores). `resync.required` e lacunas chegam como `{type:"resync"}`. */
+  const listeners = new Set<(frame: unknown) => void>();
+  const emit = (frame: unknown) => {
+    for (const listener of listeners) listener(frame);
+  };
   let cursor = new EventCursor();
   let active: string | undefined;
   const reload = () => {
@@ -442,11 +447,13 @@ export function createInbox(
     if (step.kind === "duplicate") return;
     if (step.kind === "resync") {
       reload();
+      emit({ type: "resync" });
       return;
     }
     if (step.kind === "gap") {
       cursor = new EventCursor(frame.type === "resync.required" ? frame.data.throughSeq : frame.seq);
       reload();
+      emit({ type: "resync" });
     }
     if (frame.type === "resync.required") return;
     // A ponte publica sessionId na resposta do bot, e só runId na entrada do dono.
@@ -463,6 +470,7 @@ export function createInbox(
       }
     }
     for (const chat of chats.values()) chat.apply(frame);
+    emit(frame);
   }
   return {
     api,
@@ -470,6 +478,10 @@ export function createInbox(
     open,
     receive,
     reload,
+    listen: (listener: (frame: unknown) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     close: () => {
       active = undefined;
     },

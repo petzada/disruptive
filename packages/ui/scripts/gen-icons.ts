@@ -83,6 +83,7 @@ const NAMES = [
   "player-stop",
   "plug-connected",
   "plug-x",
+  "puzzle",
   "qrcode",
   "plus",
   "refresh",

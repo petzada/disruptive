@@ -26,6 +26,9 @@ pub const MAX_SKILL_VERSION_BYTES: usize = 12 * 1024 * 1024;
 pub const MAX_SKILL_ZIP_BYTES: usize = 10 * 1024 * 1024;
 /// `GET /skill-versions/:id`: o `SKILL.md` e os arquivos de texto da versão (até 5 MB), com o escape do JSON.
 pub const MAX_SKILL_DETAIL_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
+/// `GET /connectors/:id/tools`: até 25 ferramentas por página, cada uma com até 32 KB de esquema e 4000 caracteres de
+/// descrição, com o escape do JSON.
+pub const MAX_CONNECTOR_TOOLS_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 
 /// Métodos aceitos pelo transporte estreito `bots_api`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -467,6 +470,39 @@ pub fn validate_api_request(
         (ApiMethod::Put | ApiMethod::Delete, ["bots", id, "skills", skill])
             if valid_uuid(id) && valid_uuid(skill) && idempotency_key.is_some() => (
             format!("/bots/{}/skills/{}", id.to_ascii_lowercase(), skill.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        // Conectores MCP e concessões por ferramenta (#285): listas paginadas, OAuth, chave de API, sincronização,
+        // decisão por ferramenta e o conjunto de regras do bot no projeto. Toda mutação leva Idempotency-Key.
+        (ApiMethod::Get, ["connector-presets"]) => ("/connector-presets".to_string(), QueryKind::None),
+        (ApiMethod::Get, ["projects", id, "connectors"]) if valid_uuid(id) =>
+            (format!("/projects/{}/connectors", id.to_ascii_lowercase()), QueryKind::Pages),
+        (ApiMethod::Post, ["projects", id, "connectors"]) if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/projects/{}/connectors", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Get, ["connectors", id]) if valid_uuid(id) =>
+            (format!("/connectors/{}", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Patch | ApiMethod::Delete, ["connectors", id])
+            if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/connectors/{}", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Post, ["connectors", id, op @ ("authorize" | "api-key" | "sync")])
+            if valid_uuid(id) && idempotency_key.is_some() =>
+            (format!("/connectors/{}/{op}", id.to_ascii_lowercase()), QueryKind::None),
+        (ApiMethod::Get, ["connectors", id, "tools"]) if valid_uuid(id) => {
+            max_response_bytes = MAX_CONNECTOR_TOOLS_RESPONSE_BYTES;
+            (format!("/connectors/{}/tools", id.to_ascii_lowercase()), QueryKind::Pages)
+        }
+        (ApiMethod::Patch, ["connectors", id, "tools", tool])
+            if valid_uuid(id) && valid_uuid(tool) && idempotency_key.is_some() => (
+            format!("/connectors/{}/tools/{}", id.to_ascii_lowercase(), tool.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        (ApiMethod::Get, ["bots", id, "projects", project, "grants"]) if valid_uuid(id) && valid_uuid(project) => (
+            format!("/bots/{}/projects/{}/grants", id.to_ascii_lowercase(), project.to_ascii_lowercase()),
+            QueryKind::None,
+        ),
+        (ApiMethod::Put, ["bots", id, "projects", project, "grants"])
+            if valid_uuid(id) && valid_uuid(project) && idempotency_key.is_some() => (
+            format!("/bots/{}/projects/{}/grants", id.to_ascii_lowercase(), project.to_ascii_lowercase()),
             QueryKind::None,
         ),
         (ApiMethod::Get, ["approvals"]) => ("/approvals".to_string(), QueryKind::ApprovalsList),
@@ -1622,6 +1658,57 @@ mod tests {
             build_api_url(&origin, &req).as_str(),
             "https://vps.example.ts.net/api/v1/bots?after=abc&limit=20"
         );
+    }
+
+    #[test]
+    fn connector_and_grant_routes_are_scoped() {
+        let id = "0B6F1C1E-6C2B-4D1A-9A7E-2F1D3C4B5A69";
+        let lower = id.to_ascii_lowercase();
+        let other = "22222222-2222-4222-8222-222222222222";
+        let idem = "1c7a2d2f-7d3c-4e2b-8b8f-3a2e4d5c6b7a";
+
+        // Leituras: sem Idempotency-Key, ids normalizados; só a lista de ferramentas aceita resposta maior.
+        for (path, normalized) in [
+            ("/connector-presets".to_string(), "/connector-presets".to_string()),
+            (format!("/projects/{id}/connectors"), format!("/projects/{lower}/connectors")),
+            (format!("/connectors/{id}"), format!("/connectors/{lower}")),
+            (format!("/connectors/{id}/tools"), format!("/connectors/{lower}/tools")),
+            (format!("/bots/{id}/projects/{other}/grants"), format!("/bots/{lower}/projects/{other}/grants")),
+        ] {
+            let req = validate_api_request("GET", &path, None).unwrap_or_else(|| panic!("{path}"));
+            assert_eq!(req.path, normalized);
+            let tools = normalized.ends_with("/tools");
+            assert_eq!(
+                req.max_response_bytes,
+                if tools { MAX_CONNECTOR_TOOLS_RESPONSE_BYTES } else { MAX_API_RESPONSE_BYTES }
+            );
+            assert!(validate_api_request("GET", &path, Some(idem)).is_none());
+        }
+        assert!(validate_api_request("GET", &format!("/projects/{id}/connectors?limit=100&after=azE6eA"), None).is_some());
+        assert!(validate_api_request("GET", &format!("/connectors/{id}/tools?limit=25&after=dDE6eA"), None).is_some());
+        assert!(validate_api_request("GET", &format!("/connectors/{id}/tools?q=x"), None).is_none());
+        assert!(validate_api_request("GET", "/connector-presets?limit=1", None).is_none());
+        assert!(validate_api_request("GET", "/connectors/not-a-uuid", None).is_none());
+
+        // Mutações: sempre com Idempotency-Key UUID, sem query.
+        for (method, path) in [
+            ("POST", format!("/projects/{id}/connectors")),
+            ("PATCH", format!("/connectors/{id}")),
+            ("DELETE", format!("/connectors/{id}")),
+            ("POST", format!("/connectors/{id}/authorize")),
+            ("POST", format!("/connectors/{id}/api-key")),
+            ("POST", format!("/connectors/{id}/sync")),
+            ("PATCH", format!("/connectors/{id}/tools/{other}")),
+            ("PUT", format!("/bots/{id}/projects/{other}/grants")),
+        ] {
+            let req = validate_api_request(method, &path, Some(idem)).unwrap_or_else(|| panic!("{method} {path}"));
+            assert_eq!(req.path, path.replace(id, &lower));
+            assert_eq!(req.idempotency_key.as_deref(), Some(idem));
+            assert!(validate_api_request(method, &path, None).is_none(), "{method} {path}");
+            assert!(validate_api_request(method, &format!("{path}?limit=2"), Some(idem)).is_none());
+        }
+        assert!(validate_api_request("POST", &format!("/connectors/{id}/delete"), Some(idem)).is_none());
+        assert!(validate_api_request("PUT", &format!("/connectors/{id}"), Some(idem)).is_none());
     }
 
     #[test]

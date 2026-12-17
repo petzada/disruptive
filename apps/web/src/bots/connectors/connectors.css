@@ -1,0 +1,359 @@
+/* Tela 16 · Conectores MCP e a seção de conectores na tela do bot (tela 17). Só tokens. */
+
+.cn-layout {
+  padding: var(--space-5);
+}
+
+.cn-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.cn-intro {
+  margin: 0;
+  max-width: var(--layout-conversation);
+}
+
+.cn-notice {
+  margin: 0;
+}
+
+.cn-bar-title {
+  font-weight: var(--weight-medium);
+}
+
+.cn-table-wrap {
+  overflow-x: auto;
+}
+
+.cn-table th {
+  text-align: left;
+  padding: 0 var(--space-3) var(--space-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.cn-table th:nth-child(2) {
+  width: 30%;
+}
+
+.cn-table .num {
+  text-align: right;
+  width: 12%;
+  font-variant-numeric: tabular-nums;
+}
+
+.cn-table .used {
+  color: var(--color-text-muted);
+}
+
+/* Com o detalhe aberto, "Usado por" sai da tabela (está no painel). */
+.cn-layout.with-detail .cn-table tr > :nth-child(4) {
+  display: none;
+}
+
+.cn-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cn-name:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.cn-name-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cn-name-title {
+  font-weight: var(--weight-medium);
+}
+
+.cn-logo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-md);
+  background: var(--color-fill-2);
+  color: var(--color-text-muted);
+}
+
+.cn-state-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cn-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-caption);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.cn-state.ok .ti,
+.cn-state.ok svg {
+  color: var(--color-success-text);
+}
+
+.cn-state.wait {
+  color: var(--color-warn-text);
+}
+
+.cn-state.err {
+  color: var(--color-danger-text);
+}
+
+.cn-hint {
+  margin: 0;
+}
+
+.cn-empty {
+  margin-top: var(--space-8);
+}
+
+/* Detalhe */
+.cn-pairs {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-2);
+}
+
+.cn-pairs dt {
+  color: var(--color-text-muted);
+}
+
+.cn-pairs dd {
+  margin: 0;
+}
+
+.cn-break {
+  overflow-wrap: anywhere;
+}
+
+.cn-tools {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cn-tool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.cn-tool:last-child {
+  border-bottom: 0;
+}
+
+.cn-tool-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.cn-tool-name {
+  font-family: var(--font-mono);
+  font-size: var(--text-code);
+  overflow-wrap: anywhere;
+}
+
+.cn-tool-desc {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cn-tool-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.cn-tool-tags:empty {
+  display: none;
+}
+
+.cn-decision {
+  align-self: flex-start;
+}
+
+.cn-decision button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.cn-decision button[data-decision="allow"][aria-pressed="true"] {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.cn-decision button[data-decision="deny"][aria-pressed="true"] {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+/* Folha "Adicionar" */
+.cn-add {
+  width: min(560px, 100%);
+}
+
+.cn-add-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.cn-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+}
+
+.cn-presets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cn-preset {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cn-preset:hover {
+  background: var(--color-tint-hover);
+}
+
+.cn-preset.selected {
+  background: var(--color-tint-selected);
+}
+
+.cn-preset:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.cn-preset-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cn-preset-name {
+  font-weight: var(--weight-medium);
+}
+
+.cn-scope-note {
+  margin-right: auto;
+}
+
+.cn-wait {
+  padding: var(--space-8) 0;
+}
+
+/* Tela do bot: conectores por projeto */
+.cn-bot-project {
+  margin-top: var(--space-4);
+}
+
+.cn-bot-project-name {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.cn-bot-list,
+.cn-bot-tool-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cn-bot-row {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.cn-bot-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.cn-bot-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cn-bot-tools {
+  padding: var(--space-2) 0 var(--space-2) var(--space-4);
+}
+
+.cn-bot-tool {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.cn-bot-tool-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
