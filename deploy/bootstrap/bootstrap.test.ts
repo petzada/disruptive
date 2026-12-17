@@ -259,6 +259,20 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
     expect(readFileSync(join(root, "opt/disruptive/ingress/gate.ts"), "utf8")).toBe(
       readFileSync(join(REPO, "deploy/ingress/gate.ts"), "utf8"),
     );
+    // Proxy de saída (#325): imagem construída, arquivo copiado e projeto próprio de pé antes do compose principal.
+    expect(env).toContain("EGRESS_PROXY_IMAGE=disruptive-egress-proxy:test\n");
+    expect(at(/^docker build .*apps\/egress-proxy\/Dockerfile/)).toBeGreaterThanOrEqual(0);
+    expect(readFileSync(join(root, "opt/disruptive/egress/compose.egress.yaml"), "utf8")).toBe(
+      readFileSync(join(REPO, "deploy/egress/compose.egress.yaml"), "utf8"),
+    );
+    const egressUp = at(/ -p disruptive-egress .* up -d --wait --wait-timeout 300 egress-proxy$/);
+    expect(egressUp).toBeGreaterThan(at(/^docker build .*egress-proxy/));
+    expect(egressUp).toBeLessThan(at(/ -p disruptive .* up -d --wait --wait-timeout 600$/));
+    const egressLine = first.log[egressUp] ?? "";
+    expect(egressLine).toContain("/opt/disruptive/egress/compose.egress.yaml");
+    expect(egressLine).toContain("compose.env");
+    expect(egressLine).not.toContain("firecrawl.env");
+    expect(egressLine).not.toContain("/opt/disruptive/compose.yaml");
 
     // Segunda execução: nada muda, nada é construído e a conta não duplica.
     const before = snapshot(join(root, "etc"));
@@ -342,6 +356,41 @@ describe.skipIf(!BASH || !PYTHON)("bootstrap (simulado)", () => {
     expect(result.err).toContain("trancados");
     expect(existsSync(conf("secrets/postgres-password"))).toBe(false);
     expect(result.log.some((line) => / up /.test(line))).toBe(false);
+  });
+
+  slow("proxy de saída sem saúde ou duplicado: para antes do compose principal e retoma (#325)", () => {
+    expect(run("apply").code).toBe(3);
+    answerKey();
+    tailnetRunning();
+    const mainUp = (line: string): boolean => / -p disruptive .* up -d /.test(line);
+
+    put(join(state, "fail_egress_up"), "");
+    const sick = run("apply");
+    expect(sick.code).toBe(1);
+    expect(sick.err).toContain("O proxy de saída não ficou saudável");
+    expect(sick.err).toContain('etapa "compose"');
+    expect(sick.log.some(mainUp)).toBe(false);
+    rmSync(join(state, "fail_egress_up"));
+
+    put(join(state, "foreign_proxy"), "egress\n");
+    const duplicated = run("apply");
+    expect(duplicated.code).toBe(1);
+    expect(duplicated.err).toContain("Há um egress-proxy em outro projeto do Compose (egress)");
+    expect(duplicated.log.some((line) => / up -d /.test(line))).toBe(false);
+    const check = run("check");
+    expect(check.code).toBe(1);
+    expect(check.out).toContain("Há um egress-proxy em outro projeto do Compose (egress)");
+    rmSync(join(state, "foreign_proxy"));
+
+    const resumed = run("apply");
+    expect(resumed.code).toBe(0);
+    expect(resumed.log.some(mainUp)).toBe(true);
+    // Repetir é seguro: o proxy deste projeto não conta como duplicado e sobe de novo sem erro.
+    const again = run("apply");
+    expect(again.code).toBe(0);
+    expect(again.err).toBe("");
+    expect(run("check").out).toContain("ok     proxy de saída saudável");
+    expectNoSecrets(again);
   });
 
   slow("falha no compose: sai com erro e a retomada mantém chave e segredos", () => {

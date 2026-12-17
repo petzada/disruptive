@@ -5,9 +5,11 @@
 #   1. /etc/disruptive (0700) e a chave mestra: 32 bytes aleatórios gerados uma vez em master.key (0600);
 #   2. cópia offline da chave pelo dono, num terminal privado, com confirmação. Sem ela nada mais roda;
 #   3. segredos do compose (senha do Postgres, URL do banco, senha interna do Firecrawl), gerados uma vez;
-#   4. arquivos do deploy copiados para /opt/disruptive e imagens do bots-server e do runner construídas
-#      a partir desta distribuição (ou trocadas por variável);
-#   5. compose de pé com healthchecks, mais o destino local do Funnel (gate.ts) no loopback do host;
+#   4. arquivos do deploy copiados para /opt/disruptive e imagens do bots-server, do runner e do proxy de saída
+#      construídas a partir desta distribuição (ou trocadas por variável);
+#   5. proxy de saída (deploy/egress/compose.egress.yaml, projeto <projeto>-egress) de pé e saudável antes do
+#      compose principal, porque o Firecrawl só sai pela rede crawl-proxy através dele (issue #325); depois o
+#      compose de pé com healthchecks, mais o destino local do Funnel (gate.ts) no loopback do host;
 #   6. conta do dono pelo bootstrap-owner do bots-server (código 3, "já existia", é sucesso);
 #   7. ingresso (Serve privado e Funnel de webhooks) e BOTS_WEB_ORIGIN com a origem HTTPS do Serve.
 #
@@ -34,8 +36,8 @@
 #   DISRUPTIVE_OWNER_INPUT_FILE   e-mail e senha do dono num arquivo, entregues pelo stdin (sem terminal)
 #   DISRUPTIVE_INGRESS_SCRIPT     etapa de ingresso (padrão: deploy/ingress/ingress.sh)
 #   DISRUPTIVE_SKIP_INGRESS=1     pula o ingresso; a origem vem de DISRUPTIVE_TEST_WEB_ORIGIN
-# Variáveis de operação: DISRUPTIVE_VERSION (padrão: commit desta distribuição), BOTS_SERVER_IMAGE e
-# RUNNER_IMAGE (imagens publicadas no lugar do build local).
+# Variáveis de operação: DISRUPTIVE_VERSION (padrão: commit desta distribuição), BOTS_SERVER_IMAGE,
+# RUNNER_IMAGE e EGRESS_PROXY_IMAGE (imagens publicadas no lugar do build local).
 
 # Códigos de saída do bootstrap (o install.sh repassa):
 #   0 pronto; 1 erro, nada sobrescrito; 3 pendente de ação do dono (chave offline, conta, tailnet ou Funnel).
@@ -56,6 +58,9 @@ bootstrap_main() {
   local FIRECRAWL_ENV="$SECRETS_DIR/firecrawl.env"
   local DEPLOY_DIR="$ROOT/opt/disruptive"
   local PROJECT=${DISRUPTIVE_COMPOSE_PROJECT:-disruptive}
+  # O proxy de saída sobe em projeto próprio (decisão da #322); a rede crawl-proxy tem nome fixo nos dois arquivos.
+  local EGRESS_PROJECT="$PROJECT-egress"
+  local EGRESS_FILE="$DEPLOY_DIR/egress/compose.egress.yaml"
   local HTTP_PORT=${DISRUPTIVE_HTTP_PORT:-3000}
   local GATE_PORT=${DISRUPTIVE_GATE_PORT:-3100}
   local TTY_IN=${DISRUPTIVE_TTY_IN:-/dev/tty}
@@ -63,7 +68,7 @@ bootstrap_main() {
   local INGRESS_SCRIPT=${DISRUPTIVE_INGRESS_SCRIPT:-$BS_DIST/deploy/ingress/ingress.sh}
   local BS_BLOCKERS=0 BS_PENDING="" BS_STEP="verificação" BS_TMP=""
   local BS_VAULT_GID=""
-  local BS_VERSION="" BS_SERVER_IMAGE="" BS_RUNNER_IMAGE="" BS_ORIGIN=""
+  local BS_VERSION="" BS_SERVER_IMAGE="" BS_RUNNER_IMAGE="" BS_EGRESS_IMAGE="" BS_ORIGIN=""
   local BS_DOCKER=0 BS_KEY_PENDING=0 BS_RESULT=0 BS_UID BS_PROBLEM="" BS_PATH_STATE=""
   local BS_VOL_PGDATA="" BS_VOL_NUQ="" BS_PATH_STATE_KEY=""
   local PG_FILE="$SECRETS_DIR/postgres-password" URL_FILE="$SECRETS_DIR/database-url" VAPID_FILE="$SECRETS_DIR/vapid-private-key"
@@ -155,11 +160,11 @@ bs_validate_path() {
 
 # Pastas e arquivos de estado e de deploy, na ordem: pastas antes do que fica dentro delas.
 bs_state_dirs() {
-  printf '%s\n' "$CONF_DIR" "$SECRETS_DIR" "$DEPLOY_DIR" "$DEPLOY_DIR/compose" "$DEPLOY_DIR/ingress" "$DEPLOY_DIR/backup" "$DEPLOY_DIR/update" "$DEPLOY_DIR/vault"
+  printf '%s\n' "$CONF_DIR" "$SECRETS_DIR" "$DEPLOY_DIR" "$DEPLOY_DIR/compose" "$DEPLOY_DIR/egress" "$DEPLOY_DIR/ingress" "$DEPLOY_DIR/backup" "$DEPLOY_DIR/update" "$DEPLOY_DIR/vault"
 }
 bs_state_files() {
   printf '%s\n' "$MASTER_KEY" "$MASTER_CONFIRMED" "$PG_FILE" "$URL_FILE" "$VAPID_FILE" "$FIRECRAWL_ENV" "$ENV_FILE" \
-    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh" "$DEPLOY_DIR/update/update.sh" "$DEPLOY_DIR/update/trigger.py" "$DEPLOY_DIR/vault/host.ts" "$DEPLOY_DIR/vault/bun" "$DEPLOY_DIR/vault/bun.sha256"
+    "$DEPLOY_DIR/compose.yaml" "$DEPLOY_DIR/compose/gate.yaml" "$EGRESS_FILE" "$DEPLOY_DIR/ingress/gate.ts" "$DEPLOY_DIR/backup/backup.sh" "$DEPLOY_DIR/update/update.sh" "$DEPLOY_DIR/update/trigger.py" "$DEPLOY_DIR/vault/host.ts" "$DEPLOY_DIR/vault/bun" "$DEPLOY_DIR/vault/bun.sha256"
 }
 
 # Na aplicação, qualquer problema para tudo antes de ler, gravar ou mudar permissões.
@@ -353,6 +358,18 @@ bs_compose() {
     --env-file "$ENV_FILE" --env-file "$FIRECRAWL_ENV" "${BS_COMPOSE_FILES[@]}" "$@"
 }
 
+# O proxy de saída, em projeto próprio. Só lê o compose.env (sem segredos): o proxy não recebe nenhum.
+bs_egress() {
+  docker compose -p "$EGRESS_PROJECT" --project-directory "$DEPLOY_DIR" --env-file "$ENV_FILE" -f "$EGRESS_FILE" "$@"
+}
+
+# Projetos do Compose com um egress-proxy que não é o deste instalador (por exemplo, subido à mão pelo passo do
+# launcher com o projeto padrão). Dois proxies no mesmo escopo deixam o launcher sem saber qual usar.
+bs_egress_foreign() {
+  docker ps -a --filter label=disruptive.role=egress-proxy --format '{{.Label "com.docker.compose.project"}}' 2>/dev/null |
+    awk -v own="$EGRESS_PROJECT" '$0 != own && !seen[$0]++' || true
+}
+
 bs_image_exists() {
   [ -n "$(docker image ls -q "$1" 2>/dev/null)" ]
 }
@@ -468,7 +485,7 @@ bs_prereqs() {
     done
   fi
   if [ ! -f "$BS_DIST/deploy/compose.yaml" ] || [ ! -f "$BS_DIST/deploy/compose/gate.yaml" ] ||
-    [ ! -f "$BS_DIST/deploy/ingress/gate.ts" ] || [ ! -f "$BS_DIST/deploy/backup/backup.sh" ] ||
+    [ ! -f "$BS_DIST/deploy/egress/compose.egress.yaml" ] || [ ! -f "$BS_DIST/deploy/ingress/gate.ts" ] || [ ! -f "$BS_DIST/deploy/backup/backup.sh" ] ||
     [ ! -f "$BS_DIST/deploy/backup/disruptive-backup.service" ] ||
     [ ! -f "$BS_DIST/deploy/update/update.sh" ] || [ ! -f "$BS_DIST/deploy/update/disruptive-update@.service" ] ||
     [ ! -f "$BS_DIST/deploy/update/trigger.py" ] || [ ! -f "$BS_DIST/deploy/update/disruptive-trigger.socket" ] ||
@@ -655,8 +672,8 @@ bs_compose_secrets() {
 bs_deploy_files() {
   local src dest dir
   bs_ensure_dir "$DEPLOY_DIR" 755
-  for dir in compose ingress backup update vault; do bs_ensure_dir "$DEPLOY_DIR/$dir" 755; done
-  for src in compose.yaml compose/gate.yaml ingress/gate.ts backup/backup.sh update/update.sh update/trigger.py vault/host.ts; do
+  for dir in compose egress ingress backup update vault; do bs_ensure_dir "$DEPLOY_DIR/$dir" 755; done
+  for src in compose.yaml compose/gate.yaml egress/compose.egress.yaml ingress/gate.ts backup/backup.sh update/update.sh update/trigger.py vault/host.ts; do
     dest="$DEPLOY_DIR/$src"
     if ! bs_validate_path "$dest" file; then
       printf '%s. Nada foi alterado.\n' "$BS_PROBLEM" >&2
@@ -752,8 +769,12 @@ bs_images() {
   bs_version
   BS_SERVER_IMAGE=${BOTS_SERVER_IMAGE:-disruptive-bots-server:$BS_VERSION}
   BS_RUNNER_IMAGE=${RUNNER_IMAGE:-disruptive-runner:$BS_VERSION}
+  # O proxy de saída (egress-proxy e egress-server) usa a mesma imagem. Construída aqui e fixada no compose.env, ela
+  # não muda com o DISRUPTIVE_VERSION das atualizações por tag, que só trocam o bots-server e o runner.
+  BS_EGRESS_IMAGE=${EGRESS_PROXY_IMAGE:-disruptive-egress-proxy:$BS_VERSION}
   bs_build_image bots-server "$BS_SERVER_IMAGE" "${BOTS_SERVER_IMAGE:-}"
   bs_build_image runner "$BS_RUNNER_IMAGE" "${RUNNER_IMAGE:-}"
+  bs_build_image egress-proxy "$BS_EGRESS_IMAGE" "${EGRESS_PROXY_IMAGE:-}"
 }
 
 bs_build_image() {
@@ -786,6 +807,7 @@ bs_write_env() {
     printf 'BOTS_SERVER_IMAGE=%s\n' "$BS_SERVER_IMAGE"
     if [ -n "$BS_VAULT_GID" ]; then printf 'DISRUPTIVE_VAULT_GID=%s\n' "$BS_VAULT_GID"; fi
     printf 'RUNNER_IMAGE=%s\n' "$BS_RUNNER_IMAGE"
+    printf 'EGRESS_PROXY_IMAGE=%s\n' "$BS_EGRESS_IMAGE"
     printf 'DISRUPTIVE_SECRETS_DIR=%s\n' "$SECRETS_DIR"
     printf 'DISRUPTIVE_HTTP_PORT=%s\n' "$HTTP_PORT"
     printf 'DISRUPTIVE_GATE_PORT=%s\n' "$GATE_PORT"
@@ -806,7 +828,9 @@ bs_write_env() {
 
 bs_compose_up() {
   bs_compose --profile runner config --quiet
-  bs_ok "compose válido"
+  bs_egress config --quiet
+  bs_ok "compose válido (principal e proxy de saída)"
+  bs_egress_up
   if ! bs_compose up -d --wait --wait-timeout 600 >/dev/null; then
     bs_service_states >&2
     printf 'O compose não ficou saudável. Os volumes foram mantidos.\n' >&2
@@ -818,6 +842,26 @@ bs_compose_up() {
     return 1
   fi
   bs_ok "runner preparado só como imagem"
+}
+
+# O proxy de saída sobe antes do compose principal: o Firecrawl e o Playwright só saem pela rede crawl-proxy através
+# dele. Rodar de novo só recria o container se a imagem ou o arquivo mudaram.
+bs_egress_up() {
+  local foreign
+  foreign=$(bs_egress_foreign)
+  if [ -n "$foreign" ]; then
+    printf 'Há um egress-proxy em outro projeto do Compose (%s). Dois proxies confundem o launcher.\n' \
+      "$(printf '%s' "$foreign" | tr '\n' ' ' | sed 's/ $//')" >&2
+    printf 'Remova-o (docker compose -p <projeto> down) e suba o launcher com -p %s (deploy/launcher/README.md).\n' \
+      "$EGRESS_PROJECT" >&2
+    return 1
+  fi
+  if ! bs_egress up -d --wait --wait-timeout 300 egress-proxy >/dev/null; then
+    bs_egress ps -a --format '{{.Service}} {{.State}} {{.Health}}' >&2 2>/dev/null || true
+    printf 'O proxy de saída não ficou saudável. Sem ele o Firecrawl fica sem internet.\n' >&2
+    return 1
+  fi
+  bs_done "proxy de saída de pé e saudável (egress-proxy, rede crawl-proxy)"
 }
 
 # bootstrap-owner: 0 criado, 3 já existia (sucesso), 2 entrada inválida ou cancelada, 1 falha.
@@ -1074,16 +1118,24 @@ bs_check_runtime() {
     return 0
   fi
   if [ ! -f "$ENV_FILE" ] || [ ! -f "$FIRECRAWL_ENV" ] || [ ! -f "$DEPLOY_DIR/compose.yaml" ] ||
-    [ ! -f "$DEPLOY_DIR/compose/gate.yaml" ]; then
+    [ ! -f "$DEPLOY_DIR/compose/gate.yaml" ] || [ ! -f "$EGRESS_FILE" ]; then
     bs_plan "copiar o deploy, construir as imagens e subir o compose"
     bs_plan "criar a conta do dono e configurar o ingresso"
     return 0
   fi
   local image
-  for image in "$(bs_env_value "$ENV_FILE" BOTS_SERVER_IMAGE)" "$(bs_env_value "$ENV_FILE" RUNNER_IMAGE)"; do
+  for image in "$(bs_env_value "$ENV_FILE" BOTS_SERVER_IMAGE)" "$(bs_env_value "$ENV_FILE" RUNNER_IMAGE)" \
+    "$(bs_env_value "$ENV_FILE" EGRESS_PROXY_IMAGE)"; do
     if [ -n "$image" ] && bs_image_exists "$image"; then bs_ok "imagem $image"; else bs_plan "preparar a imagem ${image:-do disruptive}"; fi
   done
-  local states server gate
+  local states server gate proxy foreign
+  foreign=$(bs_egress_foreign)
+  if [ -n "$foreign" ]; then
+    bs_block "Há um egress-proxy em outro projeto do Compose ($(printf '%s' "$foreign" | tr '\n' ' ' | sed 's/ $//'))." \
+      "Remova-o e suba o launcher com -p $EGRESS_PROJECT (deploy/launcher/README.md)."
+  fi
+  proxy=$(bs_egress ps -a --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null | awk '$1 == "egress-proxy" { print $2, $3 }' || true)
+  if [ "$proxy" = "running healthy" ]; then bs_ok "proxy de saída saudável"; else bs_plan "subir o proxy de saída antes do Firecrawl"; fi
   states=$(bs_service_states)
   server=$(printf '%s\n' "$states" | awk '$1 == "bots-server" { print $2, $3 }')
   gate=$(printf '%s\n' "$states" | awk '$1 == "ingress-gate" { print $2, $3 }')

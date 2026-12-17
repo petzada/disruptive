@@ -33,6 +33,19 @@ O proxy não autentica clientes: quem chega nele já é um bot na sua própria r
 
 [Spec M4-04](../../docs/specs/m4/04-firecrawl.md), issue #293. O Firecrawl e o Playwright do `deploy/compose.yaml` saem pelo mesmo proxy, na rede interna `crawl-proxy` (alias `egress`), declarada nos dois arquivos com o nome fixo `${DISRUPTIVE_SCOPE:-disruptive}-crawl-proxy` para os dois projetos acharem a mesma rede. Eles não têm outra rede com saída: sem o proxy, ficam sem internet. As mesmas regras valem para eles: portas 80 e 443, nada de privado, tailnet, link-local ou metadata, e cada redirecionamento volta ao Firecrawl e passa de novo pela checagem. O proxy não roteia pacotes entre `crawl-proxy` e as redes dos bots (`ip_forward` desligado) e recusa os endereços privados de ambas.
 
+## Na VPS (install.sh e deploy por tag)
+
+Issue #325. O `install.sh` (etapa de [bootstrap](../bootstrap/README.md)) copia este arquivo para `/opt/disruptive/egress/compose.egress.yaml`, constrói a imagem `disruptive-egress-proxy:<versão>` (fixada em `EGRESS_PROXY_IMAGE` no `compose.env`) e sobe o proxy **antes** do compose principal, no projeto próprio `disruptive-egress`, só com o `compose.env`:
+
+```sh
+docker compose -p disruptive-egress --project-directory /opt/disruptive --env-file /etc/disruptive/compose.env \
+  -f /opt/disruptive/egress/compose.egress.yaml up -d --wait egress-proxy
+```
+
+A rede `crawl-proxy` tem o mesmo nome fixo nos dois projetos, e o proxy já leva os rótulos `disruptive.role` e `disruptive.scope` que o launcher procura. A [atualização por tag](../update/README.md) repete o mesmo `up` antes de pausar a fila: sem o arquivo, sem `EGRESS_PROXY_IMAGE` ou sem proxy saudável, ela para sem trocar nada. Rodar de novo é seguro: sem mudança, o container fica como está.
+
+Os testes estáticos dos dois fluxos ficam em `deploy.test.ts`; a ordem real das chamadas, em `deploy/bootstrap/bootstrap.test.ts` e `deploy/update/test.sh`.
+
 ## Configuração
 
 | Variável | Padrão | O que é |
@@ -47,7 +60,7 @@ Valor inválido derruba a subida.
 ## Testes
 
 - `bun test apps/egress-proxy`: endereços (IPv4, IPv6, mapeado), DNS misto, troca de endereço, redirecionamento, CONNECT, destino público permitido e recusas, com resolvedor falso e fixtures no loopback.
-- `bun test deploy/egress`: regras do `compose.egress.yaml` e da imagem, sem Docker.
+- `bun test deploy/egress`: regras do `compose.egress.yaml` e da imagem, e a presença do proxy no `install.sh` e no atualizador (`deploy.test.ts`), sem Docker.
 - Integração em container (Linux com Docker Engine 26+ e Compose 2.24+):
 
   ```sh

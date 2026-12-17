@@ -1,7 +1,9 @@
 # Proxy de saída dos bots (ADR 0004, spec M2-03, issue #162). Contrato com o launcher (#163): deploy/egress/README.md.
 #
-# Arquivo próprio, fora do deploy/compose.yaml. Sobe sozinho ou junto do compose principal:
-#   docker compose -f deploy/compose.yaml -f deploy/egress/compose.egress.yaml up -d egress-proxy
+# Arquivo próprio, fora do deploy/compose.yaml. Na VPS, o install.sh e o atualizador (issue #325) o sobem no projeto
+# próprio <projeto>-egress, antes do compose principal, a partir da cópia em /opt/disruptive:
+#   docker compose -p disruptive-egress --project-directory /opt/disruptive --env-file /etc/disruptive/compose.env \
+#     -f /opt/disruptive/egress/compose.egress.yaml up -d --wait egress-proxy
 #
 # Regras que os testes conferem (deploy/egress/egress.test.ts):
 #   - nenhuma porta publicada no host: os bots chegam ao proxy pela rede interna de cada um (o launcher conecta o
@@ -30,6 +32,8 @@ services:
       EGRESS_MAX_CONNECTIONS: "${EGRESS_MAX_CONNECTIONS:-512}"
     labels:
       disruptive.role: egress-proxy
+      # O mesmo do compose.launcher.yaml: subir só este arquivo não tira o rótulo que o launcher procura.
+      disruptive.scope: "${DISRUPTIVE_SCOPE:-disruptive}"
     networks:
       egress-out: {}
       crawl-proxy:

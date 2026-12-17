@@ -42,8 +42,9 @@ Regras em `gate.test.ts`.
 Detalhes no [README do bootstrap](../bootstrap/README.md).
 
 - O compose roda de uma cópia em `/opt/disruptive` (`compose.yaml`, `compose/gate.yaml` e `ingress/gate.ts`), no projeto `disruptive`.
+- Antes dele, o proxy de saída (`egress/compose.egress.yaml`) sobe saudável no projeto `disruptive-egress` (issue #325). Sem ele, o Firecrawl fica sem internet. Detalhes no [README do proxy](../egress/README.md#na-vps-installsh-e-deploy-por-tag).
 - Variáveis em dois arquivos fora do repositório, passados com `--env-file`:
-  - `/etc/disruptive/compose.env` (0600): `DISRUPTIVE_VERSION`, `BOTS_SERVER_IMAGE`, `RUNNER_IMAGE`, `DISRUPTIVE_SECRETS_DIR`, `DISRUPTIVE_HTTP_PORT`, `DISRUPTIVE_GATE_PORT`, `DISRUPTIVE_GATE_FILE` e `BOTS_WEB_ORIGIN`;
+  - `/etc/disruptive/compose.env` (0600): `DISRUPTIVE_VERSION`, `BOTS_SERVER_IMAGE`, `RUNNER_IMAGE`, `EGRESS_PROXY_IMAGE`, `DISRUPTIVE_SECRETS_DIR`, `DISRUPTIVE_HTTP_PORT`, `DISRUPTIVE_GATE_PORT`, `DISRUPTIVE_GATE_FILE` e `BOTS_WEB_ORIGIN`;
   - `/etc/disruptive/secrets/firecrawl.env` (0600): `FIRECRAWL_INTERNAL_PASSWORD`, aleatória.
 - `BOTS_WEB_ORIGIN` é a origem HTTPS do Serve (`https://<nó>.<tailnet>.ts.net`). Vazia, o login web responde 403.
 - Em `DISRUPTIVE_SECRETS_DIR` (pasta 0700 de root), dois arquivos legíveis pelo usuário do container, pois o compose monta o arquivo e não a pasta:

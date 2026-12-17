@@ -119,6 +119,7 @@ O bots-server só aceita conexões pela sua tailnet, e o deploy entra nela por u
 ### 10. No dia da instalação da VPS
 - Guarde **offline** a cópia da `master.key` que o instalador mostrar, por exemplo impressa ou num pendrive. Sem ela, o Vault não abre depois de uma restauração.
 - Crie também o par de chaves `age` que criptografa o backup, e guarde a chave privada junto com a `master.key`.
+- Rode o `install.sh` de novo depois da #325. Ele passa a construir e subir o proxy de saída (`egress-proxy`, projeto `disruptive-egress`) antes do Firecrawl. Se o proxy foi posto de pé à mão pelo passo do launcher, remova-o antes, como o instalador indica. Sem isso, o atualizador recusa o próximo deploy. A validação na VPS (Firecrawl lendo uma página pública pelo proxy) fica para o próximo deploy.
 
 ### 11. Sentry (opcional)
 - O ADR 0008 prevê dois projetos no [Sentry](https://sentry.io/signup/): um para o desktop e a web, outro para os servidores.

@@ -28,9 +28,12 @@ runner=${release[1]:-}
    $runner =~ ^ghcr\.io/petzada/disruptive-runner@sha256:[a-f0-9]{64}$ ]] ||
   fail "Imagens sem digest aprovado."
 
-unset BOTS_SERVER_IMAGE RUNNER_IMAGE DISRUPTIVE_VERSION
+unset BOTS_SERVER_IMAGE RUNNER_IMAGE EGRESS_PROXY_IMAGE DISRUPTIVE_VERSION
 compose=(docker compose -p disruptive --project-directory "$deploy" --env-file "$envfile"
   --env-file "$conf/secrets/firecrawl.env" -f "$deploy/compose.yaml" -f "$deploy/compose/gate.yaml")
+# Proxy de saída (#325), em projeto próprio e só com o compose.env. O Firecrawl só sai por ele (rede crawl-proxy).
+egress_file="$deploy/egress/compose.egress.yaml"
+egress=(docker compose -p disruptive-egress --project-directory "$deploy" --env-file "$envfile" -f "$egress_file")
 control() {
   timeout "${2:-5}" "${compose[@]}" exec -T bots-server bun -e \
     'const r=await fetch("http://localhost/"+process.argv.at(-1),{unix:"/tmp/disruptive-update.sock"});console.log(await r.text())' "$1"
@@ -51,6 +54,12 @@ manifest() {
     --entrypoint /bin/sh "$1" -ec 'cd /app/migrations; LC_ALL=C; export LC_ALL; sha256sum -- *.sql'
 }
 
+# Antes de pausar ou trocar qualquer coisa: o proxy de saída de pé e saudável, com a imagem fixada pelo install.sh.
+# Repetir é seguro: sem mudança na imagem ou no arquivo, o container fica como está.
+[[ -f $egress_file && ! -L $egress_file ]] && grep -q '^EGRESS_PROXY_IMAGE=.' "$envfile" ||
+  fail "Proxy de saída não instalado. Rode o install.sh de novo."
+timeout 120 "${egress[@]}" up -d --pull never --wait --wait-timeout 120 egress-proxy >/dev/null ||
+  fail "Proxy de saída sem saúde. Nada trocado."
 old_server=$(sed -n 's/^BOTS_SERVER_IMAGE=//p' "$envfile")
 old_runner=$(sed -n 's/^RUNNER_IMAGE=//p' "$envfile")
 old_version=$(sed -n 's/^DISRUPTIVE_VERSION=//p' "$envfile")
