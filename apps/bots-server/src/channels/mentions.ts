@@ -6,9 +6,9 @@
  *   palavra (`a@b.com`) e o texto em blocos de código não contam.
  * - `routeChannelMessage` aplica a ordem: menção explícita pula o roteador; sem menção, uma mensagem do dono vai ao
  *   roteador ({@link ChannelRouter}). Uma mensagem de bot só chama por menção explícita, nunca pelo roteador.
- * - O roteador padrão desta issue é {@link rulesRouter}: chama um bot só quando a mensagem começa com o nome dele como
- *   vocativo (`Tess, revisa isso`). Qualquer outra coisa não chama ninguém, e a tela sugere mencionar. O Jev e o Haiku
- *   (#302) entram como outro `ChannelRouter`, sem mudar este contrato.
+ * - O roteador sem modelo é {@link rulesRouter}: chama um bot só quando a mensagem começa com o nome dele como vocativo
+ *   (`Tess, revisa isso`). Qualquer outra coisa não chama ninguém, e a tela sugere mencionar. A cadeia Jev → Haiku →
+ *   regras (#302, `router/chain.ts`) entra como outro `ChannelRouter`, sem mudar este contrato.
  *
  * O roteador só escolhe quem fala: o resultado é sempre filtrado para membros ativos e nunca concede permissão.
  */
@@ -28,14 +28,30 @@ export interface RoutingDecision {
   readonly strategy: RoutingStrategy;
   readonly botIds: readonly string[];
   readonly latencyMs?: number;
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
   readonly errorCode?: string;
 }
 
-/** Ponto de extensão do roteador sem menção (Jev, Haiku e regras na #302). */
-export type ChannelRouter = (input: {
+/** Uma mensagem anterior do canal, como o roteador a lê (dado, nunca instrução). */
+export interface RouterHistoryLine {
+  /** `dono` ou o nome do bot autor. */
+  readonly author: string;
+  readonly text: string;
+}
+
+export interface ChannelRouterInput {
   readonly text: string;
   readonly candidates: readonly ChannelCandidate[];
-}) => Promise<RoutingDecision>;
+  /** Workspace da mensagem: as chaves do Jev e do Haiku são do workspace. Ausente: só regras. */
+  readonly workspaceId?: string;
+  readonly channel?: { readonly id: string; readonly name: string; readonly topic: string };
+  /** Mensagens anteriores do canal, da mais antiga para a mais nova (até 20, spec M4-07 §Regras 6). */
+  readonly history?: readonly RouterHistoryLine[];
+}
+
+/** Ponto de extensão do roteador sem menção (cadeia Jev → Haiku → regras em `router/chain.ts`). */
+export type ChannelRouter = (input: ChannelRouterInput) => Promise<RoutingDecision>;
 
 const WORD_CHAR = /[\p{L}\p{N}_.-]/u;
 const NAME_TAIL = /[\p{L}\p{N}_]/u;
@@ -89,20 +105,28 @@ export const rulesRouter: ChannelRouter = async ({ text, candidates }) => {
  * Decide quem responde a uma mensagem do canal. A saída do roteador é filtrada para os candidatos (membros ativos), sem
  * repetir e até {@link MAX_CALLED}; um roteador que falha não chama ninguém.
  */
-export async function routeChannelMessage(input: {
-  readonly text: string;
-  readonly author: "owner" | "bot";
-  /** Membros ativos do canal, já sem o autor quando ele é um bot. */
-  readonly candidates: readonly ChannelCandidate[];
-  readonly router?: ChannelRouter;
-}): Promise<RoutingDecision | undefined> {
+export async function routeChannelMessage(
+  input: {
+    readonly text: string;
+    readonly author: "owner" | "bot";
+    /** Membros ativos do canal, já sem o autor quando ele é um bot. */
+    readonly candidates: readonly ChannelCandidate[];
+    readonly router?: ChannelRouter;
+  } & Omit<ChannelRouterInput, "text" | "candidates">,
+): Promise<RoutingDecision | undefined> {
   const mentioned = findMentions(input.text, input.candidates);
   if (mentioned.length > 0) return { strategy: "mention", botIds: mentioned };
   if (input.author === "bot") return undefined;
   const router = input.router ?? rulesRouter;
   let decision: RoutingDecision;
   try {
-    decision = await router({ text: input.text, candidates: input.candidates });
+    decision = await router({
+      text: input.text,
+      candidates: input.candidates,
+      ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : {}),
+      ...(input.channel !== undefined ? { channel: input.channel } : {}),
+      ...(input.history !== undefined ? { history: input.history } : {}),
+    });
   } catch {
     return { strategy: "rules", botIds: [], errorCode: "router_failed" };
   }

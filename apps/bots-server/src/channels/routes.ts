@@ -25,13 +25,14 @@ import { authenticateDevice, type DeviceAuth } from "../devices/store.ts";
 import { appendEvent } from "../events/log.ts";
 import { fail } from "../http.ts";
 import { errorCode, log } from "../log.ts";
-import { type RoutingDecision, routeChannelMessage } from "./mentions.ts";
+import { findMentions, type RoutingDecision, routeChannelMessage } from "./mentions.ts";
 import {
   archiveChannel,
   type ChannelMutationError,
   channelCandidates,
   createChannel,
   getChannel,
+  getChannelDecision,
   listChannels,
   patchChannel,
   persistChannelOwnerMessage,
@@ -39,6 +40,7 @@ import {
   recordDecision,
   removeMember,
   resumeChannel,
+  routerHistory,
 } from "./store.ts";
 import { startChannelTurns } from "./turns.ts";
 
@@ -319,6 +321,34 @@ export function createChannelRoutes(deps: BotsDeps): Hono<AuthEnv> {
     ),
   );
 
+  routes.get("/channels/:id/routing/:messageId", async (c) => {
+    const device = await requireDevice(c, deps);
+    if (device instanceof Response) return device;
+    if (Object.keys(c.req.query()).length) return fail(c, "invalid_input");
+    const decision = await getChannelDecision(
+      deps.client,
+      device.workspaceId,
+      c.req.param("id").toLowerCase(),
+      c.req.param("messageId").toLowerCase(),
+    );
+    if (!decision) return fail(c, "not_found");
+    return c.json({
+      strategy: decision.strategy,
+      botIds: [...decision.botIds],
+      ...(decision.latencyMs !== undefined ? { latencyMs: decision.latencyMs } : {}),
+      ...(decision.errorCode !== undefined ? { errorCode: decision.errorCode } : {}),
+    });
+  });
+
+  // Estado das chaves do roteador no workspace do dispositivo. Nunca a chave nem parte dela.
+  routes.get("/router/status", async (c) => {
+    const device = await requireDevice(c, deps);
+    if (device instanceof Response) return device;
+    if (Object.keys(c.req.query()).length) return fail(c, "invalid_input");
+    const status = deps.routerStatus ? await deps.routerStatus(device.workspaceId) : { jev: "off", haiku: "off" };
+    return c.json(status);
+  });
+
   routes.post("/channels/:id/resume", (c) =>
     mutate(c, MAX_SMALL_BODY_BYTES, decodeEmptyOrObject, async (tx, ws) => {
       const id = c.req.param("id").toLowerCase();
@@ -415,19 +445,30 @@ export async function postChannelMessage(
   let decision: RoutingDecision | undefined = persisted.decision;
   if (decision === undefined) {
     const candidates = await channelCandidates(deps.client, device.workspaceId, channel.channelId);
+    // O histórico só vai ao roteador quando não há menção (a menção pula o roteador).
     const routed = (await routeChannelMessage({
       text: persisted.text,
       author: "owner",
       candidates,
+      workspaceId: device.workspaceId,
+      channel: { id: channel.channelId, name: channel.name, topic: channel.topic },
+      history:
+        deps.channelRouter && findMentions(persisted.text, candidates).length === 0
+          ? await routerHistory(deps.client, device.workspaceId, conversationId, persisted.messageId)
+          : [],
       ...(deps.channelRouter ? { router: deps.channelRouter } : {}),
     })) ?? { strategy: "rules", botIds: [] };
-    decision = await recordDecision(deps.client, {
-      workspaceId: device.workspaceId,
-      channelId: channel.channelId,
-      conversationId,
-      messageId: persisted.messageId,
-      decision: routed,
-    });
+    const recorded = await deps.client.transaction((tx) =>
+      recordDecision(tx, {
+        workspaceId: device.workspaceId,
+        channelId: channel.channelId,
+        conversationId,
+        messageId: persisted.messageId,
+        decision: routed,
+      }),
+    );
+    decision = recorded.decision;
+    if (recorded.created) deps.hub.notify(device.workspaceId);
   }
 
   let runIds: string[] = [];

@@ -1,4 +1,4 @@
-import { type AuditActor, appendAudit } from "../audit/chain.ts";
+import { type AuditActor, appendAudit, lockAuditChain } from "../audit/chain.ts";
 import type { SqlClient, SqlExecutor } from "../db/client.ts";
 import { authenticateDevice } from "../devices/store.ts";
 import type { CredentialStore } from "../machine/credentials.ts";
@@ -16,6 +16,37 @@ export const checkPurposes = {
   anthropic: "environment",
 } as const;
 type CheckCaller = { kind: "check"; token: string; botId?: string; provider: keyof typeof checkPurposes };
+
+/**
+ * Chaves que o próprio servidor lê (chamador `service`, spec M4-07 §Regras de segurança 4; #302). Lista fechada: só o
+ * roteador de canais, com a chave do Jev (TypeSafe, finalidade `connector`) e a da Anthropic (a mesma chave reservada
+ * de `checkPurposes.anthropic`, finalidade `environment`). O valor nunca vai para bot, log, evento nem resposta.
+ */
+export const serviceKeys = {
+  TYPESAFE_API_KEY: "connector",
+  ANTHROPIC_API_KEY: "environment",
+} as const satisfies Record<string, Purpose>;
+export type ServiceKeyName = keyof typeof serviceKeys;
+export type ServiceUse = "router";
+export type ServiceCaller = { kind: "service"; workspaceId: string; name: ServiceKeyName; use: ServiceUse };
+/** Chave lida: `ref` (`<id>:<versão>`) identifica a chave sem o valor, para o estado de saúde de cada chave. */
+export type ServiceKey = { value: string; ref: string };
+
+type ServiceRow = { id: string; type: Secret["type"]; ciphertext: string; version: number };
+
+const SERVICE_SECRET_SQL = `SELECT id, type, ciphertext, version FROM vault_secret
+  WHERE workspace_id = $1 AND type = 'api_key' AND lower(name) = lower($2) AND purpose = $3 AND revoked_at IS NULL
+  ORDER BY created_at, id LIMIT 1`;
+
+/**
+ * Referência (`<id>:<versão>`) da chave de serviço ativa do workspace, sem abrir o valor (só metadados, sem
+ * auditoria de leitura). `null`: não há chave.
+ */
+export async function serviceKeyRef(sql: SqlExecutor, workspaceId: string, name: ServiceKeyName) {
+  if (!Object.hasOwn(serviceKeys, name)) return null;
+  const [row] = await sql.query<ServiceRow>(SERVICE_SECRET_SQL, [workspaceId, name, serviceKeys[name]]);
+  return row ? `${row.id}:${row.version}` : null;
+}
 
 export type VaultCaller =
   | { kind: "machine"; instanceId: string; credential: string; runId: string; sessionId: string }
@@ -138,7 +169,52 @@ export function vaultResolver(client: SqlClient, socket: VaultSocket, credential
     const result = await resolve(caller, id, purpose, false);
     return purpose === undefined ? result : nullable(result);
   }
+  /**
+   * Chamador `service`: o servidor lê uma das chaves de {@link serviceKeys} do workspace, sob bloqueio da cadeia de
+   * auditoria e com `vault.read` na mesma transação (ator `system:<uso>`). Não depende de concessão a bot: a chave
+   * nunca sai do servidor. `null`: não há chave. Falha do cofre ou do banco: `vault_unavailable`.
+   */
+  async function resolveForService(caller: ServiceCaller): Promise<ServiceKey | null> {
+    if (caller.kind !== "service" || !Object.hasOwn(serviceKeys, caller.name)) return null;
+    const purpose = serviceKeys[caller.name];
+    try {
+      return await client
+        .transaction(async (tx) => {
+          await lockAuditChain(tx, caller.workspaceId);
+          const [secret] = await tx.query<ServiceRow>(`${SERVICE_SECRET_SQL} FOR SHARE`, [
+            caller.workspaceId,
+            caller.name,
+            purpose,
+          ]);
+          if (!secret) return null;
+          const audit = {
+            workspaceId: caller.workspaceId,
+            actor: { type: "system" as const, id: caller.use },
+            botId: null,
+            action: "vault.read",
+            target: `secret:${secret.id}`,
+            purpose: `${purpose}.${caller.use}`,
+          };
+          let value: string;
+          try {
+            value = await socket("open", secret.id, secret.type, secret.ciphertext);
+          } catch {
+            await appendAudit(tx, { ...audit, result: "failed" });
+            return { failed: true as const };
+          }
+          await appendAudit(tx, { ...audit, result: "succeeded" });
+          return { value, ref: `${secret.id}:${secret.version}` };
+        })
+        .then((result) => {
+          if (result !== null && "failed" in result) throw new Error("vault_unavailable");
+          return result;
+        });
+    } catch {
+      throw new Error("vault_unavailable");
+    }
+  }
   return {
+    resolveForService,
     resolveForInjection: (caller: Caller, id: string, purpose: Purpose) =>
       resolve(caller, id, purpose, true).then(nullable),
     resolveForProxy,

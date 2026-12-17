@@ -78,6 +78,8 @@ export interface BotsDeps {
   provisioner?: BotProvisioner;
   /** Roteador de mensagens de canal sem menção (#302). Padrão: só regras (`channels/mentions.ts`). */
   channelRouter?: ChannelRouter;
+  /** Estado das chaves do roteador por workspace (`GET /router/status`, #302). Ausente: `off` nas duas. */
+  routerStatus?: (workspaceId: string) => Promise<{ jev: string; haiku: string }>;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

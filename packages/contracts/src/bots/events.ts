@@ -14,7 +14,7 @@
 
 import * as Schema from "effect/Schema";
 import { AdeSuggestionCreated } from "./ade-suggestions.ts";
-import { ChannelChanged } from "./channels.ts";
+import { ChannelChanged, RouterDecided } from "./channels.ts";
 import { ConnectorChanged, ConnectorToolsChanged } from "./connectors.ts";
 import { DecisionChanged } from "./decisions.ts";
 import { SkillChanged } from "./skills.ts";
@@ -92,6 +92,7 @@ export const EventData = {
   "whatsapp.changed": WhatsAppChanged,
   "whatsapp-chat.changed": WhatsAppChatChanged,
   "channel.changed": ChannelChanged,
+  "router.decided": RouterDecided,
 } as const;
 export type EventType = keyof typeof EventData;
 export const EVENT_TYPES = Object.keys(EventData) as EventType[];
@@ -128,6 +129,7 @@ export const EventEnvelope = Schema.Union([
   envelope("whatsapp.changed"),
   envelope("whatsapp-chat.changed"),
   envelope("channel.changed"),
+  envelope("router.decided"),
 ]);
 export type EventEnvelope = typeof EventEnvelope.Type;
 
