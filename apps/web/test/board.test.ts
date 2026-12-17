@@ -341,4 +341,22 @@ describe("tela do quadro · tarefas", () => {
     await waitFor(() => document.querySelector(".bd-dialog") === null);
     await waitFor(() => document.activeElement === trigger);
   });
+
+  test("diálogo: reabrir logo após fechar não perde o foco para o botão (issue #341)", async () => {
+    const { view } = setup();
+    await waitFor(() => view.root.querySelector(".bd-columns") !== null);
+    const trigger = buttonByText(view.root, "Nova tarefa");
+    const focusInDialog = () => document.querySelector(".bd-dialog")?.contains(document.activeElement) === true;
+    trigger.focus();
+    trigger.click();
+    await waitFor(focusInDialog);
+    press(document.activeElement ?? document.body, "Escape");
+    await waitFor(() => document.querySelector(".bd-dialog") === null);
+    // Reabre antes de acabarem as tentativas de devolver o foco do fechamento anterior.
+    trigger.click();
+    await waitFor(focusInDialog);
+    // A última tentativa do fechamento anterior roda 120 ms depois dele; espera com folga e confere que o foco ficou.
+    await settle(200);
+    expect(focusInDialog()).toBe(true);
+  });
 });

@@ -38,6 +38,7 @@ import {
   createUniqueId,
   For,
   Match,
+  onCleanup,
   Show,
   Switch,
   useContext,
@@ -274,9 +275,17 @@ function BoardView(props: {
   /**
    * Puts focus on the card of `id` (or on `fallback`) once the board settled: a reload rebuilds the cards and the
    * dialog's focus scope gives focus back on its own after unmounting, so it is placed again a few times.
+   * The retries stop when another dialog opens or the page unmounts, so they never pull focus out of it.
    */
+  let focusRun = 0;
+  const cancelFocus = () => {
+    focusRun += 1;
+  };
+  onCleanup(cancelFocus);
   const placeFocus = (id: string | undefined, fallback?: HTMLElement) => {
+    const run = ++focusRun;
     const place = () => {
+      if (run !== focusRun) return;
       const card =
         id === undefined
           ? undefined
@@ -290,6 +299,7 @@ function BoardView(props: {
   const focusTask = (id: string) => placeFocus(id);
 
   const openDialog = (next: DialogState) => {
+    cancelFocus();
     if (document.activeElement instanceof HTMLElement) returnFocus = document.activeElement;
     setDialogError(undefined);
     setDialogNotice(false);
