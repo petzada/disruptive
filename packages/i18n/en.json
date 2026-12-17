@@ -76,6 +76,13 @@
     "preapproved": "{tool} only on {target}",
     "subtitle": "{count} routines · {failed} failed",
     "close": "Close",
+    "closeDetail": "Close routine details",
+    "createTitle": "New routine",
+    "editTitle": "Edit routine",
+    "recent": "Recent runs",
+    "nextAt": "Next: {date}",
+    "webhookTitle": "Webhook",
+    "owner": "{bot} · {project}",
     "secretOnce": "The webhook secret is shown only now. Copy and store it; it will not be shown again.",
     "proposedBy": "The bot proposed this routine. Nothing is scheduled until you accept."
   },

@@ -76,6 +76,13 @@
     "preapproved": "{tool} somente em {target}",
     "subtitle": "{count} rotinas · {failed} falharam",
     "close": "Fechar",
+    "closeDetail": "Fechar detalhes da rotina",
+    "createTitle": "Nova rotina",
+    "editTitle": "Editar rotina",
+    "recent": "Últimas vezes",
+    "nextAt": "Próxima: {date}",
+    "webhookTitle": "Webhook",
+    "owner": "{bot} · {project}",
     "secretOnce": "O segredo do webhook aparece só agora. Copie e guarde; depois ele não é mostrado de novo.",
     "proposedBy": "O bot propôs esta rotina. Nada é agendado até você aceitar."
   },

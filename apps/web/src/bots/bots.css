@@ -1349,3 +1349,156 @@
   font-variant-numeric: tabular-nums;
   color: var(--color-text);
 }
+
+/* Tela 09 · Rotinas: lista com o detalhe em painel lateral (design `.vault.with-detail` + `.kdetail`) */
+.rt-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+  padding: var(--space-5);
+}
+
+.rt-layout.with-detail {
+  grid-template-columns: minmax(0, 1fr) var(--layout-panel-min);
+}
+
+/* Com o painel aberto, "Quando" e "Última vez" saem da tabela (estão no painel). */
+.rt-layout.with-detail .rt-table tr > :nth-child(4),
+.rt-layout.with-detail .rt-table tr > :nth-child(5) {
+  display: none;
+}
+
+.rt-table tr.selected td {
+  background: var(--color-tint-selected);
+}
+
+.rt-table tr.selected td:first-child {
+  box-shadow: inset 2px 0 0 var(--color-primary);
+}
+
+.rt-detail {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  padding: var(--space-4);
+  font-size: var(--text-small);
+  color: var(--color-text);
+}
+
+.rt-detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.rt-detail-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.rt-detail h2 {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.rt-detail h2:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.rt-sec {
+  border-top: 1px solid var(--color-divider);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.rt-sec-title {
+  display: block;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-muted);
+}
+
+.rt-prompt {
+  white-space: pre-wrap;
+  color: var(--color-text-muted);
+}
+
+.rt-runs {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--space-2);
+}
+
+.rt-run {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+
+.rt-run .ti {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.rt-run .ti.ok {
+  color: var(--color-success-text);
+}
+
+.rt-run .ti.err {
+  color: var(--color-danger-text);
+}
+
+.rt-run-when {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-run .cap {
+  white-space: nowrap;
+}
+
+.rt-queued {
+  display: block;
+  margin-top: var(--space-4);
+}
+
+.rt-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* Tela estreita: o painel vira folha inteira, modal, por cima da página. */
+@media (max-width: 900px) {
+  .rt-layout.with-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rt-detail.is-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    overflow-y: auto;
+    border: 0;
+    border-radius: 0;
+    background: var(--color-surface);
+    padding: var(--space-5);
+  }
+}

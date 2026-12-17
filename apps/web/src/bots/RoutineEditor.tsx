@@ -29,6 +29,15 @@ export function RoutineSummary(props: { draft: RoutineDraft; technical?: boolean
       <div>{trigger(props.draft, t)}</div>
       <div style={{ "white-space": "pre-wrap" }}>{props.draft.prompt}</div>
       <strong>{t("rules")}</strong>
+      <RoutineRules draft={props.draft} technical={props.technical} />
+    </div>
+  );
+}
+/** Pré-aprovações em lista, com o aviso do que o bot pode fazer sem pedir. */
+export function RoutineRules(props: { draft: RoutineDraft; technical?: boolean | undefined }) {
+  const t = useLabels();
+  return (
+    <>
       <ul style={{ ...stack, margin: 0, "padding-inline-start": "var(--space-5)" }}>
         <For each={props.draft.preapprovals} fallback={<li>{t("none")}</li>}>
           {(r) => (
@@ -45,7 +54,7 @@ export function RoutineSummary(props: { draft: RoutineDraft; technical?: boolean
       <Show when={props.draft.preapprovals.length}>
         <span class="cap">{t("warning")}</span>
       </Show>
-    </div>
+    </>
   );
 }
 export function trigger(d: RoutineDraft, t: ReturnType<typeof useLabels>) {

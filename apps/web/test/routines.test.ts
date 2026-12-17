@@ -225,6 +225,182 @@ test("tela de rotinas: abas, teclado, pausar, rodar agora e segredo rotacionado 
   view.unmount();
 });
 
+const failedRun = {
+  id: id(6),
+  routineId: id(1),
+  triggerSource: "cron",
+  status: "failed",
+  startedAt: "2026-12-15T12:00:00.000Z",
+  errorCode: "runner_timeout",
+};
+/** Transporte das rotinas: lista, histórico com uma falha e ações aceitas. */
+function panelTransport(calls: { method: string; path: string; body?: unknown }[] = []) {
+  return async (req: { method: string; path: string; body?: unknown }) => {
+    calls.push({ method: req.method, path: req.path, body: req.body });
+    if (req.method === "GET" && req.path === "/routines")
+      return { status: 200, body: { items: list, nextCursor: null } };
+    if (req.method === "GET" && req.path.endsWith("/runs"))
+      return { status: 200, body: { items: [failedRun], nextCursor: null } };
+    if (req.method === "PATCH") {
+      const body = req.body as { state: string };
+      return { status: 200, body: { ...list[0], state: body.state, version: 3 } };
+    }
+    if (req.path.endsWith("/run")) return { status: 202, body: { routineRunId: id(7), runId: id(8) } };
+    return { status: 200, body: { items: [], nextCursor: null } };
+  };
+}
+let scope: ParentNode = document;
+const panel = () => scope.querySelector<HTMLElement>("#routine-detail");
+const row = (n: number) =>
+  scope.querySelector<HTMLButtonElement>(`[data-routine="${id(n)}"]`) ??
+  (() => {
+    throw Error(`row ${n}`);
+  })();
+const key = (el: Element | null, k: string, shiftKey = false) =>
+  el?.dispatchEvent(new KeyboardEvent("keydown", { key: k, shiftKey, bubbles: true, cancelable: true }));
+
+test("painel lateral: abre pelo teclado com foco no título, Esc fecha e devolve o foco ao item da lista", async () => {
+  const calls: { method: string; path: string; body?: unknown }[] = [];
+  const view = mountRoutines(panelTransport(calls));
+  scope = view.root;
+  await waitFor(() => view.root.querySelectorAll("tbody tr").length === 3);
+  expect(panel()).toBeNull();
+  const first = row(1);
+  first.focus();
+  first.click();
+  await waitFor(() => document.activeElement?.id === "routine-detail-title");
+  const aside = panel();
+  expect(aside?.tagName).toBe("ASIDE");
+  expect(aside?.getAttribute("aria-labelledby")).toBe("routine-detail-title");
+  expect(aside?.getAttribute("aria-modal")).toBeNull();
+  expect(document.activeElement?.textContent).toBe("Rotina 1");
+  expect(first.getAttribute("aria-expanded")).toBe("true");
+  expect(first.getAttribute("aria-controls")).toBe("routine-detail");
+  expect(first.closest("tr")?.classList.contains("selected")).toBe(true);
+  expect(view.root.querySelector(".rt-layout")?.classList.contains("with-detail")).toBe(true);
+  // Quando, instrução, pré-aprovações e as últimas execuções (com o código de erro no Avançado).
+  await waitFor(() => aside?.textContent?.includes("runner_timeout") === true);
+  expect(calls.some((c) => c.path === `/routines/${id(1)}/runs`)).toBe(true);
+  expect(aside?.textContent).toContain("Últimas vezes");
+  expect(aside?.textContent).toContain("Falhou");
+  expect(aside?.textContent).toContain("Resuma o dia");
+  expect(aside?.querySelector(".rt-run .ti.err")).not.toBeNull();
+
+  key(document.activeElement, "Escape");
+  await waitFor(() => panel() === null && document.activeElement === row(1));
+  expect(row(1).getAttribute("aria-expanded")).toBe("false");
+
+  // O botão de fechar também devolve o foco; Esc com o foco na lista fecha o painel não modal.
+  row(2).click();
+  await waitFor(() => document.activeElement?.id === "routine-detail-title");
+  panel()?.querySelector<HTMLButtonElement>('[aria-label="Fechar detalhes da rotina"]')?.click();
+  await waitFor(() => panel() === null && document.activeElement === row(2));
+  row(3).click();
+  await waitFor(() => panel() !== null);
+  row(3).focus();
+  key(row(3), "Escape");
+  await waitFor(() => panel() === null && document.activeElement === row(3));
+  view.unmount();
+});
+
+test("painel lateral: rodar agora, pausar e editar continuam funcionando dentro do painel", async () => {
+  const calls: { method: string; path: string; body?: unknown }[] = [];
+  const view = mountRoutines(panelTransport(calls));
+  scope = view.root;
+  await waitFor(() => view.root.querySelectorAll("tbody tr").length === 3);
+  row(1).click();
+  await waitFor(() => panel() !== null);
+  const aside = panel() as HTMLElement;
+  button(aside, "Rodar agora").click();
+  await waitFor(() => aside.textContent?.includes("Na fila") === true);
+  expect(calls.find((c) => c.path === `/routines/${id(1)}/run`)?.method).toBe("POST");
+  button(aside, "Pausar").click();
+  await waitFor(() => buttons(aside, "Retomar").length === 1);
+  expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ state: "paused", version: 2 });
+  expect(panel()).toBe(aside);
+
+  // Editar abre o editor no próprio painel; Cancelar volta ao detalhe com o foco no título.
+  button(aside, "Editar").click();
+  await waitFor(() => aside.querySelector("form") !== null && document.activeElement?.id === "routine-detail-title");
+  expect(aside.textContent).toContain("Editar rotina");
+  button(aside, "Cancelar").click();
+  await waitFor(() => aside.querySelector("form") === null);
+  expect(buttons(aside, "Retomar")).toHaveLength(1);
+  view.unmount();
+
+  // Criar abre o painel vazio; Esc fecha e o foco volta a "Criar rotina".
+  const other = mountRoutines(panelTransport());
+  scope = other.root;
+  await waitFor(() => other.root.querySelectorAll("tbody tr").length === 3);
+  const create = button(other.root, "Criar rotina");
+  await waitFor(() => !create.disabled);
+  create.focus();
+  create.click();
+  await waitFor(() => document.activeElement?.id === "routine-detail-title");
+  expect(document.activeElement?.textContent).toBe("Nova rotina");
+  expect(panel()?.querySelector("select")).not.toBeNull();
+  key(document.activeElement, "Escape");
+  await waitFor(() => panel() === null && document.activeElement === create);
+  other.unmount();
+});
+
+test("painel lateral no modo simples esconde webhook, troca de segredo e códigos de erro", async () => {
+  const view = mountRoutines(panelTransport(), "simple");
+  scope = view.root;
+  await waitFor(() => view.root.querySelectorAll("tbody tr").length === 3);
+  row(3).click();
+  await waitFor(() => panel()?.textContent?.includes("Falhou") === true);
+  const aside = panel() as HTMLElement;
+  expect(buttons(aside, "Copiar URL do webhook")).toHaveLength(0);
+  expect(buttons(aside, "Rotacionar segredo")).toHaveLength(0);
+  expect([...aside.querySelectorAll(".rt-sec-title")].map((el) => el.textContent)).not.toContain("Webhook");
+  expect(aside.textContent).not.toContain("runner_timeout");
+  expect(aside.textContent).not.toContain("git.merge_pr");
+  expect(aside.textContent).toContain("Fazer merge de PR somente em org/repo");
+  expect(aside.textContent).toContain("modo Avançado");
+  // No Avançado o webhook volta, na mesma rotina.
+  view.uiMode.setMode("advanced");
+  await waitFor(() => buttons(aside, "Copiar URL do webhook").length === 1);
+  expect(buttons(aside, "Rotacionar segredo")).toHaveLength(1);
+  view.unmount();
+});
+
+test("painel em tela estreita vira folha modal e prende o foco", async () => {
+  const original = globalThis.matchMedia;
+  globalThis.matchMedia = ((query: string) => ({
+    matches: query === "(max-width: 900px)",
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as never;
+  try {
+    const view = mountRoutines(panelTransport());
+    scope = view.root;
+    await waitFor(() => view.root.querySelectorAll("tbody tr").length === 3);
+    row(1).click();
+    await waitFor(() => document.activeElement?.id === "routine-detail-title");
+    const sheet = panel() as HTMLElement;
+    expect(sheet.getAttribute("role")).toBe("dialog");
+    expect(sheet.getAttribute("aria-modal")).toBe("true");
+    expect(sheet.classList.contains("is-sheet")).toBe(true);
+    const focusable = [...sheet.querySelectorAll<HTMLElement>("button:not([disabled])")];
+    const first = focusable[0],
+      last = focusable.at(-1);
+    if (!first || !last) throw Error("focusable");
+    // O Tab do último controle volta ao primeiro, e o Shift+Tab do primeiro vai ao último.
+    last.focus();
+    key(last, "Tab");
+    expect(document.activeElement).toBe(first);
+    key(first, "Tab", true);
+    expect(document.activeElement).toBe(last);
+    key(last, "Escape");
+    await waitFor(() => panel() === null && document.activeElement === row(1));
+    view.unmount();
+  } finally {
+    globalThis.matchMedia = original;
+  }
+});
+
 test("cartão de proposta: recusa ou aceita com versão, repete a mesma chave e mostra o prompt como texto", async () => {
   const calls: { path: string; key?: string | undefined; body?: unknown }[] = [];
   let fail = true;
