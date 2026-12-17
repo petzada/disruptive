@@ -12,6 +12,7 @@
 
 import { parseSuggestion } from "../ade-suggestions/suggestions.ts";
 import { validSkillReadArgs } from "../skills/tool.ts";
+import { validWhatsAppListArgs, validWhatsAppReadArgs, validWhatsAppSendArgs } from "../whatsapp/args.ts";
 
 /** Classe de risco e autorização de cada ferramenta no catálogo. */
 export type ToolClass =
@@ -132,6 +133,22 @@ export const DEFAULT_TOOL_CATALOG: ToolCatalog = createToolCatalog([
   { name: "issues.list", toolClass: "read", scope: "issues:read" },
   // Skills do bot (M4-08, #305): só as ligadas ao bot do turno; o conteúdo nunca concede permissão.
   { name: "skill.read", toolClass: "read", scope: "skills:read", validateArgs: validSkillReadArgs, maxArgsChars: 1024 },
+  // WhatsApp (M4-03, #291): o nível do bot na conversa decide a leitura; conversa `blocked` nem aparece na lista.
+  {
+    name: "whatsapp.list_chats",
+    toolClass: "read",
+    scope: "whatsapp:read",
+    validateArgs: validWhatsAppListArgs,
+    maxArgsChars: 1024,
+  },
+  {
+    name: "whatsapp.read",
+    toolClass: "read",
+    scope: "whatsapp:read",
+    validateArgs: validWhatsAppReadArgs,
+    maxArgsChars: 1024,
+    extractTarget: stringTarget("chatId"),
+  },
 
   // Escrita no escopo do projeto/bot
   {
@@ -161,7 +178,9 @@ export const DEFAULT_TOOL_CATALOG: ToolCatalog = createToolCatalog([
     name: "whatsapp.send",
     toolClass: "external_send",
     scope: "whatsapp:send",
-    extractTarget: stringTarget("to"),
+    validateArgs: validWhatsAppSendArgs,
+    maxArgsChars: 20 * 1024,
+    extractTarget: stringTarget("chatId"),
   },
 
   // Ações sensíveis (sempre exigem decisão)

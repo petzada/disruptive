@@ -14,6 +14,9 @@ import { MemoryStore } from "../memory/store.ts";
 import { createProjectMemory } from "../projects/store.ts";
 import type { VerifiedRunScope } from "../tools/gateway.ts";
 import { isExternalOrigin, originFromMessage } from "../tools/policy.ts";
+import { chars, MAX_SEND_TEXT } from "../whatsapp/args.ts";
+import { enqueueSend } from "../whatsapp/outbox.ts";
+import { resolveLevel } from "../whatsapp/scopes.ts";
 
 export class DecisionError extends Error {
   constructor(readonly code: "invalid_input" | "conflict" | "not_found" = "invalid_input") {
@@ -54,6 +57,7 @@ export async function createPending(
   const input =
     name === "memory.propose" ? parseInput(decodeMemoryProposalInput, args) : parseInput(decodeDraftInput, args);
   if ("scope" in input && external && input.scope === "global") throw new DecisionError();
+  if (!("scope" in input) && input.channelKind === "whatsapp") await checkWhatsAppDraft(tx, scope, input);
   const fields =
     "scope" in input
       ? { scope: input.scope, proposed_content: redact(input.proposedContent), reason: redact(input.reason ?? "") }
@@ -108,7 +112,42 @@ type Item = {
   content: string;
   version: number;
   state: string;
+  channel_kind: string | null;
+  target: string | null;
 };
+
+/**
+ * Rascunho de WhatsApp (spec M4-03 §Regras 4; #291): o alvo é uma conversa de terceiros do workspace (UUID), com
+ * conta ativa, onde o bot não está `blocked` no projeto do turno, e o texto cabe num envio (4096 caracteres).
+ */
+async function checkWhatsAppDraft(
+  tx: SqlExecutor,
+  scope: VerifiedRunScope,
+  input: { readonly target: string; readonly body: string },
+): Promise<void> {
+  const target = input.target.trim().toLowerCase();
+  if (!uuid.test(target) || chars(input.body) > MAX_SEND_TEXT) throw new DecisionError();
+  const level = await resolveLevel(tx, {
+    workspaceId: scope.workspaceId,
+    projectId: scope.projectId,
+    botId: scope.botId,
+    chatId: target,
+  });
+  if (level === "blocked") throw new DecisionError();
+}
+/**
+ * Rascunho de WhatsApp aprovado: confere de novo o nível (pode ter virado `blocked` desde a criação) e põe o texto na
+ * fila, uma vez só por rascunho (`whatsapp_outbox.draft_id`), na mesma transação da aprovação (#291).
+ */
+async function sendWhatsAppDraft(tx: SqlExecutor, workspaceId: string, id: string, item: Item, content: string) {
+  const chatId = (item.target ?? "").trim().toLowerCase();
+  if (!uuid.test(chatId) || chars(content) > MAX_SEND_TEXT) throw new DecisionError("conflict");
+  const level = await resolveLevel(tx, { workspaceId, projectId: item.project_id, botId: item.bot_id, chatId });
+  if (level === "blocked") throw new DecisionError("conflict");
+  const queued = await enqueueSend(tx, { workspaceId, chatId, botId: item.bot_id, draftId: id, text: content });
+  if (queued === "invalid_text") throw new DecisionError("invalid_input");
+}
+
 async function saveMemory(
   tx: SqlExecutor,
   workspaceId: string,
@@ -146,7 +185,8 @@ export async function decide(
   const column = memory ? "proposed_content" : "body";
   const state = states[input.decision];
   const [item] = await tx.query<Item>(
-    `SELECT bot_id,project_id,external,${memory ? "scope" : "NULL AS scope"},${column} AS content,state,version
+    `SELECT bot_id,project_id,external,${memory ? "scope" : "NULL AS scope"},${column} AS content,state,version,
+ ${memory ? "NULL AS channel_kind,NULL AS target" : "channel_kind,target"}
  FROM ${table} d JOIN bot_project bp USING(workspace_id,bot_id,project_id)
  WHERE workspace_id=$1 AND d.id=$2 AND bp.removed_at IS NULL FOR UPDATE OF d FOR SHARE OF bp`,
     [workspaceId, id],
@@ -159,6 +199,8 @@ export async function decide(
   if (item.state === state && item.version === result.version && item.content === content) return result;
   if (item.state !== "pending" || item.version !== input.version) throw new DecisionError("conflict");
   if (input.decision === "accept") await saveMemory(tx, workspaceId, item, content, provider);
+  if (input.decision === "approve" && item.channel_kind === "whatsapp")
+    await sendWhatsAppDraft(tx, workspaceId, id, item, content);
   await tx.query(
     `UPDATE ${table} SET state=$3,${column}=$4,version=version+1,decided_at=now() WHERE workspace_id=$1 AND id=$2`,
     [workspaceId, id, state, content],

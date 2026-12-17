@@ -49,7 +49,7 @@ function sendVerdict(
 ) {
   if (!send) throw new Error("whatsapp.send");
   const to = opts.to === undefined ? CHAT : opts.to;
-  const args: Record<string, unknown> = to === null ? {} : { to, text: "oi" };
+  const args: Record<string, unknown> = to === null ? {} : { chatId: to, text: "oi" };
   const policy: BotToolPolicy = {
     grants: new Set(opts.rules ?? ["whatsapp:send"]),
     whatsappLevels: new Map(Object.entries(levels)),
@@ -94,6 +94,19 @@ describe("política de envio por nível", () => {
     expect(sendVerdict({ [CHAT]: "auto" }, { origin: ROUTINE, preapproved: true }).action).toBe("allow");
     // O nível é por conversa: `auto` numa não vale para outra.
     expect(sendVerdict({ [CHAT]: "auto" }, { to: OTHER }).action).toBe("deny");
+  });
+
+  test("auto num turno de terceiro: o alvo fica fixado na conversa de origem (#291)", () => {
+    const fromChat: CallOrigin = { kind: "whatsapp", untrusted: true, whatsappChatId: CHAT };
+    const levels = { [CHAT]: "auto", [OTHER]: "auto" } as const;
+    expect(sendVerdict(levels, { origin: fromChat })).toEqual({ action: "allow", toolClass: "external_send" });
+    // Outra conversa, mesmo `auto`, a partir de conteúdo externo: decisão.
+    expect(sendVerdict(levels, { origin: fromChat, to: OTHER }).action).toBe("require_decision");
+    // A conversa de origem em `draft` continua pedindo decisão.
+    expect(sendVerdict({ [CHAT]: "draft" }, { origin: fromChat }).action).toBe("require_decision");
+    // Dono confirmado pelo WhatsApp: pode enviar a qualquer conversa `auto`.
+    const ownerWa: CallOrigin = { kind: "owner", untrusted: false, whatsappChatId: OTHER };
+    expect(sendVerdict(levels, { origin: ownerWa }).action).toBe("allow");
   });
 
   test("escopo e negativas continuam valendo antes do nível; sem alvo, nada sai sem decisão", () => {
@@ -614,7 +627,12 @@ describe("gateway decide whatsapp.send pelo nível gravado", () => {
 
     const owner = await seedTurn(null);
     const sendTo = (turn: { botId: string; runId: string; sessionId: string }, to: string) =>
-      gateway.evaluate({ ...turn, callId: crypto.randomUUID(), name: "whatsapp.send", args: { to, text: "Oi" } });
+      gateway.evaluate({
+        ...turn,
+        callId: crypto.randomUUID(),
+        name: "whatsapp.send",
+        args: { chatId: to, text: "Oi" },
+      });
 
     expect(await sendTo(owner, blocked)).toMatchObject({ status: "denied", reason: "whatsapp_blocked" });
     expect((await sendTo(owner, draft)).status).toBe("pending");

@@ -536,8 +536,8 @@ export function createToolGateway(opts: ToolGatewayOptions): ToolGateway {
     sql: SqlExecutor,
   ): Promise<BotToolPolicy> {
     const policy = opts.resolvePolicy ? await opts.resolvePolicy(scope) : EMPTY_BOT_POLICY;
-    // Envio pelo WhatsApp: níveis do bot por conversa no projeto do turno, relidos a cada chamada (#289).
-    if (toolClass === "external_send" && policy.whatsappLevels === undefined)
+    // WhatsApp: níveis do bot por conversa no projeto do turno, relidos a cada chamada (envio #289, leitura #291).
+    if ((toolClass === "external_send" || toolClass === "read") && policy.whatsappLevels === undefined)
       return { ...policy, whatsappLevels: await resolveLevels(sql, scope) };
     if (toolClass !== "merge" && toolClass !== "deploy") return policy;
     const permissions = await getGitPermissions(sql, scope.workspaceId, scope.botId);

@@ -480,7 +480,11 @@ export async function decideApprovalTx(
     workspaceId: string;
     approvalId: string;
     memberId: string;
-    deviceId: string;
+    /**
+     * Dispositivo pareado que decidiu. `null`: decisão do dono pela conversa comigo mesmo do WhatsApp (`aprovar
+     * <código>`, spec M4-03 §Regras 7; #291), já confirmada no gateway: exige o membro dono, sem dispositivo.
+     */
+    deviceId: string | null;
     version: number;
     decision: ApprovalDecisionKind;
     reason?: string;
@@ -492,15 +496,23 @@ export async function decideApprovalTx(
   const writeAudit = input.recordAudit ?? appendAudit;
 
   return client.transaction(async (tx) => {
-    const [dev] = await tx.query<{ id: string; revoked_at: Date | string | null }>(
-      `SELECT id, revoked_at
-         FROM device
-        WHERE workspace_id = $1 AND id = $2 AND member_id = $3
-        FOR SHARE`,
-      [input.workspaceId, input.deviceId, input.memberId],
-    );
-    if (dev === undefined || dev.revoked_at !== null) {
-      return { ok: false, reason: "device_revoked", changed: false };
+    if (input.deviceId === null) {
+      const [owner] = await tx.query(
+        "SELECT 1 FROM member WHERE workspace_id = $1 AND id = $2 AND role = 'owner' FOR SHARE",
+        [input.workspaceId, input.memberId],
+      );
+      if (owner === undefined) return { ok: false, reason: "device_revoked", changed: false };
+    } else {
+      const [dev] = await tx.query<{ id: string; revoked_at: Date | string | null }>(
+        `SELECT id, revoked_at
+           FROM device
+          WHERE workspace_id = $1 AND id = $2 AND member_id = $3
+          FOR SHARE`,
+        [input.workspaceId, input.deviceId, input.memberId],
+      );
+      if (dev === undefined || dev.revoked_at !== null) {
+        return { ok: false, reason: "device_revoked", changed: false };
+      }
     }
 
     const [row] = await tx.query<ApprovalRow>(
@@ -603,11 +615,11 @@ export async function decideApprovalTx(
 
     await writeAudit(tx, {
       workspaceId: input.workspaceId,
-      actor: { type: "device", id: input.deviceId },
+      actor: input.deviceId === null ? { type: "owner", id: input.memberId } : { type: "device", id: input.deviceId },
       botId: updated.bot_id.toLowerCase(),
       action: expectedState === "approved" ? "approval.approved" : "approval.denied",
       target: `approval:${updated.id.toLowerCase()}`,
-      purpose: "owner_decision",
+      purpose: input.deviceId === null ? "owner_decision.whatsapp" : "owner_decision",
       result: expectedState === "approved" ? "allowed" : "denied",
       createdAt: at,
     });

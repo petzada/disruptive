@@ -88,6 +88,16 @@ export interface WhatsAppGateway {
     instanceId: string,
     input: { chatJid: WhatsAppJid; id: string; fromMe: boolean },
   ): Promise<WhatsAppInboundMessage | null>;
+  /**
+   * Mostra "digitando" na conversa por `ms` antes de um envio (humanização da fila, #291). Opcional: o motor ignora
+   * a falha e envia mesmo assim.
+   */
+  sendTyping?(apiKey: string, instanceId: string, input: { to: WhatsAppJid; ms: number }): Promise<void>;
+  /**
+   * Participantes de um grupo, sem a parte de aparelho (cálculo de `owner_only`, #291). `null`: o gateway não soube
+   * dizer, e o grupo continua como de terceiros (falha segura).
+   */
+  groupParticipants?(apiKey: string, instanceId: string, groupJid: WhatsAppJid): Promise<WhatsAppJid[] | null>;
   /** Lê um evento do webhook deste gateway. `null`: evento que não guardamos. */
   parseEvent(payload: unknown): WhatsAppEvent | null;
 }

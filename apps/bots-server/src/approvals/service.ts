@@ -173,10 +173,20 @@ export interface ApprovalService {
     workspaceId: string;
     approvalId: string;
     memberId: string;
-    deviceId: string;
+    /** `null`: decisão do dono pelo WhatsApp (`decideAsOwner`). */
+    deviceId: string | null;
     version: number;
     decision: ApprovalDecisionKind;
     reason?: string;
+  }): Promise<DecideResult>;
+  /**
+   * Decisão do dono pela conversa comigo mesmo do WhatsApp (#291): mesma rota de `decide` (versão lida agora,
+   * idempotência, auditoria e retomada única), sem dispositivo. Quem chama já conferiu o código e a mensagem.
+   */
+  decideAsOwner(input: {
+    workspaceId: string;
+    approvalId: string;
+    decision: ApprovalDecisionKind;
   }): Promise<DecideResult>;
   /**
    * Revalida e consome uma aprovação aprovada exatamente uma vez.
@@ -681,7 +691,7 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
     workspaceId: string;
     approvalId: string;
     memberId: string;
-    deviceId: string;
+    deviceId: string | null;
     version: number;
     decision: ApprovalDecisionKind;
     reason?: string;
@@ -745,6 +755,21 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
     };
   }
 
+  async function decideAsOwner(input: {
+    workspaceId: string;
+    approvalId: string;
+    decision: ApprovalDecisionKind;
+  }): Promise<DecideResult> {
+    const [row] = await opts.sql.query<{ member_id: string; version: number }>(
+      `SELECT m.id AS member_id, a.version FROM tool_approval a
+         JOIN member m ON m.workspace_id = a.workspace_id AND m.role = 'owner'
+        WHERE a.workspace_id = $1 AND a.id = $2`,
+      [input.workspaceId, input.approvalId],
+    );
+    if (!row) return { ok: false, reason: "not_found" };
+    return decide({ ...input, memberId: row.member_id, deviceId: null, version: Number(row.version) });
+  }
+
   async function reconcile(input: {
     workspaceId: string;
     approvalId: string;
@@ -791,6 +816,7 @@ export function createApprovalService(opts: ApprovalServiceOptions): ApprovalSer
     get,
     getRecord,
     decide,
+    decideAsOwner,
     consume,
     reconcile,
     expireOverdue,

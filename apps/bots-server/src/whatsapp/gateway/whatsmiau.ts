@@ -11,7 +11,13 @@
  * - `GET /v1/instance/{id}/status` → `{state}` (`open`, `connecting`, `qr-code`, `closed`);
  * - `PUT /v1/instance/update/{id}` `{webhook:{...}}`; `POST /v1/instance/{id}/logout`; `DELETE /v1/instance/{id}`;
  * - `POST /v1/instance/{id}/message/text` `{number, text}` → `{key:{id}, messageTimestamp}`;
- * - `POST /v1/instance/{id}/chat/syncMessages` `{number, id, fromMe, count}` → `[WookMessageData]`.
+ * - `POST /v1/instance/{id}/chat/syncMessages` `{number, id, fromMe, count}` → `[WookMessageData]`;
+ * - `POST /v1/instance/{id}/chat/presence` `{number, presence:"composing", delay}` ("digitando", melhor esforço; #291);
+ * - `GET /v1/instance/{id}/group/participants?groupJid=` → `{participants:[{id}]}` (cálculo de `owner_only`; #291).
+ *
+ * As duas últimas seguem o formato da Evolution API v2, com que o WhatsMiau é compatível, e ainda precisam ser
+ * conferidas com a conta real: se não existirem, o "digitando" não aparece (o envio sai igual) e nenhum grupo vira
+ * `owner_only` (falha segura).
  *
  * Suposições a confirmar com a conta real do dono (documentadas na PR):
  * - o WhatsMiau não tem rota de "buscar mensagem por id". `getMessage` usa o `syncMessages` ancorado na própria
@@ -192,6 +198,31 @@ export function createWhatsMiauGateway(options: WhatsMiauOptions): WhatsAppGatew
         if (message && message.id === messageId && bareJid(message.chatJid) === bareJid(chatJid)) return message;
       }
       return null;
+    },
+    async sendTyping(apiKey, instanceId, { to, ms }) {
+      await call(apiKey, "POST", `/v1/instance/${id(instanceId)}/chat/presence`, {
+        number: to,
+        presence: "composing",
+        delay: Math.max(0, Math.min(10_000, Math.round(ms))),
+      });
+    },
+    async groupParticipants(apiKey, instanceId, groupJid) {
+      const data = rec(
+        await call(
+          apiKey,
+          "GET",
+          `/v1/instance/${id(instanceId)}/group/participants?groupJid=${encodeURIComponent(groupJid)}`,
+        ),
+      );
+      const list = Array.isArray(data.participants) ? data.participants : null;
+      if (!list || list.length > 1024) return null;
+      const out: string[] = [];
+      for (const item of list) {
+        const jid = bareJid(str(rec(item).id) || str(rec(item).jid));
+        if (!jid || jid.length > 128) return null;
+        out.push(jid);
+      }
+      return out;
     },
     parseEvent: parseWhatsMiauEvent,
   };

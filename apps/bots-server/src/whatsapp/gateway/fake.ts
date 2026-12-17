@@ -24,7 +24,9 @@ export type FakeWhatsAppCall =
   | { op: "logout"; instanceId: string }
   | { op: "delete"; instanceId: string }
   | { op: "send"; instanceId: string; to: string; text: string }
-  | { op: "get"; instanceId: string; chatJid: string; id: string };
+  | { op: "get"; instanceId: string; chatJid: string; id: string }
+  | { op: "typing"; instanceId: string; to: string; ms: number }
+  | { op: "participants"; instanceId: string; groupJid: string };
 
 interface FakeInstance {
   webhookUrl: string;
@@ -37,6 +39,8 @@ export interface FakeWhatsAppGateway extends WhatsAppGateway {
   readonly instances: Map<string, FakeInstance>;
   /** Mensagens que o "celular" tem, por id: o que `getMessage` confirma. */
   readonly phone: Map<string, WhatsAppInboundMessage>;
+  /** Participantes de cada grupo (por JID); grupo ausente responde `null`. */
+  readonly groups: Map<string, string[]>;
   /** A próxima chamada falha com este código, uma vez. */
   failNext: WhatsAppGatewayErrorCode | null;
   /** A chave aceita; outra responde `unauthorized`. */
@@ -90,6 +94,7 @@ export function createFakeWhatsAppGateway(options: { apiKey?: string } = {}): Fa
     calls: [] as FakeWhatsAppCall[],
     instances: new Map<string, FakeInstance>(),
     phone: new Map<string, WhatsAppInboundMessage>(),
+    groups: new Map<string, string[]>(),
     failNext: null as WhatsAppGatewayErrorCode | null,
     apiKey: options.apiKey ?? "chave-falsa",
     qrPrefix: "QRFALSO",
@@ -171,6 +176,19 @@ export function createFakeWhatsAppGateway(options: { apiKey?: string } = {}): Fa
       const found = fake.phone.get(input.id);
       if (!found || found.chatJid !== bareJid(input.chatJid) || found.fromMe !== input.fromMe) return null;
       return found;
+    },
+    async sendTyping(apiKey: string, instanceId: string, input: { to: string; ms: number }) {
+      // "Digitando" não consome `failNext`: a falha simulada é do envio em si.
+      if (apiKey !== fake.apiKey) throw new WhatsAppGatewayError("unauthorized");
+      instance(instanceId);
+      fake.calls.push({ op: "typing", instanceId, to: input.to, ms: input.ms });
+    },
+    async groupParticipants(apiKey: string, instanceId: string, groupJid: string) {
+      guard(apiKey);
+      instance(instanceId);
+      fake.calls.push({ op: "participants", instanceId, groupJid });
+      const found = fake.groups.get(groupJid);
+      return found ? [...found] : null;
     },
     parseEvent: parseWhatsMiauEvent,
     pair(instanceId: string) {

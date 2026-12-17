@@ -51,6 +51,8 @@ export async function storeMessages(
   tx: SqlExecutor,
   account: AccountRef,
   messages: readonly WhatsAppInboundMessage[],
+  /** Opcional: recebe os ids das mensagens realmente gravadas (novas), para o motor (#291). */
+  insertedIds?: string[],
 ): Promise<Map<string, Date>> {
   const changed = new Map<string, Date>();
   const chats = new Map<string, string>();
@@ -99,6 +101,7 @@ export async function storeMessages(
       ],
     );
     if (!inserted) continue;
+    insertedIds?.push(inserted.id);
     const previous = changed.get(chatId);
     if (!previous || previous < message.sentAt) changed.set(chatId, message.sentAt);
   }
