@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { parseWebOrigin } from "./auth/origin.ts";
 import { firecrawlUrlFromEnv } from "./firecrawl/client.ts";
 import { egressProxyFromEnv } from "./net/guarded-fetch.ts";
+import { whatsmiauUrlFromEnv } from "./whatsapp/gateway/whatsmiau.ts";
 
 export interface Config {
   databaseUrl: string;
@@ -26,6 +27,8 @@ export interface Config {
   firecrawlUrl?: string;
   /** Origem pública (Funnel) do documento CIMD dos conectores (`BOTS_PUBLIC_ORIGIN`). Ausente: porta 8443 do Serve. */
   publicOrigin?: string;
+  /** Origem HTTPS pública da API do WhatsMiau (`WHATSMIAU_URL`). Ausente: sem WhatsApp. */
+  whatsmiauUrl?: string;
 }
 
 export class ConfigError extends Error {
@@ -105,6 +108,13 @@ export function loadConfig(env: Env, readFile: (path: string) => string = (p) =>
     throw new ConfigError("FIRECRAWL_URL precisa ser http://host:porta");
   }
 
+  let whatsmiauUrl: string | undefined;
+  try {
+    whatsmiauUrl = whatsmiauUrlFromEnv(env.WHATSMIAU_URL);
+  } catch {
+    throw new ConfigError("WHATSMIAU_URL precisa ser https://host público, sem caminho");
+  }
+
   const rawPublic = env.BOTS_PUBLIC_ORIGIN?.trim();
   let publicOrigin: string | undefined;
   if (rawPublic) {
@@ -116,6 +126,7 @@ export function loadConfig(env: Env, readFile: (path: string) => string = (p) =>
   const rawOrigin = env.BOTS_WEB_ORIGIN?.trim();
   const extras = {
     ...(firecrawlUrl ? { firecrawlUrl } : {}),
+    ...(whatsmiauUrl ? { whatsmiauUrl } : {}),
     ...(publicOrigin ? { publicOrigin } : {}),
     ...(egressServerProxy ? { egressServerProxy } : {}),
     ...(machineControlSocket ? { machineControlSocket } : {}),

@@ -84,6 +84,9 @@ services:
       # Saída protegida do servidor (spec M4-01, issue #282): Web Push, MCP e e-mail passam pelo egress-server, que
       # recusa rede privada, tailnet e metadata depois de resolver. Vazia, a checagem fica só no bots-server.
       EGRESS_SERVER_PROXY: "${EGRESS_SERVER_PROXY-http://egress-server:3128}"
+      # API do WhatsMiau (spec M4-03, issue #290), https público. Vazia, o WhatsApp fica indisponível. A chave vai
+      # pelo Vault (finalidade connector), nunca por aqui.
+      WHATSMIAU_URL: "${WHATSMIAU_URL:-}"
     secrets:
       - database_url
       - vapid_private_key

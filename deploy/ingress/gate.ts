@@ -270,12 +270,51 @@ export function oauthMetadataReceiver(): WebhookReceiver {
   };
 }
 
+/** Corpo máximo do webhook do WhatsApp (spec M4-03 §Regras 1). */
+export const WHATSAPP_MAX_BODY_BYTES = 256 * 1024;
+const WHATSAPP_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+
+/**
+ * Webhook do WhatsMiau (#290): `POST /webhooks/whatsapp/<token>`. O WhatsMiau não assina; o token de 32 bytes no
+ * caminho é a credencial, conferido pelo listener (SHA-256 em tempo constante). Aqui só a forma do token: um token
+ * malformado recebe o mesmo 404 de um token desconhecido, sem chegar ao listener, para a resposta não distinguir os
+ * dois. Só o corpo e o IP de origem seguem; nenhum outro cabeçalho é repassado, e o token nunca é registrado.
+ */
+export function whatsappReceiver(): WebhookReceiver {
+  return {
+    provider: "whatsapp",
+    restSegments: 1,
+    // A forma é conferida em `handle`, para a recusa ser o 404 uniforme (e não o 401 do gate).
+    verify: () => true,
+    async handle({ headers, rest, body }) {
+      const done = (status: number) =>
+        new Response(null, { status, headers: { "cache-control": "no-store", [GATE_HEADER]: GATE_HEADER_VALUE } });
+      const token = rest[0] ?? "";
+      if (!WHATSAPP_TOKEN.test(token)) return done(404);
+      if (body.byteLength > WHATSAPP_MAX_BODY_BYTES) return done(413);
+      const forward = new Headers({ "content-type": "application/json" });
+      const ip = headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+      if (ip) forward.set("x-gate-ip", ip);
+      const response = await fetch(`http://localhost/webhooks/whatsapp/${token}`, {
+        unix: "/run/webhooks/listener.sock",
+        method: "POST",
+        headers: forward,
+        body,
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
+      });
+      return done(response.status);
+    },
+  };
+}
+
 if (import.meta.main) {
   // Sem variável de host: o ponto de entrada nunca escuta fora do loopback.
   const server = startGate({
     port: portFromEnv(process.env.INGRESS_GATE_PORT),
-    maxBodyBytes: 65536,
-    receivers: [routineReceiver("github"), routineReceiver("routines"), oauthMetadataReceiver()],
+    // O maior corpo aceito é o do WhatsApp; o listener aplica o limite de cada rota (64 KB nas rotinas).
+    maxBodyBytes: WHATSAPP_MAX_BODY_BYTES,
+    receivers: [routineReceiver("github"), routineReceiver("routines"), oauthMetadataReceiver(), whatsappReceiver()],
   });
-  console.log(JSON.stringify({ msg: "ingress gate listening", port: server.port, receivers: 3 }));
+  console.log(JSON.stringify({ msg: "ingress gate listening", port: server.port, receivers: 4 }));
 }

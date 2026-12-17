@@ -60,6 +60,8 @@ function limiter() {
 }
 
 /**
+ * `whatsapp`: tratador de `POST /webhooks/whatsapp/:token` (#290), com limites próprios (corpo até 256 KB).
+ *
  * `cimd`: documento CIMD dos conectores MCP (#283), servido em `GET /webhooks/oauth/client-metadata.json`. É público
  * por definição (o servidor de autorização busca o `client_id`) e não tem dado de workspace nem segredo.
  */
@@ -68,6 +70,7 @@ export function webhookListener(
   vault: VaultSocket,
   clock = () => new Date(),
   cimd?: Record<string, unknown> | null,
+  whatsapp?: (request: Request, ip: string) => Promise<Response>,
 ) {
   const allow = limiter();
   async function receive(request: Request, ip: string) {
@@ -157,6 +160,8 @@ export function webhookListener(
     });
   }
   return async (request: Request, ip: string) => {
+    if (new URL(request.url).pathname.startsWith("/webhooks/whatsapp/"))
+      return whatsapp ? whatsapp(request, ip) : new Response(null, { status: 404 });
     if (new URL(request.url).pathname === CONNECTOR_CIMD_PATH) {
       if (!cimd || (request.method !== "GET" && request.method !== "HEAD") || request.headers.has("upgrade"))
         return new Response(null, { status: 404 });

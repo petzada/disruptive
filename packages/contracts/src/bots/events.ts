@@ -17,6 +17,7 @@ import { AdeSuggestionCreated } from "./ade-suggestions.ts";
 import { ConnectorChanged, ConnectorToolsChanged } from "./connectors.ts";
 import { DecisionChanged } from "./decisions.ts";
 import { SkillChanged } from "./skills.ts";
+import { WhatsAppChanged, WhatsAppChatChanged } from "./whatsapp.ts";
 
 export const EVENTS_PATH = "/api/v1/events";
 export const EVENT_TICKETS_PATH = "/api/v1/events/tickets";
@@ -87,6 +88,8 @@ export const EventData = {
   "skill.changed": SkillChanged,
   "connector.changed": ConnectorChanged,
   "connector-tools.changed": ConnectorToolsChanged,
+  "whatsapp.changed": WhatsAppChanged,
+  "whatsapp-chat.changed": WhatsAppChatChanged,
 } as const;
 export type EventType = keyof typeof EventData;
 export const EVENT_TYPES = Object.keys(EventData) as EventType[];
@@ -120,6 +123,8 @@ export const EventEnvelope = Schema.Union([
   envelope("skill.changed"),
   envelope("connector.changed"),
   envelope("connector-tools.changed"),
+  envelope("whatsapp.changed"),
+  envelope("whatsapp-chat.changed"),
 ]);
 export type EventEnvelope = typeof EventEnvelope.Type;
 
