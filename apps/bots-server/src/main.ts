@@ -4,6 +4,9 @@ import { createApprovalService } from "./approvals/service.ts";
 import { createPasswordHasher } from "./auth/password.ts";
 import { passiveJudgeEvaluator, TurnBridge } from "./bots/bridge.ts";
 import { unavailableProvisioner, unixControlProvisioner } from "./bots/provisioner.ts";
+import { BrowserService } from "./browser/service.ts";
+import { browserExecutors } from "./browser/tools.ts";
+import { createBrowserViewSocket } from "./browser/view.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { cimdDocument, connectorOAuthUrls } from "./connectors/cimd.ts";
 import { mcpExecutor, mcpToolSource } from "./connectors/executor.ts";
@@ -159,6 +162,8 @@ const toolGateway = createToolGateway({
     ...mailExecutors({ socket: vaultSocket, adapter: mailAdapter }),
     gitOpenPrExecutor(git),
     mcpExecutor(connectorTokens),
+    // Browser do bot (#295): o servidor autoriza e o runner executa.
+    ...browserExecutors(),
   ]),
   // Ferramentas `mcp.<slug>.*` dos conectores do projeto do turno (#284).
   dynamicTools: [mcpToolSource],
@@ -196,6 +201,11 @@ const coordinator = new SessionCoordinator(client, channel, {
   toolsFor: (run) => toolGateway.offeredTools(run),
 });
 bridge.attach(coordinator);
+// Browser do bot (#295): fila de Chromes, assumir e devolver e visão ao vivo. O fim do turno libera o Chrome.
+const browser = new BrowserService({ client, hub, runner: channel, log: machineLog });
+coordinator.subscribe((event) => {
+  if (event.type === "done" || event.type === "failed" || event.type === "lost") void browser.runEnded(event.runId);
+});
 // Motor do WhatsApp (#291): turnos a partir das conversas, fila de envio humanizada e resumo em segundo plano.
 const whatsappEngine = whatsappGateway
   ? createWhatsAppEngine({
@@ -277,6 +287,7 @@ const app = createApp({
     gateway: whatsappGateway,
     webhookOrigin: whatsappWebhookOrigin(config.webOrigin, config.publicOrigin),
   },
+  browser: { client, webOrigin: config.webOrigin, service: browser },
   connectors: {
     client,
     hub,
@@ -295,8 +306,15 @@ function startGitSocket(control: string) {
 }
 const gitSocket = config.machineControlSocket ? startGitSocket(config.machineControlSocket) : undefined;
 const events = createEventSocket({ client, hub, webOrigin: config.webOrigin });
+const browserView = createBrowserViewSocket({
+  client,
+  hub,
+  webOrigin: config.webOrigin,
+  tickets: browser.tickets,
+  live: browser.live,
+});
 // O servidor escuta desde já, mas /healthz só responde 200 depois das migrações.
-const server = startServer({ app, events, port: config.port, hostname: config.hostname });
+const server = startServer({ app, events, browserView, port: config.port, hostname: config.hostname });
 log("info", "bots-server ouvindo", { port: config.port });
 if (config.webOrigin === undefined) log("warn", "BOTS_WEB_ORIGIN ausente: login web desativado");
 
@@ -334,11 +352,14 @@ const stopWhatsApp: (() => Promise<void>)[] = [];
 const stopMail: (() => Promise<void>)[] = [];
 let stopApprovalSweep: (() => void) | undefined;
 let stopKeyRequestSweep: (() => void) | undefined;
+let stopBrowserSweep: (() => void) | undefined;
 
 async function shutdown(signal: string): Promise<never> {
   log("info", "encerrando", { signal });
   stopApprovalSweep?.();
   stopKeyRequestSweep?.();
+  stopBrowserSweep?.();
+  browser.dispose();
   await webhooks.stop();
   await stopScheduler?.();
   await Promise.all(stopWhatsApp.map((stop) => stop().catch(() => {})));
@@ -364,6 +385,9 @@ for (let attempt = 1; ; attempt++) {
     await keyRequests.recover();
     stopApprovalSweep = approvals.startExpirySweep();
     stopKeyRequestSweep = keyRequests.startExpirySweep();
+    // Sessões do browser de antes do reinício fecham (os runners recebem `browser.close` ao voltar).
+    await browser.recover();
+    stopBrowserSweep = browser.startSweep();
     migrated = true;
     stopScheduler = scheduler(client, coordinator, undefined, (error) =>
       log("error", "falha no agendador", { code: errorCode(error) }),

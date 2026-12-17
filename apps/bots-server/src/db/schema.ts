@@ -1644,7 +1644,73 @@ export const routerDecision = pgTable(
   (t) => [unique("router_decision_message_key").on(t.workspaceId, t.messageId)],
 );
 
+// 0022 (#295): browser do bot. A entrada do dono nunca vai ao banco: nenhuma coluna a recebe.
+export type BrowserSessionState = "queued" | "starting" | "active" | "idle" | "taken" | "closed" | "failed";
+export type BrowserCloseReason = "idle" | "owner" | "run_end" | "error" | "capacity" | "profile_cleared";
+
+export const browserSession = pgTable(
+  "browser_session",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    botId: uuid("bot_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    runId: uuid("run_id"),
+    state: text("state", {
+      enum: ["queued", "starting", "active", "idle", "taken", "closed", "failed"],
+    }).notNull(),
+    holder: text("holder", { enum: ["bot", "owner"] })
+      .notNull()
+      .default("bot"),
+    takenByDeviceId: uuid("taken_by_device_id"),
+    currentHost: text("current_host"),
+    queuedAt: timestamp("queued_at", { withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    lastActivityAt: timestamp("last_activity_at", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closeReason: text("close_reason", {
+      enum: ["idle", "owner", "run_end", "error", "capacity", "profile_cleared"],
+    }),
+    version: integer("version").notNull().default(1),
+  },
+  (t) => [
+    unique("browser_session_workspace_id_id_key").on(t.workspaceId, t.id),
+    foreignKey({
+      name: "browser_session_bot_project_fkey",
+      columns: [t.workspaceId, t.botId, t.projectId],
+      foreignColumns: [botProject.workspaceId, botProject.botId, botProject.projectId],
+    }).onDelete("cascade"),
+    uniqueIndex("browser_session_bot_open_idx")
+      .on(t.workspaceId, t.botId)
+      .where(sql`state NOT IN ('closed', 'failed')`),
+    index("browser_session_queue_idx").on(t.workspaceId, t.queuedAt).where(sql`state = 'queued'`),
+  ],
+);
+
+export const browserHandoff = pgTable(
+  "browser_handoff",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    sessionId: uuid("session_id").notNull(),
+    kind: text("kind", { enum: ["take", "return"] }).notNull(),
+    deviceId: uuid("device_id").notNull(),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "browser_handoff_session_fkey",
+      columns: [t.workspaceId, t.sessionId],
+      foreignColumns: [browserSession.workspaceId, browserSession.id],
+    }).onDelete("cascade"),
+    index("browser_handoff_session_idx").on(t.workspaceId, t.sessionId, t.createdAt),
+  ],
+);
+
 export const tables = {
+  browserSession,
+  browserHandoff,
   channel,
   channelMember,
   routerDecision,

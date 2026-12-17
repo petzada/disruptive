@@ -19,8 +19,12 @@
  *   call in `state.calls` without sending `tool.result`, which is the hook for "aguarda decisão" (#174/#175).
  */
 import {
+  type BrowserRunnerFrame,
+  type BrowserServerFrame,
   decodeServerFrame,
   encodeFrame,
+  isBrowserServerFrame,
+  isServerSessionFrame,
   MACHINE_PROTOCOL_VERSION,
   type RunnerSessionFrame,
   type ServerSessionFrame,
@@ -125,6 +129,13 @@ export type ToolDecider = (call: {
 
 export const denyAllTools: ToolDecider = () => ({ outcome: "denied" });
 
+/** A browser control frame to a runner (M4-05), without `v` and `id` (the channel fills them). */
+export type BrowserCommand = BrowserServerFrame extends infer F
+  ? F extends BrowserServerFrame
+    ? Omit<F, "v" | "id">
+    : never
+  : never;
+
 interface RunState {
   readonly sessionId: string;
   readonly messages: Set<string>;
@@ -145,6 +156,8 @@ interface BotStream {
   /** Runner's cumulative ack of this stream. */
   acked: number;
   send: ((frame: ServerSessionFrame) => void) | undefined;
+  /** Sender of browser control frames on the live socket (not queued: control frames are not replayed). */
+  control: ((frame: BrowserServerFrame) => void) | undefined;
   readonly runs: Map<string, RunState>;
   readonly finished: Set<string>;
 }
@@ -160,6 +173,8 @@ export class MachineChannel {
   private readonly bots = new Map<string, BotStream>();
   private readonly byInstance = new Map<string, string>();
   private readonly listeners = new Set<(event: ChannelEvent) => void>();
+  private readonly controlListeners = new Set<(botId: string, frame: BrowserRunnerFrame) => void>();
+  private readonly goneListeners = new Set<(botId: string) => void>();
   private readonly log: MachineLogger;
   private readonly decideTool: ToolDecider;
   private readonly newId: () => string;
@@ -192,6 +207,53 @@ export class MachineChannel {
   onAvailable(listener: (botId: string) => void): () => void {
     this.readyListeners.add(listener);
     return () => this.readyListeners.delete(listener);
+  }
+
+  /**
+   * Browser control frames of the runners (M4-05), with the bot of the authenticated instance. Listeners must not
+   * throw; a throwing one is ignored. Returns the unsubscribe.
+   */
+  onControl(listener: (botId: string, frame: BrowserRunnerFrame) => void): () => void {
+    this.controlListeners.add(listener);
+    return () => this.controlListeners.delete(listener);
+  }
+
+  /** The bot's runner instance is gone for good (stopped, revoked, replaced): its browser is gone with it. */
+  onInstanceGone(listener: (botId: string) => void): () => void {
+    this.goneListeners.add(listener);
+    return () => this.goneListeners.delete(listener);
+  }
+
+  /**
+   * Sends a browser control frame to the bot's runner now. False when it is not connected or the frame is outside the
+   * contract. Control frames are never queued nor replayed, and their content (the owner's input) is never logged.
+   */
+  sendControl(botId: string, command: BrowserCommand): boolean {
+    const bot = this.bots.get(botId.toLowerCase());
+    if (!bot?.control) return false;
+    const decoded = decodeServerFrame(
+      encodeFrame({ v: MACHINE_PROTOCOL_VERSION, id: this.newId(), ...command } as never),
+    );
+    if (!decoded.ok || !isBrowserServerFrame(decoded.frame)) return false;
+    try {
+      bot.control(decoded.frame);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** One browser control frame of a runner instance (the socket already decoded it). */
+  controlFrame(instanceId: string, frame: BrowserRunnerFrame): void {
+    const bot = this.streamOf(instanceId);
+    if (!bot) return;
+    for (const listener of this.controlListeners) {
+      try {
+        listener(bot.botId, frame);
+      } catch {
+        this.log("warn", "browser control listener failed", { botId: bot.botId, type: frame.type });
+      }
+    }
   }
 
   /** Conta também pedidos negados. Nenhum argumento de ferramenta sai do canal. */
@@ -286,7 +348,13 @@ export class MachineChannel {
    * `lastAck`. Another instance of the bot: the old one's runs are lost and its frames dropped. False when `lastAck`
    * is beyond what was sent to a known instance (the socket must close).
    */
-  attach(botId: string, instanceId: string, lastAck: number, send: (frame: ServerSessionFrame) => void): boolean {
+  attach(
+    botId: string,
+    instanceId: string,
+    lastAck: number,
+    send: (frame: ServerSessionFrame) => void,
+    control?: (frame: BrowserServerFrame) => void,
+  ): boolean {
     const key = botId.toLowerCase();
     let bot = this.bots.get(key);
     if (bot && bot.instanceId !== instanceId) {
@@ -303,6 +371,7 @@ export class MachineChannel {
         outbox: [],
         acked: lastAck,
         send: undefined,
+        control: undefined,
         runs: new Map(),
         finished: new Set(),
       };
@@ -311,6 +380,7 @@ export class MachineChannel {
     }
     if (!this.ack(bot, lastAck)) return false;
     bot.send = send;
+    bot.control = control;
     for (const frame of bot.outbox) send(frame);
     for (const listener of this.readyListeners) listener(key);
     return true;
@@ -319,7 +389,10 @@ export class MachineChannel {
   /** The socket of this instance closed; frames wait for its reconnection. */
   detach(instanceId: string, send?: (frame: ServerSessionFrame) => void): void {
     const bot = this.streamOf(instanceId);
-    if (bot && (send === undefined || bot.send === send)) bot.send = undefined;
+    if (bot && (send === undefined || bot.send === send)) {
+      bot.send = undefined;
+      bot.control = undefined;
+    }
   }
 
   /** The instance is gone for good (stopped, revoked, replaced): its runs are lost. */
@@ -456,7 +529,7 @@ export class MachineChannel {
     };
     // Only what the runner would accept enters the outbox: it would be resent forever otherwise.
     const decoded = decodeServerFrame(encodeFrame(candidate as ServerSessionFrame));
-    if (!decoded.ok || !("runId" in decoded.frame)) return { ok: false, reason: "invalid" };
+    if (!decoded.ok || !isServerSessionFrame(decoded.frame)) return { ok: false, reason: "invalid" };
     const frame = decoded.frame as ServerSessionFrame;
     bot.nextSeq++;
     bot.outbox.push(frame);
@@ -485,12 +558,20 @@ export class MachineChannel {
     if (this.bots.get(bot.botId) === bot) this.bots.delete(bot.botId);
     this.byInstance.delete(bot.instanceId);
     bot.send = undefined;
+    bot.control = undefined;
     bot.outbox.length = 0;
     const runs = [...bot.runs.entries()];
     bot.runs.clear();
     if (runs.length > 0)
       this.log("warn", "runner instance gone; runs lost", { botId: bot.botId, runs: runs.length, why });
     for (const [runId, state] of runs) this.emit({ type: "lost", botId: bot.botId, runId, sessionId: state.sessionId });
+    for (const listener of this.goneListeners) {
+      try {
+        listener(bot.botId);
+      } catch {
+        this.log("warn", "instance gone listener failed", { botId: bot.botId });
+      }
+    }
   }
 
   private streamOf(instanceId: string): BotStream | undefined {

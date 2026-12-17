@@ -58,7 +58,24 @@ export interface ExecutorOutput {
   /** Resultado com conteúdo externo (MCP, e-mail, WhatsApp, web): vai ao cérebro como dado, nunca como instrução. */
   readonly untrusted?: true;
   readonly source?: string;
+  /** Só de `runApproved` para executores locais: o runner executa a chamada aprovada (`tool.result.executeLocally`). */
+  readonly executeLocally?: true;
 }
+
+/**
+ * Recusa de um executor local antes de autorizar (ex.: `browser_taken` com o dono no controle do browser). O cérebro
+ * recebe `result` como resposta da ferramenta, sem `executeLocally`, e o gateway audita `tool.denied` com `reason`.
+ */
+export interface LocalGuardRefusal {
+  readonly reason: "browser_taken" | "browser_busy" | "browser_not_open" | "bot_not_in_project";
+  readonly result: Readonly<Record<string, unknown>>;
+}
+
+/** Conferência do servidor antes de uma ferramenta local ser autorizada. `undefined`: segue. */
+export type LocalGuard = (
+  sql: SqlClient,
+  call: { readonly scope: VerifiedRunScope; readonly name: string },
+) => Promise<LocalGuardRefusal | undefined>;
 
 export type ExecutorRun = (ctx: ExecutorContext) => Promise<ExecutorOutput>;
 
@@ -72,6 +89,8 @@ export interface ToolExecutorDefinition {
   readonly audit: "self" | "gateway";
   /** O runner executa a ferramenta depois da autorização do servidor. */
   readonly executeLocally?: true;
+  /** Só com `executeLocally`: conferido antes de autorizar e de novo antes de liberar uma chamada aprovada. */
+  readonly localGuard?: LocalGuard;
   readonly run?: ExecutorRun;
 }
 
@@ -90,6 +109,7 @@ export function createExecutorRegistry(definitions: readonly ToolExecutorDefinit
     if (!def.executeLocally && !def.run) throw new Error("executor sem efeito nem execução local");
     if (def.executeLocally && (def.run || def.audit !== "gateway"))
       throw new Error("executor local não roda no servidor e é auditado pelo gateway");
+    if (def.localGuard && !def.executeLocally) throw new Error("conferência local só em executor local");
     if ("name" in def.match) {
       if (!isValidToolName(def.match.name)) throw new Error(`nome de executor inválido: ${def.match.name}`);
       if (byName.has(def.match.name)) throw new Error(`executor duplicado: ${def.match.name}`);

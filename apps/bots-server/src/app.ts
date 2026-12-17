@@ -5,6 +5,7 @@ import { type AuditRoutesDeps, createAuditRoutes } from "./audit/routes.ts";
 import { type AuthDeps, type AuthEnv, createAuthRoutes } from "./auth/routes.ts";
 import { createBoardRoutes } from "./board/routes.ts";
 import { type BotsDeps, createBotsRoutes } from "./bots/routes.ts";
+import { type BrowserDeps, createBrowserRoutes, noteToDm } from "./browser/routes.ts";
 import { createChannelRoutes } from "./channels/routes.ts";
 import { type ConnectorDeps, createConnectorRoutes } from "./connectors/routes.ts";
 import { createDecisionRoutes } from "./decisions/routes.ts";
@@ -68,6 +69,8 @@ export interface AppDeps {
   whatsapp?: WhatsAppAccountDeps;
   /** Contas de e-mail IMAP/SMTP e acesso dos bots (#286). Ausente: as mesmas dependências dos conectores. */
   mail?: MailDeps;
+  /** Browser do bot: sessões, assumir e devolver, perfil e tickets da visão ao vivo (#295). */
+  browser?: Omit<BrowserDeps, "deliverNote">;
 }
 
 /** App HTTP do ingresso privado: `/healthz` e as rotas de `/api/v1`. */
@@ -133,6 +136,11 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
     app.route("/api/v1", createHandoffRoutes(deps.bots));
     // Canais com vários bots (#301).
     app.route("/api/v1", createChannelRoutes(deps.bots));
+  }
+  if (deps.browser) {
+    // A nota da devolução entra na DM pela rota de mensagens, quando os bots estão montados.
+    const deliverNote = messages && deps.bots ? noteToDm(messages, deps.bots.client) : undefined;
+    app.route("/api/v1", createBrowserRoutes({ ...deps.browser, ...(deliverNote ? { deliverNote } : {}) }));
   }
   if (deps.approvals !== undefined) app.route("/api/v1", createApprovalRoutes(deps.approvals));
   if (deps.keyRequests !== undefined) app.route("/api/v1", createKeyRequestRoutes(deps.keyRequests));
