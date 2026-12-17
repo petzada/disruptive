@@ -18,6 +18,8 @@
  *   `denyAllTools` denies every `tool.request`. Returning `undefined` (synchronously or from a promise) holds the
  *   call in `state.calls` without sending `tool.result`, which is the hook for "aguarda decisão" (#174/#175).
  */
+
+import { effectiveBotModel } from "../../../../packages/contracts/src/bots/models.ts";
 import {
   type BrowserRunnerFrame,
   type BrowserServerFrame,
@@ -270,11 +272,22 @@ export class MachineChannel {
         ? { ok: true, duplicate: true }
         : { ok: false, reason: "session_mismatch" };
     if (bot.finished.has(run.runId)) return { ok: false, reason: "finished" };
+    // Modelo aposentado (Claude 4.x) roda no sucessor; o banco só muda quando o dono salva a troca (issue #348).
+    // Todo turno passa por aqui (DM, canal, handoff, rotina, WhatsApp), então a troca vale para todos.
+    const brain = effectiveBotModel(run.brain);
+    const fallback = run.fallback === undefined ? undefined : effectiveBotModel(run.fallback);
+    if (brain !== run.brain || fallback !== run.fallback) {
+      this.log("info", "retired model mapped to its successor", {
+        botId: bot.botId,
+        from: run.brain.model,
+        to: brain.model,
+      });
+    }
     const admitted = this.enqueue(bot, "session.start", run.runId, run.sessionId, {
       projectId: run.projectId,
       instructions: run.instructions,
-      brain: run.brain,
-      ...(run.fallback !== undefined ? { fallback: run.fallback } : {}),
+      brain,
+      ...(fallback !== undefined ? { fallback } : {}),
       ...(run.resumeId !== undefined ? { resumeId: run.resumeId } : {}),
       // Só com ferramentas: um runner sem a ponte continua recebendo exatamente o quadro de antes.
       ...(run.tools !== undefined && run.tools.length > 0 ? { tools: [...run.tools] } : {}),

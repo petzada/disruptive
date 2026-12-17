@@ -324,13 +324,13 @@ describe("bots, DMs, mensagens e execuções (#168)", () => {
 
     const patchOk = await call(app, "PATCH", `/api/v1/bots/${b2.id}`, {
       bearer: token,
-      body: { description: "Revisora de PR", fallback: { kind: "api", model: "openai/gpt-5" } },
+      body: { description: "Revisora de PR", fallback: { kind: "api", model: "anthropic/claude-haiku-5-5" } },
     });
     expect(patchOk.status).toBe(200);
     const patched = decodeBot(await patchOk.json());
     expect(patched.description).toBe("Revisora de PR");
     // Reserva sem autorização explícita nasce sempre com authorized: false.
-    expect(patched.fallback).toEqual({ kind: "api", model: "openai/gpt-5", authorized: false });
+    expect(patched.fallback).toEqual({ kind: "api", model: "anthropic/claude-haiku-5-5", authorized: false });
 
     // GET /bots pagina e lista ambos.
     const list1 = decodeBotList(await (await call(app, "GET", "/api/v1/bots?limit=1", { bearer: token })).json());
@@ -403,7 +403,7 @@ describe("bots, DMs, mensagens e execuções (#168)", () => {
       await (
         await createBot({
           name: "BotReservaNaoAuth",
-          fallback: { kind: "api", model: "openai/gpt-5" },
+          fallback: { kind: "api", model: "anthropic/claude-haiku-5-5" },
         })
       ).json(),
     );
@@ -447,7 +447,11 @@ describe("bots, DMs, mensagens e execuções (#168)", () => {
     const startFrame = runner1.received.find((f) => f.type === "session.start");
     expect(startFrame?.type).toBe("session.start");
     if (startFrame?.type === "session.start") {
-      expect(startFrame.payload.fallback).toEqual({ kind: "api", model: "openai/gpt-5", authorized: false });
+      expect(startFrame.payload.fallback).toEqual({
+        kind: "api",
+        model: "anthropic/claude-haiku-5-5",
+        authorized: false,
+      });
     }
 
     // Bot 2: reserva explicitamente autorizada -> runner recebe authorized: true.
@@ -455,7 +459,7 @@ describe("bots, DMs, mensagens e execuções (#168)", () => {
       await (
         await createBot({
           name: "BotReservaAuth",
-          fallback: { kind: "api", model: "openai/gpt-5", authorized: true },
+          fallback: { kind: "api", model: "anthropic/claude-haiku-5-5", authorized: true },
         })
       ).json(),
     );
@@ -467,8 +471,82 @@ describe("bots, DMs, mensagens e execuções (#168)", () => {
     expect(r3.status).toBe(202);
     const startFrame2 = runner2.received.find((f) => f.type === "session.start");
     if (startFrame2?.type === "session.start") {
-      expect(startFrame2.payload.fallback).toEqual({ kind: "api", model: "openai/gpt-5", authorized: true });
+      expect(startFrame2.payload.fallback).toEqual({
+        kind: "api",
+        model: "anthropic/claude-haiku-5-5",
+        authorized: true,
+      });
     }
+  });
+
+  test("só aceita modelo do catálogo ao criar ou trocar, e modelo aposentado roda no sucessor (#348)", async () => {
+    // Criar com modelo aposentado, inventado ou fora do catálogo dá 400 sem gravar nada.
+    for (const brain of [
+      { kind: "claude", model: "claude-sonnet-4-5" },
+      { kind: "claude", model: "claude-sonnet-9-9" },
+      { kind: "acp", model: "gemini/gemini-2.5-pro" },
+      { kind: "api", model: "claude-sonnet-5-5" },
+    ]) {
+      const res = await createBot({ name: "Recusado", brain });
+      expect(res.status).toBe(400);
+    }
+    const badFallback = await createBot({ name: "Recusado", fallback: { kind: "api", model: "openai/gpt-5" } });
+    expect(badFallback.status).toBe(400);
+    expect((await client.query<{ n: number }>("SELECT count(*)::int AS n FROM bot"))[0]?.n).toBe(0);
+
+    const fable = decodeBotCreated(
+      await (await createBot({ name: "Fabi", brain: { kind: "claude", model: "claude-fable-5-2" } })).json(),
+    );
+    expect(fable.brain).toEqual({ kind: "claude", model: "claude-fable-5-2" });
+
+    // Bot antigo, gravado antes do catálogo, com Sonnet 4.5 e reserva Opus 4.1 na API.
+    await client.query(
+      `UPDATE bot SET brain = '{"kind":"claude","model":"claude-sonnet-4-5"}'::jsonb,
+         fallback = '{"kind":"api","model":"anthropic/claude-opus-4-1"}'::jsonb, fallback_authorized = true
+       WHERE id = $1`,
+      [fable.id],
+    );
+
+    // Editar só o nome, repetindo o modelo salvo, continua funcionando.
+    const keep = await call(app, "PATCH", `/api/v1/bots/${fable.id}`, {
+      bearer: token,
+      body: {
+        name: "Fabi 2",
+        brain: { kind: "claude", model: "claude-sonnet-4-5" },
+        fallback: { kind: "api", model: "anthropic/claude-opus-4-1", authorized: true },
+      },
+    });
+    expect(keep.status).toBe(200);
+    // Trocar para outro modelo fora do catálogo é recusado.
+    const swap = await call(app, "PATCH", `/api/v1/bots/${fable.id}`, {
+      bearer: token,
+      body: { brain: { kind: "claude", model: "claude-opus-4-1" } },
+    });
+    expect(swap.status).toBe(400);
+
+    // Em tempo de execução, o runner recebe o sucessor; o banco continua como estava.
+    const runner = attachRunner(fable.id);
+    const sent = await call(app, "POST", `/api/v1/conversations/${fable.conversationId}/messages`, {
+      bearer: token,
+      body: { clientMessageId: crypto.randomUUID(), text: "Oi" },
+    });
+    expect(sent.status).toBe(202);
+    const start = runner.received.find((f) => f.type === "session.start");
+    expect(start?.type).toBe("session.start");
+    if (start?.type === "session.start") {
+      expect(start.payload.brain).toEqual({ kind: "claude", model: "claude-sonnet-5-5" });
+      expect(start.payload.fallback).toEqual({ kind: "api", model: "anthropic/claude-opus-5-5", authorized: true });
+    }
+    const stored = decodeBot(await (await call(app, "GET", `/api/v1/bots/${fable.id}`, { bearer: token })).json());
+    expect(stored.brain).toEqual({ kind: "claude", model: "claude-sonnet-4-5" });
+
+    // Salvar a troca grava o sucessor.
+    const save = await call(app, "PATCH", `/api/v1/bots/${fable.id}`, {
+      bearer: token,
+      body: { brain: { kind: "claude", model: "claude-sonnet-5-5" } },
+    });
+    expect(save.status).toBe(200);
+    expect(decodeBot(await save.json()).brain).toEqual({ kind: "claude", model: "claude-sonnet-5-5" });
   });
 
   test("runner offline dá 503 sem perder mensagem nem gravar idempotência de sucesso; reenvio ao voltar cria e executa um único turno", async () => {

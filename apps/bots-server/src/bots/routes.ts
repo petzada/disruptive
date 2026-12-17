@@ -4,6 +4,7 @@
  * derivam `workspaceId` da autenticação e recusam chaves desconhecidas antes de qualquer efeito.
  */
 import { type Context, Hono } from "hono";
+import { isCatalogBotModel } from "../../../../packages/contracts/src/bots/models.ts";
 import { originAcceptable } from "../auth/origin.ts";
 import { type AuthEnv, readBodyLimited } from "../auth/routes.ts";
 import type { ChannelRouter } from "../channels/mentions.ts";
@@ -36,6 +37,7 @@ import {
   type BotCreateInput,
   type BotFallbackView,
   type BotPatchInput,
+  type BotView,
   createBotWithPersonalDm,
   getBot,
   getRunView,
@@ -296,7 +298,34 @@ function parseCreateBot(data: Record<string, unknown>): BotCreateInput | null {
     if (parsed === "invalid") return null;
     fallback = parsed;
   }
+  // Bot novo só nasce com modelo do catálogo (issue #348): nada de id aposentado ou inventado.
+  if (!isCatalogBotModel(brain)) return null;
+  if (fallback !== null && !isCatalogBotModel(fallback)) return null;
   return { name, face, description, instructions, brain, fallback };
+}
+
+function sameModel(a: { kind: string; model: string }, b: { kind: string; model: string } | undefined): boolean {
+  return b !== undefined && a.kind === b.kind && a.model === b.model;
+}
+
+/**
+ * Na edição, `brain` e `fallback` precisam estar no catálogo, a menos que repitam o valor já salvo: assim o dono de
+ * um bot antigo (ex.: Gemini via ACP) ainda edita nome ou instruções sem trocar de modelo. Trocar para um modelo
+ * fora do catálogo é sempre recusado.
+ */
+function patchModelsAllowed(patch: BotPatchInput, current: BotView): boolean {
+  if (patch.brain !== undefined && !isCatalogBotModel(patch.brain) && !sameModel(patch.brain, current.brain)) {
+    return false;
+  }
+  if (
+    patch.fallback !== undefined &&
+    patch.fallback !== null &&
+    !isCatalogBotModel(patch.fallback) &&
+    !sameModel(patch.fallback, current.fallback)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function parsePatchBot(data: Record<string, unknown>): BotPatchInput | null {
@@ -470,6 +499,15 @@ export function createBotsRoutes(deps: BotsDeps): Hono<AuthEnv> {
       });
       if (prior.kind === "conflict") return fail(c, "conflict");
       if (prior.kind === "hit") return c.json(prior.response, prior.status as 200);
+    }
+
+    const needsCheck =
+      (patch.brain !== undefined && !isCatalogBotModel(patch.brain)) ||
+      (patch.fallback !== undefined && patch.fallback !== null && !isCatalogBotModel(patch.fallback));
+    if (needsCheck) {
+      const current = await getBot(deps.client, device.workspaceId, botId);
+      if (current === undefined) return fail(c, "not_found");
+      if (!patchModelsAllowed(patch, current)) return fail(c, "invalid_input");
     }
 
     const updated = await patchBot(deps.client, device.workspaceId, botId, patch);

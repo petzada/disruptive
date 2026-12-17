@@ -30,8 +30,8 @@ const SAMPLE_BOTS: readonly Bot[] = [
     face: { color: "teal", accessory: "dish" },
     description: "Revisa testes e caça bugs no carrinho",
     instructions: "- Reproduza falhas antes de reportar.\n- Cole o comando exato.",
-    brain: { kind: "claude", model: "claude-sonnet-4-5" },
-    fallback: { kind: "api", model: "openai/gpt-5", authorized: true },
+    brain: { kind: "claude", model: "claude-sonnet-5-5" },
+    fallback: { kind: "api", model: "anthropic/claude-haiku-5-5", authorized: true },
     status: "idle",
   },
   {
@@ -40,6 +40,7 @@ const SAMPLE_BOTS: readonly Bot[] = [
     face: { color: "coral", accessory: "antenna" },
     description: "Lê PRs e comenta riscos",
     instructions: "",
+    // Modelo aposentado de propósito: mostra o aviso de troca para o sucessor (issue #348).
     brain: { kind: "claude", model: "claude-opus-4-1" },
     status: "waiting",
   },
@@ -58,7 +59,7 @@ const SAMPLE_BOTS: readonly Bot[] = [
     face: { color: "sky", accessory: "prop" },
     description: "Sobe e acompanha versões",
     instructions: "",
-    brain: { kind: "claude", model: "claude-sonnet-4-5" },
+    brain: { kind: "claude", model: "claude-sonnet-5-5" },
     status: "failed",
   },
   {
@@ -67,7 +68,7 @@ const SAMPLE_BOTS: readonly Bot[] = [
     face: { color: "slate", accessory: "bulb" },
     description: "Escreve notas de versão",
     instructions: "",
-    brain: { kind: "claude", model: "claude-sonnet-4-5" },
+    brain: { kind: "claude", model: "claude-haiku-5-5" },
     status: "stopped",
   },
 ];

@@ -2365,6 +2365,8 @@
       "primaryModel": "Primary",
       "fallbackModel": "Fallback",
       "fallbackHelp": "If the primary model fails before producing output, the bot can try the fallback.",
+      "retiredModel": "{from} was retired. This bot already runs on {to}. Save to confirm the switch.",
+      "retiredFallback": "The {from} fallback was retired. It already runs on {to}. Save to confirm the switch.",
       "fallbackAuthorize": "I authorize using this pay-per-use API fallback when the primary model fails.",
       "git": {
         "title": "Git and release permissions",
@@ -2452,6 +2454,11 @@
       "sampleReply": "I found two cases without coverage.",
       "sampleQuestion": "Should I include both cases?",
       "editBot": "Edit bot",
+      "retiredTitle": "Retired model.",
+      "retiredBody": "{from} was retired, so this bot already runs on {to}. Save the switch to keep it on record.",
+      "retiredSave": "Save switch",
+      "retiredSaving": "Saving…",
+      "retiredSaveFailed": "Couldn't save the switch. Try again or edit the bot.",
       "newBot": "New bot"
     },
     "approvals": {

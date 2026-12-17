@@ -2,6 +2,7 @@ import {
   type AdeSuggestion,
   type Bot,
   type ConversationMessage,
+  effectiveBotModel,
   MESSAGE_TEXT_MAX_LENGTH,
   type Message,
   type QueuedMessage,
@@ -361,7 +362,7 @@ export function ConversationView(props: { bot: Bot; pwa?: boolean; chat: Convers
                                   decorative
                                 />
                               }
-                              model={props.bot.brain.model}
+                              model={effectiveBotModel(props.bot.brain).model}
                               waiting={waiting()}
                               approvals={{}}
                               cwd={undefined}

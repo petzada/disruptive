@@ -509,7 +509,7 @@ describe("aprendizado com correções e recusas (#172)", () => {
   test("recusa de ação nunca concede permissão nem autoriza reserva, e redacta segredos", async () => {
     const created = await createBot("Gael", {
       instructions: "Base segura.",
-      fallback: { kind: "api", model: "openai/gpt-5", authorized: false },
+      fallback: { kind: "api", model: "anthropic/claude-haiku-5-5", authorized: false },
     });
     const msg = await insertMessage({ conversationId: created.conversationId, text: "Posso fazer deploy?" });
 
@@ -569,7 +569,7 @@ describe("aprendizado com correções e recusas (#172)", () => {
   test("conteúdo externo (mensagens e lembranças externas) nunca gera proposta aplicável nem autorização", async () => {
     const created = await createBot("Iris", {
       instructions: "Instruções originais.",
-      fallback: { kind: "api", model: "openai/gpt-5", authorized: false },
+      fallback: { kind: "api", model: "anthropic/claude-haiku-5-5", authorized: false },
     });
 
     // Mensagem marcada como untrusted = true.

@@ -62,7 +62,9 @@ import {
   encodeBrainOption,
   findFaceConflict,
   formatBrainLabel,
+  formatModelName,
   NO_FALLBACK_VALUE,
+  retiredModels,
   usedBotColors,
 } from "./catalog.ts";
 
@@ -157,11 +159,16 @@ export function BotForm(props: BotFormProps): JSX.Element {
   const [name, setName] = createSignal(initialBot?.name ?? seeded?.name ?? "");
   const [description, setDescription] = createSignal(initialBot?.description ?? seeded?.description ?? "");
   const [instructions, setInstructions] = createSignal(initialBot?.instructions ?? seeded?.instructions ?? "");
+  // A retired model (issue #348) already runs on its successor: the form starts on the successor, with a notice,
+  // so saving records the switch. Nothing changes on the server until the owner saves.
+  const retired = initialBot === undefined ? {} : retiredModels(initialBot);
   const [brainValue, setBrainValue] = createSignal(
-    encodeBrainOption(initialBot?.brain ?? seeded?.brain ?? DEFAULT_BRAIN),
+    encodeBrainOption(retired.brain?.to ?? initialBot?.brain ?? seeded?.brain ?? DEFAULT_BRAIN),
   );
   const [fallbackValue, setFallbackValue] = createSignal(
-    initialBot?.fallback === undefined ? NO_FALLBACK_VALUE : encodeBrainOption(initialBot.fallback),
+    initialBot?.fallback === undefined
+      ? NO_FALLBACK_VALUE
+      : encodeBrainOption(retired.fallback?.to ?? initialBot.fallback),
   );
   // Explicitly unchecked by default for any new fallback selection (docs/contracts/bots-rpc.md).
   const [fallbackAuthorized, setFallbackAuthorized] = createSignal(initialBot?.fallback?.authorized === true);
@@ -747,6 +754,33 @@ export function BotForm(props: BotFormProps): JSX.Element {
 
               <section class="fsec">
                 <h3>{i18n.t("bots.form.sections.brain")}</h3>
+
+                <Show when={retired.brain}>
+                  {(change) => (
+                    <div class="notice warn" role="status">
+                      <Icon name="switch-horizontal" />
+                      <span>
+                        {i18n.t("bots.form.retiredModel", {
+                          from: formatModelName(change().from),
+                          to: formatModelName(change().to),
+                        })}
+                      </span>
+                    </div>
+                  )}
+                </Show>
+                <Show when={retired.fallback}>
+                  {(change) => (
+                    <div class="notice warn" role="status">
+                      <Icon name="switch-horizontal" />
+                      <span>
+                        {i18n.t("bots.form.retiredFallback", {
+                          from: formatModelName(change().from),
+                          to: formatModelName(change().to),
+                        })}
+                      </span>
+                    </div>
+                  )}
+                </Show>
 
                 <div class="two">
                   <Select

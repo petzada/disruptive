@@ -105,6 +105,7 @@ export {
   isSafeHandoffFilePath,
 } from "./bots/handoffs.ts";
 export * from "./bots/mail.ts";
+export * from "./bots/models.ts";
 export {
   BOT_PROJECT_CONTEXT_MAX_LENGTH,
   BOT_PROJECT_DESCRIPTION_MAX_LENGTH,
