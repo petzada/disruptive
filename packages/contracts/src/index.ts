@@ -57,6 +57,7 @@ export {
   SecretAccess,
   SecretPurpose,
 } from "./bots/bots.ts";
+export * from "./bots/browser.ts";
 export * from "./bots/channels.ts";
 export * from "./bots/connectors.ts";
 export * from "./bots/decisions.ts";
