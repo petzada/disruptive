@@ -660,7 +660,8 @@
     "dismiss": "Fechar aviso",
     "newThreadMenu": "Mais opções de nova thread",
     "blankThread": "Thread em branco",
-    "fromIssue": "A partir de uma issue"
+    "fromIssue": "A partir de uma issue",
+    "newThreadWithBot": "Nova thread com {name}"
   },
   "thread": {
     "handoff": {
@@ -2567,7 +2568,9 @@
       "title": "disruptive",
       "messageBody": "Nova mensagem do bot.",
       "approvalBody": "Nova aprovação pendente."
-    }
+    },
+    "fromLink": "Código lido do QR. Dê um nome a este aparelho e toque em “Parear este dispositivo”.",
+    "install": "Para usar como app, escolha “Adicionar à tela de início” no menu do navegador."
   },
   "vpsWeb": {
     "openBots": "Abrir bots",
@@ -2596,7 +2599,9 @@
       "qrLabel": "QR de pareamento com o endereço e o código",
       "copyQr": "Copiar conteúdo do QR",
       "copied": "Copiado.",
-      "failed": "Não deu para gerar o código."
+      "failed": "Não deu para gerar o código.",
+      "phone": "No celular, aponte a câmera para o QR: ele abre {address} já no pareamento. Sem câmera, abra esse endereço no navegador do celular e digite o código. Para usar como app, escolha “Adicionar à tela de início” no menu do navegador.",
+      "copyLink": "Copiar link de pareamento"
     },
     "devices": {
       "title": "Aparelhos pareados",

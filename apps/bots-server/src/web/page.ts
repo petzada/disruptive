@@ -81,6 +81,7 @@ export function renderPage(locale: WebLocale): string {
     <section class="card" aria-labelledby="pair-title">
       <h2 id="pair-title">${t("pair.title")}</h2>
       <p class="muted">${t("pair.help")}</p>
+      <p class="muted" id="pair-phone"></p>
       <div id="pair-result" hidden>
         <div class="pair-grid">
           <svg class="qr" id="qr" role="img" aria-label="${t("pair.qrLabel")}" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -90,7 +91,7 @@ export function renderPage(locale: WebLocale): string {
           </dl>
         </div>
         <p class="cap" id="pair-expires" aria-live="polite"></p>
-        <button type="button" class="btn btn-ghost btn-sm" id="copy-qr">${t("pair.copyQr")}</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="copy-qr">${t("pair.copyLink")}</button>
       </div>
       <p class="error" id="pair-error" role="alert" hidden></p>
       <button type="button" class="btn btn-primary" id="pair">${t("pair.action")}</button>

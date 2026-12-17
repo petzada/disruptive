@@ -203,9 +203,15 @@ describe("pareamento", () => {
     expect(page.$("qr").getAttribute("viewBox")).toMatch(/^0 0 \d+ \d+$/);
     expect(page.$("pair").textContent).toBe("Gerar outro código");
 
+    // #351: a página diz que o celular abre o PWA do Serve em `/bots/` e que dá para instalar.
+    const phone = page.$("pair-phone").textContent ?? "";
+    expect(phone).toContain(`${ORIGIN}/bots/`);
+    expect(phone).toContain("Adicionar à tela de início");
+    expect(page.$("copy-qr").textContent).toBe("Copiar link de pareamento");
+
     page.click("copy-qr");
     await page.settle();
-    expect(page.clipboard).toEqual([JSON.stringify({ version: 1, origin: ORIGIN, code: "12345678" })]);
+    expect(page.clipboard).toEqual([`${ORIGIN}/bots/#pair=12345678`]);
 
     page.runTimers();
     await page.settle();

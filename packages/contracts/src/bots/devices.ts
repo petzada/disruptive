@@ -3,7 +3,8 @@
  * M2-02, issue #159).
  *
  * - `POST /api/v1/pairings` (sessão web do dono): 201 {@link PairingCreated}. Novo desafio substitui o anterior da
- *   mesma sessão. O QR é desenhado localmente pela página com {@link PairingQr}; nada sai para serviço externo.
+ *   mesma sessão. O QR é desenhado localmente pela página com o link de {@link encodePairingLink} (#351); nada sai
+ *   para serviço externo. Quem lê o QR aceita também o formato JSON antigo ({@link PairingQr}).
  * - `POST /api/v1/devices` (sem sessão, com o código): 201 {@link DeviceCreated}, com o token uma única vez.
  *   Código errado, vencido, já usado ou esgotado dá sempre 401 `unauthenticated`. Recomeçar o pareamento se a
  *   resposta se perder: a emissão de credenciais não guarda resposta reproduzível.
@@ -35,8 +36,9 @@ export const PairingCreated = Schema.Struct({ code: PairingCode, expiresAt: Sche
 export type PairingCreated = typeof PairingCreated.Type;
 
 /**
- * Conteúdo do QR local: `{version:1, origin, code}`. `origin` é a origem HTTPS da web do dono. O cliente mostra a
- * origem e pede confirmação antes de enviar o código a ela.
+ * Formato JSON antigo do QR: `{version:1, origin, code}`. `origin` é a origem HTTPS da web do dono. Desde a #351 o
+ * QR é um link (veja {@link encodePairingLink}); os leitores aceitam os dois. O desktop mostra a origem e pede
+ * confirmação antes de enviar o código a ela.
  */
 export const PairingQr = Schema.Struct({
   version: Schema.Literal(1),
@@ -94,14 +96,68 @@ export function isPairingOrigin(value: string): boolean {
   return url.protocol === "https:" && url.username === "" && url.password === "" && url.origin === value;
 }
 
-/** Texto do QR para um desafio. Lança erro se a origem ou o código não tiverem a forma do contrato. */
+/**
+ * Texto do QR no formato JSON antigo (até a #351). O QR atual é o link de {@link encodePairingLink}; este fica para
+ * testes e para quem ainda tem um texto copiado. Lança erro se a origem ou o código não tiverem a forma do contrato.
+ */
 export function encodePairingQr(origin: string, code: string): string {
   if (!isPairingOrigin(origin)) throw new Error("origem de pareamento inválida");
   const payload = Schema.decodeUnknownSync(PairingQr)({ version: 1, origin, code });
   return JSON.stringify({ version: payload.version, origin: payload.origin, code: payload.code });
 }
 
-/** Lê o texto de um QR. Retorna `null` para qualquer conteúdo fora do contrato (o QR é conteúdo externo). */
+/** Caminho do PWA no Serve: o celular abre `<origem>/bots/`. */
+export const PWA_PATH = "/bots/";
+/** Chave do código no fragmento do link de pareamento (`#pair=12345678`). */
+export const PAIRING_FRAGMENT_KEY = "pair";
+
+/**
+ * Link do QR de pareamento (#351): `https://host[:porta]/bots/#pair=<código>`. A câmera do celular abre o PWA já no
+ * pareamento. O código vai no fragmento, que o navegador nunca manda ao servidor (nem aos logs do proxy).
+ */
+export function encodePairingLink(origin: string, code: string): string {
+  if (!isPairingOrigin(origin)) throw new Error("origem de pareamento inválida");
+  if (!PAIRING_CODE_PATTERN.test(code)) throw new Error("código de pareamento inválido");
+  return `${origin}${PWA_PATH}#${PAIRING_FRAGMENT_KEY}=${code}`;
+}
+
+/** Lê o fragmento `#pair=<código>` (com ou sem `#`). Qualquer outra forma é `null`. */
+export function pairingCodeFromFragment(hash: string): string | null {
+  const match = /^#?pair=([0-9]{8})$/.exec(hash);
+  return match?.[1] ?? null;
+}
+
+/**
+ * Lê o link do QR. Só `https`, origem canônica, sem credenciais nem consulta, caminho `/bots/` (ou `/bots`) e o
+ * fragmento exato `#pair=<oito dígitos>`. Qualquer outra coisa é `null` (o QR é conteúdo externo).
+ */
+export function decodePairingLink(text: string): { origin: string; code: string } | null {
+  if (text.length > 512 || text.includes("?") || !/^https:\/\//i.test(text)) return null;
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.search !== "") return null;
+  if (url.pathname !== PWA_PATH && url.pathname !== "/bots") return null;
+  if (!isPairingOrigin(url.origin)) return null;
+  const code = pairingCodeFromFragment(url.hash);
+  return code === null ? null : { origin: url.origin, code };
+}
+
+/** Lê o conteúdo de um QR de pareamento: o link novo ou o JSON antigo. `null` para o resto. */
+export function decodePairingText(text: string): { origin: string; code: string } | null {
+  const link = decodePairingLink(text);
+  if (link !== null) return link;
+  const legacy = decodePairingQr(text);
+  return legacy === null ? null : { origin: legacy.origin, code: legacy.code };
+}
+
+/**
+ * Lê o texto de um QR no formato JSON antigo. Retorna `null` para qualquer conteúdo fora do contrato (o QR é
+ * conteúdo externo).
+ */
 export function decodePairingQr(text: string): PairingQr | null {
   if (text.length > 512) return null;
   let raw: unknown;

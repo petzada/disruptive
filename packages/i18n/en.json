@@ -660,7 +660,8 @@
     "dismiss": "Dismiss notice",
     "newThreadMenu": "More new thread options",
     "blankThread": "Blank thread",
-    "fromIssue": "From an issue"
+    "fromIssue": "From an issue",
+    "newThreadWithBot": "New thread with {name}"
   },
   "thread": {
     "handoff": {
@@ -2567,7 +2568,9 @@
       "title": "disruptive",
       "messageBody": "New message from bot.",
       "approvalBody": "New pending approval."
-    }
+    },
+    "fromLink": "Code read from the QR. Name this device and tap “Pair this device”.",
+    "install": "To use it as an app, choose “Add to Home Screen” in the browser menu."
   },
   "vpsWeb": {
     "openBots": "Open bots",
@@ -2596,7 +2599,9 @@
       "qrLabel": "Pairing QR with the address and the code",
       "copyQr": "Copy QR content",
       "copied": "Copied.",
-      "failed": "Could not make the code."
+      "failed": "Could not make the code.",
+      "phone": "On your phone, point the camera at the QR: it opens {address} ready to pair. Without a camera, open that address in the phone's browser and type the code. To use it as an app, choose “Add to Home Screen” in the browser menu.",
+      "copyLink": "Copy pairing link"
     },
     "devices": {
       "title": "Paired devices",

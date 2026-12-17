@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
 import { setupDom } from "../../../packages/ui/test/setup.ts";
-import { device, pair, pairingCode } from "../src/pwa/device.ts";
+import { device, pair, pairingCode, takePairingLink } from "../src/pwa/device.ts";
 import { registerWorker } from "../src/pwa/worker.ts";
 
 setupDom();
@@ -79,6 +79,9 @@ test("QR só da origem confirmada e bloqueio offline antes do fetch", async () =
   const qr = JSON.stringify({ origin, code: "12345678", version: 1 });
   expect(pairingCode(qr, origin)).toBe("12345678");
   expect(pairingCode(qr, "https://example.test")).toBeNull();
+  // #351: o QR agora é o link do PWA; colado no campo, vale só para a mesma origem.
+  expect(pairingCode(`${origin}/bots/#pair=12345678`, origin)).toBe("12345678");
+  expect(pairingCode(`${origin}/bots/#pair=12345678`, "https://example.test")).toBeNull();
   const request = privateFetch(
     () => false,
     () => {},
@@ -241,5 +244,39 @@ test("link direto e recarga autenticam antes da DM certa e revogação apaga dad
       if (descriptor) Object.defineProperty(globals, key, descriptor);
       else delete globals[key];
     }
+  }
+});
+
+test("link do QR (#351): o código sai da barra de endereço e preenche o pareamento", async () => {
+  const old = `${location.pathname}${location.search}${location.hash}`;
+  const globals = globalThis as Record<string, unknown>;
+  const restore = Object.getOwnPropertyDescriptor(globals, "indexedDB");
+  let mounted: ReturnType<typeof mountPwa> | undefined;
+  try {
+    history.replaceState(null, "", "/bots/#pair=00123456");
+    expect(takePairingLink()).toBe("00123456");
+    expect(location.hash).toBe("");
+    expect(location.pathname).toBe("/bots/");
+    history.replaceState(null, "", "/bots/#pair=abc");
+    expect(takePairingLink()).toBeUndefined();
+    expect(location.hash).toBe("");
+    history.replaceState(null, "", "/bots/#outra-coisa");
+    expect(takePairingLink()).toBeUndefined();
+    expect(location.hash).toBe("#outra-coisa");
+
+    Object.defineProperty(globals, "indexedDB", { configurable: true, value: storage(), writable: true });
+    history.replaceState(null, "", "/bots/#pair=87654321");
+    mounted = mountPwa();
+    await settle();
+    expect(location.hash).toBe("");
+    expect(mounted.root.querySelector<HTMLInputElement>('input[name="code"]')?.value).toBe("87654321");
+    const text = mounted.root.textContent ?? "";
+    expect(text).toContain("Código lido do QR");
+    expect(text).toContain("Adicionar à tela de início");
+  } finally {
+    mounted?.unmount();
+    if (restore) Object.defineProperty(globals, "indexedDB", restore);
+    else delete globals.indexedDB;
+    history.replaceState(null, "", old);
   }
 });

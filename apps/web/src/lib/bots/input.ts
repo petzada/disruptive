@@ -4,12 +4,13 @@
  */
 import {
   DEVICE_LABEL_MAX_LENGTH,
-  decodePairingQr,
+  decodePairingText,
   isPairingOrigin,
   normalizeDeviceLabel,
+  pairingCodeFromFragment,
 } from "../../../../../packages/contracts/src/bots/devices.ts";
 
-export { DEVICE_LABEL_MAX_LENGTH, normalizeDeviceLabel };
+export { DEVICE_LABEL_MAX_LENGTH, normalizeDeviceLabel, pairingCodeFromFragment };
 
 /**
  * Turns what was typed into the canonical origin `https://host[:port]`. A bare host gets `https://`. Plain
@@ -49,10 +50,10 @@ export interface PairingTarget {
 }
 
 /**
- * Reads the content of the pairing QR (`{version:1, origin, code}`), as copied from the VPS page. External
- * content: anything outside the contract is `null`, and the origin still needs the person's confirmation.
+ * Reads the content of the pairing QR, as scanned or copied from the VPS page: the link
+ * `https://host/bots/#pair=<code>` (#351) or the old JSON `{version:1, origin, code}`. External content: anything
+ * outside the contract is `null`, and the origin still needs the person's confirmation.
  */
 export function parsePairingText(input: string): PairingTarget | null {
-  const payload = decodePairingQr(input.trim());
-  return payload === null ? null : { origin: payload.origin, code: payload.code };
+  return decodePairingText(input.trim());
 }

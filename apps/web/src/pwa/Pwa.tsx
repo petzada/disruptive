@@ -10,7 +10,7 @@ import { InboxContext } from "../lib/bots/conversation.ts";
 import { DecisionsProvider, OpenDecisionsContext } from "../lib/bots/decisions.ts";
 import { DEVICE_LABEL_MAX_LENGTH } from "../lib/bots/input.ts";
 import { BotRosterProvider } from "../lib/bots/roster.ts";
-import { device, forget, pair } from "./device.ts";
+import { device, forget, pair, takePairingLink } from "./device.ts";
 import { createPushController } from "./push.ts";
 import { connect } from "./transport.ts";
 
@@ -19,6 +19,8 @@ export function Pwa() {
   const [session, setSession] = createSignal<DeviceCreated>();
   const [busy, setBusy] = createSignal(true);
   const [error, setError] = createSignal<"pwa.storage" | "pwa.revoked" | "pwa.invalid">();
+  // Link do QR (#351): `/bots/#pair=<código>`. O código sai da barra de endereço antes de tudo e só preenche o campo.
+  const linked = takePairingLink();
   onSettled(() => {
     void device()
       .then((value) => setSession(value))
@@ -68,14 +70,32 @@ export function Pwa() {
           >
             <h1>{i18n.t("pwa.pair")}</h1>
             <p>{i18n.t("pwa.confirm", { origin: location.origin })}</p>
+            <Show when={linked}>
+              <p role="status">{i18n.t("pwa.fromLink")}</p>
+            </Show>
             <label>
               {i18n.t("pwa.label")}
-              <input class="text" required name="label" maxlength={DEVICE_LABEL_MAX_LENGTH} />
+              <input
+                class="text"
+                required
+                name="label"
+                maxlength={DEVICE_LABEL_MAX_LENGTH}
+                autofocus={linked !== undefined}
+              />
             </label>
             <label>
               {i18n.t("pwa.code")}
-              <input class="text" required name="code" maxlength={1024} autocapitalize="off" spellcheck={false} />
+              <input
+                class="text"
+                required
+                name="code"
+                maxlength={1024}
+                autocapitalize="off"
+                spellcheck={false}
+                value={linked ?? ""}
+              />
             </label>
+            <p>{i18n.t("pwa.install")}</p>
             <Show when={error()}>{(key) => <p role="alert">{i18n.t(key())}</p>}</Show>
             <Button type="submit" variant="primary" loading={busy()}>
               {i18n.t("pwa.pair")}

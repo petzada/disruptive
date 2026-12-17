@@ -44,6 +44,23 @@ docker compose exec bots-server bun bootstrap-owner.js
 - Idempotente: com um dono já criado, sai antes de ler a entrada e não altera nada, nem com outro e-mail ou outra senha. O banco também impede um segundo dono.
 - Códigos de saída: `0` dono criado, `3` já existia (o instalador trata como sucesso), `2` entrada inválida ou cancelada, `1` falha de banco ou configuração. Nos casos 1 a 3, nada foi alterado. As mensagens vão para o stderr e nunca trazem e-mail, senha ou URL.
 
+## Redefinir a senha do dono
+
+Não existe recuperação por e-mail nem pela web (#351). Quem tem root na VPS troca a senha pelo mesmo comando, com `--reset`:
+
+```sh
+docker compose -p disruptive --project-directory /opt/disruptive \
+  --env-file /etc/disruptive/compose.env --env-file /etc/disruptive/secrets/firecrawl.env \
+  -f /opt/disruptive/compose.yaml -f /opt/disruptive/compose/gate.yaml \
+  exec bots-server bun bootstrap-owner.js --reset
+```
+
+- Num terminal, desliga o eco e pede a nova senha duas vezes (12 a 256 caracteres). Sem terminal (`exec -T`), lê uma linha do stdin. A senha nunca vai em argumento nem em variável de ambiente; qualquer argumento além de `--reset` é recusado sem ser repetido na tela.
+- Numa transação só, sob o advisory lock do bootstrap: troca o hash Argon2id, encerra todas as sessões web do dono (e com elas os códigos de pareamento ainda não usados) e grava `owner.password_reset` na auditoria (ator `system:bootstrap-owner`, alvo `member:<id>`), sem a senha.
+- Os aparelhos pareados (desktop e PWA) continuam: o token deles não depende da senha. Para tirar o acesso de um aparelho, use "Tirar acesso" na web da VPS depois de entrar com a senha nova.
+- Códigos de saída: `0` senha trocada, `4` ainda não há dono (rode sem `--reset`), `2` entrada inválida, curta ou cancelada, `1` falha de banco ou configuração. Nos casos 1, 2 e 4, nada foi alterado.
+- Sem `--reset`, o comando continua igual: o instalador não muda.
+
 ## Sessão web do dono
 
 Rotas de [M2-02 no contrato](../../docs/contracts/bots-rpc.md), sob `/api/v1`:

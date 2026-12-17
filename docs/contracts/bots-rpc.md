@@ -16,12 +16,12 @@ ADRs 0001, 0002, 0004 e 0005. Implementar os tipos em Effect Schema em `packages
 |---|---|---|
 | POST /session | email, password | cookie de sessão do dono e {memberId} |
 | DELETE /session | sessão atual | 204 |
-| POST /pairings | sessão do dono | {code, expiresAt}, QR local representa {version:1, origin, code} |
+| POST /pairings | sessão do dono | {code, expiresAt}; o QR local é o link `https://<origem>/bots/#pair=<code>` (#351); leitores aceitam também o JSON antigo {version:1, origin, code} |
 | POST /devices | code como string de oito dígitos, label, kind desktop ou pwa | {deviceId, token} uma vez |
 | GET /devices | dono ou dispositivo | lista de {id, label, kind, lastSeenAt} |
 | DELETE /devices/:id | dono ou dispositivo | encerra também canais e assinaturas |
 
-Cookie HttpOnly, Secure e SameSite=Strict. Validar Origin em operações web e upgrade de navegador. Sem CORS aberto. Sessão web só administra pareamento e dispositivos. Dispositivos usam Authorization Bearer. Nunca enviar credencial na URL. PWA usa IndexedDB e desktop mantém transporte no processo nativo. A origem do QR exige confirmação antes do envio. Login limitado por origem e conta, código por origem e desafio, com erros uniformes. Revogação invalida tickets ainda pendentes.
+Cookie HttpOnly, Secure e SameSite=Strict. Validar Origin em operações web e upgrade de navegador. Sem CORS aberto. Sessão web só administra pareamento e dispositivos. Dispositivos usam Authorization Bearer. Nunca enviar credencial na URL. PWA usa IndexedDB e desktop mantém transporte no processo nativo. A origem do QR exige confirmação antes do envio (no PWA, o link só vale para a própria origem). O código do link vai no fragmento `#pair=`, que o navegador não manda ao servidor, e o PWA o tira da barra de endereço ao abrir. Login limitado por origem e conta, código por origem e desafio, com erros uniformes. Revogação invalida tickets ainda pendentes.
 
 ## Bots, DM e execuções · M2-03 a M2-06
 

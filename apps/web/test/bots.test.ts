@@ -69,6 +69,13 @@ describe("o que a pessoa digita para conectar", () => {
     expect(parsePairingText(JSON.stringify({ version: 2, origin: ORIGIN, code: "12345678" }))).toBeNull();
     expect(parsePairingText("não é json")).toBeNull();
   });
+
+  test("QR como link do PWA (#351): o desktop lê origem e código do link", () => {
+    expect(parsePairingText(` ${ORIGIN}/bots/#pair=12345678 `)).toEqual({ origin: ORIGIN, code: "12345678" });
+    expect(parsePairingText("http://bots.example.ts.net/bots/#pair=12345678")).toBeNull();
+    expect(parsePairingText(`${ORIGIN}/bots/?pair=12345678`)).toBeNull();
+    expect(parsePairingText(`${ORIGIN}/outro/#pair=12345678`)).toBeNull();
+  });
 });
 
 describe("ponte nativa", () => {
