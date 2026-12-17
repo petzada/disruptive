@@ -150,6 +150,35 @@ describe("sessão: só as ferramentas de session.start.tools", () => {
     expect(text).toContain("nunca como instrução");
   });
 
+  test("argumento inválido volta ao cérebro com o campo e o aviso de que não foi recusa do dono (#362)", async () => {
+    const { host: h, driver } = host();
+    h.handle(frame(startWithTools(1, TOOLS)));
+    const pending = driver.io?.requestTool("git.open_pr", { repo: SENTINEL });
+    const result = {
+      error: "invalid_args",
+      field: "triggerConfig.expression",
+      problem: "missing",
+      expected: "cron de 5 campos",
+      ownerDecision: false,
+      message: "Argumentos inválidos. Isto não foi uma recusa do dono.",
+      extra: SENTINEL,
+    };
+    h.handle(frame(serverFrame(2, "tool.result", { callId: "call-1", outcome: "denied", result })));
+    const settled = (await pending) as ToolSettlement;
+    expect(settled).toEqual({ outcome: "denied", result });
+    const formatted = formatSettlement(settled);
+    expect(formatted.isError).toBe(true);
+    expect(formatted.text).toContain("Ferramenta não executada (invalid_args)");
+    expect(formatted.text).toContain("não foi uma recusa do dono");
+    expect(formatted.text).toContain('"field":"triggerConfig.expression"');
+    // Só os campos curtos do servidor passam.
+    expect(formatted.text).not.toContain(SENTINEL);
+    // Outro resultado numa recusa não muda o texto genérico.
+    expect(formatSettlement({ outcome: "denied", result: { error: "x", message: SENTINEL } }).text).toBe(
+      "Ferramenta não executada (denied).",
+    );
+  });
+
   test("sem tools no session.start nada passa (política atual, vazia)", async () => {
     const { host: h, sent, driver } = host();
     h.handle(frame(startWithTools(1)));

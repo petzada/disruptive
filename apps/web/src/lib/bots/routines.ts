@@ -160,8 +160,14 @@ export function routineApi(
         { method: "GET", path: `${route(id)}/runs${after ? `?after=${encodeURIComponent(after)}` : ""}` },
         decodeRoutineRunList,
       ),
-    proposals: (bot: string) =>
-      pages(`/routine-proposals?state=pending&botId=${encodeURIComponent(bot)}`, decodeRoutineProposalList),
+    /** Pendentes do bot (Decisões). Com `history`, também as decididas de um projeto, para a DM (#362). */
+    proposals: (bot: string, history?: { readonly projectId: string }) =>
+      pages(
+        history
+          ? `/routine-proposals?botId=${encodeURIComponent(bot)}&projectId=${encodeURIComponent(history.projectId)}`
+          : `/routine-proposals?state=pending&botId=${encodeURIComponent(bot)}`,
+        decodeRoutineProposalList,
+      ),
     create: (input: RoutineCreateRequest, idempotencyKey = key()) =>
       call({ method: "POST", path: "/routines", body: decodeRoutineCreateRequest(input), idempotencyKey }, (raw) => ({
         routine: decodeRoutine(raw),

@@ -24,16 +24,24 @@ import type { SqlClient, SqlExecutor } from "../db/client.ts";
 import { createPending, DecisionError } from "../decisions/store.ts";
 import type { GitDeps } from "../git/access.ts";
 import { createPrExecutor } from "../git/pr-tool.ts";
+import { repoTools, sendTools } from "../routines/preapprovals.ts";
 import { propose } from "../routines/proposals.ts";
-import { RoutineError } from "../routines/store.ts";
+import { ROUTINE_EXPECTED, RoutineError } from "../routines/store.ts";
 import { skillReadExecutor } from "../skills/tool.ts";
 import { vaultListExecutor } from "../vault/list.ts";
+import type { InvalidArgsDetail } from "./arg-errors.ts";
 import { isPlainJsonObject, isValidToolName, type ToolCatalogEntry } from "./catalog.ts";
 import type { ToolExecutor, VerifiedRunScope } from "./gateway.ts";
 
-/** Recusa decidida pelo executor antes de qualquer efeito (vira `denied` com este motivo, auditado pelo gateway). */
+/**
+ * Recusa decidida pelo executor antes de qualquer efeito (vira `denied` com este motivo, auditado pelo gateway). Com
+ * `invalid_args`, `detail` diz ao modelo qual campo falhou (#362); sem ele, o modelo recebe só o aviso genérico.
+ */
 export class ExecutorDenied extends Error {
-  constructor(readonly reason: "invalid_args" | "bot_not_in_project" | "repo_not_in_project") {
+  constructor(
+    readonly reason: "invalid_args" | "bot_not_in_project" | "repo_not_in_project" | "turn_inactive",
+    readonly detail?: InvalidArgsDetail,
+  ) {
     super(reason);
     this.name = "ExecutorDenied";
   }
@@ -151,6 +159,70 @@ const intField = (description: string, minimum: number, maximum?: number) => ({
   ...(maximum !== undefined ? { maximum } : {}),
 });
 
+/**
+ * O inputSchema de `routine.propose` descreve o contrato (`RoutineDraft` + `validateDraft`): `triggerConfig` por tipo
+ * de gatilho e os nomes aceitos em `preapprovals` (#362). Indicativo: o servidor valida de novo.
+ */
+function routineProposeSchema(): Readonly<Record<string, unknown>> {
+  const E = ROUTINE_EXPECTED;
+  // Nomes do catálogo que aceitam pré-aprovação, e o mesmo nome como o modelo o vê no MCP (`.` → `_`).
+  const tools = [...repoTools, ...sendTools];
+  return {
+    type: "object",
+    properties: {
+      name: str("Nome curto da rotina", 120),
+      prompt: str("O que o bot deve fazer a cada execução", 8000),
+      triggerKind: {
+        type: "string",
+        enum: ["cron", "github", "webhook", "email"],
+        description:
+          "cron: horário fixo; github: evento de um repositório do projeto; webhook: chamada externa; email: e-mail recebido",
+      },
+      triggerConfig: {
+        type: "object",
+        description:
+          `Depende de triggerKind. cron: ${E.cron}. github: ${E.github}. webhook: ${E.webhook}. email: ${E.email}. ` +
+          "Nenhuma outra chave é aceita.",
+        properties: {
+          expression: str(`Só cron: ${E.expression}`, 160),
+          timezone: str(`Só cron: ${E.timezone}`),
+          repo: str("Só github: dono/nome de um repositório do projeto"),
+          events: { type: "array", items: { type: "string" }, maxItems: 50, description: "Só github: eventos" },
+          branchFilter: str("Só github: branch", 256),
+          accountId: uuidField("Só email: conta de e-mail do projeto"),
+          folder: str("Só email: pasta (padrão INBOX)", 255),
+          filter: obj({
+            from: { type: "array", items: { type: "string" }, maxItems: 20, description: "Remetentes" },
+            subject: str("Trecho do assunto", 256),
+            text: str("Trecho do texto", 256),
+          }),
+        },
+        additionalProperties: false,
+      },
+      preapprovals: {
+        type: "array",
+        maxItems: 20,
+        description:
+          "Opcional (padrão []). Ações sensíveis que a rotina pode fazer sem perguntar, cada uma com um destino fixo. " +
+          "Deixe vazio se a rotina só lê, responde na DM ou cria rascunhos e propostas.",
+        items: obj(
+          {
+            tool: {
+              type: "string",
+              enum: [...tools, ...tools.map((t) => t.replaceAll(".", "_"))],
+              description: E.tool,
+            },
+            targetPattern: str(E.target, 256),
+          },
+          ["tool", "targetPattern"],
+        ),
+      },
+    },
+    required: ["name", "prompt", "triggerKind", "triggerConfig"],
+    additionalProperties: false,
+  };
+}
+
 /** Propostas que só registram um cartão pendente para o dono (rotina, memória, rascunho). */
 function pendingProposal(name: "routine.propose" | "memory.propose" | "draft.create"): ExecutorRun {
   return async (ctx) => {
@@ -162,7 +234,10 @@ function pendingProposal(name: "routine.propose" | "memory.propose" | "draft.cre
           : createPending(tx, ctx.scope, ctx.callId, name, ctx.args, ctx.recordAudit),
       );
     } catch (error) {
-      if (error instanceof RoutineError || error instanceof DecisionError) throw new ExecutorDenied("invalid_args");
+      if (error instanceof RoutineError || error instanceof DecisionError)
+        throw error.code === "not_found"
+          ? new ExecutorDenied("turn_inactive")
+          : new ExecutorDenied("invalid_args", error.detail);
       throw error;
     }
     ctx.notify();
@@ -214,23 +289,12 @@ export function builtinExecutors(): ToolExecutorDefinition[] {
     {
       match: { name: "routine.propose" },
       description:
-        "Propõe uma rotina (agendada ou por evento) para o dono aprovar. Só cria um cartão pendente; nada roda antes da aprovação.",
-      inputSchema: {
-        type: "object",
-        properties: {
-          name: str("Nome curto da rotina", 120),
-          prompt: str("O que o bot deve fazer a cada execução", 8000),
-          triggerKind: { type: "string", enum: ["cron", "github", "webhook", "email"] },
-          triggerConfig: { type: "object", description: "Configuração do gatilho (ex.: {cron, timezone})" },
-          preapprovals: {
-            type: "array",
-            maxItems: 20,
-            items: obj({ tool: str("Ferramenta"), targetPattern: str("Destino fixo", 256) }, ["tool"]),
-          },
-        },
-        required: ["name", "prompt", "triggerKind", "triggerConfig", "preapprovals"],
-        additionalProperties: false,
-      },
+        "Propõe uma rotina (agendada ou por evento) para o dono aprovar. Só cria um cartão pendente na DM; nada roda " +
+        "antes da aprovação. Exemplo de rotina diária às 9h: " +
+        '{"name": "Resumo diário", "prompt": "Resuma as novidades do projeto", "triggerKind": "cron", ' +
+        '"triggerConfig": {"expression": "0 9 * * *", "timezone": "America/Sao_Paulo"}}. ' +
+        "Se a resposta for invalid_args, não foi recusa do dono: corrija o campo indicado e chame de novo.",
+      inputSchema: routineProposeSchema(),
       audit: "self",
       run: pendingProposal("routine.propose"),
     },

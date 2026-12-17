@@ -343,7 +343,8 @@ export class MachineChannel {
     const admitted = this.enqueue(bot, "tool.result", runId, sessionId, {
       callId,
       outcome,
-      ...(outcome === "allowed" && result !== undefined ? { result } : {}),
+      // `denied` leva resultado só para dizer ao modelo o que corrigir (argumento inválido, #362); nunca conteúdo externo.
+      ...((outcome === "allowed" || outcome === "denied") && result !== undefined ? { result } : {}),
       ...(outcome === "allowed" && flags.untrusted ? { untrusted: true as const } : {}),
       ...(outcome === "allowed" && flags.untrusted && flags.source !== undefined ? { source: flags.source } : {}),
       ...(outcome === "allowed" && flags.executeLocally ? { executeLocally: true as const } : {}),
