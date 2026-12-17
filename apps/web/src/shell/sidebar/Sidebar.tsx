@@ -12,6 +12,7 @@ import { IssuePicker } from "../../issues/IssuePicker.tsx";
 import { newThreadPath } from "../../issues/route.ts";
 import { useAde } from "../../lib/ade/context.ts";
 import { useDecisions } from "../../lib/bots/decisions.ts";
+import { useBotRoster } from "../../lib/bots/roster.ts";
 import { useProjectActions } from "../../lib/projects/actions.ts";
 import { addProjectApi } from "../../lib/projects/add.ts";
 import { hasNativeFolderPicker, pickFolder } from "../../lib/projects/native.ts";
@@ -32,6 +33,25 @@ const PROJECTS_TITLE_ID = "sidebar-projects-title";
 export function threadIdFromPath(pathname: string): string | undefined {
   const match = /^\/thread\/([^/]+)/.exec(pathname);
   return match?.[1] === undefined ? undefined : decodeURIComponent(match[1]);
+}
+
+/**
+ * Where "Nova thread" (`Ctrl+N`) goes (#351). With a bot open (`/bots/<id>`, its edit page included), it is the
+ * conversation with that bot: the DM of the same project (`?project=`), since each (bot, project) pair has one DM
+ * (spec M2-05). Otherwise, the new ADE thread of the active project.
+ */
+export function newThreadTarget(pathname: string, search: string, activeProjectId: string | undefined): string {
+  const botId = botIdFromPath(pathname);
+  if (botId !== undefined) {
+    const project = new URLSearchParams(search).get("project");
+    return botProjectDmPath(botId, project === null || project === "" ? undefined : project);
+  }
+  return activeProjectId === undefined ? "/new" : newThreadPath(activeProjectId);
+}
+
+/** Puts the focus in the composer of the open bot DM, once it is on screen. */
+function focusBotComposer(): void {
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(".bot-dm-page .composer-input")?.focus());
 }
 
 const isShortcut = (event: KeyboardEvent, key: string) =>
@@ -102,9 +122,17 @@ export function Sidebar(): JSX.Element {
     return fromFocus ?? projects.ordered()[0];
   });
 
+  const roster = useBotRoster();
+  /** With a bot open, the button says which bot the new thread is with (the visible text stays the same). */
+  const newThreadLabel = createMemo(() => {
+    const botId = botIdFromPath(location.pathname);
+    const bot = botId === undefined ? undefined : roster?.byId(botId);
+    return bot === undefined ? undefined : i18n.t("sidebar.newThreadWithBot", { name: bot.name });
+  });
   const newThread = () => {
-    const project = activeProject();
-    navigate(project === undefined ? "/new" : newThreadPath(project.id));
+    const withBot = botIdFromPath(location.pathname) !== undefined;
+    navigate(newThreadTarget(location.pathname, location.search, activeProject()?.id));
+    if (withBot) focusBotComposer();
   };
 
   // "A partir de uma issue" (spec m1/07): from the project menu or "Nova thread ▾".
@@ -184,7 +212,7 @@ export function Sidebar(): JSX.Element {
       <div class="sb-scroll">
         <div class="nav">
           <div class="nav-split">
-            <button type="button" class="nav-item" onClick={newThread}>
+            <button type="button" class="nav-item" aria-label={newThreadLabel()} onClick={newThread}>
               <Icon name="square-rounded-plus" />
               {i18n.t("sidebar.newThread")}
               <span class="count">

@@ -7,6 +7,7 @@ const { flush, settle, waitFor } = await import("../../../packages/ui/test/fixtu
 const { groupBotsByProject, REPO_PATTERN } = await import("../src/lib/bots/projects.ts");
 const { projectErrorKey } = await import("../src/bots/ProjectPage.tsx");
 const { botProjectDmPath, botProjectIdFromPath } = await import("../src/shell/sidebar/BotsSection.tsx");
+const { newThreadTarget } = await import("../src/shell/sidebar/Sidebar.tsx");
 const { BOT_DEPLOY, BOT_TESS } = await import("./fixtures/bots-form.tsx");
 const {
   ALPHA,
@@ -64,6 +65,19 @@ describe("agrupamento por projeto de bots", () => {
     for (const bad of ["empresa", "a/../b", "a/b.git", "a/b/c", "https://github.com/a/b"]) {
       expect(REPO_PATTERN.test(bad)).toBe(false);
     }
+  });
+
+  test("Nova thread com um bot aberto vai para a conversa com ele, não para a ADE (#351)", () => {
+    const dm = `/bots/${BOT_TESS.id}`;
+    expect(newThreadTarget(dm, "", "ade-1")).toBe(dm);
+    expect(newThreadTarget(dm, `?project=${ALPHA}`, "ade-1")).toBe(`${dm}?project=${ALPHA}`);
+    expect(newThreadTarget(`${dm}/edit`, "", "ade-1")).toBe(dm);
+    expect(newThreadTarget(dm, "?project=", undefined)).toBe(dm);
+    // Sem bot aberto, continua a nova thread da ADE no projeto ativo.
+    expect(newThreadTarget("/bots/new", "", "ade-1")).toBe("/new/ade-1");
+    expect(newThreadTarget(`/bot-projects/${ALPHA}`, "", "ade-1")).toBe("/new/ade-1");
+    expect(newThreadTarget("/thread/t1", "", "ade-1")).toBe("/new/ade-1");
+    expect(newThreadTarget("/", "", undefined)).toBe("/new");
   });
 
   test("mensagens claras para 409 e 403", () => {
