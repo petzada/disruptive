@@ -52,6 +52,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const PROXY_ALIAS = "egress";
 export const MACHINE_ALIAS = "machine";
 export const PROXY_PORT = 3128;
+/**
+ * Hosts a bot reaches without the egress proxy: the machine entry and the container's own loopback, where the
+ * runner's tool bridge listens (issue #347). Both spellings of the variable carry it: tools read one or the other.
+ */
+export const BOT_NO_PROXY = [MACHINE_ALIAS, "localhost", "127.0.0.1", "::1"].join(",");
 
 export const botNetworkName = (botId: string) => `dsr-bot-${botId}`;
 export const botContainerName = (botId: string) => `dsr-bot-${botId}`;
@@ -328,8 +333,8 @@ export class Launcher {
       HTTPS_PROXY: proxy,
       http_proxy: proxy,
       https_proxy: proxy,
-      NO_PROXY: MACHINE_ALIAS,
-      no_proxy: MACHINE_ALIAS,
+      NO_PROXY: BOT_NO_PROXY,
+      no_proxy: BOT_NO_PROXY,
     };
   }
 

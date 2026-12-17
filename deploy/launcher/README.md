@@ -26,7 +26,8 @@ Cada bot recebe:
 - um container `dsr-bot-<botId>` da imagem `LAUNCHER_RUNNER_IMAGE` (versão fixa), usuário `10001:10001`, 2,5 GB de RAM sem swap, 2 vCPU, 1024 processos, raiz só leitura com `/tmp` em tmpfs, sem capacidades, `no-new-privileges`, sem reinício automático;
 - o volume próprio `dsr-bot-<botId>-home` em `/home/bot`, que fica ao parar e é reaproveitado ao retomar;
 - uma rede `--internal` própria, `dsr-bot-<botId>`, com endereçamento privado (IPv4 em 10/8, 172.16/12 ou 192.168/16; IPv6 só ULA, como no contrato de `deploy/egress/README.md`) e exatamente o proxy (alias `egress`), a entrada de máquina (alias `machine`) e o próprio bot;
-- a credencial da instância num arquivo `<LAUNCHER_CREDENTIALS_DIR>/<botId>/<instanceId>`, montado só leitura em `/run/disruptive/credential`. Nunca em argumento, variável ou log.
+- a credencial da instância num arquivo `<LAUNCHER_CREDENTIALS_DIR>/<botId>/<instanceId>`, montado só leitura em `/run/disruptive/credential`. Nunca em argumento, variável ou log;
+- `HTTP_PROXY`/`HTTPS_PROXY` (e as minúsculas) apontando para `http://egress:3128`, e `NO_PROXY`/`no_proxy` com `machine,localhost,127.0.0.1,::1`: a entrada e o loopback do container, onde fica a ponte de ferramentas do runner (#347). Todo o resto sai pelo proxy.
 
 Falha fechada: sem proxy saudável (`proxy_unavailable`) ou sem a entrada (`machine_unavailable`) nada sobe. Rede que não é interna, sem endereçamento privado, de outro escopo, sem um dos membros esperados ou com membro estranho, endereço do bot fora da faixa privada, volume de outro bot, ou container que não ficou exatamente como pedido (`isolation_failed`): o container é removido e a credencial apagada.
 

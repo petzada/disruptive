@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { memoryCredentialFiles } from "../src/credentials.ts";
 import { BOT_MEMORY_BYTES, BOT_NANO_CPUS, isPrivateAddressing, isPrivateIpv4, Label, Role } from "../src/docker.ts";
 import {
+  BOT_NO_PROXY,
   botContainerName,
   botNetworkName,
   botVolumeName,
@@ -88,6 +89,20 @@ describe("start", () => {
     expect(argv).not.toContain("docker.sock");
     expect(argv).not.toContain("--privileged");
     expect(logs.join("\n")).not.toContain(SECRET_1);
+  });
+
+  test("NO_PROXY e no_proxy cobrem a entrada e o loopback do container (issue #347)", async () => {
+    await launcher.start(BOT_A, INSTANCE_1, SECRET_1);
+    const argv = docker.runArgv.flat();
+    for (const key of ["NO_PROXY", "no_proxy"]) {
+      const entry = argv.find((a) => a.startsWith(`${key}=`));
+      expect(entry).toBeDefined();
+      const hosts = (entry ?? "").slice(key.length + 1).split(",");
+      for (const host of [MACHINE_ALIAS, "localhost", "127.0.0.1", "::1"]) expect(hosts).toContain(host);
+      // O proxy de saída nunca entra na lista: todo o resto passa por ele.
+      expect(hosts).not.toContain(PROXY_ALIAS);
+    }
+    expect(BOT_NO_PROXY).toBe("machine,localhost,127.0.0.1,::1");
   });
 
   test("concorrência: dez pedidos ao mesmo tempo criam um só container", async () => {
